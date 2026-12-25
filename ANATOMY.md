@@ -1171,7 +1171,8 @@
 - `rollback_rows.py` (~3020 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_window.py` (~1062 tok, large) — # Copyright 2026 STARGA, Inc.
 - `salt_file.py` (~1198 tok, large) — # Copyright 2026 STARGA, Inc.
-- `schema_step.py` (~301 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `schema_state_pg.py` (~1252 tok, large) — # Copyright 2026 STARGA, Inc.
+- `schema_step.py` (~326 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `schema_version.py` (~2502 tok, huge) — Mind-Mem Schema Version Migration. Zero external deps.
 - `scopes.py` (~283 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `scoring_instant.py` (~1643 tok, huge) — The recency seam — one UTC date, resolved once, threaded everywhere.
@@ -1274,7 +1275,7 @@
 - `truth_score.py` (~1975 tok, huge) — Probabilistic truth score for memory blocks (v3.3.0).
 - `turbo_quant.py` (~1295 tok, large) — # Copyright 2026 STARGA, Inc.
 - `uncertainty_propagation.py` (~1262 tok, large) — # Copyright 2026 STARGA, Inc.
-- `undo_journal_pg.py` (~1542 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `undo_journal_pg.py` (~1597 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `undo_journal.py` (~3607 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `union_recall.py` (~1312 tok, large) — Union-style retrieval for decomposed queries (v3.4.0).
 - `usage_meter.py` (~5242 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1783,7 +1784,7 @@
 - `test_erase_plan_guards.py` (~876 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_lookalike_sources.py` (~493 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_row_ids_named_like_relations.py` (~698 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_erase_plan_schema_as_it_stands.py` (~1867 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_erase_plan_schema_as_it_stands.py` (~1920 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_shape.py` (~471 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_workspace_names.py` (~682 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_erase_plan_workspace_path_text.py` (~514 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -2298,7 +2299,7 @@
 - `test_release_tombstones_before_limit.py` (~722 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_remote_vector_admission.py` (~2682 tok, huge) — Remote vector hits must be checked against the current corpus authority."""
 - `test_replay_check.py` (~4122 tok, huge) — Replay — does the ledger corroborate what one recall attestation claims?
-- `test_replica_read_after_write.py` (~6313 tok, huge) — Read-after-write on a replicated block store whose replica is behind the primary (fakes, no Postgres).
+- `test_replica_read_after_write.py` (~6332 tok, huge) — Read-after-write on a replicated block store whose replica is behind the primary (fakes, no Postgres).
 - `test_repo_root_artifact_guard.py` (~686 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_repo_task_generation.py` (~3390 tok, huge) — Tests for the real-repo A/B task generator.
 - `test_repo_task_mining_exclusion_scope.py` (~1303 tok, large) — The shared-service pre-exclusion must scan everything the harness executes.
@@ -2359,6 +2360,7 @@
 - `test_rrf_fuse_metadata_union.py` (~456 tok, medium) — RRF fusion keeps every leg's metadata, not only the dict it picked.
 - `test_runpod_release_bundle.py` (~8079 tok, huge) — Offline closure tests for the RunPod training/evaluation release bundle."""
 - `test_salt_missing_refuses.py` (~2848 tok, huge) — A missing salt file over sealed content refuses; it is never made again.
+- `test_schema_step_lock.py` (~2944 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_schema_version.py` (~2454 tok, huge) — Tests for schema_version.py — zero external deps (stdlib unittest)."""
 - `test_scope_outcome_is_truthful.py` (~6893 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_scoring_ledger_boundary.py` (~1120 tok, large) — # Copyright 2026 STARGA, Inc.

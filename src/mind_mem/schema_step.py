@@ -1,9 +1,10 @@
 # Copyright 2026 STARGA, Inc.
 """The switch that keeps a PostgreSQL store from running its schema step.
 
-A PostgreSQL store runs its schema step (``CREATE``, ``ALTER``, the one-time
-migrations) before its first statement, a read included. That is right for a
-workspace in use, and wrong for a command that promises to read only: inside
+A PostgreSQL store looks at its schema before its first statement, and runs its
+schema step (``CREATE``, ``ALTER``, the one-time migrations) when something is
+missing: before a write always, before a read only when the read needs it. That
+is right for a workspace in use, and wrong for a command that promises to read only: inside
 :func:`without_schema_step` a store sends the statement it was asked for, with
 no DDL and no write of its own. The caller must know that the tables exist (``mm doctor`` asks the
 store with ``ping`` first). A store with an older schema then fails its read,
