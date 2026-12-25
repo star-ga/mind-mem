@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2287 | **Est. tokens:** ~6,128,232
-**Generated:** 2026-12-24 12:43 UTC
+**Files:** 2287 | **Est. tokens:** ~6,128,421
+**Generated:** 2026-12-25 18:13 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 41 | ~76,864 |
+| `./` | 41 | ~76,919 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~15,718 |
 | `audits/` | 5 | ~23,699 |
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,363 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 340 | ~1,280,831 |
+| `src/mind_mem/` | 340 | ~1,280,886 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,589 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1188 | ~3,028,420 |
+| `tests/` | 1188 | ~3,028,499 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -154,7 +154,7 @@
 - `pyproject.toml` (~4074 tok, huge) — [project]
 - `.python-version` (~2 tok, tiny) — 3.12
 - `requirements-build.in` (~66 tok, small) — # Direct roots for requirements-build.txt, the hash-pinned build tools of the re
-- `requirements-build.txt` (~313 tok, medium) — # Build tools of the release and SBOM jobs, installed with `pip install --requir
+- `requirements-build.txt` (~368 tok, medium) — # Build tools of the release and SBOM jobs, installed with `pip install --requir
 - `requirements-optional.in` (~137 tok, small) — # Direct roots for the reproducible optional embedding/reranking lock.
 - `requirements-optional.txt` (~25419 tok, huge) — # mind-mem optional ML stack — universal, marker-aware SHA256 lock.
 - `.run-ledger.jsonl` (~148 tok, small) — {"ended_at": "2026-05-11T03:10:20+00:00", "eval_summary": "127/131 (109 main + 1
@@ -920,7 +920,7 @@
 - `consensus_vote.py` (~2067 tok, huge) — Quorum-based consensus voting on contradictions (v3.3.0).
 - `consolidation_maturity_gate.py` (~2590 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `content_lifecycle.py` (~3292 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `context_core.py` (~4406 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `context_core.py` (~4412 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `contradiction_detector.py` (~7441 tok, huge) — mind-mem Contradiction Detector — Surface conflicts at the governance gate.
 - `contradiction_summary.py` (~585 tok, large) — Summaries of a statement-level contradiction scan, for the ``scan`` tool.
 - `core_export.py` (~8336 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -975,7 +975,7 @@
 - `guardrails.py` (~6282 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `guardrail_surface.py` (~1704 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `hash_chain_v2.py` (~11066 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `hook_installer.py` (~5782 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `hook_installer.py` (~5780 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/importers/`
 
 - `engine.py` (~9904 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1185,7 +1185,7 @@
 - `sealed_set.py` (~820 tok, large) — # Copyright 2026 STARGA, Inc.
 - `sealed_text.py` (~1658 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `search_exits.py` (~2370 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `secret_text.py` (~722 tok, large) — # Copyright 2026 STARGA, Inc.
+- `secret_text.py` (~773 tok, large) — # Copyright 2026 STARGA, Inc.
 - `self_update.py` (~5247 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `semantic_capability.py` (~219 tok, medium) — Explicit capability boundary for semantic answer verification.
 - `served_ledger.py` (~13343 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1579,7 +1579,7 @@
 - `test_calibration_fd_bound.py` (~908 tok, large) — The calibration connection cache must stay bounded under workspace churn.
 - `test_calibration.py` (~3269 tok, huge) — Tests for calibration feedback loop.
 - `test_calibration_window_determinism.py` (~1159 tok, large) — The calibration window boundary is UTC-anchored and pinnable.
-- `test_captured_text_filter.py` (~1473 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_captured_text_filter.py` (~1552 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_capture_governed_signals.py` (~3277 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_capture.py` (~2193 tok, huge) — Tests for capture.py — zero external deps (stdlib unittest)."""
 - `test_capture_signal_id_store_collision.py` (~1826 tok, huge) — # Copyright 2026 STARGA, Inc.

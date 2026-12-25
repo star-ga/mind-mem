@@ -559,7 +559,7 @@ def uninstall_all(workspace: str, *, dry_run: bool = False, agents: list[str] | 
     """
     names = agents if agents is not None else detect_installed_agents(workspace)
     results: list[dict] = []
-    others = [name for name in detect_installed_agents(workspace) if name not in names] if agents is not None else []
+    others = [name for name in AGENT_REGISTRY if name not in names]  # also one whose program is not on PATH
     for name in names:
         try:
             result = uninstall_mcp_config(name, workspace, dry_run=dry_run)  # first: its backup is the later one
