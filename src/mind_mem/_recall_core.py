@@ -525,8 +525,9 @@ class PostgresRecallBackend(RecallBackend):
             return _marked_more(hits) if more else hits
         from .hybrid_recall import RecallResults
 
-        carrier = _marked_more(hits) if more else RecallResults(hits)
-        carrier.degraded = marker  # type: ignore[attr-defined]
+        carrier = RecallResults(hits)
+        carrier.more = more
+        carrier.degraded = marker
         return carrier
 
     #: The candidates that ``hybrid_search`` reads per leg by default.
@@ -585,7 +586,7 @@ class PostgresRecallBackend(RecallBackend):
 
                     named = RecallResults(degraded)
                     named.degraded = {"leg": "vector", "reason": stale}
-                    return named
+                    degraded = named
                 return degraded
         bm25_hits: list[dict[str, Any]] = store.hybrid_search(query, limit=limit, **pushed)
         return bm25_hits

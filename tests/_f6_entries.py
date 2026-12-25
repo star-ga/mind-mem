@@ -298,7 +298,6 @@ SUB_NOT_CALLED: dict[str, str] = {
     "mm uninstall-all": "removes entries from client configs under the operator's home folder; reads no corpus file",
     "mm install-model": "downloads a model over the network, outside any workspace",
     "mm self-update": "checks the release channel over the network; reads only the auto_update section of the config",
-    "mm trust": "adds a folder to the list of workspaces under the operator's home folder; reads no corpus file",
 }
 
 

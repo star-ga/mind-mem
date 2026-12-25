@@ -405,7 +405,7 @@ class TestTheHookInstallsTheVerb:
         commands = [inner.get("command") for entry in content["hooks"]["SessionStart"] for inner in entry.get("hooks", [])]
         monkeypatch.setenv("MIND_MEM_WORKSPACE", str(tmp_path))
         for command in commands:
-            argv = command.split()
+            argv = shlex.split(command)  # as the shell of the client reads it: a path can hold spaces and backslashes
             assert argv[0] == "mm", command
             assert main(argv[1:]) == 0, command
             capsys.readouterr()

@@ -27,6 +27,7 @@ from _f6_entries import PROGRAMS, SUB_NOT_CALLED, parser_of, subcommands
 from _f6_lists import ANSWERS_WITHOUT_STORE
 from _f6_sites import build
 from _f6_sweep import call_child, copy, everything, snapshot
+from test_encrypted_start_entry_sweep import ENTRIES
 from test_encrypted_start_refuses_doors import ADMIN
 
 from mind_mem.hook_installer import AGENT_REGISTRY
@@ -41,8 +42,9 @@ RUNS: dict[str, list[str]] = {
     "mm uninstall-all": ["uninstall-all"],
     "mm install-model": ["install-model", "--dry-run"],
     "mm self-update": ["self-update", "--check"],
-    "mm trust": ["trust"],
 }
+#: Verbs that the door leaves alone and that start the store themselves before they write: the sweep of the refusals runs them.
+OWN_START = {"mm trust"}
 _DEAD_PROXY = "http://127.0.0.1:1"
 
 
@@ -81,7 +83,8 @@ def test_each_no_store_verb_is_swept_or_has_a_run_here() -> None:
     assert set(SUB_NOT_CALLED) == {*SERVERS, *RUNS}, "a row with no run here"
     leaves = _leaves()
     assert all(leaves.values()), f"a verb that the parser does not have: {[v for v, found in leaves.items() if not found]}"
-    assert [p for found in leaves.values() for p in found if p not in swept and p not in SUB_NOT_CALLED] == []
+    assert {f"sub:{verb}" for verb in OWN_START} <= set(ENTRIES), "a verb that the sweep does not run"
+    assert [p for found in leaves.values() for p in found if p not in swept and p not in SUB_NOT_CALLED and p not in OWN_START] == []
 
 
 def test_no_client_config_that_uninstall_all_edits_is_in_the_workspace() -> None:

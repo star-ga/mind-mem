@@ -81,6 +81,7 @@ DATABASE = "written to the log, or raised as SchemaBusyError with fixed words, t
 
 #: The same for each module below the tools: ``file::function`` -> (uses, reason).
 KEPT_BELOW: dict[str, tuple[int, str]] = {
+    "_recall_core.py::_hybrid_blocks": (1, "VectorIndexStale.leg_reason is a fixed word"),
     "_recall_core.py::recall": (1, "VectorIndexStale.leg_reason is a fixed word"),
     "_recall_workspace.py::probe_block_count": (3, f"{COMMAND_LINE} (the note of an empty recall on stderr)"),
     "acl_file.py::_entry_signature": (1, "the error number is part of a cache key"),
@@ -117,6 +118,7 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
     "ledger_anchor.py::_scan": (1, "JSONDecodeError.msg, the fixed words of the parser"),
     "rollback_window.py::restore_window": (1, OWN_WORDS),
     "schema_state_pg.py::run_schema_step": (1, DATABASE),
+    "served_ledger_tail.py::tail_state": (1, f"{COMMAND_LINE} (the report of mm doctor)"),
     "spec_binding.py::verify": (2, LOCAL_FILE),
     "storage/corpus_files.py::corpus_blocks": (1, "handed to the skip function of the caller; each one writes a log line"),
     "telemetry.py::wrapper": (2, "goes to the trace exporter that the operator set up"),

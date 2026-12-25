@@ -128,7 +128,8 @@ def test_text_in_a_typed_field_is_printed_as_unknown(tmp_path: pathlib.Path) -> 
 
 
 def test_the_installer_keeps_the_environment_of_the_entry(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("HOME", str(tmp_path))
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(tmp_path))
     config = tmp_path / ".openclaw" / "openclaw.json"
     config.parent.mkdir()
     entry = {"enabled": True, "env": {"MIND_MEM_WORKSPACE": "/before", "MIND_MEM_HOME": "/opt/mind-mem"}}
