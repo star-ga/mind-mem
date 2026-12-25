@@ -13,7 +13,7 @@
     "redundancy_functions_analysed": 4178,
     "redundancy_redundant_tokens": 1673,
     "sum_abs_symbol_diffs": 2514304,
-    "sum_decision_points": 31514,
+    "sum_decision_points": 31512,
     "sum_evidence_calls": 302,
     "sum_protected_decls": 9,
     "sum_symbols": 4614,
@@ -409,7 +409,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 1252,
+            "line": 1253,
             "name": "_hit_score",
             "path": "src/mind_mem/_recall_core.py"
           },
