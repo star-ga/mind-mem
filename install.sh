@@ -25,7 +25,7 @@ ensure_python3() {
     exit 1
   fi
   local ver
-  ver=$(python3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')")
+  ver=$(python3 -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')" | tr -d '\r')
   local major minor
   major=$(echo "$ver" | cut -d. -f1)
   minor=$(echo "$ver" | cut -d. -f2)
@@ -292,7 +292,7 @@ mm_cli() {
 registry_detected() {
   local ws="$1"
   MIND_MEM_WORKSPACE="$ws" mm_cli detect 2>/dev/null \
-    | python3 -P -c 'import json, sys; print(" ".join(json.load(sys.stdin).get("detected", [])))' 2>/dev/null || true
+    | python3 -P -c 'import json, sys; print(" ".join(json.load(sys.stdin).get("detected", [])))' 2>/dev/null | tr -d '\r' || true
 }
 
 install_registry_client() {

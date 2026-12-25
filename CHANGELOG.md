@@ -72,6 +72,8 @@ commands check more at their entry points: read the entries with **Action** befo
   same database. One program of an earlier version can still stop the searches of all others.
 - `index_stats` answers on an index that an earlier version built. It failed with `no such column:
   ctime_ns` until the next index build (`tests/test_index_status_of_an_earlier_index.py`).
+- On Windows the session-end hook captures the session when `auto_ingest` is on. It read the line end of
+  Python as part of the setting and did nothing (`tests/test_captured_text_filter.py`).
 - `mm install` and `mm install-all` write the installed `mind-mem-mcp` program into a client config, not
   the path of a script inside of the package (`tests/test_installed_program_in_client_config.py`).
 - A vector index rebuild keeps the old index until the new one is complete. With the `sqlite_vec`

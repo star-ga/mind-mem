@@ -18,7 +18,8 @@ esac
 AUTO="true"
 INGEST="false"
 if [ -f "$CONFIG" ]; then
-  read -r AUTO INGEST < <(MIND_MEM_CONFIG="$CONFIG" python3 -P -c "
+  # tr: Python on Windows ends a line with CR LF, and "true" with a CR is not "true"
+  read -r AUTO INGEST < <( (MIND_MEM_CONFIG="$CONFIG" python3 -P -c "
 import json, os
 try:
     d = json.load(open(os.environ['MIND_MEM_CONFIG']))
@@ -27,7 +28,7 @@ try:
     print(auto, ingest)
 except Exception:
     print('true false')
-" 2>/dev/null || echo "true false")
+" 2>/dev/null || echo "true false") | tr -d '\r')
   if [ "$AUTO" = "false" ]; then
     exit 0
   fi
@@ -42,14 +43,14 @@ if [ "$INGEST" = "true" ]; then
   # The transcript of this session, as the client names it on stdin. No name: no transcript is read, never one of another session.
   TRANSCRIPT=""
   if [ ! -t 0 ]; then
-    TRANSCRIPT=$(python3 -P -c "
+    TRANSCRIPT=$( (python3 -P -c "
 import json, sys
 try:
     path = json.load(sys.stdin).get('transcript_path')
     print(path if isinstance(path, str) and path.endswith('.jsonl') else '')
 except Exception:
     print('')
-" 2>/dev/null || true)
+" 2>/dev/null || true) | tr -d '\r')
   fi
   if [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
     # Run transcript capture (backgrounded, non-fatal)

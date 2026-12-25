@@ -22,14 +22,14 @@ esac
 # Default true, so a workspace with no config behaves exactly as before.
 # Pass paths via env vars to prevent injection from paths with special chars.
 if [ -f "$CONFIG" ]; then
-  RECALL=$(MIND_MEM_CONFIG="$CONFIG" python3 -P -c "
+  RECALL=$( (MIND_MEM_CONFIG="$CONFIG" python3 -P -c "
 import json, os
 try:
     d = json.load(open(os.environ['MIND_MEM_CONFIG']))
     print('true' if d.get('auto_recall', True) else 'false')
 except Exception:
     print('true')
-" 2>/dev/null || echo "true")
+" 2>/dev/null || echo "true") | tr -d '\r')
   if [ "$RECALL" = "false" ]; then
     exit 0
   fi
