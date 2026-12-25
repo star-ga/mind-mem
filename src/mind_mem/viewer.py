@@ -17,7 +17,8 @@ from importlib.resources import files
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
-from .door_guard import LOOPBACK_HOSTS, PEER_TIMEOUT_SECS, BoundedThreadingMixIn, is_own_host, is_own_origin
+from .door_guard import LOOPBACK_HOSTS, is_own_request
+from .door_limits import BoundedThreadingMixIn, TimedRequests
 
 MAX_BLOCKS = 10_000
 MAX_QUERY = 256
@@ -83,11 +84,10 @@ class ViewerState:
         return [{**_jsonable_block(block), "score": score} for score, _order, block in scored[:limit]]
 
 
-class ViewerHandler(BaseHTTPRequestHandler):
+class ViewerHandler(TimedRequests, BaseHTTPRequestHandler):
     """Strict GET-only handler; assigned ``state`` by factory."""
 
     server_version = "mind-mem-viewer/1"
-    timeout = PEER_TIMEOUT_SECS
     state: ViewerState
 
     def log_message(self, _format: str, *_args: Any) -> None:
@@ -111,8 +111,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _origin_allowed(self) -> bool:
-        port = int(getattr(self.server, "server_port", 0))
-        return is_own_host(self.headers.get("Host"), port) and is_own_origin(self.headers.get("Origin"), port)
+        return is_own_request(self.headers, int(getattr(self.server, "server_port", 0)))
 
     def _send_json(self, payload: dict[str, Any], status: HTTPStatus = HTTPStatus.OK) -> None:
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8")

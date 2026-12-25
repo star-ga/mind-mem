@@ -36,7 +36,9 @@ from mind_mem import audit_context as _audit_ctx
 from mind_mem.api.api_keys import KeyRevokedError
 from mind_mem.api.principals import checked_key_name, oidc_principal
 from mind_mem.approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
-from mind_mem.door_guard import BodyLimit, OwnNameOnly
+from mind_mem.asgi_connections import bounded_http_protocol
+from mind_mem.door_guard import OwnNameOnly
+from mind_mem.door_limits import BodyLimit
 from mind_mem.mcp.infra.constants import MCP_SCHEMA_VERSION
 from mind_mem.mcp.infra.http_auth import _check_token, auth_is_configured, verify_token
 from mind_mem.mcp.infra.rate_limit import SlidingWindowRateLimiter, _get_client_rate_limiter
@@ -1542,6 +1544,7 @@ def _floored_uvicorn_config(
         server_app,
         host=host,
         port=port,
+        http=bounded_http_protocol(host),
         ssl_certfile=tls_certfile,
         ssl_keyfile=tls_keyfile,
         ssl_keyfile_password=tls_keyfile_password,
@@ -1619,7 +1622,7 @@ def run(
         _local_anonymous_capability=local_anonymous_capability,
     )
     if tls_certfile is None:
-        uvicorn.run(server_app, host=host, port=port)
+        uvicorn.run(server_app, host=host, port=port, http=bounded_http_protocol(host))
         return
     config = _floored_uvicorn_config(
         server_app,

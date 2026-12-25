@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2288 | **Est. tokens:** ~6,133,570
-**Generated:** 2026-12-25 19:10 UTC
+**Files:** 2293 | **Est. tokens:** ~6,140,835
+**Generated:** 2026-12-25 19:11 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,316 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 338 | ~1,278,952 |
+| `src/mind_mem/` | 340 | ~1,282,080 |
 | `src/mind_mem/api/` | 7 | ~31,234 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~97,013 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1187 | ~3,030,378 |
+| `tests/` | 1190 | ~3,034,515 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -827,6 +827,7 @@
 - `apply_writes.py` (~1695 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `approval_identity.py` (~4573 tok, huge) — Separation of duties: the approver is not the proposer.
 - `archive_members.py` (~2266 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `asgi_connections.py` (~972 tok, large) — # Copyright 2026 STARGA, Inc.
 - `aside.py` (~773 tok, large) — # Copyright 2026 STARGA, Inc.
 - `audit_chain.py` (~6668 tok, huge) — mind-mem field-level audit sidecar — tamper-evident append-only ledger.
 - `audit_context.py` (~4198 tok, huge) — Request-scoped audit attribution for mind-mem's network transports.
@@ -939,6 +940,7 @@
 - `derivation_sources.py` (~1558 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `doctor_cache.py` (~2278 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `door_guard.py` (~1020 tok, large) — # Copyright 2026 STARGA, Inc.
+- `door_limits.py` (~2156 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `dream_cycle.py` (~15473 tok, huge) — mind-mem Dream Cycle — autonomous memory enrichment. Zero external deps.
 - `drift_detector.py` (~5786 tok, huge) — mind-mem Semantic Belief Drift Detection.
 - `edge_grounded_answer.py` (~6356 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1460,6 +1462,7 @@
 - `_review_fixtures.py` (~2062 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_sealed_ws.py` (~636 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_search_exits.py` (~1892 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_slow_peer.py` (~452 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_status_forms.py` (~1570 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `stdio_reach_fixture.py` (~1098 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_supersede_scenarios.py` (~1708 tok, huge) — Workspaces and recall legs shared by the supersede-chain and index-namespace tests.
@@ -1696,6 +1699,7 @@
 - `test_documented_surfaces_exist.py` (~2129 tok, huge) — Documentation that names a symbol, a backend or an installable extra has
 - `test_door_host_rule.py` (~1462 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_door_limits.py` (~1151 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_door_time_and_places.py` (~1972 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_door_walk.py` (~2488 tok, huge) — The door walk follows every indirection a tool uses to reach a staging or approval function.
 - `test_downgrade_mitigation.py` (~1016 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_dream_cycle_backends.py` (~2824 tok, huge) — Backend-aware dream-cycle maintenance passes (audit bug 11).
@@ -2531,6 +2535,7 @@
 - `test_untyped_edge_filter.py` (~629 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_usage_meter.py` (~4753 tok, huge) — Tests for `mm usage` — local per-day model-call token counter (Group G).
 - `test_usage_meter_wiring.py` (~4878 tok, huge) — Model-call token metering AT THE CALL SITES (Group G — `mm usage` wiring).
+- `test_uvicorn_door_limits.py` (~1713 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_v28_completion.py` (~4803 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_v320_gaps.py` (~3257 tok, huge) — v3.2.0 gap tests — regression and edge-case coverage for new modules.
 - `test_v34_features.py` (~3184 tok, huge) — Tests for v3.4.0 retrieval features.
