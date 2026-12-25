@@ -763,6 +763,7 @@ def check_served_ledger(workspace: str, report: VerifyReport, *, strict: bool = 
     until 5.0.2 no verifier called.
     """
     from .served_ledger import ledger_enabled, ledger_path, verify_served_chain
+    from .served_ledger_tail import unproven_repairs
 
     if not ledger_enabled(workspace):
         report.record_absent(
@@ -785,11 +786,14 @@ def check_served_ledger(workspace: str, report: VerifyReport, *, strict: bool = 
 
     verdict = verify_served_chain(workspace)
     if verdict.ok:
+        unproven = unproven_repairs(workspace)
+        note = f"; a repair moved a cut row aside, and later rows may be missing: {', '.join(unproven)}" if unproven else ""
+        details = {"enabled": True, "rows_checked": verdict.rows_checked, "bad_seq": verdict.bad_seq}
         report.record(
             "served_ledger",
             True,
-            f"{verdict.rows_checked} rows verified",
-            details={"enabled": True, "rows_checked": verdict.rows_checked, "bad_seq": verdict.bad_seq},
+            f"{verdict.rows_checked} rows verified{note}",
+            details={**details, "later_rows_unproven": unproven} if unproven else details,
         )
         return
     report.record(

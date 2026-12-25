@@ -24,7 +24,7 @@ from typing import Any, cast
 
 from .file_share import open_text
 from .observability import get_logger
-from .value_lines import VALUE_LINE, with_value_line
+from .value_lines import VALUE_LINE, end_of_value_lines, with_value_lines
 
 _log = get_logger("block_parser")
 
@@ -143,6 +143,8 @@ def parse_blocks(text: str) -> list[dict]:
     value_end, value_empty = -1, False  # last line of the open value, and whether that value has no text yet
 
     for i, line in enumerate(lines):
+        if i <= value_end:  # a marked line that its run took already
+            continue
         lineno = i + 1
 
         id_match = BLOCK_HEADER_RE.match(line)  # new block header: [ID]
@@ -169,8 +171,9 @@ def parse_blocks(text: str) -> list[dict]:
 
         # A marked line is text of the value that ends on the line above it, whatever it looks like.
         if current_field and value_end == i - 1 and line.startswith(VALUE_LINE):
-            current[current_field] = with_value_line(current[current_field], line, value_empty)
-            value_end, value_empty = i, False
+            end = end_of_value_lines(lines, i)
+            current[current_field] = with_value_lines(current[current_field], lines[i:end], value_empty)
+            value_end, value_empty = end - 1, False
             continue
 
         # A held '#' line belongs to this block once any further block content follows it.

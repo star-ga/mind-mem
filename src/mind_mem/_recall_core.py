@@ -519,9 +519,15 @@ class PostgresRecallBackend(RecallBackend):
                 score = 1.0 / (len(hits) + 1)
             hits.append(_pg_block_to_hit(block, score))
         # One leg reads at most ``_POOL`` rows of an unconditioned query, whatever the limit is.
-        if len(hits) >= (limit if conditions is not None else min(limit, self._POOL)):
-            return _marked_more(hits)
-        return hits
+        more = len(hits) >= (limit if conditions is not None else min(limit, self._POOL))
+        marker = getattr(blocks, "degraded", None)
+        if marker is None:
+            return _marked_more(hits) if more else hits
+        from .hybrid_recall import RecallResults
+
+        carrier = _marked_more(hits) if more else RecallResults(hits)
+        carrier.degraded = marker  # type: ignore[attr-defined]
+        return carrier
 
     #: The candidates that ``hybrid_search`` reads per leg by default.
     _POOL = 100
@@ -545,7 +551,13 @@ class PostgresRecallBackend(RecallBackend):
         if conditions is not None:
             pushed = {"conditions": conditions, "candidate_pool": max(self._POOL, limit)}
         if recall_cfg.get("vector_enabled"):
-            emb = self._embed_query(query, recall_cfg, store)
+            from .vector_provenance import VectorIndexStale
+
+            stale = ""
+            try:
+                emb = self._embed_query(query, recall_cfg, store)
+            except VectorIndexStale as exc:
+                emb, stale = None, exc.leg_reason
             if emb:
                 try:
                     rrf_k = int(recall_cfg.get("rrf_k", 60) or 60)
@@ -568,6 +580,12 @@ class PostgresRecallBackend(RecallBackend):
                 degraded: list[dict[str, Any]] = store.hybrid_search(query, limit=limit, **pushed)
                 for h in degraded:
                     h["_retrieval_source"] = "bm25_fallback"
+                if stale:
+                    from .hybrid_recall import RecallResults
+
+                    named = RecallResults(degraded)
+                    named.degraded = {"leg": "vector", "reason": stale}
+                    return named
                 return degraded
         bm25_hits: list[dict[str, Any]] = store.hybrid_search(query, limit=limit, **pushed)
         return bm25_hits
@@ -577,9 +595,10 @@ class PostgresRecallBackend(RecallBackend):
         """Embed one query string for the pgvector leg (bounded, fail-fast).
 
         Returns ``None`` (→ BM25-only) on any error or if the embedder is
-        unavailable. Never raises; each underlying embedder HTTP call is
-        bounded (``recall.embed_timeout_seconds`` for ollama) so this
-        cannot hang recall.
+        unavailable. It raises only ``VectorIndexStale``: the stored vectors
+        are of another model, and the answer must name that. Each underlying
+        embedder HTTP call is bounded (``recall.embed_timeout_seconds`` for
+        ollama) so this cannot hang recall.
 
         Routes through ``VectorBackend._embed_for_provider`` (not the old
         hardcoded ``embed_ollama``) so the configured embedder — ollama /
@@ -589,11 +608,15 @@ class PostgresRecallBackend(RecallBackend):
         provider is circuit-broken) could never engage the pgvector leg at all,
         so it was permanently, silently BM25-only (audit finding 13).
         """
+        from .vector_provenance import VectorIndexStale
+
         try:
             from .recall_vector import VectorBackend
             from .vector_postgres_generation import embed_store_query
 
             return embed_store_query(VectorBackend(recall_cfg), store, query)  # the model of the stored vectors
+        except VectorIndexStale:
+            raise
         except Exception as exc:
             _log.warning("pg_query_embed_failed_fallback_bm25", error=str(exc))
         return None

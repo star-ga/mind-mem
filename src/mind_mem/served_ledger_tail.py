@@ -17,7 +17,7 @@ from typing import Any
 
 from . import served_ledger as ledger
 
-__all__ = ["TailNotRepairable", "repair_cut_row", "tail_state"]
+__all__ = ["TailNotRepairable", "repair_cut_row", "tail_state", "unproven_repairs"]
 
 
 _ASIDE = "cut-row-"
@@ -40,11 +40,16 @@ def _cut(data: bytes) -> tuple[bytes, bytes]:
     return data, b""
 
 
+def unproven_repairs(workspace: str | Path) -> list[str]:
+    """The folders of the repairs after which nothing on disk proves that the cut row was the last one."""
+    return [f.parent.name for f in sorted(Path(ledger.ledger_path(workspace)).parent.glob(f"{_ASIDE}*/{_UNPROVEN}"))]
+
+
 def tail_state(workspace: str | Path) -> dict[str, Any]:
     """``{"recording": ...}`` for the doctor report, with the reason and the command when no row can be added."""
     if not ledger.ledger_enabled(workspace):
         return {"recording": False, "reason": "off in the config"}
-    unproven = [f.parent.name for f in sorted(Path(ledger.ledger_path(workspace)).parent.glob(f"{_ASIDE}*/{_UNPROVEN}"))]
+    unproven = unproven_repairs(workspace)
     known: dict[str, Any] = {"later_rows_unproven": unproven} if unproven else {}
     try:
         ledger._next_link(workspace)
@@ -114,5 +119,5 @@ def repair_cut_row(workspace: str | Path) -> dict[str, Any]:
         "rows": verdict.rows_checked,
         "chain_ok": verdict.ok,
         "reason": verdict.reason,
-        "later_rows_unproven": seal != last,
+        "later_rows_unproven": bool(unproven_repairs(workspace)),
     }

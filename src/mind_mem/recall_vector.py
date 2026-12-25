@@ -1436,12 +1436,12 @@ class VectorBackend(RecallBackend):
                 yield ranked[start : start + width], False
                 start, width = start + width, width * 4
             return
-        given: set[str] = set()  # by id: a remote ranking can move between two steps
+        given: set[tuple[str, str]] = set()  # by id and file: a remote ranking can move between two steps
         while True:
             ranked = self._search_provider(workspace, query, width, active_only, scoring_instant, conditions)
             through = len(ranked) < width
-            fresh = [row for row in ranked if row["_id"] not in given]
-            given.update(row["_id"] for row in fresh)
+            fresh = [row for row in ranked if (row["_id"], str(row.get("file", ""))) not in given]
+            given.update((row["_id"], str(row.get("file", ""))) for row in fresh)
             yield fresh, not through and width >= READ_ON_CAP
             if through or width >= READ_ON_CAP:
                 return
