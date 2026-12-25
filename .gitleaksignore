@@ -1,0 +1,11 @@
+# Places of the history that hold a made-up value, a function name or public benchmark text, each looked at.
+1f227791f77a7afb3ec35c42777bb86f377f15e6:tests/test_compliance_export.py:generic-api-key:238
+28fea9318fa5b70d856fee24bfd7803f21dd6f10:tests/test_audit_chain.py:generic-api-key:256
+586e9fecd27f9169a0bb0ffee5943de6d7d6ba42:tests/test_rest_docs_and_bucket_hardening.py:generic-api-key:27
+62e1e0e133d5b762c4ff6c82a15f12e6817328f4:tests/test_query_expansion.py:generic-api-key:205
+7b2dedfeea78168c96be42fe7e2d94309ab73210:tests/test_query_expansion.py:generic-api-key:205
+84f994226396c2a9580819cd49a528dfb3202dd6:CHANGELOG.md:generic-api-key:85
+8bc2f3f683e5b9557a58fb1987932971f13a3c6d:tests/test_v28_completion.py:generic-api-key:211
+9979b58a69b908ac7ce16fd44eabad36a3cc5980:tests/test_query_expansion.py:generic-api-key:206
+d7dd3c055a1ef441bfc11c5b74bcf0037aef5bc5:benchmarks/.cache/locomo10.json:jwt:1
+e4720dce1af044c90eb4f6aed1a1a1d460b1aa37:tests/test_v28_completion.py:generic-api-key:166
