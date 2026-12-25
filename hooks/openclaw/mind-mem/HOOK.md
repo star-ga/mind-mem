@@ -46,3 +46,5 @@ cp -r /path/to/mind-mem/hooks/openclaw/mind-mem ~/.openclaw/hooks/mind-mem
 # Enable
 openclaw hooks enable mind-mem
 ```
+
+After an update of the package, run `mm install openclaw`. It replaces this copy with the hook of the installed package and keeps the old file as a backup.

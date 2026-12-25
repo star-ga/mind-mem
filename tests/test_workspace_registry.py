@@ -290,6 +290,19 @@ def test_the_installed_hooks_carry_the_workspace(tmp_path: pathlib.Path, monkeyp
         }
 
 
+@pytest.mark.parametrize(
+    ("path", "word"),
+    [("C:\\Users\\one user\\ws", '"C:/Users/one user/ws"'), ("C:\\ws", '"C:/ws"'), ("C:\\100%\\ws", "'C:\\100%\\ws'")],
+)
+def test_a_windows_path_is_one_word_in_a_hook_command(monkeypatch, path: str, word: str) -> None:
+    from mind_mem import hook_installer
+
+    with monkeypatch.context() as patch:
+        patch.setattr(hook_installer.os, "name", "nt")
+        written = hook_installer._hook_path(path)
+    assert written == word
+
+
 def test_an_installed_hook_command_serves_its_workspace(given: pathlib.Path, tmp_path: pathlib.Path, capsys) -> None:
     ws = tmp_path / "mine"
     init(str(ws))

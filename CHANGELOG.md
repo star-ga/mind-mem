@@ -31,6 +31,11 @@ All notable changes to MIND-Mem are documented in this file.
 - The OpenClaw hook starts the capture module of the installed package with an argument list
   (`python3 -P -m mind_mem.capture <workspace>`), follows `auto_capture`, and does nothing
   without an absolute workspace path (`tests/test_openclaw_hook.py`).
+  `mm install openclaw` and `mm install-all` replace the copy of the hook in
+  `~/.openclaw/hooks/mind-mem/` with the one of the package and keep the old file as a backup.
+  **After an update, run one of them once**: an update of the package does not change that copy.
+- The Claude Code hook commands quote a Windows path so that each shell of Windows reads it as one
+  word.
 - The health line of the session-start hook and of the OpenClaw hook prints a known mode, a date
   and counts, and `unknown` for any other value (`tests/test_session_start_line.py`).
 - The in-process `transformers` backend loads weights and settings of a model, not its code files.

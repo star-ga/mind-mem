@@ -25,16 +25,15 @@ from typing import Any
 
 SKILL_NAME = "mind-mem"
 DEFAULT_TARGET = "~/.claude/skills"
-_SHARE_SUBPATH = Path("share") / "mind-mem" / "skills" / SKILL_NAME
 
 
-def _candidate_dirs() -> list[Path]:
-    """Every place the bundled skill can live, most specific first."""
+def shipped_dirs(relative: str) -> list[Path]:
+    """Every place where the folder *relative* of the repository's data files can live, most specific first."""
     candidates: list[Path] = []
-    # 1. Source checkout / editable install: <repo>/src/mind_mem/ -> <repo>/skills/
+    # 1. Source checkout / editable install: <repo>/src/mind_mem/ -> <repo>/<relative>/
     pkg_dir = Path(__file__).resolve().parent
-    candidates.append(pkg_dir.parent.parent / "skills" / SKILL_NAME)
-    # 2. Installed wheel data files: <scheme data root>/share/mind-mem/skills/
+    candidates.append(pkg_dir.parent.parent / relative)
+    # 2. Installed wheel data files: <scheme data root>/share/mind-mem/<relative>/
     roots: list[str] = []
     for scheme in (None, f"{os.name}_user"):
         try:
@@ -49,13 +48,13 @@ def _candidate_dirs() -> list[Path]:
         if root in seen:
             continue
         seen.add(root)
-        candidates.append(Path(root) / _SHARE_SUBPATH)
+        candidates.append(Path(root) / "share" / "mind-mem" / relative)
     return candidates
 
 
 def bundled_skill_dir() -> Path | None:
     """Return the directory holding the bundled ``SKILL.md``, or ``None``."""
-    for cand in _candidate_dirs():
+    for cand in shipped_dirs(f"skills/{SKILL_NAME}"):
         if (cand / "SKILL.md").is_file() and (cand / "references").is_dir():
             return cand
     return None

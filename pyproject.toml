@@ -252,6 +252,9 @@ mind_mem = ["py.typed", "_integrity_manifest.json", "*.mind", "*.pyx", "*.sh", "
 # agent's skills directory. tests/test_skill_manual.py pins the contents.
 "share/mind-mem/skills/mind-mem" = ["skills/mind-mem/SKILL.md"]
 "share/mind-mem/skills/mind-mem/references" = ["skills/mind-mem/references/*.md"]
+# The gateway hook. `mm install-all` replaces an older copy in the folder of a
+# gateway with these files (mind_mem.gateway_hook).
+"share/mind-mem/hooks/openclaw/mind-mem" = ["hooks/openclaw/mind-mem/handler.js", "hooks/openclaw/mind-mem/HOOK.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

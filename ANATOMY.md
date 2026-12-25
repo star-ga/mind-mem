@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2278 | **Est. tokens:** ~6,126,718
-**Generated:** 2026-12-25 20:41 UTC
+**Files:** 2279 | **Est. tokens:** ~6,127,261
+**Generated:** 2026-12-25 20:46 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,572 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 336 | ~1,277,891 |
+| `src/mind_mem/` | 337 | ~1,278,434 |
 | `src/mind_mem/api/` | 5 | ~29,533 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -959,6 +959,7 @@
 - `field_audit.py` (~3103 tok, huge) — mind-mem Per-Field Mutation Audit — tracks individual field changes.
 - `file_share.py` (~891 tok, large) — # Copyright 2026 STARGA, Inc. — Apache-2.0 (see ../LICENSE).
 - `frame_fields.py` (~2172 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `gateway_hook.py` (~543 tok, large) — # Copyright 2026 STARGA, Inc.
 - `governance_bench.py` (~1898 tok, huge) — mind-mem Governance Benchmark Suite.
 - `governance_gate.py` (~23430 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `governance_raft.py` (~2474 tok, huge) — Raft-style consensus wrapper for governance writes (v4.0 prep).
