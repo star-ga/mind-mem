@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2335 | **Est. tokens:** ~6,202,871
-**Generated:** 2026-12-25 19:05 UTC
+**Files:** 2335 | **Est. tokens:** ~6,202,998
+**Generated:** 2026-12-25 19:31 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,954 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1214 | ~3,071,800 |
+| `tests/` | 1214 | ~3,071,927 |
 | `tests/fixtures/` | 9 | ~19,924 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1365,7 +1365,7 @@
 - `anon_http_harness.py` (~1497 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_applied_state.py` (~425 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_census_reason_fixtures.py` (~693 tok, large) — # Copyright 2026 STARGA, Inc.
-- `conftest.py` (~4733 tok, huge) — Shared test fixtures.
+- `conftest.py` (~4840 tok, huge) — Shared test fixtures.
 - `_create_only_callers.py` (~395 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_doctor_store.py` (~1801 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_door_walk.py` (~2176 tok, huge) — The call-graph walk that finds every staging and approval door of the package.
@@ -1969,7 +1969,7 @@
 - `test_importers_quarantine.py` (~6695 tok, huge) — Acceptance gate for import quarantine (``mind_mem.importers.quarantine``).
 - `test_inbox_archive_and_retry.py` (~960 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_inbox_create_lock.py` (~698 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_inbox_id_collision.py` (~1269 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_inbox_id_collision.py` (~1273 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_inbox.py` (~2729 tok, huge) — Tests for the v3.9 inbox folder ingestion."""
 - `test_index_cell_of_a_released_tombstone.py` (~1492 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_index_counts_with_releases.py` (~684 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1997,7 +1997,7 @@
 - `test_installed_program_in_client_config.py` (~562 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_install_script.py` (~918 tok, large) — # pip --user honours PYTHONUSERBASE on every platform; without it a
 - `test_install_script_writes.py` (~1092 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_install_unparseable_configs.py` (~2518 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_install_unparseable_configs.py` (~2534 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_integration.py` (~1386 tok, large) — Integration test: full mind-mem lifecycle init → capture → scan → recall."""
 - `test_integrity_manifest_refusals.py` (~1688 tok, huge) — An absent, incomplete or substituted manifest cannot satisfy strict mode."""
 - `test_intel_findings_fields.py` (~1466 tok, large) — # Copyright 2026 STARGA, Inc.
