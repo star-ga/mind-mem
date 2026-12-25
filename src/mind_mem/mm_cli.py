@@ -656,8 +656,8 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
     v3.8.13 — ``--with-embeddings`` adds an embedding-backfill pass after
     the row insert. Uses Ollama by default with mxbai-embed-large; the
     embedder model name comes from ``--embed-model`` (default
-    ``mxbai-embed-large``). Skipped silently when pgvector is missing
-    on the target.
+    ``mxbai-embed-large``). Every block gets its vector or none does; a
+    missing pgvector or a failed embedding is in the receipt and exits 1.
     """
     import datetime
     import time
@@ -754,20 +754,10 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         if not dst._has_vector:
             embed_errors.append({"id": "*", "error": "pgvector not available on target — skipped"})
         else:
-            embed_t0 = time.monotonic()
-            for b in with_id:
-                bid = str(b.get("_id"))
-                content = _extract_embed_text(b)
-                if not content:
-                    continue
-                try:
-                    vecs = _embed_via_ollama([content], model=args.embed_model)
-                    if not vecs:
-                        raise RuntimeError("embedder returned empty list")
-                    dst.backfill_embedding(bid, vecs[0])
-                    embedded += 1
-                except Exception as exc:
-                    embed_errors.append({"id": bid, "error": str(exc)[:200]})
+            from .vector_postgres_generation import backfill_vectors
+
+            embed_t0 = time.monotonic()  # every block gets its vector or none does, in one transaction
+            embedded, embed_errors = backfill_vectors(dst, with_id, _extract_embed_text, _embed_via_ollama, args.embed_model)
             duration += round(time.monotonic() - embed_t0, 2)
 
     # Verify via the existing pool — keeps connection counts honest and avoids a second psycopg.connect that would bypass the pool's
@@ -816,7 +806,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         json.dump(receipt, fh, indent=2)
     receipt["receipt_path"] = rec_path
     print(json.dumps(receipt, indent=2))
-    return 0 if not errors and not copied.conflicts and target_count >= written else 1
+    return 0 if not errors and not embed_errors and not copied.conflicts and target_count >= written else 1
 
 
 def _cmd_install(args: argparse.Namespace) -> int:

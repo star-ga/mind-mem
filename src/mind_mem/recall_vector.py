@@ -37,6 +37,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import hashlib
 import json
 import math
@@ -46,10 +47,12 @@ import sys
 import threading
 from datetime import date
 from typing import Any, Iterator, cast
+from uuid import uuid4
 
-from .corpus_registry import CORPUS_DIRS, discover_corpus_files
+from . import vector_sqlite_generation
+from .corpus_registry import discover_corpus_files
 from .enums import TaskStatus
-from .file_share import read_text, replace_file
+from .file_share import open_text, read_text, replace_file
 from .observability import get_logger, metrics, timed
 from .path_redact import config_value
 from .recall import (
@@ -65,6 +68,9 @@ from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 # Import helpers from recall.py
 from .storage.corpus_files import cli_door, start_reader
 from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
+from .vector_guard import guard_rebuild, live_local_blocks
+from .vector_postgres_generation import embed_store_query
+from .vector_provenance import IndexBuildError, VectorIndexStale, embed_all, producer_model, query_vector
 
 _log = get_logger("recall_vector")
 
@@ -82,9 +88,6 @@ _DEFAULT_EMBED_TIMEOUT_SECONDS = 8.0
 _EMBED_CB_THRESHOLD = 3
 _EMBED_CB_RECOVERY_S = 60.0
 _EMBED_CB_WINDOW_S = 60.0
-
-#: The most neighbours that one query of a ``vec0`` table may ask for.
-_VEC0_MAX_K = 4096
 
 #: The fields of a block that the recall filters read.
 _FILTER_FIELDS = ("Date", "Lifecycle", "EventId", "Maturity")
@@ -137,6 +140,9 @@ def canonical_local_index(
     dimension: int | None,
     blocks: list[dict[str, Any]],
     embeddings: list[list[float]],
+    *,
+    provider: str = "",
+    allowed: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the canonical local-index payload.
 
@@ -145,13 +151,18 @@ def canonical_local_index(
     current one; ``blocks`` and ``embeddings`` are positionally paired and the
     reader rejects the pair when the lengths disagree.
     """
-    return {
+    index = {
         "schema": LOCAL_INDEX_SCHEMA,
         "model": model,
         "dimension": dimension,
         "blocks": blocks,
         "embeddings": embeddings,
     }
+    if provider:
+        index["provider"] = provider
+    if allowed:
+        index["allowed"] = allowed
+    return index
 
 
 def local_index_file(workspace: str, index_path: str) -> str:
@@ -171,13 +182,20 @@ def save_local_index(workspace: str, index_path: str, index: dict[str, Any]) -> 
     """
     index_file = local_index_file(workspace, index_path)
     os.makedirs(os.path.dirname(index_file), exist_ok=True)
+    tmp_path = f"{index_file}.{uuid4().hex}.tmp"
     try:
-        with open(index_file, "w", encoding="utf-8") as f:
+        with open(tmp_path, "w", encoding="utf-8") as f:
             json.dump(index, f, indent=2)
+            f.flush()
+            os.fsync(f.fileno())
+        replace_file(tmp_path, index_file)  # a reader sees the old file or the new one, never a part
         _log.info("index_saved", path=index_file, blocks=len(index.get("blocks", [])))
     except OSError as e:
         _log.error("index_save_failed", path=index_file, error=str(e))
         raise
+    finally:
+        with contextlib.suppress(OSError):
+            os.remove(tmp_path)
 
 
 def is_canonical_local_index(payload: Any) -> bool:
@@ -272,7 +290,7 @@ def load_local_index(workspace: str, index_path: str) -> tuple[dict[str, Any] | 
         return None, "missing"
 
     try:
-        with open(index_file, encoding="utf-8") as f:
+        with open_text(index_file) as f:
             payload: Any = json.load(f)
     except (OSError, json.JSONDecodeError) as e:
         metrics.inc("vector_index_load_errors")
@@ -487,11 +505,11 @@ class VectorBackend(RecallBackend):
             );
         """)
 
-    def _get_cached_embedding(self, conn, block_id: str, content_hash: str) -> list[float] | None:
-        """Look up cached embedding. Returns None on miss."""
+    def _get_cached_embedding(self, conn, block_id: str, content_hash: str, key: str = "") -> list[float] | None:
+        """Look up the cached embedding of the model *key* (default: ``model_name``). None on miss."""
         row = conn.execute(
             "SELECT embedding, dimension FROM embedding_cache WHERE block_id = ? AND content_hash = ? AND model_name = ?",
-            (block_id, content_hash, self.model_name),
+            (block_id, content_hash, key or self.model_name),
         ).fetchone()
         if row is None:
             return None
@@ -501,13 +519,13 @@ class VectorBackend(RecallBackend):
         except struct.error:
             return None
 
-    def _cache_embedding(self, conn, block_id: str, content_hash: str, embedding: list[float]) -> None:
+    def _cache_embedding(self, conn, block_id: str, content_hash: str, embedding: list[float], key: str = "") -> None:
         """Store embedding in cache (upsert)."""
         dim = len(embedding)
         blob = self._serialize_embedding(embedding)
         conn.execute(
             "INSERT OR REPLACE INTO embedding_cache (block_id, content_hash, model_name, dimension, embedding) VALUES (?, ?, ?, ?, ?)",
-            (block_id, content_hash, self.model_name, dim, blob),
+            (block_id, content_hash, key or self.model_name, dim, blob),
         )
 
     def _invalidate_cache_for_model(self, conn, model_name: str) -> int:
@@ -831,7 +849,9 @@ class VectorBackend(RecallBackend):
         def _try(provider: str, fn) -> list[list[float]] | None:
             breaker = self._provider_breaker(provider)
             try:
-                return cast("list[list[float]] | None", breaker.guarded_call(fn, texts))
+                vectors = cast("list[list[float]] | None", breaker.guarded_call(fn, texts))
+                self._producer = provider  # which model these vectors are of
+                return vectors
             except CircuitOpenError as exc:
                 # Breaker OPEN: skip this provider without hitting it, but
                 # say so — a short-circuited leg is a degradation, mark it.
@@ -911,7 +931,9 @@ class VectorBackend(RecallBackend):
         previous = self._st_cache_only
         self._st_cache_only = True
         try:
-            return self.embed(texts)
+            vectors = self.embed(texts)
+            self._producer = "sentence-transformers"
+            return vectors
         except OSError as exc:
             if "/" not in self.model_name and "is not a valid model identifier" in str(exc):
                 raise EmbeddingProvidersExhausted(
@@ -982,224 +1004,14 @@ class VectorBackend(RecallBackend):
         conn.enable_load_extension(False)
         return conn
 
-    def _init_vec_table(self, conn, dimension: int) -> None:
-        """Create vec0 virtual table if it doesn't exist.
-
-        Args:
-            conn: Connection with sqlite-vec loaded
-            dimension: Embedding dimension (e.g. 384 for bge-small)
-        """
-        if not isinstance(dimension, int) or not (1 <= dimension <= 65536):
-            raise ValueError(f"Invalid embedding dimension: {dimension}")
-        conn.execute(f"""
-            CREATE VIRTUAL TABLE IF NOT EXISTS vec_blocks USING vec0(
-                block_id TEXT PRIMARY KEY,
-                embedding FLOAT[{dimension}]
-            )
-        """)
-        conn.commit()
-
-    def _index_sqlite_vec(self, workspace: str, blocks: list[dict], texts: list[str]) -> None:
-        """Build sqlite-vec index with embedding cache for incremental updates.
-
-        Uses embedding_cache table to skip re-embedding unchanged blocks.
-        Only embeds new or modified blocks, reuses cached embeddings for the rest.
-
-        Args:
-            workspace: Workspace root path
-            blocks: Block metadata list
-            texts: Searchable text for each block
-        """
-        import sqlite_vec
-
+    def _index_sqlite_vec(self, workspace: str, blocks: list[dict], texts: list[str], allow_lesser: bool = False) -> None:
+        """Build the sqlite-vec index beside the live one and switch: :mod:`mind_mem.vector_sqlite_generation`."""
         _log.info("sqlite_vec_indexing_start", count=len(texts))
-
-        conn = self._connect_sqlite_vec(workspace)
-        try:
-            self._ensure_cache_tables(conn)
-
-            # Check for model/dimension mismatch — force full rebuild if changed
-            model_match = self._check_dimension_match(conn)
-            if not model_match:
-                _log.info("vec_model_changed_invalidating_cache", model=self.model_name)
-                self._invalidate_cache_for_model(conn, self.model_name)
-                conn.execute("DROP TABLE IF EXISTS vec_blocks")
-                conn.commit()
-
-            # Compute content hashes and check cache
-            cache_hits = 0
-            cache_misses = 0
-            to_embed_indices: list[int] = []
-            to_embed_texts: list[str] = []
-            embeddings: list[list[float] | None] = [None] * len(texts)
-
-            for i, (block, text) in enumerate(zip(blocks, texts)):
-                bid = block["_id"]
-                chash = self._content_hash(text)
-                cached = self._get_cached_embedding(conn, bid, chash)
-                if cached is not None:
-                    embeddings[i] = cached
-                    cache_hits += 1
-                else:
-                    to_embed_indices.append(i)
-                    to_embed_texts.append(text)
-                    cache_misses += 1
-
-            _log.info("embedding_cache_stats", hits=cache_hits, misses=cache_misses, total=len(texts))
-
-            # Embed only the cache misses
-            if to_embed_texts:
-                new_embeddings = self._embed_for_provider(to_embed_texts)
-                if not new_embeddings:
-                    _log.error("sqlite_vec_no_embeddings")
-                    return
-                for idx, emb in zip(to_embed_indices, new_embeddings):
-                    embeddings[idx] = emb
-                    # Store in cache
-                    bid = blocks[idx]["_id"]
-                    chash = self._content_hash(texts[idx])
-                    self._cache_embedding(conn, bid, chash, emb)
-
-            # Verify all embeddings were filled
-            if any(e is None for e in embeddings):
-                _log.error("sqlite_vec_incomplete_embeddings")
-                return
-
-            filled_embeddings: list[list[float]] = [e for e in embeddings if e is not None]
-            dim = len(filled_embeddings[0])
-            if self.dimension is None:
-                self.dimension = dim
-
-            # Rebuild vec_blocks table (sqlite-vec doesn't support UPDATE well)
-            conn.execute("DROP TABLE IF EXISTS vec_blocks")
-            self._init_vec_table(conn, dim)
-            for block, emb in zip(blocks, filled_embeddings):
-                conn.execute(
-                    "INSERT INTO vec_blocks(block_id, embedding) VALUES (?, ?)",
-                    (block["_id"], sqlite_vec.serialize_float32(emb)),
-                )
-
-            # Write metadata for dimension mismatch detection
-            from datetime import datetime
-
-            self._set_vec_meta(conn, "model_name", self.model_name)
-            self._set_vec_meta(conn, "dimension", str(dim))
-            self._set_vec_meta(conn, "built_at", datetime.now().isoformat())
-            self._set_vec_meta(conn, "block_count", str(len(blocks)))
-
-            conn.commit()
-            _log.info(
-                "sqlite_vec_indexed",
-                blocks=len(blocks),
-                dimension=dim,
-                cache_hits=cache_hits,
-                cache_misses=cache_misses,
-            )
-        finally:
-            conn.close()
-
-        # Cache block metadata to a companion JSON (for search result enrichment)
-        meta_path = os.path.join(workspace, ".mind-mem-index", "vec_meta.json")
-        meta = {b["_id"]: b for b in blocks}
-        tmp_path = meta_path + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(meta, f)
-        replace_file(tmp_path, meta_path)
-
-    @staticmethod
-    def _nearest(conn: Any, query_bytes: bytes, count: int) -> list[tuple[str, float]]:
-        """The *count* nearest ``(block_id, distance)`` rows; above the bound of the index, by a plain scan."""
-        if count <= _VEC0_MAX_K:
-            sql = "SELECT block_id, distance FROM vec_blocks WHERE embedding MATCH ? AND k = ? ORDER BY distance"
-        else:
-            sql = "SELECT block_id, vec_distance_L2(embedding, ?) AS distance FROM vec_blocks ORDER BY distance LIMIT ?"
-        return list(conn.execute(sql, (query_bytes, count)).fetchall())
+        vector_sqlite_generation.build(self, workspace, blocks, texts, allow_lesser=allow_lesser)
 
     def _search_sqlite_vec(self, workspace: str, query: str, limit: int, active_only: bool) -> list[dict]:
-        """ANN search via sqlite-vec vec0 table.
-
-        Args:
-            workspace: Workspace root path
-            query: Query text
-            limit: Max results
-            active_only: Filter to active blocks only
-
-        Returns:
-            Ranked list of result dicts
-        """
-        import sqlite_vec
-
-        # Check for dimension mismatch before search
-        try:
-            check_conn = self._connect_sqlite_vec(workspace, readonly=True)
-            self._ensure_cache_tables(check_conn)
-            if not self._check_dimension_match(check_conn):
-                _log.warning(
-                    "vec_search_dimension_mismatch",
-                    msg="Index was built with different model — results may be inaccurate. Run reindex.",
-                )
-            check_conn.close()
-        except Exception as exc:
-            _log.debug("vec_metadata_check_skipped", error=str(exc))  # non-fatal; don't block search
-
-        # Embed query
-        query_emb = self._embed_for_provider([query])[0]
-        query_bytes = sqlite_vec.serialize_float32(query_emb)
-
-        # Load block metadata
-        meta_path = os.path.join(workspace, ".mind-mem-index", "vec_meta.json")
-        meta: dict = {}
-        if os.path.isfile(meta_path):
-            try:
-                meta = json.loads(read_text(meta_path))
-            except (OSError, json.JSONDecodeError):
-                pass
-
-        conn = self._connect_sqlite_vec(workspace, readonly=True)
-        try:
-            # Audit R-8: adaptive overfetch. The previous fixed ×3
-            # under-fetched when the active-block ratio in meta was
-            # low — callers asking for limit=10 with a corpus that's
-            # 80% inactive got only 6 active hits back, silently
-            # truncating recall. We now look up the active ratio from
-            # meta and overfetch by ceil(limit / max(ratio, 0.1)),
-            # clamped to a sane upper bound to avoid an O(N) scan.
-            if active_only:
-                total = len(meta) or 1
-                active = sum(1 for v in meta.values() if v.get("status") == "active") or 0
-                ratio = max(active / total, 0.1) if active else 0.1
-                fetch_limit = min(int(limit / ratio) + limit, max(limit * 10, 200), max(limit, _VEC0_MAX_K))
-            else:
-                fetch_limit = limit
-            rows = self._nearest(conn, query_bytes, fetch_limit)
-            if active_only and len(rows) >= fetch_limit:
-                held = sum(1 for block_id, _ in rows if meta.get(block_id, {}).get("status") == "active")
-                if held < limit:  # inactive rows took the places: read the whole ranking
-                    rows = self._nearest(conn, query_bytes, sys.maxsize)
-        finally:
-            conn.close()
-
-        results = []
-        for block_id, distance in rows:
-            block = meta.get(block_id, {})
-            status = block.get("status", "")
-            if active_only and status != "active":
-                continue
-            # Convert cosine distance (0=identical, 2=opposite) to similarity score
-            score = round(1.0 - distance / 2.0, 4)
-            results.append(
-                {
-                    "_id": block_id,
-                    "type": block.get("type", "unknown"),
-                    "score": score,
-                    "excerpt": block.get("excerpt", ""),
-                    "file": block.get("file", "?"),
-                    "line": block.get("line", 0),
-                    "status": status,
-                }
-            )
-
-        return results[:limit]
+        """ANN search via sqlite-vec: :func:`mind_mem.vector_sqlite_generation.search`."""
+        return vector_sqlite_generation.search(self, workspace, query, limit, active_only)
 
     def _get_index_path(self, workspace: str) -> str:
         """Get full path to local index file."""
@@ -1242,11 +1054,17 @@ class VectorBackend(RecallBackend):
         """
         save_local_index(workspace, self.index_path, index)
 
-    def index(self, workspace: str):
+    def index(self, workspace: str, allow_lesser: bool = False):
         """Build or rebuild vector index from workspace files.
+
+        The live index is replaced only by a complete one.
 
         Args:
             workspace: Path to workspace root
+            allow_lesser: Replace the live index even with fewer covered blocks or with a fallback model.
+
+        Raises:
+            IndexBuildError: the new index is not built; the live one is unchanged.
         """
         read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
         _log.info("indexing_start", workspace=workspace, provider=self.provider)
@@ -1259,6 +1077,7 @@ class VectorBackend(RecallBackend):
             # alone left an unnamed corpus-directory file readable by
             # ``get_by_id`` and absent from every vector hit.
             all_blocks = []
+            unread = 0
             for label, rel_path in discover_corpus_files(workspace):
                 path = os.path.join(workspace, rel_path)
                 if not os.path.isfile(path):
@@ -1270,6 +1089,7 @@ class VectorBackend(RecallBackend):
                     _log.debug("corpus_file_parsed", file=rel_path, blocks=len(blocks))
                 except (OSError, UnicodeDecodeError, ValueError) as e:
                     _log.warning("corpus_parse_error", file=rel_path, error=str(e))
+                    unread += 1
                     continue
 
                 for b in blocks:
@@ -1278,6 +1098,8 @@ class VectorBackend(RecallBackend):
                     all_blocks.append(b)
 
             if not all_blocks:
+                if unread:
+                    raise IndexBuildError(f"no block was read and {unread} corpus files cannot be parsed; the old index is kept")
                 _log.warning("no_blocks_found", workspace=workspace)
                 return
 
@@ -1316,7 +1138,7 @@ class VectorBackend(RecallBackend):
             # sqlite-vec: local ONNX embeddings stored in recall.db
             if self.provider == "sqlite_vec":
                 _log.info("sqlite_vec_indexing", count=len(texts))
-                self._index_sqlite_vec(workspace, block_metadata, texts)
+                self._index_sqlite_vec(workspace, block_metadata, texts, allow_lesser)
                 metrics.inc("index_builds")
                 _log.info("indexing_complete", blocks=len(texts), provider=self.provider)
                 return
@@ -1358,11 +1180,8 @@ class VectorBackend(RecallBackend):
             # routing through it means llama_cpp indexing finally gets the
             # circuit breaker, the logged fall-through and the rest of the
             # chain that every other embedding site has always had.
-            embeddings = self._embed_for_provider(texts)
-
-            if not embeddings:
-                _log.error("embedding_generation_failed")
-                return
+            # All or nothing: a failed or partial answer raises here, before anything is written.
+            embeddings, _provider = embed_all(self, self._embed_for_provider, texts)
 
             # Auto-detect dimension if not set
             if self.dimension is None:
@@ -1371,7 +1190,7 @@ class VectorBackend(RecallBackend):
 
             # Build index based on provider (llama_cpp uses local JSON storage)
             if self.provider in ("local", "llama_cpp"):
-                self._index_local(workspace, block_metadata, embeddings)
+                self._index_local(workspace, block_metadata, embeddings, allow_lesser)
             elif self.provider == "qdrant":
                 self._index_qdrant(workspace, block_metadata, embeddings)
             else:
@@ -1380,15 +1199,28 @@ class VectorBackend(RecallBackend):
             metrics.inc("index_builds")
             _log.info("indexing_complete", blocks=len(texts), provider=self.provider)
 
-    def _index_local(self, workspace: str, blocks: list[dict], embeddings: list[list[float]]):
-        """Build local JSON index.
+    def _index_local(self, workspace: str, blocks: list[dict], embeddings: list[list[float]], allow_lesser: bool = False):
+        """Replace the local JSON index, unless the new one is less than the live one.
 
         Args:
             workspace: Workspace path
             blocks: List of block metadata dicts
             embeddings: List of embedding vectors
+            allow_lesser: See :meth:`index`.
         """
-        self._save_local_index(workspace, canonical_local_index(self.model_name, self.dimension, blocks, embeddings))
+        provider = getattr(self, "_producer", "")
+        choice = guard_rebuild(
+            self,
+            workspace,
+            old=live_local_blocks(self._load_local_index(workspace)),
+            new_ids=[b["_id"] for b in blocks],
+            provider=provider,
+            allow_lesser=allow_lesser,
+        )
+        model = producer_model(self, provider) if provider else self.model_name
+        dimension = len(embeddings[0]) if embeddings else self.dimension
+        index = canonical_local_index(model, dimension, blocks, embeddings, provider=provider, allowed=choice)
+        self._save_local_index(workspace, index)
 
     def _index_qdrant(self, workspace: str, blocks: list[dict], embeddings: list[list[float]]):
         """Build Qdrant vector index.
@@ -1651,18 +1483,16 @@ class VectorBackend(RecallBackend):
         circuit breaker) and delegate to ``PostgresBlockStore.vector_search``,
         returning hits in the standard recall shape via ``_pg_block_to_hit``.
 
+        Raises ``VectorIndexStale`` when the stored vectors are of another model.
+
         Previously ``provider == "postgres"`` fell through to
         ``raise ValueError("Unknown provider: postgres")``, which
         ``search_batch`` swallowed to ``[]`` — so the HybridBackend/MCP RRF
         path fused BM25 *alone* on every Postgres query while reporting a
         hybrid backend (audit finding 1a). Returns ``[]`` (honest BM25-only
         on the caller's side) when the embedder is unavailable or no block is
-        embedded yet — it never raises.
+        embedded yet.
         """
-        emb = self._embed_for_provider([query])
-        if not emb or not emb[0]:
-            _log.warning("pg_vector_search_embed_unavailable_bm25_only", query=query)
-            return []
         from ._recall_core import _pg_block_to_hit
         from .storage import get_block_store
 
@@ -1673,8 +1503,12 @@ class VectorBackend(RecallBackend):
         if not hasattr(store, "vector_search"):
             _log.warning("pg_vector_search_unsupported_store", store=type(store).__name__)
             return []
+        emb = embed_store_query(self, store, query)
+        if not emb:
+            _log.warning("pg_vector_search_embed_unavailable_bm25_only", query=query)
+            return []
         pushed = {} if conditions is None else {"conditions": conditions}
-        blocks = store.vector_search(list(emb[0]), limit=limit, **pushed)
+        blocks = store.vector_search(emb, limit=limit, **pushed)
         return [_pg_block_to_hit(block, block.get("_score", 0.0)) for block in blocks]
 
     def _search_local(
@@ -1724,11 +1558,13 @@ class VectorBackend(RecallBackend):
             _log.error("index_mismatch", blocks=len(blocks), embeddings=len(embeddings))
             return []
 
-        # Generate query embedding
-        if self.provider == "llama_cpp":
-            query_emb = self.embed_llama_cpp([query])[0]
-        else:
-            query_emb = self.embed([query])[0]
+        # Embed the query with the model that made the index (VectorIndexStale when that is not possible).
+        def _unrecorded(text: str) -> list[float]:
+            if self.provider == "llama_cpp":
+                return self.embed_llama_cpp([text])[0]
+            return self.embed([text])[0]
+
+        query_emb = query_vector(self, query, index, _unrecorded)
 
         # Compute similarity scores
         results = []
@@ -1966,6 +1802,9 @@ def search_batch(
     Returns:
         List of result dicts (same format as VectorBackend.search).
         Returns empty list on any error (e.g. sentence-transformers missing).
+
+    Raises:
+        VectorIndexStale: the index was made by another model than the query can be embedded with.
     """
     if not query or not query.strip():
         return []
@@ -1993,6 +1832,9 @@ def search_batch(
     except ImportError:
         _log.info("search_batch_unavailable", reason="sentence-transformers not installed")
         return []
+    except VectorIndexStale:
+        metrics.inc("vector_search_errors")
+        raise  # the leg did not run: the caller reports it as degraded
     except Exception as e:
         metrics.inc("vector_search_errors")
         _log.error("search_batch_failed", error=str(e), error_type=type(e).__name__)
@@ -2133,20 +1975,23 @@ def _pq_train_sample() -> int:
         return _PQ_DEFAULT_TRAIN_SAMPLE
 
 
-def rebuild_index(workspace: str) -> int:
+def rebuild_index(workspace: str, allow_lesser: bool = False) -> int:
     """Rebuild vector index for all blocks in the workspace.
 
     Parses all block files, generates embeddings, and writes them to the
-    local vector index.
+    local vector index; with the sqlite_vec provider it also rebuilds the
+    index that recall serves from.
 
     Args:
         workspace: Workspace root path.
+        allow_lesser: See :meth:`VectorBackend.index`.
 
     Returns:
         Number of blocks indexed.
 
     Raises:
         ImportError: If sentence-transformers is not installed.
+        IndexBuildError: the new index is not built; the live one is unchanged.
     """
     config_path = os.path.join(workspace, "mind-mem.json")
     config: dict = {}
@@ -2162,22 +2007,20 @@ def rebuild_index(workspace: str) -> int:
     _parse = start_reader(workspace)  # a failed encrypted start refuses before any read
 
     parsed: list[dict] = []
-    for subdir in CORPUS_DIRS:
-        d = os.path.join(workspace, subdir)
-        if not os.path.isdir(d):
+    for _label, rel_path in discover_corpus_files(workspace):  # the files that index() covers
+        path = os.path.join(workspace, rel_path)
+        if not os.path.isfile(path):
             continue
-        for fn in sorted(os.listdir(d)):
-            if fn.endswith(".md"):
-                try:
-                    in_file = _parse(os.path.join(d, fn))
-                except Exception as exc:
-                    _log.debug("corpus_file_parse_skipped", error=str(exc))
-                    continue
-                for b in in_file:
-                    # The canonical index carries the block's origin; without
-                    # it every hit from this path reported file "?".
-                    b["_source_file"] = os.path.join(subdir, fn)
-                parsed.extend(in_file)
+        try:
+            in_file = _parse(path)
+        except Exception as exc:
+            _log.warning("corpus_file_parse_skipped", file=rel_path, error=str(exc))
+            continue
+        for b in in_file:
+            # The canonical index carries the block's origin; without
+            # it every hit from this path reported file "?".
+            b["_source_file"] = rel_path
+        parsed.extend(in_file)
 
     # ADMISSION. This loop parsed the corpus off disk with no status filter at
     # all, so a quarantined or pending block went straight into the vector
@@ -2206,14 +2049,14 @@ def rebuild_index(workspace: str) -> int:
     texts = []
     for b in blocks:
         text = b.get("Statement", b.get("Description", b.get("Subject", "")))
-        texts.append(str(text))
+        texts.append(str(text or extract_text(b) or b.get("_id", "?")))
 
     # Audit R-7: route through _embed_for_provider so configured
     # provider preference + circuit breaker + fallback chain are
     # honored. The old `backend.model.encode(...)` bypass quietly
     # used sentence-transformers regardless of the operator's
     # ``embedder`` config and ignored circuit-broken providers.
-    raw_embeddings = backend._embed_for_provider(texts)
+    raw_embeddings, provider = embed_all(backend, backend._embed_for_provider, texts)
 
     # Write to local index THROUGH THE SINGLE WRITER.
     #
@@ -2231,11 +2074,6 @@ def rebuild_index(workspace: str) -> int:
     block_meta: list[dict[str, Any]] = []
     embeddings: list[list[float]] = []
     for i, b in enumerate(blocks):
-        emb = raw_embeddings[i]
-        # _embed_for_provider returns list[list[float]]; some backends
-        # may produce numpy arrays so we coerce defensively.
-        if hasattr(emb, "tolist"):
-            emb = emb.tolist()
         bid = str(b.get("_id", f"block_{i}"))
         block_meta.append(
             {
@@ -2251,20 +2089,26 @@ def rebuild_index(workspace: str) -> int:
                 "text": texts[i],
             }
         )
-        embeddings.append(list(emb))
+        embeddings.append(raw_embeddings[i])
 
     # ``getattr``: the writer must not require anything of the producer beyond
     # the index location, or a producer that cannot satisfy it becomes the
     # second writer all over again.
-    dimension = getattr(backend, "dimension", None)
-    if dimension is None and embeddings:
-        dimension = len(embeddings[0])
+    index_path = getattr(backend, "index_path", ".mind-mem-vectors")
+    if getattr(backend, "provider", "") == "sqlite_vec":
+        backend.index(workspace, allow_lesser)  # recall serves from recall.db, not from the file below
 
-    save_local_index(
+    choice = guard_rebuild(
+        backend,
         workspace,
-        getattr(backend, "index_path", ".mind-mem-vectors"),
-        canonical_local_index(getattr(backend, "model_name", None), dimension, block_meta, embeddings),
+        old=live_local_blocks(load_local_index(workspace, index_path)[0]),
+        new_ids=[meta["_id"] for meta in block_meta],
+        provider=provider,
+        allow_lesser=allow_lesser,
     )
+    model = producer_model(backend, provider) if provider else getattr(backend, "model_name", None)
+    index = canonical_local_index(model, len(embeddings[0]), block_meta, embeddings, provider=provider, allowed=choice)
+    save_local_index(workspace, index_path, index)
 
     # v4.pq (default OFF): compress the same vectors into 1 byte per
     # subvector position in the v4 side store. One flag read, here, after
@@ -2312,7 +2156,7 @@ def main():
     parser.add_argument("--limit", "-l", type=int, default=10, help="Max results")
     parser.add_argument("--active-only", action="store_true", help="Only search active blocks")
     parser.add_argument("--json", action="store_true", help="Output as JSON")
-    parser.add_argument("--force", action="store_true", help="Force reindex")
+    parser.add_argument("--force", action="store_true", help="With --index: accept fewer covered blocks or a fallback model")
     args = parser.parse_args()
 
     # The shared resolver, as in _recall_core.main (--workspace > $MIND_MEM_WORKSPACE > nearest mind-mem.json upward > cwd).
@@ -2341,7 +2185,7 @@ def main():
         # Index mode
         if args.index:
             try:
-                backend.index(workspace)
+                backend.index(workspace, allow_lesser=args.force)
                 print(f"Index built successfully at {backend._get_index_path(workspace)}")
             except Exception as e:
                 print(f"recall_vector: indexing failed: {e}", file=sys.stderr)

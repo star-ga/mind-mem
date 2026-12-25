@@ -32,10 +32,12 @@ from mind_mem import (
     memory_index,
     model_gate,
     online_trainer,
+    recall_vector,
     self_update,
     spec_binding,
     undo_journal,
     usage_meter,
+    vector_sqlite_generation,
     wal_legacy,
     write_ahead_log,
 )
@@ -158,6 +160,17 @@ def _w_config_set(ws):
 
     path = _put(os.path.join(ws, "mind-mem.json"), {"recall": {"limit": 1}})
     return path, lambda: config_set(path, "recall.limit", 7), lambda: json.loads(_text(path))["recall"]["limit"] == 7
+
+
+def _w_vector_index(ws):
+    path = _put(os.path.join(ws, ".mind-mem-vectors", "index.json"), {})
+    write = lambda: recall_vector.save_local_index(ws, ".mind-mem-vectors", {"blocks": [RECORD]})  # noqa: E731
+    return path, write, lambda: json.loads(_text(path))["blocks"] == [RECORD]
+
+
+def _w_vector_meta(ws):
+    path = _put(os.path.join(ws, ".mind-mem-index", "vec_meta.json"), {})
+    return path, lambda: vector_sqlite_generation._write_meta(path, {"n": 1}), lambda: json.loads(_text(path)) == {"n": 1}
 
 
 WRITERS: list[Callable] = [value for name, value in sorted(globals().items()) if name.startswith("_w_")]
@@ -305,7 +318,8 @@ SHARED = {
     "model_gate.py::_atomic_write_json",
     "online_trainer.py::_write_cursor",
     "proposal_sink.py::write_proposal_status",
-    "recall_vector.py::VectorBackend._index_sqlite_vec",
+    "recall_vector.py::save_local_index",
+    "vector_sqlite_generation.py::_write_meta",
     "restore_files.py::write_file",
     "restore_plan.py::RestorePlan.move_aside",  # the file that moves away can have a reader; its target is new
     "self_update.py::_write_state",

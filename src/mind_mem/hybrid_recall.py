@@ -2326,7 +2326,7 @@ class HybridBackend:
             raise VectorLegError("import_failed") from exc
         except Exception as exc:
             _log.error("vector_search_failed", error=str(exc))
-            raise VectorLegError("error") from exc
+            raise VectorLegError(getattr(exc, "leg_reason", "error")) from exc
 
     # -- factory ------------------------------------------------------------
 

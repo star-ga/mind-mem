@@ -101,7 +101,7 @@ def _write_canonical(backend, workspace: str) -> None:
     backend._save_local_index(
         workspace,
         canonical_local_index(
-            "test-model",
+            backend.model_name,  # an index of another model than the configured one is refused at query time
             2,
             [
                 {
@@ -211,7 +211,7 @@ class TestCanonicalShapeServes:
         backend = _backend()
         _write_canonical(backend, ws)
         on_disk = json.loads(Path(backend._get_index_path(ws)).read_text(encoding="utf-8"))
-        assert on_disk["model"] == "test-model"
+        assert on_disk["model"] == backend.model_name
         assert on_disk["dimension"] == 2
         assert on_disk["schema"] == "mind-mem/local-vector-index@1"
 

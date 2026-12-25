@@ -545,7 +545,7 @@ class PostgresRecallBackend(RecallBackend):
         if conditions is not None:
             pushed = {"conditions": conditions, "candidate_pool": max(self._POOL, limit)}
         if recall_cfg.get("vector_enabled"):
-            emb = self._embed_query(query, recall_cfg)
+            emb = self._embed_query(query, recall_cfg, store)
             if emb:
                 try:
                     rrf_k = int(recall_cfg.get("rrf_k", 60) or 60)
@@ -573,7 +573,7 @@ class PostgresRecallBackend(RecallBackend):
         return bm25_hits
 
     @staticmethod
-    def _embed_query(query: str, recall_cfg: dict[str, Any]) -> list[float] | None:
+    def _embed_query(query: str, recall_cfg: dict[str, Any], store: Any) -> list[float] | None:
         """Embed one query string for the pgvector leg (bounded, fail-fast).
 
         Returns ``None`` (→ BM25-only) on any error or if the embedder is
@@ -591,10 +591,9 @@ class PostgresRecallBackend(RecallBackend):
         """
         try:
             from .recall_vector import VectorBackend
+            from .vector_postgres_generation import embed_store_query
 
-            vecs = VectorBackend(recall_cfg)._embed_for_provider([query])
-            if vecs and vecs[0]:
-                return list(vecs[0])
+            return embed_store_query(VectorBackend(recall_cfg), store, query)  # the model of the stored vectors
         except Exception as exc:
             _log.warning("pg_query_embed_failed_fallback_bm25", error=str(exc))
         return None
