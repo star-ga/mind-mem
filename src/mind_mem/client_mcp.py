@@ -22,6 +22,7 @@ from __future__ import annotations
 import json
 import os
 import sys
+from importlib.metadata import PackageNotFoundError, distribution
 from typing import Any
 
 from mind_mem.client_config_io import UnsafeConfigError, atomic_write_text, read_json_object, read_text_file, write_config
@@ -55,13 +56,34 @@ def _mcp_server_path() -> str:
     return "mcp_server.py"  # fallback -- caller must ensure PATH
 
 
+def _installed_program() -> str:
+    """The ``mind-mem-mcp`` program of the installation that holds this module, or ``""`` (a source checkout)."""
+    try:
+        files = distribution("mind-mem").files or []
+    except PackageNotFoundError:
+        return ""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "__init__.py")
+    if not any(f.as_posix() == "mind_mem/__init__.py" and _same_file(str(f.locate()), here) for f in files):
+        return ""
+    found = [os.path.abspath(str(f.locate())) for f in files if f.name in ("mind-mem-mcp", "mind-mem-mcp.exe")]
+    return next((path for path in found if os.path.isfile(path)), "")
+
+
+def _same_file(a: str, b: str) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 def mcp_server_spec(workspace: str) -> dict[str, Any]:
     """Canonical MCP-server invocation record: ``{command, args, env}``.
 
     ``MIND_MEM_MCP_COMMAND``, the absolute path of an installed ``mind-mem-mcp``, takes the place of this interpreter
-    and the launcher script; ``install.sh`` sets it to the program that it checked.
+    and the launcher script; ``install.sh`` sets it to the program that it checked. Without it an installed package
+    names its own ``mind-mem-mcp``, and only a source checkout names the launcher script.
     """
-    command = os.environ.get("MIND_MEM_MCP_COMMAND", "")
+    command = os.environ.get("MIND_MEM_MCP_COMMAND", "") or ("" if os.environ.get("MIND_MEM_MCP_SERVER") else _installed_program())
     if os.path.isabs(command) and os.path.isfile(command):
         return {"command": command, "args": [], "env": {"MIND_MEM_WORKSPACE": workspace}}
     return {

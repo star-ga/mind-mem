@@ -3116,6 +3116,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     completed and every check after it passes, else 1. `failed_checks` in
     the report names what failed.
 
+    --repair-served-ledger: a last row that a power failure cut stops the
+    served ledger. Move that row and its seal into a folder beside the
+    ledger, so that recording goes on. Any other damage is refused, exit 1.
+
     --migrate-recall-log: add the v2-schema columns (`intent_type`,
     `stage_counts`) to the SQLite `retrieval_log` table for
     workspaces created before 2026-04 where the auto-migrate fired
@@ -3181,6 +3185,21 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
             sq.close()
         except Exception as exc:
             report["sqlite_count_error"] = str(exc)
+
+    ledger_failed = False
+    if getattr(args, "repair_served_ledger", False):
+        from .served_ledger_tail import repair_cut_row
+
+        try:
+            done = repair_cut_row(ws)
+            ledger_failed = not done["chain_ok"]
+            report["actions"].append({"repair_served_ledger": done})
+        except (OSError, ValueError) as exc:
+            ledger_failed = True
+            report["actions"].append({"repair_served_ledger": {"refused": str(exc)}})
+    from .served_ledger_tail import tail_state
+
+    report["served_ledger"] = tail_state(ws)
 
     # Parity is a Postgres-vs-cache question. On the markdown/SQLite
     # default there is no second store to disagree with, and diffing
@@ -3318,10 +3337,12 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     # The rebuild completed and every later check passes, or the exit status is 1. ``--migrate-recall-log`` alone repairs
     # another table, so it exits 0 as before.
     failed = failed_checks(report, rebuild_failed=rebuild_failed)
+    if ledger_failed:
+        failed = [*failed, "repair_served_ledger"]
     if failed:
         report["failed_checks"] = failed
     print(json.dumps(report, indent=2, default=str))
-    return 1 if failed and (args.rebuild_cache or not args.migrate_recall_log) else 0
+    return 1 if ledger_failed or (failed and (args.rebuild_cache or not args.migrate_recall_log)) else 0
 
 
 def _cmd_token_rotate(args: argparse.Namespace) -> int:
@@ -4822,6 +4843,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--migrate-recall-log",
         action="store_true",
         help="Add v2-schema columns (intent_type, stage_counts) to the SQLite retrieval_log.",
+    )
+    p_doctor.add_argument(
+        "--repair-served-ledger",
+        action="store_true",
+        help="Move a last row that a power failure cut out of the served ledger into a folder beside it, so that recording goes on.",
     )
     p_doctor.set_defaults(func=_cmd_doctor)
 

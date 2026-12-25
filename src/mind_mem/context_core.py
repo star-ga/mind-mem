@@ -312,7 +312,7 @@ def load_core(
         raise CoreLoadError(f"cannot open core archive: {exc}") from exc
 
     try:
-        members = []
+        members: list[tarfile.TarInfo] = []
         for info in tf:  # each size is checked before the bytes behind it are unpacked
             if info.size > max_entry_bytes:
                 raise CoreLoadError(f"core entry {info.name!r} exceeds {max_entry_bytes} bytes ({info.size})")

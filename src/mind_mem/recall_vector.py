@@ -151,7 +151,7 @@ def canonical_local_index(
     current one; ``blocks`` and ``embeddings`` are positionally paired and the
     reader rejects the pair when the lengths disagree.
     """
-    index = {
+    index: dict[str, Any] = {
         "schema": LOCAL_INDEX_SCHEMA,
         "model": model,
         "dimension": dimension,

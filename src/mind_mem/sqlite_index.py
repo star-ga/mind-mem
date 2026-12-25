@@ -705,6 +705,10 @@ def _get_changed_files(
     # Namespace corpora (shared/, agents/<id>/, declared custom) after the
     # root, so the root corpus is checked exactly as before.
     discovered = discover_corpus_files(ws) + _namespace_corpus_files(ws)
+    # A read-only caller sees the table of an earlier version before a build adds the columns: every file counts as changed.
+    held = {row[1] for row in conn.execute("PRAGMA table_info(file_state)")}
+    if not {"mtime_ns", "ctime_ns", "ino", "observed_ns"} <= held:
+        return [(label, rel_path) for label, rel_path in discovered if os.path.isfile(os.path.join(ws, rel_path))]
     for label, rel_path in discovered:
         full_path = os.path.join(ws, rel_path)
         if not os.path.isfile(full_path):
