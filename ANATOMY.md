@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2335 | **Est. tokens:** ~6,201,400
-**Generated:** 2026-12-25 18:29 UTC
+**Files:** 2335 | **Est. tokens:** ~6,201,519
+**Generated:** 2026-12-25 18:37 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 42 | ~77,042 |
+| `./` | 42 | ~77,063 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~15,718 |
 | `audits/` | 5 | ~23,699 |
@@ -79,9 +79,9 @@
 | `skills/integrity-scan/` | 1 | ~376 |
 | `skills/memory-recall/` | 1 | ~549 |
 | `skills/mind-mem/` | 1 | ~1,765 |
-| `skills/mind-mem/references/` | 6 | ~20,743 |
+| `skills/mind-mem/references/` | 6 | ~20,787 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 352 | ~1,303,852 |
+| `src/mind_mem/` | 352 | ~1,303,860 |
 | `src/mind_mem/api/` | 7 | ~31,192 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,589 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,954 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1214 | ~3,070,876 |
+| `tests/` | 1214 | ~3,070,922 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -155,7 +155,7 @@
 - `mind-mem.example.json` (~203 tok, medium) — Keys: recall, prompts, categories, extraction, limits
 - `.pre-commit-config.yaml` (~366 tok, medium) — repos:
 - `PROJECT.md` (~4445 tok, huge) — MIND-Mem — Persistent AI Memory System
-- `pyproject.toml` (~4074 tok, huge) — [project]
+- `pyproject.toml` (~4095 tok, huge) — [project]
 - `.python-version` (~2 tok, tiny) — 3.12
 - `requirements-build.in` (~66 tok, small) — # Direct roots for requirements-build.txt, the hash-pinned build tools of the re
 - `requirements-build.txt` (~313 tok, medium) — # Build tools of the release and SBOM jobs, installed with `pip install --requir
@@ -782,7 +782,7 @@
 - `SKILL.md` (~549 tok, large) — /recall — Memory Search
 ### `skills/mind-mem/references/`
 
-- `cli.md` (~14675 tok, huge) — `mm` command reference
+- `cli.md` (~14719 tok, huge) — `mm` command reference
 - `configuration.md` (~1375 tok, large) — Configuration
 - `faq.md` (~884 tok, large) — FAQ
 - `install.md` (~1490 tok, large) — Installing mind-mem
@@ -867,7 +867,7 @@
 - `block_cas.py` (~3566 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `block_create.py` (~4633 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `block_lineage.py` (~6290 tok, huge) — Typed block-lineage edges + bounded BFS reader (v3.11.0+, Pattern 3).
-- `block_line_probe.py` (~1142 tok, large) — Does the block parser read a line of a field value as structure? Asked of the parser itself.
+- `block_line_probe.py` (~1150 tok, large) — Does the block parser read a line of a field value as structure? Asked of the parser itself.
 - `block_lookup.py` (~961 tok, large) — # Copyright 2026 STARGA, Inc. — Apache-2.0 (see ../LICENSE).
 - `block_maturity.py` (~3317 tok, huge) — Block maturity metric — consolidation gate (Group H, v4.0.x).
 - `block_metadata.py` (~5685 tok, huge) — mind-mem A-MEM — auto-evolving block metadata.
@@ -1374,7 +1374,7 @@
 - `_exception_text_scan.py` (~1375 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_f6_callers.py` (~468 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_f6_counts.py` (~2716 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_entries.py` (~4278 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_entries.py` (~4309 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_lists.py` (~3565 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_order.py` (~1111 tok, large) — # Copyright 2026 STARGA, Inc.
 - `f6_plaintext_at_base.py` (~728 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1672,7 +1672,7 @@
 - `test_core_export_wiring.py` (~4570 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_core_v140.py` (~2707 tok, huge) — Tests for v1.4.0 core hardening: issues #28, #30, #32, #34."""
 - `test_corpora_of_the_working_directory.py` (~355 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `test_corpus_reader_pin.py` (~2697 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_corpus_reader_pin.py` (~2730 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_corpus_reads.py` (~1376 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_correction_supersede_loop.py` (~3202 tok, huge) — A correction proposed through MCP never lands as a second active truth.
 - `test_corroboration_lineage_predicates.py` (~878 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1937,7 +1937,7 @@
 - `test_group_h_robustness.py` (~7219 tok, huge) — Robustness tests for Group-H modules: edge-cases, error-paths, boundary values.
 - `test_group_s_corroboration_breadth.py` (~7064 tok, huge) — Group S — cross-project corroboration as a maturity component.
 - `test_grpc_server.py` (~2259 tok, huge) — v4.0 prep — gRPC wire protocol (tests for the grpcio-free handlers)."""
-- `test_guardrail_blocks.py` (~10742 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_guardrail_blocks.py` (~10748 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_guardrail_status_and_sources.py` (~1989 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_guardrail_surface_never_grows.py` (~1279 tok, large) — Guardrail surfacing must never return more hits than it was given.
 - `test_hash_chain_v2.py` (~5528 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1969,11 +1969,11 @@
 - `test_importers_quarantine.py` (~6695 tok, huge) — Acceptance gate for import quarantine (``mind_mem.importers.quarantine``).
 - `test_inbox_archive_and_retry.py` (~960 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_inbox_create_lock.py` (~698 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_inbox_id_collision.py` (~1299 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_inbox_id_collision.py` (~1269 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_inbox.py` (~2729 tok, huge) — Tests for the v3.9 inbox folder ingestion."""
 - `test_index_cell_of_a_released_tombstone.py` (~1492 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_index_counts_with_releases.py` (~684 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_indexed_filter_metadata.py` (~2103 tok, huge) — Real SQLite/public-path coverage for compound recall filters."""
+- `test_indexed_filter_metadata.py` (~2109 tok, huge) — Real SQLite/public-path coverage for compound recall filters."""
 - `test_indexed_namespace_acl.py` (~3227 tok, huge) — Namespace ACLs must guard indexed recall before any result processing."""
 - `test_indexed_source_admission.py` (~1124 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_indexed_source_hash_admission.py` (~636 tok, large) — # Copyright 2026 STARGA, Inc.
