@@ -556,7 +556,7 @@ Controls the automated ingestion pipeline managed by `cron_runner.py`. When enab
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `auto_ingest.enabled` | bool | `false` | Master toggle for the auto-ingest pipeline. When `false`, all periodic jobs are disabled regardless of individual toggles. Checked by the session-end hook. |
+| `auto_ingest.enabled` | bool | `false` | Master toggle for the auto-ingest pipeline. When `false`, all periodic jobs are disabled regardless of individual toggles. Checked by the session-end hook, which reads only the transcript that the client names for the session that ends (`transcript_path` on stdin). |
 | `auto_ingest.transcript_scan` | bool | `true` | Enable the transcript scan job (`transcript_capture.py --scan-recent`). Scans recent transcripts for signals. Default schedule: every 6 hours. |
 | `auto_ingest.entity_ingest` | bool | `true` | Enable the entity ingestion job (`entity_ingest.py`). Extracts entities (projects, tools, people) from signals and logs. Default schedule: daily at 3am. |
 | `auto_ingest.intel_scan` | bool | `true` | Enable the intelligence scan job (`intel_scan.py`). Runs contradiction detection, drift analysis, and briefing generation. Default schedule: daily at 3am. |

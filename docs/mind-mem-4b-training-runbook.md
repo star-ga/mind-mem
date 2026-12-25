@@ -186,7 +186,11 @@ nohup python3 -u train/runpod_deploy.py --gpu-type "NVIDIA H200" \
     > deploy.log 2>&1 &
 ```
 
-`--skip-upload` defers HF push so we can eval locally first;
+The pod never gets a publish token: the push runs from our machine after
+the local eval (§6), and without `--skip-upload` the driver prints those
+steps. The SSH host keys of the pod are pinned before the first login and
+their fingerprints are printed: compare them in the web console of the pod,
+or name the key in advance with `MM_POD_HOST_KEY`;
 `--keep-pod` leaves the pod alive after training so we can recover
 weights even if the post-train auto-scp fails (it has, multiple
 times — see §4).
@@ -332,8 +336,8 @@ revisit thresholds.
 
 ```bash
 # 1. push weights to HF
+#    (the client reads HF_TOKEN from the environment; a command line is visible to other users)
 hf upload star-ga/mind-mem-4b "$MM_WEIGHTS_ROOT/mm-workspace/mind-mem-4b-fullft/full-ft/" \
-   --token "$HF_TOKEN" \
    --commit-message "v3.10.x fullft — N/N eval"
 
 # 2. build GGUF Q4_K_M (requires modern llama.cpp that knows the Qwen3.5 BPE pre-tokenizer)

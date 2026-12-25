@@ -23,7 +23,7 @@ Environment variables:
     MM_BASE_MODEL         Qwen/Qwen3.5-4B            base to fine-tune
     MM_TRAIN_ROOT         /workspace/train-output     artifact root
     MM_CORPUS             /workspace/corpus.jsonl     training corpus
-    HF_TOKEN              hf_...                      for base download + upload
+    HF_TOKEN              hf_... (optional)           read token for a base model that is not public
     PYTORCH_ALLOC_CONF    expandable_segments:True    fragment mitigation
 """
 

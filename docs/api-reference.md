@@ -60,7 +60,8 @@ Remove only the `mind-mem` entry from `agent`'s MCP config file(s); other
 servers and settings are kept and a changed file is backed up first. Returns
 `{agent, path, written, removed, reason}`. `uninstall_all(workspace, *,
 agents=None, dry_run=False)` applies it to every detected or named client
-(CLI: `mm uninstall-all`).
+(CLI: `mm uninstall-all`) and returns under `hook` the same record for the
+command hooks, the system note or the instruction block (`uninstall_config`).
 
 #### `install_all(workspace: str, *, agents: list[str] | None = None, include_mcp: bool = True, force: bool = False, dry_run: bool = False) -> list[dict]`
 **(Updated in v3.1.0)** Install configs for every detected agent. When

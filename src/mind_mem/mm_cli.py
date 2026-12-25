@@ -680,7 +680,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         )
         return 2
     if not args.dsn:
-        print(json.dumps({"error": "--dsn is required for postgres target"}, indent=2))
+        print(json.dumps({"error": "--dsn (or MIND_MEM_DSN) is required for postgres target"}, indent=2))
         return 2
     if not args.execute and not args.dry_run:
         print(json.dumps({"error": "specify --dry-run or --execute"}, indent=2))
@@ -863,21 +863,25 @@ def _cmd_lineage_flag(args: argparse.Namespace) -> int:
 def _cmd_install_model(args: argparse.Namespace) -> int:
     """Download mind-mem-4b GGUF from HF and import into Ollama.
 
-    Idempotent — safe to re-run. Skips download if file already
-    present with matching size; skips Ollama import if tag already
+    The file is pinned by revision, size and SHA-256 in
+    :mod:`mind_mem.model_pin`; other bytes are never imported.
+
+    Idempotent — safe to re-run. Skips download if the file is already
+    present with that SHA-256; skips Ollama import if tag already
     present (unless --force on the parent command).
     """
     import re
     import shutil
     import subprocess  # nosec B404 — used with absolute paths from shutil.which + list args, never shell=True
-    import urllib.parse
-    import urllib.request
+    from http.client import HTTPException
 
-    hf_repo = "star-ga/mind-mem-4b"
+    from . import model_pin
 
-    # Validate args.model: filename only, no path traversal, no URL injection.
-    if not re.fullmatch(r"[A-Za-z0-9._-]+\.gguf", args.model):
-        print(json.dumps({"error": f"invalid --model {args.model!r}; must match [A-Za-z0-9._-]+\\.gguf"}, indent=2))
+    # Only a file whose digest ships in this package: that also bounds the URL and the name.
+    if args.model not in model_pin.FILES:
+        print(
+            json.dumps({"error": f"unknown --model {args.model!r}; this version installs: {', '.join(sorted(model_pin.FILES))}"}, indent=2)
+        )
         return 1
     # Validate args.name: alphanumerics + : _ . - / — Ollama tag charset.
     if not re.fullmatch(r"[A-Za-z0-9._:/\-]+", args.name):
@@ -888,12 +892,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
         print(json.dumps({"error": f"invalid --keep-alive {args.keep_alive!r}"}, indent=2))
         return 1
 
-    gguf_url = f"https://huggingface.co/{hf_repo}/resolve/main/{args.model}"
-    # Defense in depth: confirm the URL we built is HTTPS + huggingface.co.
-    parsed = urllib.parse.urlparse(gguf_url)
-    if parsed.scheme != "https" or parsed.hostname != "huggingface.co":
-        print(json.dumps({"error": "internal: refusing to fetch from non-HF URL"}, indent=2))
-        return 1
+    gguf_url = model_pin.url_of(args.model)
     # Reject control characters in --dest (Modelfile injection: a newline in the path would let the user inject extra `PARAMETER` lines).
     if any(ord(c) < 0x20 for c in args.dest):
         print(json.dumps({"error": "--dest contains control characters"}, indent=2))
@@ -952,50 +951,19 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
         print(json.dumps(output, indent=2))
         return 2
 
-    # 2. Download GGUF (skip if dest already correct size).
-    # URL is constrained above to https://huggingface.co/<known repo>/<validated filename>;
-    # bandit B310 doesn't see the validation but it's enforced.
+    # 2. Download GGUF, unless dest is that file already. Its SHA-256 is checked before the file takes its place.
     os.makedirs(os.path.dirname(dest), exist_ok=True)
-    expected_size = None
-    req = urllib.request.Request(gguf_url, method="HEAD")
     try:
-        with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310 — URL is parse-validated above (https + huggingface.co only)
-            expected_size = int(resp.headers.get("Content-Length") or 0)
-    except Exception as exc:
-        output["error"] = f"could not query HF for {args.model}: {exc}"
-        print(json.dumps(output, indent=2))
-        return 3
-
-    if os.path.exists(dest) and expected_size and os.path.getsize(dest) == expected_size:
-        output["downloaded"] = False
-        output["reason"] = "dest already present with matching size"
-    else:
-        # Stream into a sibling tmp file then atomic-rename → no partial-write that masquerades as the real GGUF; no symlink-target race; no
-        # half-baked file picked up on the next run.
-        tmp = dest + ".part"
-        try:
-            req = urllib.request.Request(gguf_url)
-            written = 0
-            with urllib.request.urlopen(req, timeout=600) as resp, open(tmp, "wb") as fh:  # nosec B310 — URL is parse-validated above (https + huggingface.co only)
-                while chunk := resp.read(8 * 1024 * 1024):
-                    fh.write(chunk)
-                    written += len(chunk)
-            if expected_size and written != expected_size:
-                os.unlink(tmp)
-                output["error"] = f"download truncated: got {written} bytes, expected {expected_size}"
-                print(json.dumps(output, indent=2))
-                return 4
-            os.replace(tmp, dest)  # atomic on POSIX
+        if model_pin.holds(dest, model_pin.FILES[args.model]):
+            output["downloaded"] = False
+            output["reason"] = "dest already present with matching SHA-256"
+        else:
+            output["bytes"] = model_pin.download(args.model, dest)
             output["downloaded"] = True
-            output["bytes"] = os.path.getsize(dest)
-        except Exception as exc:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
-            output["error"] = f"download failed: {exc}"
-            print(json.dumps(output, indent=2))
-            return 4
+    except (OSError, HTTPException, model_pin.ModelRefused) as exc:
+        output["error"] = f"download failed: {exc}"
+        print(json.dumps(output, indent=2))
+        return 4
 
     # 3. Build Modelfile next to the GGUF (idempotent + atomic). Quote the FROM path so a dest containing a space is unambiguous to
     # Ollama's Modelfile parser.
@@ -1105,7 +1073,7 @@ def _cmd_install_all(args: argparse.Namespace) -> int:
 
 
 def _cmd_uninstall_all(args: argparse.Namespace) -> int:
-    """Remove only the mind-mem MCP entry from each named or detected client."""
+    """Remove what ``install-all`` wrote from each named or detected client."""
     from mind_mem.hook_installer import detect_installed_agents, uninstall_all
     from mind_mem.workspace_registry import selected_path
 
@@ -1118,7 +1086,7 @@ def _cmd_uninstall_all(args: argparse.Namespace) -> int:
         "agents": agents if agents is not None else detect_installed_agents(ws),
         "results": results,
         "summary": {
-            "removed": sum(1 for r in results if r.get("removed")),
+            "removed": sum(1 for r in results if r.get("removed") or r.get("hook", {}).get("removed")),
             "errored": errored,
             "total": len(results),
         },
@@ -4685,7 +4653,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_migrate.add_argument("--to", dest="to_backend", choices=["postgres"], required=True)
     p_migrate.add_argument(
         "--dsn",
-        help='Postgres DSN, e.g. "postgresql://mindmem:***@127.0.0.1:5432/mindmem".',
+        default=os.environ.get("MIND_MEM_DSN"),
+        help=(
+            'Postgres DSN, e.g. "postgresql://mindmem:***@127.0.0.1:5432/mindmem". Other users of the machine can read a command '
+            "line: set MIND_MEM_DSN instead when the DSN holds a password."
+        ),
     )
     p_migrate.add_argument(
         "--schema",
@@ -4788,10 +4760,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_install_all.set_defaults(func=_cmd_install_all)
 
-    # uninstall-all — remove only the mind-mem MCP entry
+    # uninstall-all — remove what install-all wrote
     p_uninstall_all = sub.add_parser(
         "uninstall-all",
-        help="Remove the mind-mem MCP entry from every detected (or named) AI client; other entries are kept.",
+        help="Remove the mind-mem MCP entry, hooks and instructions from every detected (or named) AI client; the rest is kept.",
     )
     p_uninstall_all.add_argument(
         "--agent",
@@ -4809,7 +4781,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_install_model.add_argument(
         "--model",
         default="mind-mem-4b-Q4_K_M.gguf",
-        help="GGUF filename on HF. Default: mind-mem-4b-Q4_K_M.gguf",
+        help="GGUF filename on HF, one whose SHA-256 ships in this version. Default: mind-mem-4b-Q4_K_M.gguf",
     )
     p_install_model.add_argument(
         "--name",

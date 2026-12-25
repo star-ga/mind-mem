@@ -34,6 +34,7 @@ from .capture_block import SignalLanding, _one_line, _signal_block, _signal_stat
 from .enums import IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .secret_text import privacy_filter, scrubbed
 from .storage.corpus_files import cli_door
 
 _log = get_logger("capture")
@@ -220,7 +221,7 @@ def scan_log(log_path: str) -> list[dict]:
     """Scan a daily log for uncaptured decisions/tasks with structured extraction."""
     signals = []
     with open(log_path, "r", encoding="utf-8") as f:
-        lines = f.readlines()
+        lines = privacy_filter(f.read()).split("\n")
 
     for i, line in enumerate(lines, 1):
         stripped = line.strip()
@@ -512,7 +513,13 @@ def append_signals(
     """Land captured signals as governed ``SIG-`` blocks. Returns the count that landed.
 
     See :func:`land_signals` for the ids, the dedup rule and the read-back.
+
+    The credentials in every text are masked first, before a hash, an id or a
+    receipt is made of it: what lands here was found by a scan, and nobody
+    chose its words. A proposal that names its own text goes to
+    :func:`land_signals` under the redaction policy of the workspace.
     """
+    signals = [scrubbed(sig) for sig in signals]
     # The number of blocks that actually landed, not ``len(signals)``: the two
     # differ once the daily cap bites or a signal is already stored.
     return len(land_signals(workspace, signals, date_str, provenance=provenance).landed)

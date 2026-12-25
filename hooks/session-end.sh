@@ -39,19 +39,27 @@ python3 -P -m mind_mem.capture "$WS" || echo "mind-mem: capture failed (non-fata
 
 # Auto-ingest pipeline: transcript scan + session summary (backgrounded, non-blocking)
 if [ "$INGEST" = "true" ]; then
-  CLAUDE_PROJECTS_DIR="$HOME/.claude/projects"
-  if [ -d "$CLAUDE_PROJECTS_DIR" ]; then
-    # Find most recently modified JSONL in ~/.claude/projects/ (within last 5 min)
-    RECENT_JSONL=$(find "$CLAUDE_PROJECTS_DIR" -name '*.jsonl' -mmin -5 -printf '%T@\t%p\n' 2>/dev/null \
-      | sort -rn | head -1 | cut -f2-)
-    if [ -n "$RECENT_JSONL" ]; then
-      # Run transcript capture (backgrounded, non-fatal)
-      (python3 -P -m mind_mem.transcript_capture "$WS" --transcript "$RECENT_JSONL" 2>&1 \
-        || echo "mind-mem: transcript_capture failed (non-fatal)" >&2) &
+  # The transcript of this session, as the client names it on stdin. No name: no transcript is read, never one of another session.
+  TRANSCRIPT=""
+  if [ ! -t 0 ]; then
+    TRANSCRIPT=$(python3 -P -c "
+import json, sys
+try:
+    path = json.load(sys.stdin).get('transcript_path')
+    print(path if isinstance(path, str) and path.endswith('.jsonl') else '')
+except Exception:
+    print('')
+" 2>/dev/null || true)
+  fi
+  if [ -n "$TRANSCRIPT" ] && [ -f "$TRANSCRIPT" ]; then
+    # Run transcript capture (backgrounded, non-fatal)
+    (python3 -P -m mind_mem.transcript_capture "$WS" --transcript "$TRANSCRIPT" 2>&1 \
+      || echo "mind-mem: transcript_capture failed (non-fatal)" >&2) &
 
-      # Run session summarizer (backgrounded, non-fatal)
-      (python3 -P -m mind_mem.session_summarizer "$WS" --transcript "$RECENT_JSONL" 2>&1 \
-        || echo "mind-mem: session_summarizer failed (non-fatal)" >&2) &
-    fi
+    # Run session summarizer (backgrounded, non-fatal)
+    (python3 -P -m mind_mem.session_summarizer "$WS" --transcript "$TRANSCRIPT" 2>&1 \
+      || echo "mind-mem: session_summarizer failed (non-fatal)" >&2) &
+  else
+    echo "mind-mem: no transcript named for this session; transcript capture skipped" >&2
   fi
 fi

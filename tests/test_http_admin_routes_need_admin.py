@@ -55,7 +55,9 @@ ADMIN_ROUTES = [(r.method, r.path + ("D-20260101-001" if r.takes == "tail" else 
 
 
 @pytest.mark.parametrize("route", ADMIN_ROUTES, ids=lambda r: f"{r[0]}{r[1]}")
-def test_the_user_token_alone_opens_no_admin_route(door: Callable[..., int], monkeypatch: pytest.MonkeyPatch, route: tuple[str, str]) -> None:
+def test_the_user_token_alone_opens_no_admin_route(
+    door: Callable[..., int], monkeypatch: pytest.MonkeyPatch, route: tuple[str, str]
+) -> None:
     monkeypatch.setenv("MIND_MEM_TOKEN", USER)
     port = door()
     assert _call(port, "GET", "/status", USER) == 200

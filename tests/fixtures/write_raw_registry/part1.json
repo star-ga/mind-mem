@@ -74,6 +74,11 @@
   "count": 1,
   "reason": "the backup archive the operator asked for: a temporary file beside it, which takes its place at the end or is removed"
  },
+ "src/mind_mem/backup_restore.py::backup_workspace::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the backup archive the operator asked for, outside the corpus"
+ },
  "src/mind_mem/backup_restore.py::backup_workspace::tarfile.open": {
   "class": "NON_CORPUS",
   "count": 1,

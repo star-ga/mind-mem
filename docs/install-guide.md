@@ -204,8 +204,10 @@ mind-mem version bump that improves the protocol text).
 
 ### `mm install-model`
 
-Downloads `mind-mem-4b-Q4_K_M.gguf` from HuggingFace and imports it
-into Ollama. Idempotent — safe to re-run.
+Downloads `mind-mem-4b-Q4_K_M.gguf` from HuggingFace at a pinned revision,
+compares its SHA-256 with the one that ships in the package, and imports it
+into Ollama. Another file is refused and never imported. Idempotent — safe to
+re-run.
 
 ```bash
 mm install-model [--model NAME] [--name TAG] [--dest PATH] [--keep-alive VAL] [--dry-run]
@@ -213,7 +215,7 @@ mm install-model [--model NAME] [--name TAG] [--dest PATH] [--keep-alive VAL] [-
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--model` | `mind-mem-4b-Q4_K_M.gguf` | Which GGUF file on HF to fetch. |
+| `--model` | `mind-mem-4b-Q4_K_M.gguf` | Which GGUF file on HF to fetch: one whose SHA-256 ships in this version. |
 | `--name` | `mind-mem:4b` | Ollama tag to register the model under. |
 | `--dest` | `~/.cache/mind-mem/mind-mem-4b-Q4_K_M.gguf` | Local download path. |
 | `--keep-alive` | `-1` | Ollama keep-alive value. `-1` = forever, `30m` = 30 minutes, etc. |

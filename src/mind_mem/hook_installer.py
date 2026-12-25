@@ -16,7 +16,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 import shlex
 import time
 from dataclasses import dataclass
@@ -24,6 +23,7 @@ from typing import Any, Mapping, Optional
 
 from mind_mem.client_config_io import UnsafeConfigError, read_json_object, read_text_file
 from mind_mem.client_paths import expand
+from mind_mem.secret_text import privacy_filter
 
 # ---------------------------------------------------------------------------
 # Hook event schema
@@ -97,34 +97,6 @@ def validate_event(event: Mapping[str, Any]) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# Privacy filter
-# ---------------------------------------------------------------------------
-
-
-_SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}"),  # Anthropic API keys
-    re.compile(r"xai-[A-Za-z0-9]{20,}"),  # xAI API keys
-    re.compile(r"sk-[A-Za-z0-9]{20,}"),  # generic secret-key prefix
-    re.compile(r"pypi-[A-Za-z0-9_\-]{20,}"),  # PyPI macaroons
-    re.compile(r"AKIA[0-9A-Z]{16}"),  # AWS access key id
-    re.compile(r"AIza[0-9A-Za-z_\-]{35}"),  # Google API key
-    re.compile(r"ghp_[A-Za-z0-9]{36}"),  # GitHub personal token
-    re.compile(r"xox[baprs]-[A-Za-z0-9\-]{10,}"),  # Slack tokens
-    re.compile(r"<private>[\s\S]*?</private>"),
-)
-
-
-def privacy_filter(text: str) -> str:
-    """Redact common credentials + ``<private>`` blocks before persistence."""
-    if not text:
-        return text
-    out = text
-    for pat in _SECRET_PATTERNS:
-        out = pat.sub("[REDACTED]", out)
-    return out
-
-
-# ---------------------------------------------------------------------------
 # Observation → block pipeline
 # ---------------------------------------------------------------------------
 
@@ -178,6 +150,7 @@ def observation_to_block(
 import glob as _glob
 import shutil as _shutil
 
+from mind_mem.client_hooks import uninstall_config, with_note
 from mind_mem.client_mcp import (
     NO_MCP_REASON,
     install_mcp_config,
@@ -334,16 +307,15 @@ def _merge_openclaw_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
 def _merge_gemini(existing: dict, workspace: str) -> tuple[dict, bool]:
     """Gemini settings.json system_instruction injection."""
     instr = f'mind-mem workspace: {workspace}; run `mm inject --agent gemini "<question>"` before answering.'
-    out = dict(existing)
-    changed = out.get("system_instruction") != instr
-    out["system_instruction"] = instr
-    return out, changed
+    text = with_note(existing.get("system_instruction"), instr)
+    return {**existing, "system_instruction": text}, existing.get("system_instruction") != text
 
 
 def _merge_continue(existing: dict, workspace: str) -> tuple[dict, bool]:
     """Continue.dev config.json: inject a systemMessage."""
     out = json.loads(json.dumps(existing))
     sys_msg = f'mind-mem workspace: {workspace}. Run `mm inject --agent continue "<question>"` before composing responses.'
+    sys_msg = with_note(out.get("systemMessage"), sys_msg)
     if out.get("systemMessage") == sys_msg:
         return out, False
     out["systemMessage"] = sys_msg
@@ -355,6 +327,7 @@ def _merge_zed(existing: dict, workspace: str) -> tuple[dict, bool]:
     out = json.loads(json.dumps(existing))
     assistant = out.setdefault("assistant", {})
     sys_msg = f'mind-mem workspace: {workspace}. Use `mm inject --agent zed "<question>"` for context.'
+    sys_msg = with_note(assistant.get("default_system_message"), sys_msg)
     if assistant.get("default_system_message") == sys_msg:
         return out, False
     assistant["default_system_message"] = sys_msg
@@ -480,7 +453,10 @@ def install_config(
         except UnsafeConfigError as exc:
             return _refused_result(agent, path, merger({}, workspace)[0], str(exc))
         existing: dict = loaded_obj if loaded_obj is not None else {}
-        content, changed = merger(existing, workspace)
+        try:
+            content, changed = merger(existing, workspace)
+        except UnsafeConfigError as exc:
+            return _refused_result(agent, path, merger({}, workspace)[0], str(exc))
         merged = os.path.isfile(path) and not force
         skipped = merged and not changed
     elif fmt in ("text-block", "yaml-block"):
@@ -580,17 +556,36 @@ def install_all(
     return results
 
 
-def uninstall_all(workspace: str, *, dry_run: bool = False, agents: list[str] | None = None) -> list[dict]:
-    """Remove only the mind-mem MCP entry from each named (or detected) client.
+def _reads(name: str, path: str, workspace: str) -> bool:
+    """True when the client *name* has the mind-mem server entry and its instructions are in *path*."""
+    spec = AGENT_REGISTRY[name]
+    if spec.config_fmt != "text-block" or spec.expand_path(workspace) != path:
+        return False
+    return bool(uninstall_mcp_config(name, workspace, dry_run=True).get("removed"))
 
-    Instruction files are left alone: their ``# mind-mem`` block is plain
-    text the user may have edited. Per-agent errors are isolated.
+
+def uninstall_all(workspace: str, *, dry_run: bool = False, agents: list[str] | None = None) -> list[dict]:
+    """Remove what :func:`install_all` wrote from each named (or detected) client.
+
+    Each result is the one of the MCP entry, with the one of the command
+    hooks, the system note or the instruction block under ``hook``. A block
+    that was edited after the install stays. So does one in a file that a
+    client which is not named here and stays registered reads too. Per-agent errors are
+    isolated.
     """
     names = agents if agents is not None else detect_installed_agents(workspace)
     results: list[dict] = []
+    others = [name for name in detect_installed_agents(workspace) if name not in names] if agents is not None else []
     for name in names:
         try:
-            results.append(uninstall_mcp_config(name, workspace, dry_run=dry_run))
+            result = uninstall_mcp_config(name, workspace, dry_run=dry_run)  # first: its backup is the later one
+            path = AGENT_REGISTRY[name].expand_path(workspace)
+            readers = [other for other in others if _reads(other, path, workspace)]
+            if readers:
+                hook = {"agent": name, "path": path, "written": False, "removed": False, "reason": f"{', '.join(readers)} reads it too"}
+            else:
+                hook = uninstall_config(name, workspace, dry_run=dry_run)
+            results.append({**result, "hook": hook})
         except Exception as exc:  # pragma: no cover — per-agent isolation
             results.append({"agent": name, "error": str(exc), "written": False, "removed": False})
     return results
@@ -605,6 +600,7 @@ __all__ = [
     "install_config",
     "install_mcp_config",
     "install_all",
+    "uninstall_config",
     "uninstall_mcp_config",
     "uninstall_all",
     "MEMORY_PROTOCOL_SNIPPET",

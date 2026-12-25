@@ -15,7 +15,7 @@ Tasks trained:
 
 Base: Qwen/Qwen3.5-7B
 Method: UNSLOTH FastLanguageModel + QLoRA + SFTTrainer
-Output: star-ga/mind7b on HuggingFace (PUBLIC)
+Output: files for star-ga/mind7b on HuggingFace (PUBLIC), published from your own machine
 
 Run: python3 train_mind7b_runpod.py
 """
@@ -34,14 +34,13 @@ import json
 import time
 
 import torch
-from huggingface_hub import hf_hub_download, login
+from huggingface_hub import hf_hub_download
 
 # === CONFIG ===
 MODEL_NAME = "Qwen/Qwen3.5-4B"
 DATASET_REPO = "star-ga/mind7b-training"
 DATASET_FILE = "mind7b_train.jsonl"
 OUTPUT_DIR = "/workspace/mind7b"
-HF_WRITE_TOKEN = os.environ.get("HF_TOKEN", "")
 HF_REPO = "star-ga/mind7b"
 
 MAX_SEQ_LENGTH = 1024
@@ -51,7 +50,6 @@ LORA_RANK = 16
 BATCH_SIZE = 4  # 7B fits larger batches on A100
 GRAD_ACCUM = 4
 
-login(token=HF_WRITE_TOKEN, add_to_git_credential=False)
 os.makedirs(OUTPUT_DIR, exist_ok=True)
 
 # === GPU INFO ===
@@ -180,43 +178,10 @@ gguf_dir = f"{OUTPUT_DIR}/gguf"
 model.save_pretrained_gguf(gguf_dir, tokenizer, quantization_method="q4_k_m")
 print(f"GGUF saved to: {gguf_dir}")
 
-# === PUSH TO HUGGINGFACE ===
-print(f"\nPushing to HuggingFace: {HF_REPO}...")
-try:
-    model.push_to_hub(HF_REPO)
-    tokenizer.push_to_hub(HF_REPO)
-    print(f"LoRA pushed to {HF_REPO}")
-except Exception as e:
-    print(f"Push failed: {e}")
-
-# Push merged model
-try:
-    from huggingface_hub import HfApi
-
-    api = HfApi()
-    api.upload_folder(
-        folder_path=merged_dir,
-        repo_id=HF_REPO,
-        path_in_repo="merged",
-    )
-    print(f"Merged model pushed to {HF_REPO}/merged")
-except Exception as e:
-    print(f"Merged push failed: {e}")
-
-# Push GGUF
-try:
-    import glob
-
-    gguf_files = glob.glob(f"{gguf_dir}/*.gguf")
-    for gf in gguf_files:
-        api.upload_file(
-            path_or_fileobj=gf,
-            path_in_repo=os.path.basename(gf),
-            repo_id=HF_REPO,
-        )
-    print(f"GGUF pushed to {HF_REPO}")
-except Exception as e:
-    print(f"GGUF push failed: {e}")
+# === PUBLICATION ===
+# This machine is a rented one and gets no publish token: copy the three
+# folders back, check them, and publish them from your own machine.
+print(f"\nCopy {lora_dir}, {merged_dir} and {gguf_dir} back, then publish to {HF_REPO} from your own machine.")
 
 print(f"""
 +==========================================+

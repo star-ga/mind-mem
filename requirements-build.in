@@ -1,0 +1,4 @@
+# Direct roots for requirements-build.txt, the hash-pinned build tools of the release and SBOM jobs.
+# setuptools: keep it at or above the floor of [build-system] in pyproject.toml, and at the version of requirements-optional.txt.
+build==1.6.1
+setuptools==84.2.1

@@ -255,189 +255,14 @@ ensure_workspace() {
   ok "Workspace: $ws"
 }
 
-# JSON MCP config helper — merges mind-mem entry into a JSON file with mcpServers key
-# Usage: install_json_mcp <config_path> <mcp_key> <workspace> <mcp_command>
-install_json_mcp() {
-  local config="$1" key="$2" ws="$3" cmd="$4"
-  local dir
-  dir=$(dirname "$config")
-  mkdir -p "$dir"
-
-  python3 -P - "$config" "$key" "$ws" "$cmd" <<'PYEOF'
-import json, sys, os
-
-config_path, mcp_key, workspace, command = sys.argv[1:5]
-
-data = {}
-if os.path.isfile(config_path):
-    with open(config_path) as f:
-        data = json.load(f)
-
-if mcp_key not in data:
-    data[mcp_key] = {}
-
-data[mcp_key]["mind-mem"] = {
-    "command": command,
-    "args": [],
-    "env": {
-        "MIND_MEM_WORKSPACE": workspace,
-    },
-}
-
-with open(config_path, "w") as f:
-    json.dump(data, f, indent=2)
-    f.write("\n")
-PYEOF
-}
-
-# TOML MCP config helper — appends mind-mem entry to a TOML file (Codex CLI)
-# Usage: install_toml_mcp <config_path> <workspace> <mcp_command>
-install_toml_mcp() {
-  local config="$1" ws="$2" cmd="$3"
-
-  if grep -q '\[mcp_servers\.mind-mem\]' "$config" 2>/dev/null; then
-    warn "Codex: mind-mem already configured in $config, updating..."
-    python3 -P - "$config" "$ws" "$cmd" <<'PYEOF'
-import re, sys
-
-config_path, workspace, command = sys.argv[1:4]
-
-with open(config_path) as f:
-    content = f.read()
-
-pattern = r'\n?\[mcp_servers\.mind-mem\]\n(?:(?!\[)[^\n]*\n)*(?:\[mcp_servers\.mind-mem\.env\]\n(?:(?!\[)[^\n]*\n)*)?'
-content = re.sub(pattern, '\n', content)
-
-block = f'''
-[mcp_servers.mind-mem]
-command = "{command}"
-args = []
-
-[mcp_servers.mind-mem.env]
-MIND_MEM_WORKSPACE = "{workspace}"
-'''
-content = content.rstrip() + '\n' + block.lstrip()
-
-with open(config_path, 'w') as f:
-    f.write(content)
-PYEOF
-  else
-    cat >> "$config" <<TOML
-
-[mcp_servers.mind-mem]
-command = "$cmd"
-args = []
-
-[mcp_servers.mind-mem.env]
-MIND_MEM_WORKSPACE = "$ws"
-TOML
-  fi
-}
-
 # ---------- client installers ----------
 
-install_claude_code() {
-  local ws="$1" cmd="$2"
-  local config="$HOME/.claude/mcp.json"
-  info "Claude Code CLI: $config"
-  install_json_mcp "$config" "mcpServers" "$ws" "$cmd"
-  # Current Claude Code reads user-scope servers from ~/.claude.json; the
-  # registry writer merges there atomically with a backup.
-  install_registry_client "$ws" "claude-code"
-  ok "Claude Code CLI configured"
-}
-
-install_claude_desktop() {
-  local ws="$1" cmd="$2"
-  local config
-  if [ "$(uname)" = "Darwin" ]; then
-    config="$HOME/Library/Application Support/Claude/claude_desktop_config.json"
-  else
-    config="$HOME/.config/Claude/claude_desktop_config.json"
-  fi
-  info "Claude Desktop: $config"
-  install_json_mcp "$config" "mcpServers" "$ws" "$cmd"
-  ok "Claude Desktop configured"
-}
-
-install_codex() {
-  local ws="$1" cmd="$2"
-  local config="$HOME/.codex/config.toml"
-  if [ ! -f "$config" ]; then
-    warn "Codex CLI config not found at $config, creating..."
-    mkdir -p "$HOME/.codex"
-    touch "$config"
-  fi
-  info "Codex CLI: $config"
-  install_toml_mcp "$config" "$ws" "$cmd"
-  ok "Codex CLI configured"
-}
-
-install_gemini() {
-  local ws="$1" cmd="$2"
-  local config="$HOME/.gemini/settings.json"
-  if [ ! -f "$config" ]; then
-    warn "Gemini CLI config not found at $config, creating..."
-    mkdir -p "$HOME/.gemini"
-    echo '{}' > "$config"
-  fi
-  info "Gemini CLI: $config"
-  install_json_mcp "$config" "mcpServers" "$ws" "$cmd"
-  ok "Gemini CLI configured"
-}
-
-install_cursor() {
-  local ws="$1" cmd="$2"
-  local config="$HOME/.cursor/mcp.json"
-  info "Cursor: $config"
-  install_json_mcp "$config" "mcpServers" "$ws" "$cmd"
-  ok "Cursor configured"
-}
-
-install_windsurf() {
-  local ws="$1" cmd="$2"
-  local config="$HOME/.codeium/windsurf/mcp_config.json"
-  info "Windsurf: $config"
-  install_json_mcp "$config" "mcpServers" "$ws" "$cmd"
-  ok "Windsurf configured"
-}
-
-install_zed() {
-  local ws="$1" cmd="$2"
-  local config="$HOME/.config/zed/settings.json"
-  if [ ! -f "$config" ]; then
-    warn "Zed config not found at $config, skipping..."
-    return
-  fi
-  info "Zed: $config"
-  python3 -P - "$config" "$ws" "$cmd" <<'PYEOF'
-import json, sys
-
-config_path, workspace, command = sys.argv[1:4]
-
-with open(config_path) as f:
-    data = json.load(f)
-
-if "context_servers" not in data:
-    data["context_servers"] = {}
-
-data["context_servers"]["mind-mem"] = {
-    "command": {
-        "path": command,
-        "args": [],
-        "env": {"MIND_MEM_WORKSPACE": workspace},
-    },
-}
-
-with open(config_path, "w") as f:
-    json.dump(data, f, indent=2)
-    f.write("\n")
-PYEOF
-  ok "Zed configured"
-}
+# Every client is wired by `mm install-all --agent NAME`: it merges only the
+# mind-mem entry, refuses a file that it cannot parse, backs a changed file up
+# first and replaces it atomically. This script writes no client file itself.
 
 install_openclaw() {
-  local ws="$1" cmd="$2"
+  local ws="$1"
   local hooks_dir="$HOME/.openclaw/hooks/mind-mem"
 
   info "OpenClaw: copying hooks to $hooks_dir"
@@ -448,54 +273,9 @@ install_openclaw() {
   else
     warn "OpenClaw hook sources not found in $MIND_MEM_DIR/hooks/openclaw/ (skipping handler copy)"
   fi
-
-  local oc_config="$HOME/.openclaw/openclaw.json"
-  if [ -f "$oc_config" ]; then
-    python3 -P - "$oc_config" "$ws" "$MIND_MEM_DIR" <<'PYEOF'
-import json, sys
-
-config_path, workspace, mind_mem_dir = sys.argv[1:4]
-
-with open(config_path) as f:
-    data = json.load(f)
-
-hooks = data.setdefault("hooks", {})
-internal = hooks.setdefault("internal", {"enabled": True})
-entries = internal.setdefault("entries", {})
-
-entries["mind-mem"] = {
-    "enabled": True,
-    "env": {
-        "MIND_MEM_WORKSPACE": workspace,
-        "MIND_MEM_HOME": mind_mem_dir,
-    },
+  install_registry_client "$ws" "openclaw"
+  install_registry_client "$ws" "claude-code"  # OpenClaw runs the Claude CLI
 }
-
-entries.pop("mem-os", None)
-
-with open(config_path, "w") as f:
-    json.dump(data, f, indent=2)
-    f.write("\n")
-PYEOF
-    ok "OpenClaw config updated"
-  else
-    warn "OpenClaw config not found at $oc_config (create it or install OpenClaw first)"
-  fi
-
-  info "OpenClaw: configuring MCP server (Claude CLI used by OpenClaw reads ~/.claude/mcp.json)"
-  install_claude_code "$ws" "$cmd"
-
-  ok "OpenClaw hooks + MCP configured"
-}
-
-# ---------- every other registry client (via mind-mem's own CLI) ----------
-
-# The clients above have hand-written installers kept for compatibility. Every
-# other client in mind-mem's registry (see `mm detect`, docs/client-integrations.md)
-# is wired by `mm install-all --agent NAME`, which merges only the mind-mem
-# entry, backs a changed file up first, and prints manual steps for clients
-# that have no config file to merge into.
-LEGACY_CLIENTS=" claude-code claude-desktop codex gemini cursor windsurf zed openclaw "
 
 mm_cli() {
   local dir
@@ -516,22 +296,20 @@ registry_detected() {
 }
 
 install_registry_client() {
-  local ws="$1" name="$2" out
+  local ws="$1" name="$2" out rc=0
   info "$name: mm install-all --agent $name"
-  if out=$(MIND_MEM_WORKSPACE="$ws" mm_cli install-all --agent "$name" 2>&1); then
-    if printf '%s' "$out" | grep -q '"reason": "manual setup required"'; then
-      warn "$name has no config file to merge into; manual steps:"
-      printf '%s' "$out" | python3 -P -c 'import json, sys
-for r in json.load(sys.stdin)["results"]:
-    if r.get("reason") == "manual setup required":
-        print(r["content"])' 2>/dev/null || true
-    else
-      ok "$name configured"
-    fi
-  else
+  if ! out=$(MIND_MEM_WORKSPACE="$ws" MIND_MEM_MCP_COMMAND="$MCP_COMMAND_RESOLVED" mm_cli install-all --agent "$name"); then
     warn "$name: mm install-all failed"
     printf '%s\n' "$out" >&2
+    return
   fi
+  # Prints what the user has to do by hand; exit 3 when there is something.
+  printf '%s' "$out" | python3 -P -c 'import json, sys
+todo = [r for r in json.load(sys.stdin)["results"] if r.get("skipped") and r.get("content") and r.get("reason") not in (None, "no instruction file")]
+for r in todo:
+    print("{} {}\n{}".format(r.get("path", ""), r["reason"], r["content"]).strip())
+sys.exit(3 if todo else 0)' || rc=$?
+  if [ "$rc" -eq 0 ]; then ok "$name configured"; else warn "$name: add the part above by hand"; fi
 }
 
 # ---------- auto-detect ----------
@@ -659,10 +437,10 @@ main() {
   if $auto || [ ${#clients[@]} -eq 0 ]; then
     local detected
     detected=$(detect_clients)
-    # Every other detected registry client is wired through `mm`.
+    # The other clients that mind-mem's registry finds.
     local extra
     for extra in $(registry_detected "$workspace"); do
-      case "$LEGACY_CLIENTS" in *" $extra "*) ;; *) detected="${detected:+$detected }$extra" ;; esac
+      case " $detected " in *" $extra "*) ;; *) detected="${detected:+$detected }$extra" ;; esac
     done
     if [ -z "$detected" ]; then
       err "No supported AI coding clients detected."
@@ -711,14 +489,7 @@ main() {
 
   for client in "${clients[@]}"; do
     case "$client" in
-      claude-code)     install_claude_code "$workspace" "$mcp_command" ;;
-      claude-desktop)  install_claude_desktop "$workspace" "$mcp_command" ;;
-      codex)           install_codex "$workspace" "$mcp_command" ;;
-      gemini)          install_gemini "$workspace" "$mcp_command" ;;
-      cursor)          install_cursor "$workspace" "$mcp_command" ;;
-      windsurf)        install_windsurf "$workspace" "$mcp_command" ;;
-      zed)             install_zed "$workspace" "$mcp_command" ;;
-      openclaw)        install_openclaw "$workspace" "$mcp_command" ;;
+      openclaw)        install_openclaw "$workspace" ;;
       *)               install_registry_client "$workspace" "$client" ;;
     esac
   done

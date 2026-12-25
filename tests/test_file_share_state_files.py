@@ -336,7 +336,8 @@ SHARED = {
 PLAIN = {
     "file_share.py::replace_file": "the shared door itself",
     "hash_chain_v2.py::convert_from_v1": "the target is the new database of a one-time migration",
-    "mm_cli.py::_cmd_install_model": "the model file and its Modelfile are new; the model runner reads them after the install",
+    "mm_cli.py::_cmd_install_model": "the Modelfile is new; the model runner reads it after the install",
+    "model_pin.py::download": "the model file is new or another file; the model runner reads it after the install",
     "spec_binding.py::record_arming": "the arming record is only stat'ed (armed_on_record), never opened",
     "undo_journal.py::reopen": "the target is a new journal",
     "undo_journal.py::seal": "the target is new in the snapshot folder of the apply",

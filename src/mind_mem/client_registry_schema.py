@@ -141,6 +141,8 @@ class AgentSpec:
                          variable; when set it replaces the primary.
         mcp_extra_paths: Further documented locations, written only when
                          their directory already exists.
+        mcp_former_paths: Files that an earlier version of the installer
+                         wrote: kept up to date when present, never created.
         mcp_guard:       "dir": write the primary only when its directory
                          exists; "file": only when the file exists.
         mcp_guard_platforms: Platforms the guard applies to (empty = all).
@@ -163,6 +165,7 @@ class AgentSpec:
     mcp_path_alts: tuple[str, ...] = ()
     mcp_env_override: tuple[str, str] | tuple[()] = ()
     mcp_extra_paths: tuple[str, ...] = ()
+    mcp_former_paths: tuple[str, ...] = ()
     mcp_guard: str = ""
     mcp_guard_platforms: tuple[str, ...] = ()
     platforms: tuple[str, ...] = ()

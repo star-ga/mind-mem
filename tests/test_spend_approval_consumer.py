@@ -224,14 +224,11 @@ def test_runpod_requires_config_bound_marker_and_accepts_exact_marker_before_cre
     _marker(approval, config=config)
     corpus = tmp_path / "corpus.jsonl"
     corpus.write_text("{}\n", encoding="utf-8")
-    token = tmp_path / "token"
-    token.write_text("secret-not-printed", encoding="utf-8")
     ssh_key = tmp_path / "id_ed25519"
     ssh_key.write_text("private", encoding="utf-8")
     (tmp_path / "id_ed25519.pub").write_text("public", encoding="utf-8")
     created: list[str] = []
     monkeypatch.setattr(runpod_deploy, "CORPUS", corpus)
-    monkeypatch.setattr(runpod_deploy, "HF_TOKEN_FILE", token)
     monkeypatch.setattr(runpod_deploy, "SSH_KEY", ssh_key)
     monkeypatch.setattr(runpod_deploy, "provision", lambda **kwargs: created.append("create") or "pod")
     monkeypatch.setattr(runpod_deploy, "wait_ssh", lambda pod: ("127.0.0.1", 22))

@@ -1709,7 +1709,7 @@ also has `./install.sh --claude-desktop`. Its file is
 `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and
 `%APPDATA%\Claude\claude_desktop_config.json` on Windows; the Linux path above
 is written only when that directory already exists. Uninstall
-(`mm uninstall-all`) removes only the mind-mem entry and restores a file's
+(`mm uninstall-all`) removes only what mind-mem wrote and restores a file's
 original bytes, or deletes the file if mind-mem created it.
 
 For **Codex CLI** (TOML format), add to `~/.codex/config.toml`:
@@ -1893,8 +1893,9 @@ For best LLM extraction quality, use **[mind-mem:4b](https://huggingface.co/star
 
 **Ollama (recommended):**
 ```bash
-# Download the GGUF from HuggingFace
-wget https://huggingface.co/star-ga/mind-mem-4b/resolve/main/mind-mem-4b-Q4_K_M.gguf
+# Download the GGUF from HuggingFace and check it (`mm install-model` does both)
+wget https://huggingface.co/star-ga/mind-mem-4b/resolve/46e4d4fd47ab09f2e334a40f2a0130cfdb7911c2/mind-mem-4b-Q4_K_M.gguf
+echo "952398875eeb613819eb6769fda0e368d71e985c3a8ff5f16ac79c512a5fb481  mind-mem-4b-Q4_K_M.gguf" | sha256sum -c -
 
 # Create Ollama model
 cat > Modelfile << 'EOF'
