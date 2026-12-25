@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2335 | **Est. tokens:** ~6,202,745
-**Generated:** 2026-12-25 18:51 UTC
+**Files:** 2335 | **Est. tokens:** ~6,202,871
+**Generated:** 2026-12-25 19:05 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,954 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1214 | ~3,071,674 |
+| `tests/` | 1214 | ~3,071,800 |
 | `tests/fixtures/` | 9 | ~19,924 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1374,7 +1374,7 @@
 - `_exception_text_scan.py` (~1375 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_f6_callers.py` (~468 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_f6_counts.py` (~2716 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_f6_entries.py` (~4337 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `_f6_entries.py` (~4309 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_lists.py` (~3583 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_f6_order.py` (~1111 tok, large) — # Copyright 2026 STARGA, Inc.
 - `f6_plaintext_at_base.py` (~728 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -1754,7 +1754,7 @@
 - `test_encrypted_start_late_refusal.py` (~808 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_network_decoy.py` (~2057 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_no_entry_guards.py` (~2262 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_encrypted_start_no_store_verbs.py` (~1666 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_encrypted_start_no_store_verbs.py` (~1742 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_public_factories.py` (~3023 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_readers.py` (~3191 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_encrypted_start_refuses_doors.py` (~4140 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1993,7 +1993,7 @@
 - `test_ingest_tiers.py` (~4614 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_init_workspace_postgres.py` (~1650 tok, huge) — Postgres regression tests for ``init_workspace`` (audit bug #8).
 - `test_init_workspace.py` (~4105 tok, huge) — Tests for init_workspace — config validation and workspace scaffolding."""
-- `test_injection_framing_e2e.py` (~4908 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_injection_framing_e2e.py` (~4929 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_installed_program_in_client_config.py` (~562 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_install_script.py` (~918 tok, large) — # pip --user honours PYTHONUSERBASE on every platform; without it a
 - `test_install_script_writes.py` (~1092 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -2066,7 +2066,7 @@
 - `test_mcp_db_error_backstop.py` (~1717 tok, huge) — The MCP tool decorator must not let a backend DB error crash the server.
 - `test_mcp_delete_reply_table.py` (~2471 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_entity_merge.py` (~4741 tok, huge) — Governed RA.4 entity equivalence controls.
-- `test_mcp_exception_text_registry.py` (~3048 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_mcp_exception_text_registry.py` (~3094 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_export_corpus_boundary.py` (~936 tok, large) — MCP export must use the same configured, admitted corpus as other exports.
 - `test_mcp_failure_replies.py` (~4253 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_mcp_graph_hitl.py` (~1868 tok, huge) — MCP-surface tests for the HITL typed-edge flow + provenance (v4.4.0 Finding 1)
@@ -2175,7 +2175,7 @@
 - `test_online_trainer_wiring.py` (~8382 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_ontology_predicate_constraints.py` (~2315 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_ontology.py` (~2306 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_openclaw_hook.py` (~1620 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_openclaw_hook.py` (~1631 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_opencode_install.py` (~2947 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_operator_rollback_integrity.py` (~2113 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_operator_rollback_window.py` (~1301 tok, large) — # Copyright 2026 STARGA, Inc.
