@@ -57,7 +57,8 @@ class RecallConditions:
     @classmethod
     def of(cls, arguments: Mapping[str, Any], **more: Any) -> RecallConditions | None:
         """The conditions among the *arguments* of a recall, or None when it has none."""
-        found = cls(**{name: arguments.get(name) for name in FILTER_NAMES}, **more)
+        given: dict[str, Any] = {name: arguments.get(name) for name in FILTER_NAMES}
+        found = cls(**given, **more)
         return found if found.filtered or found.readable is not None else None
 
     def keep_blocks(self, blocks: list[dict]) -> list[dict]:

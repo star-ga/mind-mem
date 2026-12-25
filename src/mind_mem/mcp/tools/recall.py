@@ -1170,7 +1170,7 @@ def _recall_impl_uncached(
             # reranker over its own output cannot change what is recalled.
             # Costs nothing unless a reranker actually runs.
             # The filters go to the legs: each one cuts its candidates among the blocks that meet them.
-            set_filters = {name: value for name, value in filters.items() if value is not None}
+            set_filters: dict[str, Any] = {name: value for name, value in filters.items() if value is not None}
             results = hb.search(
                 query,
                 ws,

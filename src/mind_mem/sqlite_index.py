@@ -65,7 +65,7 @@ from .recall import (
     resolve_expand_mode,
     tokenize,
 )
-from .recall_conditions import RecallConditions
+from .recall_conditions import READ_ON_CAP, RecallConditions
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .status_cell import status_cell
@@ -2341,7 +2341,7 @@ def _query_index_impl(
         # withdrawal since the index pass) and for rows that collapse into one block.
         fetch_k = max(retrieve_wide_k, limit)
         if return_k is not None:
-            fetch_k = max(min(max(fetch_k, return_k) * _FILTERED_OVERFETCH, _FILTERED_FETCH_CAP), return_k)
+            fetch_k = min(max(fetch_k, return_k) * _FILTERED_OVERFETCH, _FILTERED_FETCH_CAP)
         # The caller's view narrows the candidate SQL itself. An unbound caller
         # on a root-only corpus gets an empty fragment, so the statement and
         # its parameters are exactly the historical ones.
@@ -2666,17 +2666,16 @@ def query_index(workspace: str, *args: Any, **kwargs: Any) -> list[dict]:
         return _query_index_impl(workspace, *args, **kwargs)
 
 
-#: How much wider the FTS fetch goes when the caller still holds a filter this
-#: leg cannot evaluate in SQL (lifecycle / event id / maturity all live inside
-#: ``json_blob``). Applied only when ``query_index`` is given a ``return_k``,
+#: How much wider the FTS fetch goes when the caller may still drop rows (a block
+#: edited or withdrawn since the index pass). Applied only when ``query_index`` is given a ``return_k``,
 #: so an unfiltered query fetches exactly ``max(retrieve_wide_k, limit)`` rows
 #: as it always has.
 _FILTERED_OVERFETCH: int = 5
 
 #: Hard ceiling on that widened fetch. Over-fetch trades latency for recall on
-#: a filtered query; without a ceiling a small ``limit`` with a rare filter
-#: would degenerate into scanning the index.
-_FILTERED_FETCH_CAP: int = 5000
+#: a filtered query; without a ceiling it would degenerate into scanning the
+#: index. An answer that met it says so (``recall_conditions.read_on``).
+_FILTERED_FETCH_CAP: int = READ_ON_CAP
 
 
 #: The row statuses that an ``active_only`` query of this leg serves.
