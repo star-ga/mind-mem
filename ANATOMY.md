@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2271 | **Est. tokens:** ~6,093,620
-**Generated:** 2026-12-25 08:48 UTC
+**Files:** 2271 | **Est. tokens:** ~6,093,686
+**Generated:** 2026-12-25 10:39 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,398 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 335 | ~1,252,237 |
+| `src/mind_mem/` | 335 | ~1,252,303 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -863,7 +863,7 @@
 - `block_parser.py` (~8854 tok, huge) — Mind Mem Block Parser v1.0 — Self-hosted, zero external dependencies.
 - `block_provenance.py` (~2729 tok, huge) — Provenance-rich blocks — optional actor/session/tool/source metadata.
 - `block_store_encrypted.py` (~6039 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `block_store_postgres.py` (~23289 tok, huge) — PostgresBlockStore — PostgreSQL-backed BlockStore for mind-mem v3.2.0.
+- `block_store_postgres.py` (~23355 tok, huge) — PostgresBlockStore — PostgreSQL-backed BlockStore for mind-mem v3.2.0.
 - `block_store_postgres_replica.py` (~3659 tok, huge) — v3.2.0 — read-replica routing for PostgresBlockStore.
 - `block_store.py` (~16802 tok, huge) — BlockStore abstraction — decouples block access from storage format.
 - `bootstrap_corpus.py` (~4111 tok, huge) — mind-mem Bootstrap Corpus — one-time backfill from existing knowledge sources.

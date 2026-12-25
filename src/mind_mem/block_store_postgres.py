@@ -716,15 +716,13 @@ def _row_to_block(row: dict[str, Any]) -> dict[str, Any]:
 _DAY_PATTERN: Final = r"\m([0-9]{4}[-/][0-9]{2}[-/][0-9]{2})\M"
 
 
-def _nearest_sql(conditions: RecallConditions | None) -> Any:
+def _nearest_sql(conditions: RecallConditions | None) -> str:
     """The order of a vector query. A conditioned one compares every row that meets the conditions.
 
     The vector index gives its nearest few rows and the server applies the WHERE clause to those, so
     it loses each match behind them. The ``+ 0`` keeps the query away from that index.
     """
-    from psycopg import sql as pgsql
-
-    return pgsql.SQL("embedding <=> %s::vector" if conditions is None else "(embedding <=> %s::vector) + 0")
+    return "embedding <=> %s::vector" if conditions is None else "(embedding <=> %s::vector) + 0"
 
 
 def _embedding_to_pg(embedding: list[float]) -> str:
@@ -1221,14 +1219,19 @@ class PostgresBlockStore(PostgresCreateMixin):
                     where, bound = self._conditions_sql(cur, conditions)
                     bm25_rows: list[tuple[str, float]] = []
                     if bm25_tsquery is not None:
-                        cur.execute(_sql(self._schema, bm25_sql, where=where), (bm25_tsquery, bm25_tsquery, *bound, candidate_pool))
+                        cur.execute(
+                            _sql(self._schema, bm25_sql.replace("{where}", where)), (bm25_tsquery, bm25_tsquery, *bound, candidate_pool)
+                        )
                         bm25_rows = cur.fetchall()  # [(id, rank), ...]
                     cos_rows: list[tuple[str, float]] = []
                     if do_vector:
                         if emb_lit is None:
                             raise BlockStoreError("vector execution requires a validated embedding literal")
                         nearest = _nearest_sql(conditions)
-                        cur.execute(_sql(self._schema, cos_sql, where=where, nearest=nearest), (emb_lit, *bound, emb_lit, candidate_pool))
+                        cur.execute(
+                            _sql(self._schema, cos_sql.replace("{where}", where).replace("{nearest}", nearest)),
+                            (emb_lit, *bound, emb_lit, candidate_pool),
+                        )
                         cos_rows = cur.fetchall()
 
                     # RRF fusion. Both halves contribute 1/(k+rank); rank
@@ -1306,17 +1309,16 @@ class PostgresBlockStore(PostgresCreateMixin):
         except Exception as exc:
             raise BlockStoreError(f"hybrid_search failed: {exc}") from exc
 
-    def _conditions_sql(self, cur: Any, conditions: RecallConditions | None) -> tuple[Any, list[Any]]:
+    def _conditions_sql(self, cur: Any, conditions: RecallConditions | None) -> tuple[str, list[Any]]:
         """The *conditions* as a SQL fragment for a WHERE clause of ``blocks`` plus its parameters; empty for none.
+        The fragment is made of constants of this function only: each value of the caller is a parameter.
 
         The date, the lifecycle and the event id are compared in SQL, as the filters of ``recall()`` compare
         them. The source file and the maturity are decisions of Python code, so it decides on the distinct
         values first and the query gets the names that passed.
         """
-        from psycopg import sql as pgsql
-
         if conditions is None:
-            return pgsql.SQL(""), []
+            return "", []
         parts: list[str] = []
         bound: list[Any] = []
         if conditions.since is not None or conditions.until is not None:
@@ -1343,7 +1345,7 @@ class PostgresBlockStore(PostgresCreateMixin):
             names = ("_id", "Maturity", "Status", "Lifecycle")
             parts.append(" AND id = ANY(%s)")
             bound.append([block["_id"] for block in only.keep_blocks([dict(zip(names, row)) for row in cur.fetchall()])])
-        return pgsql.SQL("".join(parts)), bound
+        return "".join(parts), bound
 
     def vector_search(
         self,
@@ -1389,7 +1391,10 @@ class PostgresBlockStore(PostgresCreateMixin):
                     where, bound = self._conditions_sql(plain, conditions)
                 with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
                     nearest = _nearest_sql(conditions)
-                    cur.execute(_sql(self._schema, cos_sql, where=where, nearest=nearest), (emb_lit, *bound, emb_lit, limit))
+                    cur.execute(
+                        _sql(self._schema, cos_sql.replace("{where}", where).replace("{nearest}", nearest)),
+                        (emb_lit, *bound, emb_lit, limit),
+                    )
                     rows = [dict(r) for r in cur.fetchall()]
             out: list[dict[str, Any]] = []
             for row in rows:
