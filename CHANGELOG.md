@@ -57,7 +57,8 @@ commands check more at their entry points: read the entries with **Action** befo
   the field, and the next rewrite of the block (a status change) dropped the later lines from the file.
   Each later line is now stored after two spaces, a backslash and a bar; a one-line value is stored as
   before, and a file from an older version reads as before. The later lines of an older block stay raw
-  text of the block, and a rewrite now keeps them
+  text of the block, and a rewrite now keeps them. A program of 5.0.5 or older that rewrites a block
+  with a multi-line list item still drops its later lines
   ([details](docs/block-format.md#multi-line-values), `tests/test_multiline_value_round_trip.py`).
 - A recall hit shows the text of its block, whatever its type. A signal, a task frame, a dead end, an
   impact and a proposal gave their ID in place of the text, and a database hit named no source
