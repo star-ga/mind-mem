@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2335 | **Est. tokens:** ~6,203,037
-**Generated:** 2026-12-25 19:35 UTC
+**Files:** 2335 | **Est. tokens:** ~6,203,159
+**Generated:** 2026-12-25 19:49 UTC
 
 ## Token Budget Guide
 
@@ -65,7 +65,7 @@
 | `lib/` | 1 | ~2,451 |
 | `mind/` | 27 | ~9,640 |
 | `.roo/` | 1 | ~22 |
-| `scripts/` | 32 | ~93,946 |
+| `scripts/` | 32 | ~94,068 |
 | `sdk/go/` | 11 | ~9,912 |
 | `sdk/go/testdata/contract/` | 6 | ~675 |
 | `sdk/js/` | 6 | ~4,864 |
@@ -681,7 +681,7 @@
 - `check_code_scanning_alerts.py` (~5185 tok, huge) — Release gate: zero open code-scanning alerts, AND proof the scanner actually ran.
 - `check_docs_alignment.py` (~17302 tok, huge) — Recompute every counted doc claim from its authority and fail on drift.
 - `check_index_absence.py` (~2246 tok, huge) — Release gate: the version being released must not exist on the index in ANY state.
-- `check_reachable_modules.py` (~4754 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `check_reachable_modules.py` (~4876 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `check_roadmap_ticks.py` (~4548 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `check_tool_surface.py` (~4152 tok, huge) — Reachability, applied to the MCP tool surface.
 - `count_mcp_tools.py` (~6317 tok, huge) — Count registered MCP tools and assert the count matches PROJECT.md.
