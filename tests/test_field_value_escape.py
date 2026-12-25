@@ -22,6 +22,7 @@ from mind_mem import block_store
 from mind_mem.block_line_probe import LINE_BREAK_RE, reads_as_structure
 from mind_mem.block_parser import parse_blocks
 from mind_mem.block_store import _neutralise_value, _render_block
+from mind_mem.value_lines import VALUE_LINE
 
 BREAKS = ["\n", "\r\n", "\r", "\v", "\f", "\x1c", "\x1d", "\x1e", "\x85", "\u2028", "\u2029"]
 STRUCTURE = [
@@ -84,11 +85,11 @@ def test_set_list_item(brk: str, line: str) -> None:
     got = _parsed(_render_block(block))
     assert got["_id"] == BID and got["Status"] == "quarantined"
     assert _keys(got) == {"Status", "Tags"}
-    assert got["Tags"] == ["a", "b", "c"]
+    assert got["Tags"] == ["a", f"b\n{line}\nmore", "c"]  # one item, whole
 
 
 def test_control_without_step_2_a_value_adds_a_field_and_an_item(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(block_store, "escape_line", lambda line, *_context: line)
+    monkeypatch.setattr(block_store, "VALUE_LINE", "")
     late = parse_blocks(_render_block({"_id": BID, "Status": "quarantined", "Title": "x\nStatus: active"}))
     assert late[0]["Status"] == "active"
     items = parse_blocks(_render_block({"_id": BID, "Status": "q", "Tags": ["b\n- forged"]}))
@@ -134,17 +135,17 @@ def test_round_trip_of_an_escaped_value(tmp_path, admitted, line: str) -> None:
     assert got["Status"] == "quarantined" and _keys(got) == {"Statement", "Status"}
 
 
-#: Render hashes of blocks with no line the parser reads as structure, taken on main before this change.
+#: Render hashes. The one-line block is as before 5.0.6; in the others each later line of a value carries the mark.
 OFF_PATH = [
     ({"_id": "D-20260101-001", "Statement": "one line", "Status": "active", "Tags": ["a", "b"]}, "5f5b63b9d80c6829"),
     (
         {"_id": "D-20260101-002", "Statement": "first\nsecond line of free text\n\nafter a blank", "Status": "quarantined"},
-        "d55024ddbecc09f6",
+        "fa758469ed814c19",
     ),
-    ({"_id": "D-20260101-003", "Statement": "code:\n  indented: value\n    deeper\n  - not at col 0", "Status": "active"}, "0e7c2cd552218"),
-    (  # main dropped the bracket of the "[link" line ("cda9829ef997"); the escape now adds a space and keeps it
+    ({"_id": "D-20260101-003", "Statement": "code:\n  indented: value\n    deeper\n  - not at col 0", "Status": "active"}, "e4f86f3cc61fa"),
+    (
         {"_id": "D-20260101-004", "Statement": "see\n[link text](https://example.invalid)\n---\n----- more", "Status": "active"},
-        "0b88104d1934",
+        "794671611e83",
     ),
     (
         {
@@ -152,7 +153,7 @@ OFF_PATH = [
             "Statement": "note: lowercase key\n* star bullet\n-dash no space\n# heading\n> quote\n1. numbered",
             "Status": "active",
         },
-        "5aec2907038058a9",
+        "8398c569bc96b3b3",
     ),
     (
         {
@@ -162,7 +163,7 @@ OFF_PATH = [
             "Sources": ["s1", "s2\ncontinued"],
             "Status": "active",
         },
-        "39c50690fdd5b446",
+        "97ed5376f22f4fc5",
     ),
 ]
 
@@ -178,12 +179,11 @@ def test_set_empty_first_line(first: str, line: str) -> None:
     got = _parsed(_render_block(block))
     assert got["_id"] == BID and got["Status"] == "quarantined"
     assert _keys(got) == {"Statement", "Status"}
-    assert got["Statement"] in ([], ""), got["Statement"]
+    assert got["Statement"] == LINE_BREAK_RE.sub("\n", block["Statement"])
 
 
 def test_control_without_the_open_list_context_an_item_lands(monkeypatch: pytest.MonkeyPatch) -> None:
-    real = block_store.escape_line
-    monkeypatch.setattr(block_store, "escape_line", lambda line, list_item=False, _open=False: real(line, list_item))
+    monkeypatch.setattr(block_store, "VALUE_LINE", "")
     got = _parsed(_render_block({"_id": BID, "Statement": "\n  - forged item\n  - second", "Status": "quarantined"}))
     assert got["Statement"] == ["forged item", "second"]
 
@@ -211,8 +211,9 @@ def test_no_byte_of_a_line_is_lost(line: str, list_item: bool) -> None:
     assert len(stored) == 3 and stored[0] == "head" and stored[2] == "tail"
     assert stored[1] == _one_escape(line, list_item), stored[1]
     text = _render_block({"_id": BID, "Status": "q", **({"Tags": [value]} if list_item else {"Statement": value})})
-    assert stored[1] in text.split("\n")  # the stored form is what the file holds
-    assert _parsed(text)["Status"] == "q"
+    assert VALUE_LINE + line in text.split("\n")  # the file holds the written line, byte for byte, after the mark
+    got = _parsed(text)
+    assert got["Status"] == "q" and (got["Tags"] == [value] if list_item else got["Statement"] == value)
 
 
 @pytest.mark.parametrize("value", ["\n  - forged item\n  - second", "\nplain second line", "a\n[x\n[D-20990101-999]\n  [D-20990101-998]"])
@@ -239,7 +240,7 @@ EMPTY_FIRST_ITEMS = ["", "\nforged", "\n  - forged item", "\r\nStatus: active", 
 @pytest.mark.parametrize("item", EMPTY_FIRST_ITEMS)
 def test_a_list_item_with_an_empty_first_line_keeps_its_place(item: str) -> None:
     got = _parsed(_render_block({"_id": BID, "Status": "q", "Tags": ["a", item, "b"]}))
-    assert got["Tags"] == ["a", "", "b"] and got["Status"] == "q" and _keys(got) == {"Status", "Tags"}
+    assert got["Tags"] == ["a", LINE_BREAK_RE.sub("\n", item), "b"] and got["Status"] == "q" and _keys(got) == {"Status", "Tags"}
 
 
 def test_round_trip_of_list_items_with_an_empty_first_line_through_the_store(tmp_path, admitted) -> None:
@@ -250,11 +251,11 @@ def test_round_trip_of_list_items_with_an_empty_first_line_through_the_store(tmp
     store = get_block_store(str(tmp_path))
     store.write_block({"_id": BID, "Statement": "s", "Status": "quarantined", "Tags": ["a", *EMPTY_FIRST_ITEMS, "b"]})
     (got,) = [b for b in store.get_all() if b["_id"] == BID]
-    assert got["Tags"] == ["a", *([""] * len(EMPTY_FIRST_ITEMS)), "b"], got["Tags"]
+    assert got["Tags"] == ["a", *(LINE_BREAK_RE.sub("\n", item) for item in EMPTY_FIRST_ITEMS), "b"], got["Tags"]
     assert got["Status"] == "quarantined" and _keys(got) == {"Statement", "Status", "Tags"}
-    held = "\n".join(got.get("_unparsed", ()))
+    held = "\n".join(got["Tags"])
     for later in ("forged", "forged item", "Status: active", "[D-20990101-999]", "second"):
-        assert later in held, (later, held)  # each later line stays in the block as a raw line
+        assert later in held, (later, held)  # each later line stays in its item
 
 
 def test_after_an_empty_first_line_plain_text_stays_as_it_is() -> None:

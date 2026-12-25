@@ -30,7 +30,7 @@ from .block_create import (  # noqa: F401  (the mixins are re-exported for the b
     ShardedCreateMixin,
     undo_landing_on_error,
 )
-from .block_line_probe import LINE_BREAK_RE, escape_line
+from .block_line_probe import LINE_BREAK_RE, escape_line, raw_lines
 from .block_lookup import _locate_block_in_text, get_by_id_in_file
 from .block_parser import get_active, parse_file
 from .block_provenance import extract_provenance
@@ -46,6 +46,7 @@ from .corpus_registry import (
 from .file_share import open_text, replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .value_lines import VALUE_LINE
 
 
 def _safe_child_path(root: str, relative: str) -> str:
@@ -500,6 +501,9 @@ _VALUE_SEPARATOR_RE = _re.compile(r"\n(-{3,})")
 def _neutralise_value(value: str, *, list_item: bool = False) -> str:
     """Stop a field value from adding a field, a block or an end of block. An escape, never a refusal.
 
+    For a key that the parser does not read as a field (``type``): the later
+    lines are raw text of the block. Any other value: :func:`_stored_value`.
+
     Step 1: each line break form that a read path splits on becomes ``\n``
     (:data:`~mind_mem.block_line_probe.LINE_BREAK_RE`): a bare CR was a real
     line on the way back in. Then a line that starts with ``[`` or ``---``
@@ -521,6 +525,26 @@ def _neutralise_value(value: str, *, list_item: bool = False) -> str:
     return "\n".join([first or " " * list_item, *(escape_line(line, list_item, not list_item and first == "") for line in rest)])
 
 
+#: A key that the parser reads as a scalar or list field. Under any other key a line is raw text, or a section of its own.
+_FIELD_KEY_RE = _re.compile(r"(?!(?:Ops|ConstraintSignatures?)$)[A-Z][A-Za-z]+")
+
+
+def _stored_value(value: str, *, list_item: bool = False) -> str:
+    """*value* as the parser reads it back whole: each later line carries :data:`~mind_mem.value_lines.VALUE_LINE`.
+
+    The parser takes a marked line as text before it looks for structure, so
+    no line of a value can be a field, a list item, a header or a block end.
+    It strips the text of a field line, so a first line that is empty or has
+    outer spaces is stored as a marked line too. One line stays as it is.
+    """
+    first, *rest = LINE_BREAK_RE.sub("\n", value).split("\n")
+    if not rest:
+        return first or " " * list_item
+    if not first or first != first.strip():
+        first, rest = " " * list_item, [first, *rest]
+    return "\n".join([first, *(VALUE_LINE + line for line in rest)])
+
+
 def _render_block(block: dict[str, Any]) -> str:
     """Serialize a parsed block dict back to its Markdown form.
 
@@ -534,9 +558,9 @@ def _render_block(block: dict[str, Any]) -> str:
         ---
 
     Lists are rendered as ``"- item"`` bullets on lines following the
-    field. Multi-line field values are emitted verbatim except that a
-    value can never break out of its own block: see
-    :func:`_neutralise_value`.
+    field. A multi-line value keeps every line and can never break out of
+    its own block: see :func:`_stored_value`. Raw lines that the parser kept
+    outside of a field (``_unparsed``) follow the last field, as raw lines.
     """
     block_id = block.get("_id")
     if not block_id:
@@ -552,12 +576,13 @@ def _render_block(block: dict[str, Any]) -> str:
         if key in seen or key.startswith("_") or key in _FORBIDDEN_WRITE_FIELDS:
             return
         seen.add(key)
+        stored = _stored_value if _FIELD_KEY_RE.fullmatch(key) else _neutralise_value
         if isinstance(value, list):
             out.append(f"{key}:")
             for item in value:
-                out.append(f"- {_neutralise_value(str(item), list_item=True)}")
+                out.append(f"- {stored(str(item), list_item=True)}")
         else:
-            out.append(f"{key}: {_neutralise_value(str(value))}")
+            out.append(f"{key}: {stored(str(value))}")
 
     for key in _CANONICAL_FIELD_ORDER:
         if key in block:
@@ -566,6 +591,7 @@ def _render_block(block: dict[str, Any]) -> str:
     for key in sorted(block.keys()):
         _emit(key, block[key])
 
+    out.extend(raw_lines(block.get("_unparsed")))
     out.append("")  # trailing blank line before the separator
     out.append("---")
     return "\n".join(out) + "\n"

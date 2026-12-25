@@ -24,6 +24,7 @@ from typing import Any, cast
 
 from .file_share import open_text
 from .observability import get_logger
+from .value_lines import VALUE_LINE, with_value_line
 
 _log = get_logger("block_parser")
 
@@ -139,6 +140,7 @@ def parse_blocks(text: str) -> list[dict]:
     current_op_field: str | None = None
     in_patch = False
     pending_hash: list[str] = []
+    value_end, value_empty = -1, False  # last line of the open value, and whether that value has no text yet
 
     for i, line in enumerate(lines):
         lineno = i + 1
@@ -163,6 +165,12 @@ def parse_blocks(text: str) -> list[dict]:
             continue
 
         if current is None:
+            continue
+
+        # A marked line is text of the value that ends on the line above it, whatever it looks like.
+        if current_field and value_end == i - 1 and line.startswith(VALUE_LINE):
+            current[current_field] = with_value_line(current[current_field], line, value_empty)
+            value_end, value_empty = i, False
             continue
 
         # A held '#' line belongs to this block once any further block content follows it.
@@ -395,6 +403,7 @@ def parse_blocks(text: str) -> list[dict]:
                 _keep_unparsed(current, f"{key}: {current[key]}")
             current[key] = val
             current_field = key
+            value_end, value_empty = i, not val
             continue
 
         # Field with no inline value (list follows)
@@ -409,6 +418,7 @@ def parse_blocks(text: str) -> list[dict]:
                     _keep_unparsed(current, f"{key}: {item}")
             current[key] = []
             current_field = key
+            value_end, value_empty = i, True
             continue
 
         # List item under current field
@@ -420,6 +430,7 @@ def parse_blocks(text: str) -> list[dict]:
             elif isinstance(field_val, str):
                 # Convert scalar to list
                 current[current_field] = [field_val, list_item.group(1).strip()]
+            value_end, value_empty = i, not list_item.group(1).strip()
             continue
 
         # Indented list item (History entries etc.)
@@ -428,6 +439,7 @@ def parse_blocks(text: str) -> list[dict]:
             field_val2 = current.get(current_field)
             if isinstance(field_val2, list):
                 field_val2.append(indented_item.group(1).strip())
+                value_end, value_empty = i, not indented_item.group(1).strip()
             else:
                 _keep_unparsed(current, line)  # an item under a single-value field
             continue
