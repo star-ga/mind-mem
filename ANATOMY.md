@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2335 | **Est. tokens:** ~6,203,254
-**Generated:** 2026-12-25 21:55 UTC
+**Files:** 2335 | **Est. tokens:** ~6,203,552
+**Generated:** 2026-12-25 22:00 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,787 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 352 | ~1,304,214 |
+| `src/mind_mem/` | 352 | ~1,304,277 |
 | `src/mind_mem/api/` | 7 | ~31,192 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,589 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,954 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1214 | ~3,072,022 |
+| `tests/` | 1214 | ~3,072,257 |
 | `tests/fixtures/` | 9 | ~19,924 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -895,7 +895,7 @@
 - `check_version.py` (~1189 tok, large) — Version consistency checker for mind-mem.
 - `client_config_io.py` (~1266 tok, large) — # Copyright 2026 STARGA, Inc.
 - `client_hooks.py` (~2042 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `client_mcp.py` (~3200 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `client_mcp.py` (~3263 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_paths.py` (~291 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `client_registry_data.py` (~6091 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `client_registry.py` (~347 tok, medium) — # Copyright 2026 STARGA, Inc.
@@ -1994,7 +1994,7 @@
 - `test_init_workspace_postgres.py` (~1650 tok, huge) — Postgres regression tests for ``init_workspace`` (audit bug #8).
 - `test_init_workspace.py` (~4105 tok, huge) — Tests for init_workspace — config validation and workspace scaffolding."""
 - `test_injection_framing_e2e.py` (~4929 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_installed_program_in_client_config.py` (~562 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_installed_program_in_client_config.py` (~797 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_install_script.py` (~955 tok, large) — # On Windows a client reads its config from the profile folder, and so ``mm`` writes it there, not in HOME.
 - `test_install_script_writes.py` (~1092 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_install_unparseable_configs.py` (~2534 tok, huge) — # Copyright 2026 STARGA, Inc.

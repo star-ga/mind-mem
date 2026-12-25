@@ -76,6 +76,7 @@ commands check more at their entry points: read the entries with **Action** befo
   Python as part of the setting and did nothing (`tests/test_captured_text_filter.py`).
 - `mm install` and `mm install-all` write the installed `mind-mem-mcp` program into a client config, not
   the path of a script inside of the package (`tests/test_installed_program_in_client_config.py`).
+  On Windows `install.sh` gives this program without its `.exe` ending, and it is found too.
 - A vector index rebuild keeps the old index until the new one is complete. With the `sqlite_vec`
   provider a model change dropped the table before the new embeddings existed, and each rebuild
   committed an empty table before the inserts: a provider that failed, or a stop, left no index and

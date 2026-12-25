@@ -61,3 +61,21 @@ def test_a_launcher_that_the_user_names_stays(monkeypatch: pytest.MonkeyPatch, t
     mine.write_text("", encoding="utf-8")
     monkeypatch.setenv("MIND_MEM_MCP_SERVER", str(mine))
     assert client_mcp.mcp_server_spec("/w")["args"] == [str(mine)]
+
+
+def test_a_program_named_without_its_windows_ending_is_found(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """The bash of Git on Windows gives ``.../mind-mem-mcp`` for the file ``mind-mem-mcp.exe``."""
+    _installed(monkeypatch)
+    (tmp_path / "mind-mem-mcp.exe").write_text("", encoding="utf-8")
+    monkeypatch.setenv("MIND_MEM_MCP_COMMAND", str(tmp_path / "mind-mem-mcp"))
+    assert client_mcp.mcp_server_spec("/w") == {
+        "command": str(tmp_path / "mind-mem-mcp.exe"),
+        "args": [],
+        "env": {"MIND_MEM_WORKSPACE": "/w"},
+    }
+
+
+def test_a_named_program_that_is_not_there_gives_the_installed_one(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, program: _File) -> None:
+    _installed(monkeypatch, _File("mind_mem/__init__.py", HERE), program)
+    monkeypatch.setenv("MIND_MEM_MCP_COMMAND", str(tmp_path / "gone"))
+    assert client_mcp.mcp_server_spec("/w")["command"] == str(program.locate())

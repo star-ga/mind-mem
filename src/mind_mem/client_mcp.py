@@ -69,6 +69,12 @@ def _installed_program() -> str:
     return next((path for path in found if os.path.isfile(path)), "")
 
 
+def _given_program() -> str:
+    """The program that ``MIND_MEM_MCP_COMMAND`` names, or ``""``. The bash of Git on Windows names it without ``.exe``."""
+    given = os.environ.get("MIND_MEM_MCP_COMMAND", "")
+    return next((path for path in (given, given + ".exe") if os.path.isabs(path) and os.path.isfile(path)), "")
+
+
 def _same_file(a: str, b: str) -> bool:
     try:
         return os.path.samefile(a, b)
@@ -83,8 +89,8 @@ def mcp_server_spec(workspace: str) -> dict[str, Any]:
     and the launcher script; ``install.sh`` sets it to the program that it checked. Without it an installed package
     names its own ``mind-mem-mcp``, and only a source checkout names the launcher script.
     """
-    command = os.environ.get("MIND_MEM_MCP_COMMAND", "") or ("" if os.environ.get("MIND_MEM_MCP_SERVER") else _installed_program())
-    if os.path.isabs(command) and os.path.isfile(command):
+    command = _given_program() or ("" if os.environ.get("MIND_MEM_MCP_SERVER") else _installed_program())
+    if command:
         return {"command": command, "args": [], "env": {"MIND_MEM_WORKSPACE": workspace}}
     return {
         "command": sys.executable or "python3",
