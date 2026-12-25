@@ -20,6 +20,7 @@ __all__ = [
     "_INTENT_TO_QUERY_TYPE",
     "chunk_text",
     "get_excerpt",
+    "mark_textless",
     "normalise_tags",
     "_parse_speaker_from_tags",
     "get_block_type",
@@ -660,13 +661,45 @@ def chunk_text(text: str, chunk_size: int = 3, overlap: int = 1) -> list[str]:
     return chunks if chunks else [text]
 
 
+#: The fields that hold the text of a block, the best one first. The writers do not share one
+#: field: a captured signal has ``Excerpt``, a task frame ``Goal``, a dead end ``Approach``, an
+#: impact ``Affects`` and a proposal ``Evidence``. A closed list: a field that is not here is
+#: never shown as the text of a hit.
+_TEXT_FIELDS: tuple[str, ...] = (
+    "Statement",
+    "Title",
+    "Summary",
+    "Description",
+    "Name",
+    "Context",
+    "Excerpt",
+    "Goal",
+    "Approach",
+    "Affects",
+    "Evidence",
+    "Reason",
+    "Subject",
+    "ExecutiveSummary",
+    "content",
+)
+
+
 def get_excerpt(block: dict, max_len: int = 300) -> str:
-    """Get a short excerpt from a block."""
-    for field in ("Statement", "Title", "Summary", "Description", "Name", "Context"):
-        val = block.get(field, "")
-        if isinstance(val, str) and val:
+    """The start of the text of a block; ``""`` when it has none (see :func:`mark_textless`), never its id."""
+    for field in _TEXT_FIELDS:
+        val = block.get(field)
+        if isinstance(val, (list, tuple)):
+            val = "; ".join(str(item) for item in val)
+        if isinstance(val, str) and val.strip():
             return val[:max_len]
-    return str(block.get("_id", "?"))
+    return ""
+
+
+def mark_textless(hits: list[dict]) -> list[dict]:
+    """*hits* with ``no_text: True`` on each hit whose block has no text; the same list when all have one."""
+    if all(hit.get("excerpt") for hit in hits):
+        return hits
+    return [hit if hit.get("excerpt") else {**hit, "no_text": True} for hit in hits]
 
 
 def normalise_tags(tags: object) -> str:

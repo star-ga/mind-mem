@@ -90,8 +90,9 @@ def current_rows(
     metrics.inc("search_exit_rows_withheld", len(rows) - len(served))
 
     from ._recall_core import _project_recall_carrier
+    from ._recall_detection import mark_textless
 
-    return _project_recall_carrier(rows, [served[place] for place in sorted(served)])
+    return _project_recall_carrier(rows, mark_textless([served[place] for place in sorted(served)]))
 
 
 def _source_of(row: Mapping[str, Any]) -> Any:
