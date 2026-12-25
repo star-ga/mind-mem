@@ -85,6 +85,12 @@ def test_the_filter_keeps_the_text_and_the_lines_around(text: str, kept: str) ->
     assert privacy_filter(text) == kept
 
 
+@pytest.mark.parametrize("before", ["\\n", "\\t", "KEY_", "'", "="])
+@pytest.mark.parametrize("shape", SHAPES[:-1])
+def test_a_credential_is_found_behind_an_escape_or_a_name(before: str, shape: str) -> None:
+    assert privacy_filter(f"the log has {before}{shape} in it") == f"the log has {before}[REDACTED] in it"
+
+
 def test_the_filter_leaves_its_input_alone() -> None:
     given = _signal(SHAPES[0])
     assert scrubbed(given) != given
