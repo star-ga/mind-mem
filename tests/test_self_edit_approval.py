@@ -29,6 +29,7 @@ SRC = Path(mind_mem.__file__).resolve().parent
 NOT_AN_APPROVAL = {
     "resolve_approver": "names the approver; the rule that reads it is approval_refusal",
     "self_approval_refusal": "the pure comparison the approval rule calls",
+    "same_party_refusal": "the comparison by key issuer the approval rule calls",
     "reject_edit": "a rejection: the proposer may withdraw its own edit",
     "_transition_edit": "the status write behind approve_edit (checked) and reject_edit",
 }

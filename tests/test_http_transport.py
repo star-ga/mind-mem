@@ -11,6 +11,7 @@ import json
 import os
 import socket
 import threading
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -32,6 +33,14 @@ from mind_mem.http_transport import (
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _one_tier() -> Iterator[None]:
+    """These tests drive the admin handlers with one credential, or none: the operator's written choice of one tier."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("MIND_MEM_HTTP_SINGLE_TIER", "1")
+        yield
 
 
 def _free_port() -> int:
@@ -491,7 +500,7 @@ class TestClearEndpoint:
 
 class TestAuth:
     def test_admin_route_enforcement_follows_operator_configuration(self, workspace, monkeypatch) -> None:
-        """Single-token access stays compatible; configured separation is real."""
+        """One tier is the operator's written choice; configured separation is real beside it."""
         user_token = "user-token-for-route-scope"
         admin_token = "admin-token-for-route-scope"
         monkeypatch.delenv("MIND_MEM_TOKEN", raising=False)
@@ -505,9 +514,7 @@ class TestAuth:
             status, body = _request(port, "POST", PATH_CLEAR, token=user_token, body={})
         finally:
             stop()
-        assert status == 400 and "rationale" in body["error"], (
-            "without privilege separation, the legacy single token must reach the admin handler"
-        )
+        assert status == 400 and "rationale" in body["error"], "with one tier chosen, the single token must reach the admin handler"
 
         monkeypatch.setenv("MIND_MEM_ADMIN_TOKEN", admin_token)
         port = _free_port()

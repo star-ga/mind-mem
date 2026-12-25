@@ -53,7 +53,12 @@ Identity rules, stated once:
   bound principal (:func:`is_verified_actor`); any other declared actor
   counts as the one blank actor.
 
-Stdlib plus :mod:`mind_mem.audit_context`; no I/O, no write.
+* An API key is one party with the credential that created or rotated it, and
+  with every other key of that credential: none of them approves what another
+  proposed. A key the operator issued in a shell is a party of its own.
+
+Stdlib plus :mod:`mind_mem.audit_context` and :mod:`mind_mem.key_lineage`,
+which reads the API key store only when ``MIND_MEM_API_KEY_DB`` names one.
 
 Copyright (c) STARGA, Inc.
 """
@@ -84,6 +89,7 @@ __all__ = [
     "declared_actor",
     "graph_approval_refusal",
     "identity_of",
+    "is_reserved_principal",
     "is_verified_actor",
     "local_operator",
     "in_transport",
@@ -107,6 +113,15 @@ ADMIN_PRINCIPAL = "mind-mem-admin"
 USER_PRINCIPAL = "mind-mem-user"
 #: The older name of each static-token principal; it names the same identity.
 LEGACY_PRINCIPALS: Mapping[str, str] = {"admin": ADMIN_PRINCIPAL, "user": USER_PRINCIPAL}
+
+
+#: Names that no API key and no OIDC subject may carry: the static tokens, their older names, and the names of nobody.
+_RESERVED = frozenset({ADMIN_PRINCIPAL, USER_PRINCIPAL, *LEGACY_PRINCIPALS, UNATTRIBUTED, "oidc-user"})
+
+
+def is_reserved_principal(name: Any) -> bool:
+    """True when *name* is, in any case or padding, a name that a credential of another kind or nobody holds."""
+    return str(name or "").strip().casefold() in _RESERVED
 
 
 def _identity(value: Any) -> str:
@@ -301,6 +316,8 @@ def approval_refusal(record: Mapping[str, Any], approver: str, proposal_id: Any 
     record whose *field* was replaced (a second value after the stage-time
     stamp) is refused at every door. A blank approver is refused for every
     record: it has no name, so it cannot show that it is not the proposer.
+    Outside of an operator door, two names behind one credential are one party
+    (:func:`mind_mem.key_lineage.same_party_refusal`).
     """
     record = record if isinstance(record, Mapping) else {}
     pid = proposal_id or record.get("ProposalId")
@@ -321,6 +338,10 @@ def approval_refusal(record: Mapping[str, Any], approver: str, proposal_id: Any 
             f"Unnamed approver refused: {pid or '?'} needs a named approver; approve it through "
             "the operator door (mm review) or a transport that authenticates the caller"
         )
+    if not _DOOR_APPROVER.get():
+        from .key_lineage import same_party_refusal  # late: that module compares names with identity_of
+
+        return same_party_refusal(_identity(record.get(field)), _identity(approver), pid)
     return None
 
 

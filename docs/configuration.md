@@ -211,7 +211,18 @@ DELETE /v1/admin/api_keys/{key_id}      → revoke
 POST   /v1/admin/api_keys/{key_id}/rotate → rotate (revoke old, issue new)
 ```
 
-All admin endpoints require the `MIND_MEM_ADMIN_TOKEN` credential.
+All admin endpoints require an admin credential. A revoked key cannot be
+rotated (`409`). The names `mind-mem-admin`, `mind-mem-user`, `admin`, `user`,
+`anonymous` and `oidc-user` are reserved and get no key.
+
+A key created or rotated over REST belongs to the party of the caller that asked
+for it, and that party does not approve its own proposals
+([Separation of duties](governance.md#separation-of-duties)). To give a person or
+an agent a key that approves for others, issue it from a shell:
+
+```bash
+MIND_MEM_API_KEY_DB=/path/to/keys.db python3 -m mind_mem.api.issue_key --agent-id alice --scope admin
+```
 
 ### Audit Attribution
 
@@ -1615,6 +1626,12 @@ curl -X POST http://127.0.0.1:8788/ingest \
   -d '{"text": "the deploy was rolled back at 14:02", "source": "ci"}'
 ```
 
+**Who may post.** When a credential is configured, each request sends it as
+`X-MindMem-Token` or as `Authorization: Bearer`, on a loopback bind too; any
+other request gets `401`. When none is configured the door listens on loopback
+only and serves requests addressed to its own loopback name and port; a request
+with another `Host`, or with the `Origin` of another page, gets `403`.
+
 **What arrives is quarantined.** The drain consumer admits every event through
 `GovernanceGate.admit_block(tier=EXTERNAL_INGEST)` before a byte lands, and
 that tier mints `Status: quarantined`: the block is on disk, it is in the audit
@@ -1626,8 +1643,8 @@ status — the gate refuses any tier that mints a servable one.
 | Flag / option | Default | Notes |
 | --- | --- | --- |
 | `v4.ingest_serve.enabled` | `false` | Off means off: no socket is bound, no WAL is created, and the probe that reads this key logs nothing. |
-| `--port` / `--host` | `8788` / `127.0.0.1` | Loopback by default. There is **no authentication on this endpoint** — put it behind a reverse proxy or an SSH tunnel before binding a routable address. |
-| `--wal` | `<workspace>/memory/ingest-wal.jsonl` | Every accepted event is fsynced here *before* it is queued. |
+| `--port` / `--host` | `8788` / `127.0.0.1` | Loopback by default. A routable address needs a credential: without `MIND_MEM_TOKEN`, `MIND_MEM_TOKENS` or `MIND_MEM_ADMIN_TOKEN` the command refuses to start on it. |
+| `--wal` | `<workspace>/memory/ingest-wal.jsonl` | Every accepted event is fsynced here before the `202`. An event that is answered `503` is not in it. The log holds at most 256 MiB, and applied records leave it once it is larger than 8 MiB. |
 | `--no-wal` | off | At-most-once: a kill loses whatever has not been drained. |
 | `--interval` | `1.0` | Seconds between drain passes. |
 | `--capacity` | `1024` | Queue depth before the endpoint answers `503` instead of `202`. |

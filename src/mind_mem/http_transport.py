@@ -19,7 +19,8 @@ HTTP transport convention). Credentials are captured once per request from
 ``MIND_MEM_TOKENS`` / ``MIND_MEM_TOKEN`` and ``MIND_MEM_ADMIN_TOKEN``.
 When the admin variable is configured, user credentials cannot invoke
 admin routes; an empty or comma-only admin value keeps those routes closed.
-When it is unset, legacy single-token full access remains supported.
+When it is unset, admin routes answer 404 unless the operator sets
+``MIND_MEM_HTTP_SINGLE_TIER=1``, which gives every admitted caller full access.
 Localhost-only by default; ``--allow-unauthenticated-localhost`` permits
 unauthenticated loopback access only when no credentials are configured.
 
@@ -89,12 +90,12 @@ from contextlib import AbstractContextManager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from socketserver import ThreadingMixIn
 from typing import Any, Callable
 
 from . import audit_context as _audit_ctx
 from .admission import admit_read
 from .block_cas import record_digest
+from .door_guard import PEER_TIMEOUT_SECS, BoundedThreadingMixIn, is_own_host
 from .mcp.infra.http_auth import static_principal
 from .preimage import checked_join
 from .protection import AUTH_HEADER
@@ -184,6 +185,8 @@ DEFAULT_RATE_MAX_CALLS = 120
 DEFAULT_RATE_WINDOW_SECS = 60
 MAX_TRACKED_CLIENTS = 1024  # LRU cap to bound limiter memory under attack
 _AUTH_ENV_UNSET = object()
+#: The operator's written choice of one tier: with no admin token configured, every admitted caller reaches the admin routes.
+SINGLE_TIER_ENV = "MIND_MEM_HTTP_SINGLE_TIER"
 
 
 # -- Token rotation primitive (roadmap v4.0.x) -----------------------------
@@ -222,11 +225,16 @@ def _read_admin_auth_state() -> _AdminAuthState:
 
     raw = os.environ.get("MIND_MEM_ADMIN_TOKEN")
     if raw is None:
-        # UNSET: this deployment has no privilege separation. Legacy single-token full access, which stays supported.
+        # UNSET: no admin credential exists. Admin routes stay closed unless the operator chose one tier (_single_tier_chosen).
         return _AdminAuthState((), False)
     toks = tuple(t for t in (part.strip() for part in raw.split(",")) if t)
     # SET BUT EMPTY OR MALFORMED: configured remains true, so admin routes deny, while the empty value is never inserted into a bearer set.
     return _AdminAuthState(toks, True)
+
+
+def _single_tier_chosen() -> bool:
+    """Whether the operator wrote that every admitted caller of this door is an admin."""
+    return os.environ.get(SINGLE_TIER_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _active_admin_tokens() -> list[str]:
@@ -394,7 +402,7 @@ AUDIT_TRANSPORT = "http"
 # ---------------------------------------------------------------------------
 
 
-class _ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
+class _ThreadingHTTPServer(BoundedThreadingMixIn, HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
     # Bound the per-request handler thread join at shutdown so stop() is deterministic and never blocks on a stuck client connection.
@@ -404,8 +412,7 @@ class _ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
 #: How long a peer gets to finish a TLS handshake. The handshake runs in
 #: the accept loop (that is where the connection is wrapped), so without a
 #: bound one client that connects and then says nothing stalls every other
-#: client. Only the handshake is bounded: the socket goes back to blocking
-#: afterwards, so request handling behaves exactly as it does over plain HTTP.
+#: client. The handler then sets its own ``timeout``, as it does over plain HTTP.
 _TLS_HANDSHAKE_TIMEOUT_SECS = 10.0
 
 
@@ -2040,6 +2047,7 @@ def build_handler(
 
     class Handler(BaseHTTPRequestHandler):
         server_version = "mind-mem-http/0.1"
+        timeout = PEER_TIMEOUT_SECS  # each wait for the next bytes of the peer
 
         def handle_one_request(self) -> None:
             """Give each keep-alive request a fresh authentication snapshot.
@@ -2085,6 +2093,12 @@ def build_handler(
             self.end_headers()
             self.wfile.write(body)
             return True
+
+        def _host_ok(self) -> bool:
+            """With no credential to ask for, serve only requests addressed to this loopback door."""
+            if not loopback_anonymous_opt_in or self._auth_snapshot().auth_configured:
+                return True
+            return is_own_host(self.headers.get("Host"), int(getattr(self.server, "server_port", 0)))
 
         # -- CORS / CSRF guard (S-7) ------------------------------------
         def _origin_ok(self) -> bool:
@@ -2229,7 +2243,7 @@ def build_handler(
 
         # -- request guards, in one place -------------------------------
         def _guards_passed(self) -> bool:
-            """Origin, rate limit, peer allowlist, auth — in that order.
+            """Host, origin, rate limit, peer allowlist, auth — in that order.
 
             The order is load-bearing and unchanged: a cross-origin
             request is refused before it consumes rate-limit budget, and
@@ -2237,6 +2251,9 @@ def build_handler(
             valid token from an address the operator did not list still
             gets 403.
             """
+            if not self._host_ok():
+                _write_status(self, 403, "this server answers only to its own loopback address")
+                return False
             if not self._origin_ok():
                 _write_status(self, 403, "cross-origin request rejected")
                 return False
@@ -2307,22 +2324,17 @@ def build_handler(
             #
             # Denial is 404, not 403: a user-scope caller learns nothing about
             # which admin routes exist, matching how an unmatched path answers.
-            # Enforced ONLY when the operator has configured an admin
-            # credential. That is not a softening -- it is where the defect
-            # actually lives. With one token there is no privilege separation
-            # to breach: the operator issued one credential with full access
-            # and got exactly that. The hole is an operator who configures
-            # MIND_MEM_ADMIN_TOKEN, hands out the user-tier token, and finds
-            # this transport IGNORING the distinction they set up, so the user
-            # token reaches POST /clear. Enforcing unconditionally would instead
-            # make every existing single-token deployment lose its admin routes
-            # on upgrade, which breaks public compatibility to fix a hole those
-            # deployments do not have.
+            # One credential has one authority on every door: the MCP and REST
+            # doors read MIND_MEM_TOKEN as user scope whether or not an admin
+            # credential exists, so this door does too. A deployment that wants
+            # its one token to reach the admin routes says so in writing
+            # (MIND_MEM_HTTP_SINGLE_TIER); that choice never overrides a
+            # configured MIND_MEM_ADMIN_TOKEN.
             auth_snapshot = self._auth_snapshot()
             _admin_tokens = auth_snapshot.admin_tokens
             if (
                 route.scope == "admin"
-                and auth_snapshot.admin_configured
+                and (auth_snapshot.admin_configured or not _single_tier_chosen())
                 and not _caller_is_admin(self.headers.get(AUTH_HEADER, ""), _admin_tokens)
             ):
                 _log.warning(

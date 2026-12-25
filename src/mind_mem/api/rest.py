@@ -33,7 +33,10 @@ except ImportError as _err:  # pragma: no cover
 
 from mind_mem import __version__ as _PACKAGE_VERSION
 from mind_mem import audit_context as _audit_ctx
+from mind_mem.api.api_keys import KeyRevokedError
+from mind_mem.api.principals import checked_key_name, oidc_principal
 from mind_mem.approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
+from mind_mem.door_guard import BodyLimit, OwnNameOnly
 from mind_mem.mcp.infra.constants import MCP_SCHEMA_VERSION
 from mind_mem.mcp.infra.http_auth import _check_token, auth_is_configured, verify_token
 from mind_mem.mcp.infra.rate_limit import SlidingWindowRateLimiter, _get_client_rate_limiter
@@ -158,8 +161,8 @@ def _verify_oidc_token(token: str) -> tuple[str, tuple[str, ...]] | None:
     except Exception:
         return None
     scopes = tuple(provider.extract_scopes(claims))
-    agent_id = str(claims.get("sub") or claims.get("email") or "oidc-user")
-    return agent_id, scopes
+    agent_id = oidc_principal(claims)
+    return None if agent_id is None else (agent_id, scopes)
 
 
 # --------------------------------------------------------------------------- Auth helpers
@@ -207,13 +210,14 @@ def _verify_bearer(
     1. MIND_MEM_ADMIN_TOKEN match → agent_id ``ADMIN_PRINCIPAL`` (mind-mem-admin)
     2. ``mmk_live_*`` or ``mmk_test_*`` → look up in APIKeyStore
     3. OIDC JWT (when OIDC_ISSUER + OIDC_AUDIENCE configured) →
-       agent_id from ``sub``/``email`` claim, scopes extracted from
+       agent_id from the ``sub`` claim, scopes extracted from
        ``scope``/``scopes``/``roles`` claims.
     4. MIND_MEM_TOKEN match → agent_id ``USER_PRINCIPAL`` (mind-mem-user)
     5. No auth configured → fail CLOSED (v3.7.0 H4); operator must opt
        in via ``MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST=1`` for tests
        or loopback-only deployments. Pre-v3.7.0 anonymous access is
-       no longer the default.
+       no longer the default. In that mode a bearer that was sent is
+       compared with nothing, so it names nobody.
     """
     if token is None:
         headers: dict[str, str] = {}
@@ -248,7 +252,7 @@ def _verify_bearer(
     # 4. User bearer token
     headers = {"Authorization": f"Bearer {token}"}
     if verify_token(headers, allow_unauthenticated=allow_unauthenticated):
-        return True, USER_PRINCIPAL, ()
+        return True, USER_PRINCIPAL if _check_token() is not None else _UNIDENTIFIED, ()
     return False, "anonymous", ()
 
 
@@ -440,10 +444,10 @@ def _require_auth(
     # context the middleware bound — and let ``_acting_as`` re-establish the ContextVar inside the endpoint's own frame, where the write
     # actually happens.
     request.state.mindmem_authenticated_agent = agent_id
-    # No bearer was presented and the deployment explicitly allowed that
-    # (loopback opt-in). Recorded as a flag, never inferred from the agent
-    # NAME, so an API key whose agent_id happens to be "anonymous" is still a bound principal.
-    request.state.mindmem_unauthenticated = token is None
+    # No credential is configured, so none was compared, and the deployment
+    # explicitly allowed that (loopback opt-in). Whether the caller sent a
+    # bearer says nothing here, and the flag is never inferred from the agent NAME.
+    request.state.mindmem_unauthenticated = not auth_is_configured()
     _audit_ctx.record_authenticated_agent(agent_id)
     return token
 
@@ -587,7 +591,7 @@ def _reading_as(request: Request):  # type: ignore[no-untyped-def]
     Fail closed: if the request carries no usable authentication decision (a
     route missing its auth dependency, a principal that is not a valid
     namespace id) the read is refused with 403; it is never run unbound. The
-    one unbound case is the explicit loopback opt-in with no bearer at all.
+    one unbound case is the explicit loopback opt-in, where no credential exists.
     """
     if getattr(request.state, "mindmem_unauthenticated", None) is True:
         # The loopback opt-in authenticates nobody, so every request would read
@@ -685,23 +689,21 @@ def _enforce_rate_limit(bucket: str) -> None:
 
 def _rate_limit(request: Request, token: Annotated[str | None, Depends(_require_auth)]) -> None:
     """Dependency: enforce per-client sliding-window rate limit (auth required)."""
-    _enforce_rate_limit(_rate_limit_bucket(request, token))
+    unproven = getattr(request.state, "mindmem_unauthenticated", False)
+    _enforce_rate_limit(_rate_limit_bucket(request, None if unproven else token))
 
 
-def _public_rate_limit(
-    request: Request,
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
-) -> None:
+def _public_rate_limit(request: Request) -> None:
     """Rate limit for routes that must stay reachable without a token.
 
-    Same sliding window and same bucket rule as :func:`_rate_limit`, but
-    it does not depend on :func:`_require_auth`, so an unauthenticated
+    Same sliding window as :func:`_rate_limit`, but the bucket is always the
+    peer address: no bearer was checked here, so a bearer is free text and
+    would give each request a bucket of its own. It does not depend on :func:`_require_auth`, so an unauthenticated
     caller gets a 429 rather than a 401. Used by the liveness endpoint
     and by the OIDC callback, which is how a caller *becomes*
     authenticated and therefore cannot require a validated token.
     """
-    token = str(credentials.credentials) if credentials is not None else None
-    _enforce_rate_limit(_rate_limit_bucket(request, token))
+    _enforce_rate_limit(_rate_limit_bucket(request, None))
 
 
 # --------------------------------------------------------------------------- Request models
@@ -716,6 +718,11 @@ class CreateAPIKeyRequest(BaseModel):
     agent_id: str = Field(..., min_length=1, max_length=128, description="Agent identifier")
     scopes: list[str] = Field(default_factory=list, description="Access scopes")
     expires_in_days: int = Field(90, ge=1, le=3650, description="Key validity in days")
+
+    @field_validator("agent_id")
+    @classmethod
+    def _validate_agent_name(cls, v: str) -> str:
+        return checked_key_name(v)
 
 
 class RecallRequest(BaseModel):
@@ -1046,6 +1053,11 @@ def create_app(
             response.headers["X-MindMem-Purpose"] = purpose
         return response
 
+    # Outermost, so a refused request reaches neither the parser nor a route.
+    application.add_middleware(BodyLimit)
+    if application.state.mindmem_local_anonymous_capability is not None:
+        application.add_middleware(OwnNameOnly)
+
     # ------------------------------------------------------------------
     # Global exception handler — prevent stack-trace-exposure (CodeQL py/stack-trace-exposure): unhandled
     # exceptions must never leak server-side tracebacks to REST callers. FastAPI's default 500 handler already
@@ -1349,12 +1361,18 @@ def create_app(
             provider = _oidc_provider(oidc_issuer, oidc_client_id, oidc_client_secret, oidc_audience)
             claims = provider.verify(credentials.credentials)
             scopes = provider.extract_scopes(claims)
-            agent_id = claims.get("sub", "oidc-user")
+            agent_id = oidc_principal(claims)
+            if agent_id is None:
+                raise AuthError("the token has no subject of its own", code="invalid_token")
             current_agent_id.set(agent_id)
         except AuthError as exc:
+            from mind_mem.observability import get_logger as _get_logger
+
+            # The cause names the provider and the audience, so it goes to the operator's log only.
+            _get_logger("rest").warning("oidc_token_refused", code=exc.code, error=str(exc))
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=str(exc),
+                detail="The bearer token was not accepted",
                 headers={"WWW-Authenticate": "Bearer"},
             ) from exc
 
@@ -1370,6 +1388,7 @@ def create_app(
         summary="Create a new per-agent API key (admin scope required)",
     )
     def create_api_key(
+        request: Request,
         body: CreateAPIKeyRequest,
         _token: Annotated[str | None, Depends(_require_admin)],
     ) -> JSONResponse:
@@ -1378,6 +1397,7 @@ def create_app(
             agent_id=body.agent_id,
             scopes=body.scopes,
             expires_in_days=body.expires_in_days,
+            issued_by=getattr(request.state, "mindmem_authenticated_agent", ""),
         )
         return JSONResponse(
             {"key": raw_key, "agent_id": body.agent_id, "scopes": body.scopes},
@@ -1421,12 +1441,15 @@ def create_app(
         summary="Rotate an API key — revoke old, issue new (admin scope required)",
     )
     def rotate_api_key(
+        request: Request,
         key_id: str,
         _token: Annotated[str | None, Depends(_require_admin)],
     ) -> JSONResponse:
         store = _require_api_key_store()
         try:
-            new_key = store.rotate(key_id)
+            new_key = store.rotate(key_id, issued_by=getattr(request.state, "mindmem_authenticated_agent", ""))
+        except KeyRevokedError:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"API key is revoked: {key_id}")
         except KeyError:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,

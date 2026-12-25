@@ -17,6 +17,8 @@ from importlib.resources import files
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
+from .door_guard import LOOPBACK_HOSTS, PEER_TIMEOUT_SECS, BoundedThreadingMixIn, is_own_host, is_own_origin
+
 MAX_BLOCKS = 10_000
 MAX_QUERY = 256
 MAX_ID = 512
@@ -27,7 +29,6 @@ MAX_DEPTH = 8
 _CSP = (
     "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'none'; base-uri 'none'; frame-ancestors 'none'"
 )
-_LOOPBACK = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 def _jsonable_block(block: dict[str, Any]) -> dict[str, Any]:
@@ -83,11 +84,11 @@ class ViewerState:
 
 
 class ViewerHandler(BaseHTTPRequestHandler):
-    """Strict GET-only handler; assigned ``state`` and ``bound_host`` by factory."""
+    """Strict GET-only handler; assigned ``state`` by factory."""
 
     server_version = "mind-mem-viewer/1"
+    timeout = PEER_TIMEOUT_SECS
     state: ViewerState
-    bound_host: str
 
     def log_message(self, _format: str, *_args: Any) -> None:
         return
@@ -110,19 +111,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _origin_allowed(self) -> bool:
-        host = self.headers.get("Host", "")
-        server_port = int(getattr(self.server, "server_port", 0))
-        authority_host = f"[{self.bound_host}]" if self.bound_host == "::1" else self.bound_host
-        expected_host = f"{authority_host}:{server_port}"
-        valid_hosts = {expected_host}
-        if self.bound_host == "127.0.0.1":
-            valid_hosts.add(f"localhost:{server_port}")
-        if host not in valid_hosts:
-            return False
-        origin = self.headers.get("Origin")
-        if origin is None:
-            return True
-        return origin in {f"http://{item}" for item in valid_hosts}
+        port = int(getattr(self.server, "server_port", 0))
+        return is_own_host(self.headers.get("Host"), port) and is_own_origin(self.headers.get("Origin"), port)
 
     def _send_json(self, payload: dict[str, Any], status: HTTPStatus = HTTPStatus.OK) -> None:
         body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), default=str).encode("utf-8")
@@ -300,7 +290,7 @@ class ViewerHandler(BaseHTTPRequestHandler):
         self._send_json({"entity": entity, "neighbors": neighbors, "available": True, "depth": depth})
 
 
-class ViewerServer(ThreadingHTTPServer):
+class ViewerServer(BoundedThreadingMixIn, ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
 
@@ -311,7 +301,7 @@ class _IPv6ViewerServer(ViewerServer):
 
 def make_server(workspace: str, host: str = "127.0.0.1", port: int = 8765, agent_id: str | None = None) -> ViewerServer:
     """Build the local viewer server without starting a thread."""
-    if host not in _LOOPBACK:
+    if host not in LOOPBACK_HOSTS:
         raise ValueError("mm view only supports loopback hosts; remote binding is unsupported")
     if not 0 <= port <= 65_535:
         raise ValueError("port must be in [0, 65535]")
@@ -322,7 +312,7 @@ def make_server(workspace: str, host: str = "127.0.0.1", port: int = 8765, agent
     handler = type(
         "ConfiguredViewerHandler",
         (ViewerHandler,),
-        {"state": ViewerState(workspace, agent_id), "bound_host": host},
+        {"state": ViewerState(workspace, agent_id)},
     )
     server_type = _IPv6ViewerServer if host == "::1" else ViewerServer
     server = server_type((host, port), handler)

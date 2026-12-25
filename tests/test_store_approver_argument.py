@@ -191,5 +191,6 @@ def test_every_store_level_approval_function_is_covered() -> None:
     not_approvals = {"resolve_approver", "self_approval_refusal", "approval_refusal", "graph_approval_refusal", "require_approval"}
     not_approvals |= {"reject_edit", "_transition_edit"}  # a rejection, and the status write behind both doors
     not_approvals |= {"stamp_recheck_refusal", "_apply_proposal_locked"}  # the rule re-run under the lock by apply_proposal
+    not_approvals |= {"same_party_refusal"}  # the comparison by key issuer that approval_refusal calls
     assert "KnowledgeGraph.approve_entity_merge" in found  # positive control: the method the review named
     assert found - not_approvals == set(STORES)

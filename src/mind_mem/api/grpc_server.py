@@ -44,6 +44,7 @@ from typing import Any, Callable, Iterator, Optional, Sequence, Tuple
 
 from mind_mem import audit_context as _audit_ctx
 from mind_mem.observability import get_logger
+from mind_mem.path_redact import public_cause
 
 _log = get_logger("grpc_server")
 
@@ -249,7 +250,7 @@ def handle_governance(request: GovernanceRequest) -> GovernanceResponse:
         fn: Callable[..., str] = getattr(mod, fn_name)
         payload = fn(**request.args)
     except Exception as exc:
-        return GovernanceResponse(ok=False, payload="", error=str(exc))
+        return GovernanceResponse(ok=False, payload="", error=public_cause(exc))
     # Unwrap JSON-string responses so the caller gets typed access.
     try:
         parsed = json.loads(payload)

@@ -154,17 +154,27 @@
   "count": 1,
   "reason": "inbox drop files moved to staging (input files, not records)"
  },
- "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.advance::open": {
+ "src/mind_mem/ingestion_pipeline.py::WriteAheadLog._set_applied::open": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the ingestion pipeline's own WAL and checkpoint files"
  },
- "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.advance::replace_file": {
+ "src/mind_mem/ingestion_pipeline.py::WriteAheadLog._set_applied::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the ingestion pipeline's own WAL and checkpoint files"
  },
  "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.append::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the ingestion pipeline's own WAL and checkpoint files"
+ },
+ "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.compact::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the ingestion pipeline's own WAL and checkpoint files"
+ },
+ "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.compact::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the ingestion pipeline's own WAL and checkpoint files"

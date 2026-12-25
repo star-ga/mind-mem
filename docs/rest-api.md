@@ -46,6 +46,11 @@ For local development, pass `--allow-unauthenticated-localhost`; the checked
 launcher accepts that mode only on a loopback bind. Importing the ASGI `app`
 directly remains fail-closed.
 
+In that mode the server compares no credential, so every caller is the
+unidentified one, whatever bearer it sends. It serves only requests whose `Host`
+is its own loopback name and port, and whose `Origin`, when there is one, is the
+same address; any other request gets `403`.
+
 Admin-scope endpoints (`/v1/propose_update`, `/v1/approve_apply`, `/v1/rollback_proposal`)
 require an admin credential: `MIND_MEM_ADMIN_TOKEN`, an admin-scoped API key,
 or an OIDC token carrying a configured admin scope.
@@ -53,6 +58,9 @@ or an OIDC token carrying a configured admin scope.
 ## Rate limiting
 
 Per-client sliding window (default 120 req/min). Exceeding returns `429` with a `Retry-After` header.
+The client is the verified credential, or the peer address where none was verified.
+
+A request body holds at most 1 MiB (`413`).
 
 ## OpenAPI
 

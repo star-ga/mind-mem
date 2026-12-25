@@ -137,7 +137,7 @@ def rest_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[An
     monkeypatch.delenv("MIND_MEM_ADMIN_TOKEN", raising=False)
     monkeypatch.setenv("MIND_MEM_WORKSPACE", str(ws))
     app = create_app(str(ws), _local_anonymous_capability=_enforce_fail_closed("127.0.0.1", True))
-    with TestClient(app, raise_server_exceptions=False) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8080", raise_server_exceptions=False) as client:
         yield client
 
 

@@ -19,6 +19,9 @@ import threading
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from mind_mem.approval_identity import identity_of, is_reserved_principal
+from mind_mem.key_lineage import issuers_of, recorded_issuers
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -26,6 +29,10 @@ from typing import Any
 _LIVE_PREFIX = "mmk_live_"
 _TEST_PREFIX = "mmk_test_"
 _RAW_KEY_BYTES = 32  # 256-bit entropy → 64 hex chars after prefix
+
+
+class KeyRevokedError(ValueError):
+    """The operation needs a key that is not revoked."""
 
 
 # ---------------------------------------------------------------------------
@@ -64,6 +71,8 @@ class APIKeyStore:
         agent_id: str,
         scopes: list[str],
         expires_in_days: int = 90,
+        *,
+        issued_by: str = "",
     ) -> str:
         """Create a new API key for *agent_id*.
 
@@ -72,10 +81,18 @@ class APIKeyStore:
             scopes:          Access scopes for this key (e.g. ``["user"]``
                              or ``["user", "admin"]``).
             expires_in_days: Validity period in calendar days (default 90).
+            issued_by:       The authenticated identity that asked for the
+                             key; empty when the operator issues it.
 
         Returns:
             The raw API key string (shown once — store it securely).
+
+        Raises:
+            ValueError: *agent_id* is a reserved name.
         """
+        if is_reserved_principal(agent_id):
+            raise ValueError(f"{agent_id!r} is a reserved name")
+        issuers = self._party_of(issued_by)
         prefix = _LIVE_PREFIX if self._production else _TEST_PREFIX
         raw_key = prefix + secrets.token_hex(_RAW_KEY_BYTES)
         key_id = secrets.token_hex(16)
@@ -89,8 +106,8 @@ class APIKeyStore:
                 conn.execute(
                     """
                     INSERT INTO api_keys
-                        (key_id, key_hash, agent_id, scopes, created_at, expires_at, revoked)
-                    VALUES (?, ?, ?, ?, ?, ?, 0)
+                        (key_id, key_hash, agent_id, scopes, created_at, expires_at, revoked, issuers)
+                    VALUES (?, ?, ?, ?, ?, ?, 0, ?)
                     """,
                     (
                         key_id,
@@ -99,6 +116,7 @@ class APIKeyStore:
                         json.dumps(scopes),
                         now.isoformat(),
                         expires_at.isoformat(),
+                        json.dumps(sorted(issuers)),
                     ),
                 )
                 conn.commit()
@@ -205,7 +223,19 @@ class APIKeyStore:
             for r in rows
         ]
 
-    def rotate(self, old_key_id: str) -> str:
+    def _party_of(self, issued_by: str) -> frozenset[str]:
+        """*issued_by* with every identity behind its own keys; empty for the operator."""
+        issuer = identity_of(issued_by)
+        if not issuer:
+            return frozenset()
+        with self._lock:
+            conn = self._connect()
+            try:
+                return issuers_of(conn, issuer) | {issuer}
+            finally:
+                conn.close()
+
+    def rotate(self, old_key_id: str, *, issued_by: str = "") -> str:
         """Rotate a key: revoke the old one and issue a new key for the same agent.
 
         Both operations execute inside a single SQLite transaction so a crash
@@ -214,13 +244,17 @@ class APIKeyStore:
 
         Args:
             old_key_id: The ``key_id`` of the key to replace.
+            issued_by:  The authenticated identity that receives the new key;
+                        empty when the operator rotates it.
 
         Returns:
             Raw value of the new key (shown once).
 
         Raises:
             KeyError: When *old_key_id* does not exist.
+            KeyRevokedError: When it was revoked: a revoked key stays out.
         """
+        issuers = self._party_of(issued_by)
         prefix = _LIVE_PREFIX if self._production else _TEST_PREFIX
         new_raw_key = prefix + secrets.token_hex(_RAW_KEY_BYTES)
         new_key_id = secrets.token_hex(16)
@@ -232,20 +266,22 @@ class APIKeyStore:
             conn = self._connect()
             try:
                 row = conn.execute(
-                    "SELECT agent_id, scopes FROM api_keys WHERE key_id = ?",
+                    "SELECT agent_id, scopes, revoked, issuers FROM api_keys WHERE key_id = ?",
                     (old_key_id,),
                 ).fetchone()
                 if row is None:
                     raise KeyError(f"API key not found: {old_key_id}")
 
-                agent_id, scopes_json = row
+                agent_id, scopes_json, revoked, stored = row
+                if revoked:
+                    raise KeyRevokedError(f"API key is revoked: {old_key_id}")
 
                 # Insert new key and revoke old key atomically.
                 conn.execute(
                     """
                     INSERT INTO api_keys
-                        (key_id, key_hash, agent_id, scopes, created_at, expires_at, revoked)
-                    VALUES (?, ?, ?, ?, ?, ?, 0)
+                        (key_id, key_hash, agent_id, scopes, created_at, expires_at, revoked, issuers)
+                    VALUES (?, ?, ?, ?, ?, ?, 0, ?)
                     """,
                     (
                         new_key_id,
@@ -254,6 +290,7 @@ class APIKeyStore:
                         scopes_json,
                         now.isoformat(),
                         expires_at.isoformat(),
+                        json.dumps(sorted(issuers | recorded_issuers(stored))),
                     ),
                 )
                 conn.execute(
@@ -288,10 +325,13 @@ class APIKeyStore:
                         scopes     TEXT NOT NULL DEFAULT '[]',
                         created_at TEXT NOT NULL,
                         expires_at TEXT NOT NULL,
-                        revoked    INTEGER NOT NULL DEFAULT 0
+                        revoked    INTEGER NOT NULL DEFAULT 0,
+                        issuers    TEXT
                     )
                     """
                 )
+                if "issuers" not in {row[1] for row in conn.execute("PRAGMA table_info(api_keys)")}:
+                    conn.execute("ALTER TABLE api_keys ADD COLUMN issuers TEXT")  # NULL: a key from before the record
                 conn.commit()
             finally:
                 conn.close()

@@ -386,7 +386,7 @@ def test_rest_loopback_opt_in_refuses_reads_while_an_acl_exists(ws: Path, monkey
     capability = rest._enforce_fail_closed("127.0.0.1", True)
     acl = (ws / "mind-mem-acl.json").read_text(encoding="utf-8")
     app = rest.create_app(str(ws), _local_anonymous_capability=capability)
-    with TestClient(app, raise_server_exceptions=False) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8080", raise_server_exceptions=False) as client:
         for method, path, kw in (
             ("post", "/v1/recall", {"json": {"query": "frost telemetry rollout", "limit": 50}}),
             ("get", "/v1/block/D-ROOT-ACT", {}),

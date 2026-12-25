@@ -11,6 +11,7 @@ Dependencies (api extra): PyJWT[crypto], httpx
 from __future__ import annotations
 
 import threading
+import time
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlsplit
@@ -28,6 +29,9 @@ try:
     )
 except ImportError as _err:  # pragma: no cover
     raise ImportError("OIDC auth requires the 'api' extra: pip install 'mind-mem[api]'") from _err
+
+#: After a failed key fetch, the wait before the next one. Each caller in between is refused at once.
+KEY_FETCH_RETRY_SECS = 30.0
 
 _ALLOWED_JWT_KEYS: dict[str, tuple[str, str | None]] = {
     "RS256": ("RSA", None),
@@ -135,6 +139,7 @@ class OIDCProvider:
     def __init__(self, config: OIDCConfig) -> None:
         self._config = config
         self._jwks: dict[str, Any] | None = None
+        self._no_fetch_before = float("-inf")
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------------
@@ -408,9 +413,12 @@ class OIDCProvider:
     # ------------------------------------------------------------------
 
     def _get_jwks(self) -> dict[str, Any]:
-        """Return cached JWKS, fetching on first call."""
+        """Return cached JWKS, fetching on first call and at most once in :data:`KEY_FETCH_RETRY_SECS` after that."""
         with self._lock:
             if self._jwks is None:
+                if time.monotonic() < self._no_fetch_before:
+                    raise AuthError("The signing keys of the issuer are not available", code="jwks_fetch_failed")
+                self._no_fetch_before = time.monotonic() + KEY_FETCH_RETRY_SECS
                 self._jwks = self._fetch_jwks()
             return self._jwks
 
