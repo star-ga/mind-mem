@@ -5953,7 +5953,7 @@ def main(argv: Optional[list[str]] = None) -> int:
 
     args = build_parser().parse_args(argv)  # the roots: each folder the verb names, else the one resolver (never both)
     named = [os.path.expanduser(str(v)) for v in (getattr(args, d, None) for d in ("vault_root", "workspace")) if v]
-    if named in ([], ["."]) and getattr(args, "store", ""):  # ``mm chain ... --store FILE`` serves the folder of that file
+    if named in ([], ["."]) and getattr(args, "store", None):  # ``mm chain ... --store FILE`` serves the folder of that file
         named = [os.path.dirname(os.path.realpath(os.path.expanduser(args.store)))]
     roots: Sequence[Any] = () if args.cmd in _NO_STORE_VERBS else named or (_workspace,)
     with cli_door(*roots):  # a failed start refuses first
