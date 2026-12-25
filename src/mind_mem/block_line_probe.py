@@ -75,7 +75,7 @@ def escape_line(line: str, list_item: bool = False, open_list: bool = False) -> 
 
 
 #: The last field of a block, in each form after which a raw line can stand.
-_RAW_CONTEXTS = (("Probe: x", "x"), ("Probe:", []), ("Probe:\n- x", ["x"]))
+_RAW_CONTEXTS: tuple[tuple[str, object], ...] = (("Probe: x", "x"), ("Probe:", []), ("Probe:\n- x", ["x"]))
 
 
 def _stays_raw(line: str) -> bool:
