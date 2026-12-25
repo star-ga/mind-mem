@@ -7794,3 +7794,27 @@ Acceptance:
 - Blocks that were deleted from the workspace do not count as lost coverage.
 - A block is deleted and the rebuild is then refused: the block is not in any result.
 - A stop between the table switch and the metadata write leaves one consistent generation.
+
+## Agent messages with a verified sender and quoted orders (2026-12-24)
+
+Status: Proposed; implementation and validation pending. Based on recent research.
+
+Today `mm send --from NAME` stores the name that the caller typed, and the governance record takes its actor from the same text. A message that claims an order of the operator is stored like any other message. A reader cannot separate a verified sender from a typed one, or an exact quote from a summary.
+
+Owned work:
+- The sender comes from the principal that the transport bound to the call, by the same rule as the proposer stamp. The typed name stays as a separate declared name. A bound caller that declares another name is refused. A call with no bound principal is stored as unverified and shown as unverified.
+- Optional origin fields for a relayed order: origin class, exact words, time, and a reference to the source record. A message that sets the class "operator order" without all three others is refused with the reason.
+- A resolver interface checks the exact words against a source record that the deployment supplies. The result is verified, mismatch or not checked. With no resolver the result is "not checked", never "verified".
+- Add authenticated send and inbox operations to MCP and REST. Today only the local CLI has them, and it binds no principal. Verified means a checked credential: agents that share one credential are one sender. A state that these operations did not write is shown as unverified. `mm inbox` and the new operations show the sender state and the origin state beside each message. A message without the class whose text appears to claim an order gets a warning. The warning never blocks delivery.
+- Old messages stay readable and are shown as unverified. No stored message is rewritten.
+- A message is a pointer to an order, never an authorization. It stays quarantined for recall as today.
+
+Acceptance:
+- Two bound principals: a message from the first that declares the name of the second is refused. Mutation control: reading the typed name turns this test red.
+- A local call without a bound principal is stored and shown as unverified on each surface.
+- An operator order without words, time or reference is refused, one fixture for each field. Positive control: a complete one is stored.
+- With a resolver, one changed character in the quote gives mismatch. A resolver that fails or times out gives not checked.
+- A multi-line quote is read back with equal bytes from each store.
+- `mismatch` and `not checked` are never reported as proof of an order. Mutation control: mapping either one to verified turns this test red.
+- A message from an earlier version is listed with its bytes unchanged.
+- The recall quarantine tests for agent messages stay green.
