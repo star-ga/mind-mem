@@ -1,30 +1,30 @@
 {
   "_aggregated_for_phase_a": {
     "cyclic_edges": 0,
-    "intra_package_edges": 153,
-    "longest_path": 5,
+    "intra_package_edges": 167,
+    "longest_path": 6,
     "max_mcp_tool_overlap": 3,
-    "module_count": 546,
-    "pure_modules": 390,
-    "redundancy_body_tokens": 526217,
+    "module_count": 569,
+    "pure_modules": 405,
+    "redundancy_body_tokens": 540114,
     "redundancy_duplicate_functions": 57,
     "redundancy_duplicate_groups": 23,
-    "redundancy_excess": 31,
-    "redundancy_functions_analysed": 4039,
+    "redundancy_excess": 30,
+    "redundancy_functions_analysed": 4176,
     "redundancy_redundant_tokens": 1673,
-    "sum_abs_symbol_diffs": 2333030,
-    "sum_decision_points": 30697,
+    "sum_abs_symbol_diffs": 2516176,
+    "sum_decision_points": 31496,
     "sum_evidence_calls": 302,
     "sum_protected_decls": 9,
-    "sum_symbols": 4455,
-    "total_edges": 153,
+    "sum_symbols": 4612,
+    "total_edges": 167,
     "total_mcp_tools": 45
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 526217,
-    "functions_analysed": 4039,
+    "body_tokens_total": 540114,
+    "functions_analysed": 4176,
     "groups": [
       {
         "copies": 5,
@@ -396,7 +396,7 @@
             "path": "src/mind_mem/calibration.py"
           },
           {
-            "line": 289,
+            "line": 290,
             "name": "close_all_conn_managers",
             "path": "src/mind_mem/sqlite_index.py"
           }
@@ -409,7 +409,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 1135,
+            "line": 1229,
             "name": "_hit_score",
             "path": "src/mind_mem/_recall_core.py"
           },
@@ -500,7 +500,7 @@
     "groups_truncated": false,
     "method": "normalised-function-hash/1",
     "min_body_tokens": 20,
-    "redundancy_score": 9969,
+    "redundancy_score": 9970,
     "redundant_tokens": 1673
   },
   "_repo_root": ".",
@@ -531,9 +531,9 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1775,
+      "python": 1830,
       "rust": 0,
-      "typescript": 17
+      "typescript": 20
     },
     "files_out_of_scope": {},
     "nested_checkouts_skipped": [],
