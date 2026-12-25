@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2287 | **Est. tokens:** ~6,128,421
-**Generated:** 2026-12-25 18:15 UTC
+**Files:** 2287 | **Est. tokens:** ~6,128,369
+**Generated:** 2026-12-25 18:28 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 41 | ~76,919 |
+| `./` | 41 | ~76,867 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~15,718 |
 | `audits/` | 5 | ~23,699 |
@@ -154,7 +154,7 @@
 - `pyproject.toml` (~4074 tok, huge) — [project]
 - `.python-version` (~2 tok, tiny) — 3.12
 - `requirements-build.in` (~66 tok, small) — # Direct roots for requirements-build.txt, the hash-pinned build tools of the re
-- `requirements-build.txt` (~368 tok, medium) — # Build tools of the release and SBOM jobs, installed with `pip install --requir
+- `requirements-build.txt` (~316 tok, medium) — # Build tools of the release and SBOM jobs, installed with `pip install --requir
 - `requirements-optional.in` (~137 tok, small) — # Direct roots for the reproducible optional embedding/reranking lock.
 - `requirements-optional.txt` (~25419 tok, huge) — # mind-mem optional ML stack — universal, marker-aware SHA256 lock.
 - `.run-ledger.jsonl` (~148 tok, small) — {"ended_at": "2026-05-11T03:10:20+00:00", "eval_summary": "127/131 (109 main + 1
