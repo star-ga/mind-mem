@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2278 | **Est. tokens:** ~6,125,350
-**Generated:** 2026-12-25 20:18 UTC
+**Files:** 2278 | **Est. tokens:** ~6,126,718
+**Generated:** 2026-12-25 20:41 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 39 | ~78,143 |
+| `./` | 39 | ~78,205 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~15,718 |
 | `audits/` | 5 | ~23,699 |
@@ -59,7 +59,7 @@
 | `.github/scripts/` | 1 | ~1,332 |
 | `.github/workflows/` | 14 | ~25,429 |
 | `hooks/` | 3 | ~1,434 |
-| `hooks/openclaw/mind-mem/` | 2 | ~1,150 |
+| `hooks/openclaw/mind-mem/` | 2 | ~1,189 |
 | `intelligence/` | 1 | ~113 |
 | `intelligence/state/snapshots/` | 1 | ~114 |
 | `lib/` | 1 | ~2,451 |
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,572 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 336 | ~1,277,629 |
+| `src/mind_mem/` | 336 | ~1,277,891 |
 | `src/mind_mem/api/` | 5 | ~29,533 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,996 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1185 | ~3,027,396 |
+| `tests/` | 1185 | ~3,028,401 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -151,7 +151,7 @@
 - `mind-mem.example.json` (~203 tok, medium) — Keys: recall, prompts, categories, extraction, limits
 - `.pre-commit-config.yaml` (~366 tok, medium) — repos:
 - `PROJECT.md` (~4445 tok, huge) — MIND-Mem — Persistent AI Memory System
-- `pyproject.toml` (~4074 tok, huge) — [project]
+- `pyproject.toml` (~4136 tok, huge) — [project]
 - `.python-version` (~2 tok, tiny) — 3.12
 - `requirements-optional.in` (~137 tok, small) — # Direct roots for the reproducible optional embedding/reranking lock.
 - `requirements-optional.txt` (~25419 tok, huge) — # mind-mem optional ML stack — universal, marker-aware SHA256 lock.
@@ -613,7 +613,7 @@
 ### `hooks/openclaw/mind-mem/`
 
 - `handler.js` (~835 tok, large) — The workspace of the hook config, else of the process. A relative one would be the folder the gateway runs in: none.
-- `HOOK.md` (~315 tok, medium) — Mind Mem
+- `HOOK.md` (~354 tok, medium) — Mind Mem
 ### `hooks/`
 
 - `session-end.sh` (~624 tok, large) — mind-mem Stop hook — runs auto-capture if enabled
@@ -970,7 +970,7 @@
 - `guardrails.py` (~6282 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `guardrail_surface.py` (~1704 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `hash_chain_v2.py` (~11066 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `hook_installer.py` (~5840 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `hook_installer.py` (~6098 tok, huge) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/importers/`
 
 - `engine.py` (~9904 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1185,7 +1185,7 @@
 - `session_boost.py` (~1511 tok, huge) — Session-boundary preservation for recall (v3.3.0 Tier 2 #5).
 - `session_expansion.py` (~2104 tok, huge) — Session expansion: answer from whole conversation sessions instead of isolated turns.
 - `session_summarizer.py` (~4162 tok, huge) — mind-mem Session Summarizer. Zero external deps.
-- `skill_bundle.py` (~1083 tok, large) — # Copyright 2026 STARGA, Inc.
+- `skill_bundle.py` (~1087 tok, large) — # Copyright 2026 STARGA, Inc.
 ### `src/mind_mem/skill_opt/`
 
 - `adapters.py` (~2790 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2132,7 +2132,7 @@
 - `test_online_trainer_wiring.py` (~8382 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_ontology_predicate_constraints.py` (~2315 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_ontology.py` (~2306 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_openclaw_hook.py` (~1620 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_openclaw_hook.py` (~2319 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_opencode_install.py` (~2947 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_operator_rollback_integrity.py` (~2113 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_operator_rollback_window.py` (~1301 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -2172,7 +2172,7 @@
 - `test_propose_retry_and_readback.py` (~2031 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_proposer_stamp.py` (~2231 tok, huge) — The proposer of a staged proposal is the identity the transport bound.
 - `test_protection.py` (~2068 tok, huge) — Tests for mind_mem.protection (v3.3.0+)."""
-- `test_public_install_lines.py` (~701 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_public_install_lines.py` (~886 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_public_mcp_acl.py` (~2718 tok, huge) — Public MCP recall binds verified transport principals before retrieval."""
 - `test_public_release_bundle.py` (~1478 tok, large) — Offline validation of the committed reproducible benchmark kit.
 - `test_public_text_gates.py` (~4009 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2579,7 +2579,7 @@
 - `test_witness_writer_receipt_truth.py` (~3052 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_workspace_contextvar.py` (~1047 tok, large) — v3.2.1 — regression test for per-request workspace ContextVar scoping.
 - `test_workspace_init.py` (~502 tok, large) — Tests for workspace initialization."""
-- `test_workspace_registry.py` (~3554 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_workspace_registry.py` (~3675 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_workspace_structure.py` (~550 tok, large) — Tests for workspace directory structure."""
 - `test_world_staleness_config_fallbacks.py` (~1465 tok, large) — A silent fallback is a config the operator thinks is in force and is not.
 - `test_world_staleness.py` (~5183 tok, huge) — # Copyright 2026 STARGA, Inc.
