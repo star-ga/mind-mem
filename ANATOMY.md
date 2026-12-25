@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2293 | **Est. tokens:** ~6,140,835
-**Generated:** 2026-12-25 19:13 UTC
+**Files:** 2293 | **Est. tokens:** ~6,140,851
+**Generated:** 2026-12-25 19:44 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~97,013 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1190 | ~3,034,515 |
+| `tests/` | 1190 | ~3,034,531 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1462,7 +1462,7 @@
 - `_review_fixtures.py` (~2062 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_sealed_ws.py` (~636 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_search_exits.py` (~1892 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `_slow_peer.py` (~452 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `_slow_peer.py` (~468 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `_status_forms.py` (~1570 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `stdio_reach_fixture.py` (~1098 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_supersede_scenarios.py` (~1708 tok, huge) — Workspaces and recall legs shared by the supersede-chain and index-namespace tests.
