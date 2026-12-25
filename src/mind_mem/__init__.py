@@ -58,7 +58,7 @@ from .protection import (
 )
 from .storage import get_block_store
 
-__version__ = "5.0.5"
+__version__ = "5.0.6"
 
 # Best-effort import-time integrity check. Fails open unless
 # MIND_MEM_INTEGRITY=strict, so editable installs and source checkouts

@@ -20,7 +20,7 @@ MIND-Mem supports three block storage backends. The default is `markdown`
 | Backend | Best for | Requires |
 | ------- | -------- | -------- |
 | `markdown` (default) | Single-process, file-based workspaces; offline / air-gapped use | Nothing extra |
-| `encrypted` | At-rest encryption for sensitive workspaces. Known limit of 5.0.5: no command seals an existing workspace, a plaintext file stays plaintext, and recall and `propose_update` do not work on sealed files ([details](configuration.md#known-limits-of-the-encrypted-backend)) | `MIND_MEM_ENCRYPTION_PASSPHRASE` env var |
+| `encrypted` | At-rest encryption for sensitive workspaces. Known limit of 5.0.6: no command seals an existing workspace, a plaintext file stays plaintext, and recall and `propose_update` do not work on sealed files ([details](configuration.md#known-limits-of-the-encrypted-backend)) | `MIND_MEM_ENCRYPTION_PASSPHRASE` env var |
 | `postgres` | **Multi-CLI on one host, multi-host shared workspaces, network-attached agents, large corpora (>10 MB), shared LISTEN/NOTIFY invalidation** | PostgreSQL 14+, `pip install "mind-mem[postgres]"` |
 
 ---

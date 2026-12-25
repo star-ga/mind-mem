@@ -289,6 +289,21 @@ production workspace is safe.
 
 ## 10. Upgrading
 
+### To 5.0.6
+
+Coming from 5.0.4 or older, read [To 5.0.5](#to-505) first.
+
+- **Workspace in the current folder:** a command without `MIND_MEM_WORKSPACE` serves the current folder only
+  when you took it as yours. Run `mm trust` once in a folder that is there already, or set `MIND_MEM_WORKSPACE`
+  to its absolute path.
+- **`mm http-serve` with one token:** the admin routes need `MIND_MEM_ADMIN_TOKEN`. Set it, or set
+  `MIND_MEM_HTTP_SINGLE_TIER=1` to give the one token full access.
+- **`mm ingest-serve`:** when a credential is configured, producers send it as `X-MindMem-Token` or as a bearer.
+- **Two-party approval with API keys:** issue the keys of approvers with `python3 -m mind_mem.api.issue_key`.
+- **Web console:** it asks for `MIND_MEM_CONSOLE_TOKEN` on every bind.
+- **An index built by another embedding model** is reported as `index_model_mismatch`, and the vector part of a
+  search rests until the index is built again: `python3 -m mind_mem.recall_vector --index`.
+
 ### To 5.0.5
 
 Stop all programs of 5.0.4 and older that use a workspace before the first start with 5.0.5:

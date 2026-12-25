@@ -39,7 +39,7 @@ All proposals are logged with timestamps, reasons, and outcomes.
 
 - All data stored as plain text markdown (auditable)
 - Optional at-rest encryption (opt-in `encrypted` backend: HMAC-SHA256 keystream + encrypt-then-MAC over block files; the FTS5/sqlite-vec recall index is not encrypted). The zero-config default stores plain-text markdown and relies on filesystem permissions
-  - Known limit of 5.0.5: no command seals an existing workspace, and the `encrypted` backend leaves a plaintext file in plaintext when it writes it. On files sealed by the library call or by `encrypt_file`, recall finds nothing and `propose_update` refuses with an error ([details](configuration.md#known-limits-of-the-encrypted-backend))
+  - Known limit of 5.0.6: no command seals an existing workspace, and the `encrypted` backend leaves a plaintext file in plaintext when it writes it. On files sealed by the library call or by `encrypt_file`, recall finds nothing and `propose_update` refuses with an error ([details](configuration.md#known-limits-of-the-encrypted-backend))
 - No network connections (zero external dependencies)
 - No credential storage
 

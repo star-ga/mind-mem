@@ -2,12 +2,10 @@
 
 All notable changes to MIND-Mem are documented in this file.
 
-## [5.0.5] - 2026-12-24
+## [5.0.6] - 2026-12-25
 
-Stop all programs of 5.0.4 and older that use a workspace before the first start with 5.0.5:
-when a 5.0.5 program is killed while it holds a lock, an older program cannot write there, or cannot
-start, for up to 300 seconds, and a passphrase rotation beside an older program that writes can leave a
-sealed file that does not open.
+Search returns the text of each hit and every block that a filter asks for. The servers and the
+commands check more at their entry points: read the entries with **Action** before you update.
 
 ### Changed
 
@@ -31,17 +29,6 @@ sealed file that does not open.
   `127.0.0.1` and make a token for the run when none is set ([details](web/README.md)).
 - The compose deployment reaches the model service by `OLLAMA_HOST` over its own network and
   publishes no port for it.
-
-### Added
-
-- A loopback server without a token (`mind-mem-mcp`, `mm serve`, `mm http-serve`, `mm view`,
-  `mm ingest-serve`) serves only requests addressed to its own loopback name and port
-  (`tests/test_door_host_rule.py`).
-- Each stdlib HTTP server waits at most 30 seconds for the next bytes of a client and holds at most
-  128 connections. The REST server takes a body of at most 1 MiB (`tests/test_door_limits.py`).
-
-### Changed
-
 - A folder that nobody named is a workspace only when you took it as yours. `mm`, the recall and
   maintenance modules, the session hooks and the stdio MCP server used the current folder when
   `MIND_MEM_WORKSPACE` was not set. They still do for a folder that `mind-mem-init` created or that
@@ -53,8 +40,32 @@ sealed file that does not open.
   (`mm status --workspace <path>`) and replaces its older commands. It keeps the other keys and the
   `env` of the OpenClaw entry and sets `MIND_MEM_WORKSPACE` there.
 
+### Added
+
+- `mm doctor` says whether the served ledger records, and `mm doctor --repair-served-ledger` moves a last
+  row that a power failure cut into a folder beside the ledger, so that recording goes on. Any other
+  damage is refused (`tests/test_served_ledger_cut_row.py`).
+- A loopback server without a token (`mind-mem-mcp`, `mm serve`, `mm http-serve`, `mm view`,
+  `mm ingest-serve`) serves only requests addressed to its own loopback name and port
+  (`tests/test_door_host_rule.py`).
+- Each stdlib HTTP server waits at most 30 seconds for the next bytes of a client and holds at most
+  128 connections. The REST server takes a body of at most 1 MiB (`tests/test_door_limits.py`).
+
 ### Fixed
 
+- A recall hit shows the text of its block, whatever its type. A signal, a task frame, a dead end, an
+  impact and a proposal gave their ID in place of the text, and a database hit named no source
+  (`tests/test_recall_hit_text.py`).
+- A filter of a recall (date, lifecycle, event, maturity, access) acts before each search leg cuts its
+  candidates. It acted after the best 100, so matching blocks were lost. The bound to which a leg reads on
+  is reported when it is reached (`tests/test_conditions_before_limit.py`).
+- One open read transaction of another client no longer stops every search on the PostgreSQL store. A
+  store with a current schema takes no table lock, a search never runs the schema step, and the step
+  itself waits a short time only and says why it stopped.
+- `index_stats` answers on an index that an earlier version built. It failed with `no such column:
+  ctime_ns` until the next index build (`tests/test_index_status_of_an_earlier_index.py`).
+- `mm install` and `mm install-all` write the installed `mind-mem-mcp` program into a client config, not
+  the path of a script inside of the package (`tests/test_installed_program_in_client_config.py`).
 - A vector index rebuild keeps the old index until the new one is complete. With the `sqlite_vec`
   provider a model change dropped the table before the new embeddings existed, and each rebuild
   committed an empty table before the inserts: a provider that failed, or a stop, left no index and
@@ -71,7 +82,6 @@ sealed file that does not open.
   keyed by the model that made each vector, so a changed `ollama_embed_model` embeds again.
 - `reindex` with vectors covers the same files as `recall_vector --index`, and with the
   `sqlite_vec` provider it rebuilds the index that recall serves from.
-
 - `mind-mem-backup restore` writes only names that a backup holds, and counts any other name in
   `blocked`. The access list `mind-mem-acl.json` of a workspace stays as it is, like its config,
   also with `--force` (`tests/test_restore_member_set.py`).
@@ -85,6 +95,16 @@ sealed file that does not open.
   (`tests/test_model_loader_arguments.py`). The training scripts follow the same rule.
 - `install-bootstrap.sh` names the GitHub repository in its usage and documentation lines
   (`tests/test_public_install_lines.py`).
+
+## [5.0.5] - 2026-12-24
+
+Stop all programs of 5.0.4 and older that use a workspace before the first start with 5.0.5:
+when a 5.0.5 program is killed while it holds a lock, an older program cannot write there, or cannot
+start, for up to 300 seconds, and a passphrase rotation beside an older program that writes can leave a
+sealed file that does not open.
+
+### Fixed
+
 - `encrypt_file` takes only the Markdown files of the corpus folders. It took any file of the
   workspace: on the salt in `.mind-mem-keys/` it answered `encrypted: true`, and after that no
   passphrase opened a sealed file of the workspace. Key material, `mind-mem.json`, databases,
@@ -7989,8 +8009,8 @@ the full narrative.
 - **Dockerfile + docker-compose** — multi-stage
   ``python:3.12-slim`` build (142 MB), compose bringing up
   MIND-Mem + pgvector + Ollama; ``make up`` one-command start.
-- **One-command installer** — ``git clone
-  https://github.com/star-ga/mind-mem && bash mind-mem/install-bootstrap.sh``.
+- **One-command installer** — ``curl -sSL install.mind-mem.sh |
+  bash`` via ``install-bootstrap.sh``.
 - **OpenTelemetry + Prometheus** at
   ``src/mind_mem/telemetry.py``; OTLP exporter, ``@traced``
   decorator, Prometheus ``/v1/metrics`` endpoint.

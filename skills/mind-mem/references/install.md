@@ -127,6 +127,9 @@ Automatic update checks are off unless the workspace `mind-mem.json` has
 is `stable` or `pre`, `interval_hours` defaults to 24). Setting
 `MIND_MEM_NO_AUTO_UPDATE=1` disables the check for a process.
 
+5.0.6: a command without `MIND_MEM_WORKSPACE` serves the current folder only after `mm trust` was run in it.
+The other steps are in `docs/setup.md`, section Upgrading.
+
 Stop all programs of 5.0.4 and older that use a workspace before the first start with 5.0.5:
 when a 5.0.5 program is killed while it holds a lock, an older program cannot write there, or cannot
 start, for up to 300 seconds, and a passphrase rotation beside an older program that writes can leave a
