@@ -38,6 +38,7 @@ ROWS = CLASS_N | frozenset(COMPUTED_IMPORTS)
 REFLECTIVE = {
     ("init_workspace.py", "_validate_config", "type(default)"): "the int or float type of a config default",
     ("mcp/infra/raised_errors.py", "_guarded", "type(error)"): "the error type of the MCP library, raised again with a public text",
+    ("secret_text.py", "scrubbed", "type(value)"): "the list or tuple type of a captured value, built again from its cleaned items",
 }
 
 

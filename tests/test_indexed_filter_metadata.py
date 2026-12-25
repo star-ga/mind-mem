@@ -133,7 +133,7 @@ def test_post_filters_apply_conjunction_before_single_limit_slice():
 def test_unfiltered_funnel_preserves_result_carrier_identity():
     from mind_mem.hybrid_recall import RecallResults
 
-    hits = RecallResults([{"_id": "D-1", "status": "active"}])
+    hits = RecallResults([{"_id": "D-1", "status": "active", "excerpt": "tigers"}])
     hits.degraded = {"leg": "vector", "reason": "deadline_exceeded"}
     result = _apply_post_filters(hits, since=None, until=None, lifecycle=None, event_id=None, min_maturity=None, limit=10)
     assert result is hits

@@ -628,13 +628,14 @@ mm install-model --dry-run
 Diagnose workspace state (block-store parity, recall-log schema drift). Add --rebuild-cache or --migrate-recall-log to actually repair.
 
 ```text
-mm doctor [--rebuild-cache] [--migrate-recall-log]
+mm doctor [--rebuild-cache] [--migrate-recall-log] [--repair-served-ledger]
 ```
 
 | Argument | Meaning |
 | --- | --- |
 | `--rebuild-cache` | Rebuild the SQLite recall cache from the block store with the index builder (block-store workspaces; no rebuild on Markdown). Exits 0 only when the rebuild completed and every check after it passes. |
 | `--migrate-recall-log` | Add v2-schema columns (intent_type, stage_counts) to the SQLite retrieval_log. |
+| `--repair-served-ledger` | Move a last row that a power failure cut out of the served ledger into a folder beside it, so that recording goes on. |
 
 Example:
 

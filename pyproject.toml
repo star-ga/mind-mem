@@ -65,6 +65,7 @@ test = [
     "transformers>=5.10.0",  # security floor (transitive via sentence-transformers)
     "pytest>=7.4,<10.0",
     "pytest-cov>=6.0,<8.0",
+    "PyYAML>=6.0.2,<7.0",  # tests/test_workflow_rights.py reads the workflow files
     # v4.0.9: per-test timeout so a single hanging test gets killed +
     # named in the pytest output instead of silently consuming the
     # whole 6-hour GitHub Actions job slot.

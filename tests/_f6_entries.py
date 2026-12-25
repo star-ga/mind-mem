@@ -111,6 +111,7 @@ NOT_CALLED: dict[str, str] = {
     "script:mind-mem-mcp": "starts the MCP server and waits on stdio; each of its tools is an mcp: entry of this sweep",
     "module:mind_mem.self_update": "checks the release channel over the network and reads no workspace",
     "module:mind_mem.bench.longmemeval_suite": "a benchmark over a downloaded dataset in its own temporary workspace",
+    "module:mind_mem.api.issue_key": "writes one key into the key store that the operator names and reads no workspace",
     "module:mind_mem.block_parser": "parses one file that the operator names, with no workspace: there is no workspace store to start",
 }
 
