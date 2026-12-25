@@ -431,8 +431,8 @@ def _pg_block_to_hit(block: dict[str, Any], score: float) -> dict[str, Any]:
     }
     # Pass through the fields the recall post-filters operate on so the
     # date / lifecycle / event_id / min_maturity contract works on PG too.
-    # ``Source`` too: a database block often has no file, and then this field alone tells where it came from.
-    for key in ("Date", "Lifecycle", "EventId", "Maturity", "DiaID", "Source"):
+    # The source fields too: a database block often has no file, and then they alone tell where it came from.
+    for key in ("Date", "Lifecycle", "EventId", "Maturity", "DiaID", "Source", "Sources"):
         val = block.get(key)
         if val:
             hit[key] = val

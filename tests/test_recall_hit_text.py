@@ -37,7 +37,7 @@ def _signal(block_id: str, text: str, **fields: Any) -> dict[str, Any]:
 
 #: One row for each block type: the fields that its writer or its documented layout gives it.
 LAYOUTS: dict[str, tuple[dict[str, Any], str]] = {
-    "decision": ({"_id": "D-20260528-001", "Statement": "text of a decision"}, "text of a decision"),
+    "decision": ({"_id": "D-20260528-001", "Statement": "text of a decision", "Sources": ["notes.md:4"]}, "text of a decision"),
     "task": ({"_id": "T-20260528-001", "Title": "text of a task", "Context": "other"}, "text of a task"),
     "project": ({"_id": "PRJ-orchid", "Name": "text of a project"}, "text of a project"),
     "person": ({"_id": "PER-alice", "Name": "text of a person"}, "text of a person"),
@@ -131,6 +131,7 @@ def test_live_database_hits_carry_text_and_source(database: tuple[str, PostgresB
     hits = _hits(root)
     assert {kind: hits[block["_id"]]["excerpt"] for kind, (block, _) in LAYOUTS.items()} == {k: t for k, (_, t) in LAYOUTS.items()}
     assert hits["SIG-20260528-702"]["Source"] == "memory/2026-05-28.md:7"
+    assert hits["D-20260528-001"]["Sources"] == ["notes.md:4"]
     assert (hits[NO_TEXT["_id"]]["excerpt"], hits[NO_TEXT["_id"]]["no_text"]) == ("", True)
     assert not any("no_text" in hits[block["_id"]] for block, _ in LAYOUTS.values())
 
