@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2272 | **Est. tokens:** ~6,117,439
-**Generated:** 2026-12-25 07:56 UTC
+**Files:** 2272 | **Est. tokens:** ~6,117,492
+**Generated:** 2026-12-25 08:03 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1180 | ~3,021,426 |
+| `tests/` | 1180 | ~3,021,479 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -2358,7 +2358,7 @@
 - `test_rrf_fuse_metadata_union.py` (~456 tok, medium) — RRF fusion keeps every leg's metadata, not only the dict it picked.
 - `test_runpod_release_bundle.py` (~8079 tok, huge) — Offline closure tests for the RunPod training/evaluation release bundle."""
 - `test_salt_missing_refuses.py` (~2848 tok, huge) — A missing salt file over sealed content refuses; it is never made again.
-- `test_schema_step_lock.py` (~2764 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_schema_step_lock.py` (~2817 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_schema_version.py` (~2454 tok, huge) — Tests for schema_version.py — zero external deps (stdlib unittest)."""
 - `test_scope_outcome_is_truthful.py` (~6893 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_scoring_ledger_boundary.py` (~1120 tok, large) — # Copyright 2026 STARGA, Inc.
