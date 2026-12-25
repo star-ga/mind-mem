@@ -68,6 +68,8 @@ def _postgres_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, pool: _
             store._schema_ready = True
 
     monkeypatch.setattr(bsp.PostgresBlockStore, "_ensure_schema", recorded_bootstrap)
+    # The pool here has no catalog: a store that was not marked ready goes to the bootstrap, as one without the table does.
+    monkeypatch.setattr(bsp.PostgresBlockStore, "_ensure_readable", recorded_bootstrap)
     monkeypatch.setattr(bsp.PostgresBlockStore, "_get_pool", lambda _store: pool)
     monkeypatch.setattr(bsp, "_require_psycopg", lambda: (SimpleNamespace(rows=SimpleNamespace(dict_row=None)), None))
     monkeypatch.setattr(bsp, "_sql", _sql_without_psycopg)
