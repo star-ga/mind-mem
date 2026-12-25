@@ -52,6 +52,7 @@ from ._recall_detection import (
     get_block_type,
     get_excerpt,
     is_skeptical_query,
+    mark_textless,
     normalise_tags,
     resolve_expand_mode,
 )
@@ -430,7 +431,8 @@ def _pg_block_to_hit(block: dict[str, Any], score: float) -> dict[str, Any]:
     }
     # Pass through the fields the recall post-filters operate on so the
     # date / lifecycle / event_id / min_maturity contract works on PG too.
-    for key in ("Date", "Lifecycle", "EventId", "Maturity", "DiaID"):
+    # The source fields too: a database block often has no file, and then they alone tell where it came from.
+    for key in ("Date", "Lifecycle", "EventId", "Maturity", "DiaID", "Source", "Sources"):
         val = block.get(key)
         if val:
             hit[key] = val
@@ -1356,7 +1358,7 @@ def _apply_post_filters(
             context=guardrail_context,
             policy=guardrail_policy,
         )
-    return _project_recall_carrier(carrier, hits)
+    return _project_recall_carrier(carrier, mark_textless(hits))
 
 
 @_traced("recall")

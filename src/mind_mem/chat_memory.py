@@ -64,6 +64,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Callable, Sequence
 
+from ._recall_detection import get_excerpt
 from .answer_quality import classify_question_category, prompt_for_category
 from .chat_citations import (
     NO_RECORD,
@@ -574,7 +575,7 @@ def _graph_supporting_hits(
             continue
         hit = dict(block)
         hit["_id"] = block_id
-        hit["excerpt"] = str(block.get("excerpt") or block.get("content") or block.get("Statement") or block.get("Title") or "")
+        hit["excerpt"] = str(block.get("excerpt") or block.get("content") or get_excerpt(block, None))
         hits.append(hit)
     return hits
 
@@ -729,7 +730,7 @@ def chat_with_memory(
                 "file": canonical_source,
                 "score": hit.get("score", 0.0),
             }
-            canonical_hit["excerpt"] = str(canonical.get("excerpt") or canonical.get("Statement") or canonical.get("Title") or "")
+            canonical_hit["excerpt"] = str(canonical.get("excerpt") or get_excerpt(canonical, None))
             for field in ("Statement", "Title", "Date", "Status"):
                 if field in canonical:
                     canonical_hit[field] = canonical[field]
