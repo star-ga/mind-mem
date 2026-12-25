@@ -198,6 +198,18 @@ def test_a_migration_that_gets_no_lock_ends_with_a_clear_error_and_changes_nothi
     assert _shape(admin, schema) != before
 
 
+def test_a_process_that_gets_no_turn_says_so(pg, monkeypatch):
+    from mind_mem import schema_state_pg
+    from mind_mem.block_store import BlockStoreError
+
+    monkeypatch.setattr(schema_state_pg, "TURN_WAIT_MS", 200)
+    admin, schema, hold = pg
+    admin.execute(_SCHEMA_503.format(s=schema))
+    hold(f"SELECT pg_advisory_xact_lock(hashtextextended('mind_mem:schema_step:{schema}', 0))")
+    with pytest.raises(BlockStoreError, match="did not get its turn"):
+        _store(schema)._ensure_schema()
+
+
 def test_a_migration_tries_again_and_lets_readers_through(pg, monkeypatch):
     from mind_mem import schema_state_pg
 

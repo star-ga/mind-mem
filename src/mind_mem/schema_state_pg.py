@@ -23,8 +23,9 @@ LOCK_WAIT_MS = 2_000
 #: How often the step is tried, with a pause between two tries in which the waiting readers go on.
 STEP_TRIES = 5
 TRY_PAUSE_S = 0.5
-#: How long a process waits while another process runs the step. This wait stops no reader.
-TURN_WAIT_MS = 60_000
+#: How long a process waits while another process runs the step. This wait stops no reader. Below the
+#: statement limit of a pooled connection (30 s), which would end the wait without saying why.
+TURN_WAIT_MS = 20_000
 
 _CATALOG = (
     "SELECT '' FROM pg_namespace WHERE nspname = %s"
@@ -91,8 +92,8 @@ def run_schema_step(conn: Any, schema: str, is_current: Callable[[frozenset[str]
                 raise
             if not has_turn:
                 raise SchemaBusyError(
-                    f"another process has run the schema step of {schema!r} for more than {TURN_WAIT_MS / 1000:g} s."
-                    " Nothing was changed here. Start again when that process has ended."
+                    f"the schema step of {schema!r} did not get its turn in {TURN_WAIT_MS / 1000:g} s:"
+                    " another process runs it. Nothing was changed here. Start again when that process has ended."
                 ) from exc
             if attempt == STEP_TRIES:
                 raise SchemaBusyError(
