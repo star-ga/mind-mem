@@ -40,7 +40,8 @@ CREATE TABLE {s}.workspace_lock (lock_id TEXT PRIMARY KEY, holder TEXT NOT NULL,
   expires_at TIMESTAMPTZ NOT NULL DEFAULT NOW() + INTERVAL '5 minutes');
 CREATE INDEX workspace_lock_expires_at ON {s}.workspace_lock(expires_at);
 CREATE TABLE {s}.schema_migrations (version INTEGER PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW(), description TEXT NOT NULL);
-CREATE TABLE {s}.deleted_blocks (block_id TEXT PRIMARY KEY, content TEXT NOT NULL DEFAULT '', deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
+CREATE TABLE {s}.deleted_blocks (block_id TEXT PRIMARY KEY, content TEXT NOT NULL DEFAULT '',
+  deleted_at TIMESTAMPTZ NOT NULL DEFAULT NOW());
 INSERT INTO {s}.schema_migrations (version, description) VALUES (1, 'derive blocks.active');
 INSERT INTO {s}.blocks (id, file_path, content, metadata) VALUES
   ('D-1', 'decisions/DECISIONS.md', 'alpha record', '{{"Statement": "alpha record", "Status": "active"}}');

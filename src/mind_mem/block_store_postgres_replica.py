@@ -132,7 +132,7 @@ class ReplicatedPostgresBlockStore(PrimaryCreateMixin):
         """
         if rep.store._schema_ready or schema_step_is_off():
             return
-        self._primary._ensure_schema()
+        self._primary._ensure_readable()  # a replica only reads
         rep.store._has_vector = self._primary._has_vector
         rep.store._vector_schema = getattr(self._primary, "_vector_schema", "public")  # the store default
         rep.store._schema_ready = True

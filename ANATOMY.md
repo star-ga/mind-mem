@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2271 | **Est. tokens:** ~6,114,916
-**Generated:** 2026-12-25 07:45 UTC
+**Files:** 2272 | **Est. tokens:** ~6,117,439
+**Generated:** 2026-12-25 07:56 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,398 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 335 | ~1,274,522 |
+| `src/mind_mem/` | 336 | ~1,277,025 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1180 | ~3,021,406 |
+| `tests/` | 1180 | ~3,021,426 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -863,8 +863,8 @@
 - `block_parser.py` (~8854 tok, huge) — Mind Mem Block Parser v1.0 — Self-hosted, zero external dependencies.
 - `block_provenance.py` (~2729 tok, huge) — Provenance-rich blocks — optional actor/session/tool/source metadata.
 - `block_store_encrypted.py` (~6039 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `block_store_postgres.py` (~22275 tok, huge) — PostgresBlockStore — PostgreSQL-backed BlockStore for mind-mem v3.2.0.
-- `block_store_postgres_replica.py` (~3624 tok, huge) — v3.2.0 — read-replica routing for PostgresBlockStore.
+- `block_store_postgres.py` (~23468 tok, huge) — PostgresBlockStore — PostgreSQL-backed BlockStore for mind-mem v3.2.0.
+- `block_store_postgres_replica.py` (~3631 tok, huge) — v3.2.0 — read-replica routing for PostgresBlockStore.
 - `block_store.py` (~16802 tok, huge) — BlockStore abstraction — decouples block access from storage format.
 - `bootstrap_corpus.py` (~4111 tok, huge) — mind-mem Bootstrap Corpus — one-time backfill from existing knowledge sources.
 - `boundary_witness.py` (~3874 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1171,7 +1171,8 @@
 - `rollback_rows.py` (~3020 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `rollback_window.py` (~1062 tok, large) — # Copyright 2026 STARGA, Inc.
 - `salt_file.py` (~1198 tok, large) — # Copyright 2026 STARGA, Inc.
-- `schema_step.py` (~301 tok, medium) — # Copyright 2026 STARGA, Inc.
+- `schema_state_pg.py` (~1223 tok, large) — # Copyright 2026 STARGA, Inc.
+- `schema_step.py` (~326 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `schema_version.py` (~2502 tok, huge) — Mind-Mem Schema Version Migration. Zero external deps.
 - `scopes.py` (~283 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `scoring_instant.py` (~1643 tok, huge) — The recency seam — one UTC date, resolved once, threaded everywhere.
@@ -1274,7 +1275,7 @@
 - `truth_score.py` (~1975 tok, huge) — Probabilistic truth score for memory blocks (v3.3.0).
 - `turbo_quant.py` (~1295 tok, large) — # Copyright 2026 STARGA, Inc.
 - `uncertainty_propagation.py` (~1262 tok, large) — # Copyright 2026 STARGA, Inc.
-- `undo_journal_pg.py` (~1542 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `undo_journal_pg.py` (~1597 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `undo_journal.py` (~3607 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `union_recall.py` (~1312 tok, large) — Union-style retrieval for decomposed queries (v3.4.0).
 - `usage_meter.py` (~5242 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2296,7 +2297,7 @@
 - `test_release_tombstones_before_limit.py` (~722 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_remote_vector_admission.py` (~2682 tok, huge) — Remote vector hits must be checked against the current corpus authority."""
 - `test_replay_check.py` (~4122 tok, huge) — Replay — does the ledger corroborate what one recall attestation claims?
-- `test_replica_read_after_write.py` (~6313 tok, huge) — Read-after-write on a replicated block store whose replica is behind the primary (fakes, no Postgres).
+- `test_replica_read_after_write.py` (~6332 tok, huge) — Read-after-write on a replicated block store whose replica is behind the primary (fakes, no Postgres).
 - `test_repo_root_artifact_guard.py` (~686 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_repo_task_generation.py` (~3390 tok, huge) — Tests for the real-repo A/B task generator.
 - `test_repo_task_mining_exclusion_scope.py` (~1303 tok, large) — The shared-service pre-exclusion must scan everything the harness executes.
@@ -2357,7 +2358,7 @@
 - `test_rrf_fuse_metadata_union.py` (~456 tok, medium) — RRF fusion keeps every leg's metadata, not only the dict it picked.
 - `test_runpod_release_bundle.py` (~8079 tok, huge) — Offline closure tests for the RunPod training/evaluation release bundle."""
 - `test_salt_missing_refuses.py` (~2848 tok, huge) — A missing salt file over sealed content refuses; it is never made again.
-- `test_schema_step_lock.py` (~2763 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_schema_step_lock.py` (~2764 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_schema_version.py` (~2454 tok, huge) — Tests for schema_version.py — zero external deps (stdlib unittest)."""
 - `test_scope_outcome_is_truthful.py` (~6893 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_scoring_ledger_boundary.py` (~1120 tok, large) — # Copyright 2026 STARGA, Inc.

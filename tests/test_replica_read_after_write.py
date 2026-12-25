@@ -86,9 +86,12 @@ class _FakePg:
         self.ddl_runs += 1
         self._schema_ready = True
 
-    def _rows(self) -> dict[str, dict[str, Any]]:
+    def _ensure_readable(self) -> None:
         if not self._schema_ready:
             self._ensure_schema()
+
+    def _rows(self) -> dict[str, dict[str, Any]]:
+        self._ensure_readable()
         return self._server.primary if self._is_primary else self._server.replica
 
     def get_by_id(self, block_id: str) -> dict[str, Any] | None:

@@ -24,24 +24,28 @@ from typing import Any
 
 from .undo_journal import Record
 
-#: Created by ``PostgresBlockStore._ensure_schema`` (one call line).
-DDL = (
-    "CREATE TABLE IF NOT EXISTS {s}.apply_undo ("
-    " snap_id TEXT NOT NULL, block_id TEXT NOT NULL, existed BOOLEAN NOT NULL,"
-    " content TEXT, metadata JSONB, file_path TEXT, before_created TIMESTAMPTZ, before_updated TIMESTAMPTZ,"
-    " before_xmin TEXT NOT NULL DEFAULT '',"
-    " wrote_digest TEXT NOT NULL DEFAULT '', wrote_xmin TEXT NOT NULL DEFAULT '',"
-    " foreign_between BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (snap_id, block_id));"
-    " ALTER TABLE {s}.snapshots ADD COLUMN IF NOT EXISTS apply_status TEXT"
+#: ``(what it creates, statement)``, run by the schema step of ``PostgresBlockStore`` when the object is missing.
+DDL_STEPS = (
+    (
+        "apply_undo",
+        "CREATE TABLE IF NOT EXISTS {s}.apply_undo ("
+        " snap_id TEXT NOT NULL, block_id TEXT NOT NULL, existed BOOLEAN NOT NULL,"
+        " content TEXT, metadata JSONB, file_path TEXT, before_created TIMESTAMPTZ, before_updated TIMESTAMPTZ,"
+        " before_xmin TEXT NOT NULL DEFAULT '',"
+        " wrote_digest TEXT NOT NULL DEFAULT '', wrote_xmin TEXT NOT NULL DEFAULT '',"
+        " foreign_between BOOLEAN NOT NULL DEFAULT FALSE, PRIMARY KEY (snap_id, block_id))",
+    ),
+    ("snapshots.apply_status", "ALTER TABLE {s}.snapshots ADD COLUMN IF NOT EXISTS apply_status TEXT"),
 )
 
 
-def ensure(conn: Any, schema: str) -> None:
-    """Create the ``apply_undo`` table and the ``snapshots.apply_status`` column if absent."""
+def ensure(conn: Any, schema: str, have: frozenset[str] = frozenset()) -> None:
+    """Create the ``apply_undo`` table and the ``snapshots.apply_status`` column, each only when *have* lacks it."""
     from .block_store_postgres import _sql
 
-    for statement in DDL.split(";"):
-        conn.execute(_sql(schema, statement.strip()))
+    for name, statement in DDL_STEPS:
+        if name not in have:
+            conn.execute(_sql(schema, statement))
 
 
 def _snap_id() -> str | None:

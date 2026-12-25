@@ -29,10 +29,12 @@ from .admission import require_admission, require_delete_admission, require_rest
 from .block_create import undo_landing_on_error
 from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
-from .deleted_journal_pg import JOURNAL_INSERT, deleted_blocks_ddl, migrate_deleted_journal
+from .deleted_journal_pg import JOURNAL_INSERT, MIGRATION_JOURNAL_KEY, deleted_blocks_ddl, migrate_deleted_journal
 from .operator_text import redact_pool_log
 from .rollback_rows import before_row_delete, restore_rows_in_tx, snapshot_manifest, write_row
+from .schema_state_pg import is_lock_failure, migration_key, read_schema_state, run_schema_step
 from .schema_step import schema_step_is_off
+from .undo_journal_pg import DDL_STEPS as UNDO_DDL_STEPS
 from .undo_journal_pg import ensure as ensure_undo_journal
 from .write_version import note_clock
 
@@ -265,7 +267,17 @@ DEFAULT_EMBEDDING_DIM = 1024  # mxbai-embed-large native dim; matches workspace 
 
 
 def _ddl(schema: str) -> Any:
-    """Return a psycopg Composable DDL batch with the schema safely quoted.
+    """Return the whole base DDL of :func:`_ddl_steps` as one batch."""
+    from psycopg import sql as pgsql
+
+    return pgsql.SQL(";\n").join(statement for _, statement in _ddl_steps(schema))
+
+
+def _ddl_steps(schema: str) -> list[tuple[str, Any]]:
+    """Return ``(what it creates, psycopg Composable)`` of each base DDL statement, the schema safely quoted.
+
+    What a statement creates is named as in :func:`~mind_mem.schema_state_pg.read_schema_state`,
+    so the schema step runs only the statements whose object is missing.
 
     All schema references use ``psycopg.sql.Identifier`` so the schema name
     can never act as an SQL injection vector.  ``_validate_schema_name`` is
@@ -279,90 +291,116 @@ def _ddl(schema: str) -> Any:
     from psycopg import sql as pgsql
 
     s = pgsql.Identifier(schema)
-    stmts: list[Any] = [
-        pgsql.SQL("CREATE SCHEMA IF NOT EXISTS {s}").format(s=s),
-        pgsql.SQL(
-            "CREATE TABLE IF NOT EXISTS {s}.blocks ("
-            "    id           TEXT PRIMARY KEY,"
-            "    file_path    TEXT NOT NULL,"
-            "    content      TEXT NOT NULL,"
-            # '{{}}' escapes psycopg's positional {} placeholder so
-            # the JSONB literal '{}' reaches the server unmangled.
-            "    metadata     JSONB NOT NULL DEFAULT '{{}}',"
-            "    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
-            "    updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
-            "    active       BOOLEAN NOT NULL DEFAULT TRUE"
-            ")"
-        ).format(s=s),
-        pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_file_path ON {s}.blocks(file_path)").format(s=s),
-        pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_active ON {s}.blocks(active) WHERE active").format(s=s),
+    return [
+        ("", pgsql.SQL("CREATE SCHEMA IF NOT EXISTS {s}").format(s=s)),
+        (
+            "blocks",
+            pgsql.SQL(
+                "CREATE TABLE IF NOT EXISTS {s}.blocks ("
+                "    id           TEXT PRIMARY KEY,"
+                "    file_path    TEXT NOT NULL,"
+                "    content      TEXT NOT NULL,"
+                # '{{}}' escapes psycopg's positional {} placeholder so
+                # the JSONB literal '{}' reaches the server unmangled.
+                "    metadata     JSONB NOT NULL DEFAULT '{{}}',"
+                "    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
+                "    updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
+                "    active       BOOLEAN NOT NULL DEFAULT TRUE"
+                ")"
+            ).format(s=s),
+        ),
+        ("blocks_file_path", pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_file_path ON {s}.blocks(file_path)").format(s=s)),
+        ("blocks_active", pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_active ON {s}.blocks(active) WHERE active").format(s=s)),
         # GIN index over the SAME tsvector expression that search() and
         # hybrid_search() use in their WHERE clauses — content + the
         # Statement field from JSONB metadata. Without character-for-
         # character match the planner falls back to a sequential scan
         # with per-row tsvector recomputation. v3.8.13 had a
         # ``to_tsvector('english', content)`` index that never matched.
-        pgsql.SQL(
-            "CREATE INDEX IF NOT EXISTS blocks_fts ON {s}.blocks USING GIN ("
-            "to_tsvector('english', content || ' ' || COALESCE(metadata->>'Statement', ''))"
-            ")"
-        ).format(s=s),
+        (
+            "blocks_fts",
+            pgsql.SQL(
+                "CREATE INDEX IF NOT EXISTS blocks_fts ON {s}.blocks USING GIN ("
+                "to_tsvector('english', content || ' ' || COALESCE(metadata->>'Statement', ''))"
+                ")"
+            ).format(s=s),
+        ),
         # updated_at DESC: supports time-range queries without a seq-scan.
-        pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_updated_at ON {s}.blocks(updated_at DESC)").format(s=s),
+        ("blocks_updated_at", pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_updated_at ON {s}.blocks(updated_at DESC)").format(s=s)),
         # Covering partial index: makes list_blocks() an index-only scan.
-        pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_active_file_path ON {s}.blocks(file_path) WHERE active").format(s=s),
-        pgsql.SQL(
-            "CREATE TABLE IF NOT EXISTS {s}.snapshots ("
-            "    snap_id    TEXT PRIMARY KEY,"
-            "    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
-            "    manifest   JSONB NOT NULL"
-            ")"
-        ).format(s=s),
-        pgsql.SQL(
-            "CREATE TABLE IF NOT EXISTS {s}.snapshot_blocks ("
-            "    snap_id   TEXT REFERENCES {s}.snapshots(snap_id) ON DELETE CASCADE,"
-            "    block_id  TEXT NOT NULL,"
-            "    content   TEXT NOT NULL,"
-            "    metadata  JSONB NOT NULL,"
-            # file_path is stored as a dedicated column: _source_file is an
-            # underscore-internal key stripped from snapshot metadata, so
-            # restore() cannot recover the path from metadata. Without this
-            # column every restored block gets file_path='' (silent routing-
-            # metadata corruption on the first restore).
-            "    file_path TEXT NOT NULL DEFAULT '',"
-            "    PRIMARY KEY (snap_id, block_id)"
-            ")"
-        ).format(s=s),
+        (
+            "blocks_active_file_path",
+            pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_active_file_path ON {s}.blocks(file_path) WHERE active").format(s=s),
+        ),
+        (
+            "snapshots",
+            pgsql.SQL(
+                "CREATE TABLE IF NOT EXISTS {s}.snapshots ("
+                "    snap_id    TEXT PRIMARY KEY,"
+                "    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
+                "    manifest   JSONB NOT NULL"
+                ")"
+            ).format(s=s),
+        ),
+        (
+            "snapshot_blocks",
+            pgsql.SQL(
+                "CREATE TABLE IF NOT EXISTS {s}.snapshot_blocks ("
+                "    snap_id   TEXT REFERENCES {s}.snapshots(snap_id) ON DELETE CASCADE,"
+                "    block_id  TEXT NOT NULL,"
+                "    content   TEXT NOT NULL,"
+                "    metadata  JSONB NOT NULL,"
+                # file_path is stored as a dedicated column: _source_file is an
+                # underscore-internal key stripped from snapshot metadata, so
+                # restore() cannot recover the path from metadata. Without this
+                # column every restored block gets file_path='' (silent routing-
+                # metadata corruption on the first restore).
+                "    file_path TEXT NOT NULL DEFAULT '',"
+                "    PRIMARY KEY (snap_id, block_id)"
+                ")"
+            ).format(s=s),
+        ),
         # Back-fill the column on schemas created before it existed.
-        pgsql.SQL("ALTER TABLE {s}.snapshot_blocks ADD COLUMN IF NOT EXISTS file_path TEXT NOT NULL DEFAULT ''").format(s=s),
+        (
+            "snapshot_blocks.file_path",
+            pgsql.SQL("ALTER TABLE {s}.snapshot_blocks ADD COLUMN IF NOT EXISTS file_path TEXT NOT NULL DEFAULT ''").format(s=s),
+        ),
         # expires_at: prevents indefinite lock hold when the holder is killed.
-        pgsql.SQL(
-            "CREATE TABLE IF NOT EXISTS {s}.workspace_lock ("
-            "    lock_id     TEXT PRIMARY KEY,"
-            "    holder      TEXT NOT NULL,"
-            "    acquired_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
-            "    expires_at  TIMESTAMPTZ NOT NULL"
-            "                    DEFAULT NOW() + INTERVAL '5 minutes'"
-            ")"
-        ).format(s=s),
-        pgsql.SQL("CREATE INDEX IF NOT EXISTS workspace_lock_expires_at ON {s}.workspace_lock(expires_at)").format(s=s),
+        (
+            "workspace_lock",
+            pgsql.SQL(
+                "CREATE TABLE IF NOT EXISTS {s}.workspace_lock ("
+                "    lock_id     TEXT PRIMARY KEY,"
+                "    holder      TEXT NOT NULL,"
+                "    acquired_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
+                "    expires_at  TIMESTAMPTZ NOT NULL"
+                "                    DEFAULT NOW() + INTERVAL '5 minutes'"
+                ")"
+            ).format(s=s),
+        ),
+        (
+            "workspace_lock_expires_at",
+            pgsql.SQL("CREATE INDEX IF NOT EXISTS workspace_lock_expires_at ON {s}.workspace_lock(expires_at)").format(s=s),
+        ),
         # Schema versioning table: enables safe future ALTER TABLE migrations.
-        pgsql.SQL(
-            "CREATE TABLE IF NOT EXISTS {s}.schema_migrations ("
-            "    version     INTEGER PRIMARY KEY,"
-            "    applied_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
-            "    description TEXT NOT NULL"
-            ")"
-        ).format(s=s),
+        (
+            "schema_migrations",
+            pgsql.SQL(
+                "CREATE TABLE IF NOT EXISTS {s}.schema_migrations ("
+                "    version     INTEGER PRIMARY KEY,"
+                "    applied_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
+                "    description TEXT NOT NULL"
+                ")"
+            ).format(s=s),
+        ),
         # Deletion journal: delete_block() records removed rows here for
         # audit/recovery. It MUST exist — when absent, the best-effort
         # INSERT in delete_block() aborts the surrounding transaction and
         # silently rolls back the DELETE (psycopg3 aborts a transaction on
         # any failed statement). delete_block() also guards the INSERT with
         # a SAVEPOINT for defence-in-depth on legacy schemas.
-        deleted_blocks_ddl(s),  # keyed by (block_id, deleted_at): every deletion of an id is kept
+        ("deleted_blocks", deleted_blocks_ddl(s)),  # keyed by (block_id, deleted_at): every deletion of an id is kept
     ]
-    return pgsql.SQL(";\n").join(stmts)
 
 
 def _sql(schema: str, template: str, **parts: Any) -> Any:
@@ -524,22 +562,26 @@ def _try_create_extension_vector(conn: Any) -> str | None:
     extension is unavailable / unusable. The failure path leaves the
     transaction in a clean state for the caller.
     """
-    from psycopg import sql as pgsql
-
     # CREATE EXTENSION is best-effort: it succeeds when we have privileges
     # and pgvector is available, and is a harmless no-op when the extension
     # already exists (possibly in another schema). We do NOT trust its
     # return value to mean "usable here" — the namespace probe + cast
     # roundtrip below is what actually decides has_vector.
     try:
-        conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
-    except Exception:
+        with conn.transaction():  # a savepoint inside the schema step: a refusal here does not end the step
+            conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    except Exception as exc:
+        if is_lock_failure(exc):
+            raise
         # Insufficient privilege / not available. The extension may still
         # already exist (installed by an admin), so fall through to detect.
-        try:
-            conn.rollback()
-        except Exception:
-            _log.debug("rollback during error cleanup failed", exc_info=True)
+        _log.debug("pg_create_extension_vector_refused", exc_info=True)
+    return _usable_vector_schema(conn)
+
+
+def _usable_vector_schema(conn: Any) -> str | None:
+    """The schema of an installed and usable pgvector, or ``None``. Reads only."""
+    from psycopg import sql as pgsql
 
     ns = _detect_vector_schema(conn)
     if ns is None:
@@ -551,14 +593,16 @@ def _try_create_extension_vector(conn: Any) -> str | None:
     # still unreachable (defence-in-depth; normally a qualified reference
     # always resolves).
     try:
-        conn.execute(pgsql.SQL("SELECT '[1]'::{t}").format(t=pgsql.Identifier(ns, "vector")))
+        with conn.transaction():
+            conn.execute(pgsql.SQL("SELECT '[1]'::{t}").format(t=pgsql.Identifier(ns, "vector")))
     except Exception:
-        try:
-            conn.rollback()
-        except Exception:
-            _log.debug("rollback during error cleanup failed", exc_info=True)
+        _log.debug("pg_vector_type_not_usable", exc_info=True)
         return None
     return ns
+
+
+#: What :func:`_ddl_pgvector` creates. Without both, a store has no vector arm.
+_VECTOR_OBJECTS: Final = ("blocks.embedding", "blocks_embedding")
 
 
 def _ddl_pgvector(
@@ -566,13 +610,16 @@ def _ddl_pgvector(
     embedding_dim: int = DEFAULT_EMBEDDING_DIM,
     *,
     vector_schema: str = "public",
+    have: frozenset[str] = frozenset(),
 ) -> Any:
     """Return DDL that adds the embedding column + HNSW cosine index.
 
     Run this only after :func:`_try_create_extension_vector` confirmed
     pgvector is available on the server (and supplied the namespace it
     lives in via *vector_schema*). The ALTER TABLE is idempotent
-    (``ADD COLUMN IF NOT EXISTS``) so re-runs are safe.
+    (``ADD COLUMN IF NOT EXISTS``) so re-runs are safe, but it takes the
+    ACCESS EXCLUSIVE lock also when the column exists: a statement whose
+    object is in *have* is left out.
 
     The ``vector`` type and the ``vector_cosine_ops`` operator class are
     schema-qualified with *vector_schema* (e.g. ``public.vector``) so the
@@ -601,16 +648,20 @@ def _ddl_pgvector(
     vec_ns = _validate_schema_name(vector_schema)
     vector_type = pgsql.Identifier(vec_ns, "vector")
     cosine_ops = pgsql.Identifier(vec_ns, "vector_cosine_ops")
-    stmts: list[Any] = [
-        pgsql.SQL("ALTER TABLE {s}.blocks ADD COLUMN IF NOT EXISTS embedding {vt}({d})").format(s=s, vt=vector_type, d=dim_lit),
+    column, index = _VECTOR_OBJECTS
+    steps: list[tuple[str, Any]] = [
+        (column, pgsql.SQL("ALTER TABLE {s}.blocks ADD COLUMN IF NOT EXISTS embedding {vt}({d})").format(s=s, vt=vector_type, d=dim_lit)),
         # HNSW with cosine. lists/m tuning replaces the brittle
         # IVFFlat lists=100 default that mis-bucketed any corpus
         # smaller than ~100k rows.
-        pgsql.SQL(
-            "CREATE INDEX IF NOT EXISTS blocks_embedding ON {s}.blocks USING hnsw (embedding {ops}) WITH (m=16, ef_construction=64)"
-        ).format(s=s, ops=cosine_ops),
+        (
+            index,
+            pgsql.SQL(
+                "CREATE INDEX IF NOT EXISTS blocks_embedding ON {s}.blocks USING hnsw (embedding {ops}) WITH (m=16, ef_construction=64)"
+            ).format(s=s, ops=cosine_ops),
+        ),
     ]
-    return pgsql.SQL(";\n").join(stmts)
+    return pgsql.SQL(";\n").join(statement for name, statement in steps if name not in have)
 
 
 # ─── The ``active`` column: one derivation, two languages ────────────────────
@@ -645,6 +696,15 @@ _STATUS_TRIM_CHARS: Final = " \t\n\r\v\f"
 #: and had no rows; this is its first user.
 _MIGRATION_ACTIVE_FROM_STATUS: Final = 1
 _MIGRATION_ACTIVE_FROM_STATUS_DESC: Final = "derive blocks.active from the block's governance Status"
+
+#: What a read of ``blocks`` needs. A store that has it is read as it stands; the next write brings its schema up.
+_READABLE: Final = frozenset({"blocks", migration_key(_MIGRATION_ACTIVE_FROM_STATUS)})
+
+
+def _current_objects(schema: str) -> frozenset[str]:
+    """Everything the schema step creates or records, without the vector objects."""
+    names = {name for name, _ in _ddl_steps(schema)} | {name for name, _ in UNDO_DDL_STEPS}
+    return frozenset(names | {migration_key(_MIGRATION_ACTIVE_FROM_STATUS), migration_key(MIGRATION_JOURNAL_KEY)})
 
 
 def _active_from_status_sql(*, table: str | None = None, column: str = "metadata") -> Any:
@@ -786,6 +846,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         self._workspace = workspace
         self._pool: Any = None
         self._schema_ready = False
+        self._read_ready = False  # ``blocks`` can be read, the rest of the schema was not checked
         # RLock so _ensure_schema() can call _get_pool() while still
         # holding this lock without self-deadlocking. Both methods
         # acquire it for the same purpose (one-time init), and the
@@ -923,59 +984,109 @@ class PostgresBlockStore(PostgresCreateMixin):
         return status
 
     def _ensure_schema(self) -> None:
-        """Run CREATE TABLE / INDEX migrations idempotently on first call.
+        """Bring the schema up on the first call of this store; a current schema is only read.
 
-        v3.8.13: also probes for pgvector. Sets ``self._has_vector`` so
-        downstream paths (write_block, hybrid_search) can route on it.
+        Sets ``self._has_vector`` so downstream paths (write_block,
+        hybrid_search) can route on it.
         """
         if self._schema_ready or schema_step_is_off():
             return
         with self._init_lock:
             if self._schema_ready:
                 return
-            psycopg, _ = _require_psycopg()
-            pool = self._get_pool()
+            _require_psycopg()
             try:
-                with pool.connection() as conn:
-                    # DDL wants autocommit, but this connection is POOLED and goes back into a process-wide registry.
-                    # Left set, the next checkout's bare statements self-commit, defeating any claim/lease not wrapped
-                    # in conn.transaction(). Restored in finally; the pool's reset callback is the second layer.
-                    _prior_autocommit = conn.autocommit
-                    conn.autocommit = True
-                    try:
-                        conn.execute(_ddl(self._schema))
-                        ensure_undo_journal(conn, self._schema)  # the apply undo journal table (undo_journal_pg)
-                        # Returns the namespace the vector extension lives in
-                        # (e.g. "public"), or None when pgvector is unusable.
-                        # We schema-qualify all vector references with it so embeddings work even
-                        # when the DSN's search_path excludes that namespace (the schema-isolation case).
-                        vector_schema = _try_create_extension_vector(conn)
-                        self._has_vector = vector_schema is not None
-                        if self._has_vector and vector_schema is not None:
-                            self._vector_schema = vector_schema
-                            try:
-                                conn.execute(_ddl_pgvector(self._schema, self._embedding_dim, vector_schema=vector_schema))
-                            except Exception as vec_exc:
-                                # Vector ext present but DDL failed (e.g. dim
-                                # mismatch with an existing column). Don't
-                                # fail the whole migration; degrade to
-                                # BM25-only and surface in the log.
-                                self._has_vector = False
-                                _log.warning(
-                                    "postgres_pgvector_ddl_failed",
-                                    extra={"schema": self._schema, "error": str(vec_exc)[:200]},
-                                )
-                        self._backfill_active_from_status(conn)
-                        migrate_deleted_journal(conn, self._schema)
-                    finally:
-                        conn.autocommit = _prior_autocommit
-                self._schema_ready = True
-                _log.info(
-                    "postgres_block_store_schema_ready",
-                    extra={"schema": self._schema, "has_vector": self._has_vector},
-                )
+                self._with_autocommit(self._bring_schema_up)
             except Exception as exc:
                 raise BlockStoreError(f"Schema migration failed: {exc}") from exc
+            self._schema_ready = True
+            _log.info(
+                "postgres_block_store_schema_ready",
+                extra={"schema": self._schema, "has_vector": self._has_vector},
+            )
+
+    def _ensure_readable(self) -> None:
+        """Before a read of ``blocks``: never the schema step while the table can be read as it stands."""
+        if self._schema_ready or self._read_ready or schema_step_is_off():
+            return
+        with self._init_lock:
+            _require_psycopg()
+            try:
+                self._read_ready = self._with_autocommit(self._look_at_schema)
+            except Exception as exc:
+                raise BlockStoreError(f"Schema check failed: {exc}") from exc
+        if not self._read_ready:
+            self._ensure_schema()
+
+    def _with_autocommit(self, act: Any) -> Any:
+        """``act(conn)`` on a pooled connection in autocommit mode."""
+        with self._get_pool().connection() as conn:
+            # DDL wants autocommit, but this connection is POOLED and goes back into a process-wide registry.
+            # Left set, the next checkout's bare statements self-commit, defeating any claim/lease not wrapped
+            # in conn.transaction(). Restored in finally; the pool's reset callback is the second layer.
+            _prior_autocommit = conn.autocommit
+            conn.autocommit = True
+            try:
+                return act(conn)
+            finally:
+                conn.autocommit = _prior_autocommit
+
+    def _look_at_schema(self, conn: Any) -> bool:
+        """True when ``blocks`` can be read as it stands. Takes no lock that stops another session."""
+        have = read_schema_state(conn, self._schema)
+        if not _READABLE <= have:
+            return False
+        self._note_vector(have, _usable_vector_schema(conn))
+        return True
+
+    def _note_vector(self, have: frozenset[str], vector_schema: str | None) -> None:
+        # The namespace the extension lives in (e.g. "public") qualifies all vector references, so embeddings
+        # work even when the DSN's search_path excludes that namespace (the schema-isolation case).
+        if vector_schema is not None:
+            self._vector_schema = vector_schema
+        self._has_vector = vector_schema is not None and have.issuperset(_VECTOR_OBJECTS)
+
+    def _bring_schema_up(self, conn: Any) -> None:
+        wanted = _current_objects(self._schema)
+        have = read_schema_state(conn, self._schema)
+        # Before the schema exists the step itself asks for the extension: under an isolated search_path it goes there.
+        vector_schema = _try_create_extension_vector(conn) if "" in have else None
+
+        def is_current(state: frozenset[str]) -> bool:
+            return wanted <= state and (vector_schema is None or state.issuperset(_VECTOR_OBJECTS))
+
+        if not is_current(have):
+            if run_schema_step(conn, self._schema, is_current, lambda state: self._apply_schema(conn, state)):
+                _log.info("postgres_block_store_schema_step_applied", extra={"schema": self._schema})
+            have = read_schema_state(conn, self._schema)
+            vector_schema = _usable_vector_schema(conn)
+        self._note_vector(have, vector_schema)
+
+    def _apply_schema(self, conn: Any, have: frozenset[str]) -> None:
+        """Add what *have* lacks, in the transaction of the schema step. The locks on ``blocks`` come last and are held shortest."""
+        from psycopg import sql as pgsql
+
+        missing = [statement for name, statement in _ddl_steps(self._schema) if name not in have]
+        if missing:
+            conn.execute(pgsql.SQL(";\n").join(missing))
+        ensure_undo_journal(conn, self._schema, have)  # the apply undo journal table (undo_journal_pg)
+        self._backfill_active_from_status(conn)
+        migrate_deleted_journal(conn, self._schema)
+        vector_schema = _try_create_extension_vector(conn)
+        if vector_schema is None or have.issuperset(_VECTOR_OBJECTS):
+            return
+        try:
+            with conn.transaction():
+                conn.execute(_ddl_pgvector(self._schema, self._embedding_dim, vector_schema=vector_schema, have=have))
+        except Exception as vec_exc:
+            if is_lock_failure(vec_exc):
+                raise
+            # Vector ext present but DDL failed (e.g. dim mismatch with an existing column). Don't fail the
+            # whole migration; degrade to BM25-only and surface in the log.
+            _log.warning(
+                "postgres_pgvector_ddl_failed",
+                extra={"schema": self._schema, "error": str(vec_exc)[:200]},
+            )
 
     def _backfill_active_from_status(self, conn: Any) -> None:
         """One-time: derive ``blocks.active`` for rows written before it meant anything.
@@ -1027,7 +1138,7 @@ class PostgresBlockStore(PostgresCreateMixin):
 
     def get_all(self, *, active_only: bool = False) -> list[dict[str, Any]]:
         """Return all blocks, optionally filtered to active rows."""
-        self._ensure_schema()
+        self._ensure_readable()
         pool = self._get_pool()
         psycopg, _ = _require_psycopg()
         if active_only:
@@ -1050,7 +1161,7 @@ class PostgresBlockStore(PostgresCreateMixin):
 
     def get_by_id(self, block_id: str) -> dict[str, Any] | None:
         """Return a single block by primary key, or None if absent."""
-        self._ensure_schema()
+        self._ensure_readable()
         pool = self._get_pool()
         psycopg, _ = _require_psycopg()
         sql = _sql(
@@ -1075,7 +1186,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         index exists. Falls back to ``ILIKE`` when Postgres raises an
         error (e.g., the text index is missing on a fresh schema).
         """
-        self._ensure_schema()
+        self._ensure_readable()
         pool = self._get_pool()
         psycopg, _ = _require_psycopg()
         fts_sql = _sql(
@@ -1143,7 +1254,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         retrieval pipeline so callers can swap backends without
         re-tuning weights.
         """
-        self._ensure_schema()
+        self._ensure_readable()
         psycopg, _ = _require_psycopg()
 
         # Bound caller-controlled values so a runaway agent can't trigger
@@ -1306,7 +1417,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         workspace instead of the old ``ValueError: Unknown provider:
         postgres`` that ``search_batch`` swallowed to ``[]`` (audit 1a).
         """
-        self._ensure_schema()
+        self._ensure_readable()
         psycopg, _ = _require_psycopg()
         if not self._has_vector or not query_embedding:
             return []
@@ -1342,7 +1453,7 @@ class PostgresBlockStore(PostgresCreateMixin):
 
     def list_blocks(self) -> list[str]:
         """Return distinct ``file_path`` values for all active blocks."""
-        self._ensure_schema()
+        self._ensure_readable()
         pool = self._get_pool()
         sql = _sql(
             self._schema,
