@@ -156,7 +156,7 @@ def test_the_recall_modules_follow_the_rule(given: pathlib.Path, module: str, be
     assert os.path.realpath(given) in done.stderr and "mm trust" in done.stderr, done.stderr
 
 
-@pytest.mark.parametrize("module", ["intel_scan", "capture", "validate_py", "sqlite_index status"])
+@pytest.mark.parametrize("module", ["intel_scan", "capture", "validate_py", "schema_version", "sqlite_index status"])
 def test_a_module_with_the_current_folder_as_default_follows_the_rule(given: pathlib.Path, module: str) -> None:
     name, *rest = module.split()
     done = _child([sys.executable, "-P", "-m", f"mind_mem.{name}", *rest], given)

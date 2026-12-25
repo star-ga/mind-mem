@@ -16,12 +16,15 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from collections.abc import Callable
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 from .file_share import read_text  # noqa: E402
 from .observability import get_logger  # noqa: E402
+from .storage.corpus_files import refusal_line  # noqa: E402
+from .workspace_registry import WorkspaceNotRegistered, require_argument  # noqa: E402
 
 _log = get_logger("schema_version")
 
@@ -235,7 +238,13 @@ def main(argv: list[str] | None = None) -> int:
         description="Report the workspace schema version and apply any pending migrations.",
     )
     parser.add_argument("workspace", nargs="?", default=".", help="workspace directory (default: .)")
-    ws = os.path.abspath(parser.parse_args(argv).workspace)
+    named = parser.parse_args(argv).workspace
+    try:
+        require_argument(named)
+    except WorkspaceNotRegistered as exc:
+        print(refusal_line(exc, named), file=sys.stderr)
+        return 1
+    ws = os.path.abspath(named)
 
     version = get_workspace_version(ws)
     print(f"Workspace: {ws}")

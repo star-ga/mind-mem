@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2278 | **Est. tokens:** ~6,123,718
-**Generated:** 2026-12-24 13:15 UTC
+**Files:** 2278 | **Est. tokens:** ~6,123,805
+**Generated:** 2026-12-25 18:12 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,572 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 336 | ~1,277,295 |
+| `src/mind_mem/` | 336 | ~1,277,378 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,954 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1185 | ~3,026,319 |
+| `tests/` | 1185 | ~3,026,323 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1172,7 +1172,7 @@
 - `rollback_window.py` (~1062 tok, large) — # Copyright 2026 STARGA, Inc.
 - `salt_file.py` (~1198 tok, large) — # Copyright 2026 STARGA, Inc.
 - `schema_step.py` (~301 tok, medium) — # Copyright 2026 STARGA, Inc.
-- `schema_version.py` (~2502 tok, huge) — Mind-Mem Schema Version Migration. Zero external deps.
+- `schema_version.py` (~2585 tok, huge) — Mind-Mem Schema Version Migration. Zero external deps.
 - `scopes.py` (~283 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `scoring_instant.py` (~1643 tok, huge) — The recency seam — one UTC date, resolved once, threaded everywhere.
 - `sealed_presence.py` (~1883 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2579,7 +2579,7 @@
 - `test_witness_writer_receipt_truth.py` (~3052 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_workspace_contextvar.py` (~1047 tok, large) — v3.2.1 — regression test for per-request workspace ContextVar scoping.
 - `test_workspace_init.py` (~502 tok, large) — Tests for workspace initialization."""
-- `test_workspace_registry.py` (~2514 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_workspace_registry.py` (~2518 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_workspace_structure.py` (~550 tok, large) — Tests for workspace directory structure."""
 - `test_world_staleness_config_fallbacks.py` (~1465 tok, large) — A silent fallback is a config the operator thinks is in force and is not.
 - `test_world_staleness.py` (~5183 tok, huge) — # Copyright 2026 STARGA, Inc.
