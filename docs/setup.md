@@ -293,6 +293,8 @@ production workspace is safe.
 
 Coming from 5.0.4 or older, read [To 5.0.5](#to-505) first.
 
+- **A PostgreSQL store that several programs share:** update all of them. One program of 5.0.5 or older that
+  starts while a read transaction is open stops the searches of every other program until that read ends.
 - **Workspace in the current folder:** a command without `MIND_MEM_WORKSPACE` serves the current folder only
   when you took it as yours. Run `mm trust` once in a folder that is there already, or set `MIND_MEM_WORKSPACE`
   to its absolute path.

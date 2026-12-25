@@ -61,7 +61,8 @@ commands check more at their entry points: read the entries with **Action** befo
   is reported when it is reached (`tests/test_conditions_before_limit.py`).
 - One open read transaction of another client no longer stops every search on the PostgreSQL store. A
   store with a current schema takes no table lock, a search never runs the schema step, and the step
-  itself waits a short time only and says why it stopped.
+  itself waits a short time only and says why it stopped. **Action:** update every program that uses the
+  same database. One program of an earlier version can still stop the searches of all others.
 - `index_stats` answers on an index that an earlier version built. It failed with `no such column:
   ctime_ns` until the next index build (`tests/test_index_status_of_an_earlier_index.py`).
 - `mm install` and `mm install-all` write the installed `mind-mem-mcp` program into a client config, not
