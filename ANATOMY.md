@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2335 | **Est. tokens:** ~6,202,998
-**Generated:** 2026-12-25 19:31 UTC
+**Files:** 2335 | **Est. tokens:** ~6,203,037
+**Generated:** 2026-12-25 19:35 UTC
 
 ## Token Budget Guide
 
@@ -22,7 +22,7 @@
 
 | Directory | Files | Est. tokens |
 |-----------|-------|-------------|
-| `./` | 42 | ~77,063 |
+| `./` | 42 | ~77,069 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
 | `.arch-mind/` | 7 | ~15,718 |
 | `audits/` | 5 | ~23,699 |
@@ -58,7 +58,7 @@
 | `.github/ISSUE_TEMPLATE/` | 2 | ~179 |
 | `.github/scripts/` | 1 | ~1,332 |
 | `.github/workflows/` | 14 | ~25,613 |
-| `hooks/` | 3 | ~1,483 |
+| `hooks/` | 3 | ~1,516 |
 | `hooks/openclaw/mind-mem/` | 2 | ~1,150 |
 | `intelligence/` | 1 | ~113 |
 | `intelligence/state/snapshots/` | 1 | ~114 |
@@ -146,7 +146,7 @@
 - `.gitleaksignore` (~250 tok, medium) — # Places of the history that hold a made-up value, a function name or public ben
 - `.gitleaks.toml` (~155 tok, small) — title = "mind-mem secret scan"
 - `install-bootstrap.sh` (~1746 tok, huge) — mind-mem one-command bootstrap installer
-- `install.sh` (~4618 tok, huge) — mind-mem installer — installs the package + wires MCP config for AI clients
+- `install.sh` (~4624 tok, huge) — mind-mem installer — installs the package + wires MCP config for AI clients
 - `INVENTORY.md` (~373 tok, medium) — Public benchmark inventory
 - `LICENSE` (~2695 tok, huge)
 - `Makefile` (~1097 tok, large) — .PHONY: test lint bench install dev clean smoke help regen-bash-literals
@@ -622,8 +622,8 @@
 - `HOOK.md` (~315 tok, medium) — Mind Mem
 ### `hooks/`
 
-- `session-end.sh` (~673 tok, large) — mind-mem Stop hook — runs auto-capture if enabled
-- `session-start.sh` (~731 tok, large) — mind-mem SessionStart hook — prints health summary for context injection
+- `session-end.sh` (~702 tok, large) — mind-mem Stop hook — runs auto-capture if enabled
+- `session-start.sh` (~735 tok, large) — mind-mem SessionStart hook — prints health summary for context injection
 ### `intelligence/`
 
 - `BRIEFINGS.md` (~113 tok, small) — Intelligence Briefings
