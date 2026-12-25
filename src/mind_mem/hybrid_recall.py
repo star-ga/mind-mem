@@ -873,6 +873,8 @@ class HybridBackend:
         # ranking hint. Remove it before forwarding kwargs to backend methods,
         # and filter each candidate leg before admission/reranking/fusion.
         agent_id = kwargs.pop("agent_id", None)
+        # The size of the final answer: a leg reads on only for an answer that is shorter.
+        want = kwargs.pop("want", limit)
         namespace_manager = None
         check_source_realpath = True
         if agent_id:
@@ -1101,7 +1103,7 @@ class HybridBackend:
                     rerank=False if agent_id else rerank,
                     scoring_instant=scoring_instant,
                     agent_id=agent_id,
-                    want=limit,
+                    want=want,
                     **kwargs,
                 )
                 # Capture the bm25 leg's structural-degradation marker BEFORE
@@ -1173,7 +1175,7 @@ class HybridBackend:
                     rerank=False,  # defer reranking to post-fusion
                     scoring_instant=scoring_instant,
                     agent_id=agent_id,
-                    want=limit,
+                    want=want,
                     **kwargs,
                 )
                 vec_future: Future = pool.submit(
@@ -1184,7 +1186,7 @@ class HybridBackend:
                     active_only=active_only,
                     scoring_instant=scoring_instant,
                     conditions=conditions,
-                    want=limit,
+                    want=want,
                 )
                 bm25_results = bm25_future.result()
                 # A structurally-empty BM25 arm (index unbuilt while the store
@@ -1450,6 +1452,7 @@ class HybridBackend:
                         _skip_auto_features=True,
                         scoring_instant=scoring_instant,
                         _skip_validity=True,
+                        want=limit,
                         **kwargs,
                     )
                 )
@@ -1476,6 +1479,7 @@ class HybridBackend:
                     _skip_auto_features=True,
                     scoring_instant=scoring_instant,
                     _skip_validity=True,
+                    want=limit,
                     **kwargs,
                 )
 
