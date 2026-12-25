@@ -65,6 +65,7 @@ from .recall import (
     resolve_expand_mode,
     tokenize,
 )
+from .recall_conditions import READ_ON_CAP, RecallConditions
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .status_cell import status_cell
@@ -1787,6 +1788,7 @@ def _aggregate_facts_to_parents(
     *,
     fts_query: str | None = None,
     weights: str | None = None,
+    filtered: bool = False,
 ) -> list[dict]:
     """Merge fact sub-block scores into their parent blocks.
 
@@ -1894,6 +1896,7 @@ def _aggregate_facts_to_parents(
                     "line": row["line"],
                     "status": row["status"],
                     "_fact_boost": True,
+                    **(_filter_fields(row, block_data) if filtered else {}),
                 }
             )
 
@@ -2039,6 +2042,12 @@ def _index_superseders_of(conn: sqlite3.Connection, view: _CallerView):  # type:
     return lookup
 
 
+def _filter_fields(row: sqlite3.Row, block_data: dict) -> dict[str, Any]:
+    """The fields of a row that the recall filters read from a hit."""
+    fields = {"Date": row["date"], **{name: block_data.get(name) for name in ("Lifecycle", "EventId", "Maturity")}}
+    return {name: value for name, value in fields.items() if value}
+
+
 def _row_to_hit(row: sqlite3.Row, score: float) -> dict:
     """The hit shape :func:`query_index` returns, for a row pulled in by id."""
     block_data = json.loads(row["json_blob"]) if row["json_blob"] else {}
@@ -2125,6 +2134,9 @@ def _query_index_impl(
     *,
     since: str | None = None,
     until: str | None = None,
+    lifecycle: str | None = None,
+    event_id: str | None = None,
+    min_maturity: float | None = None,
     return_k: int | None = None,
     agent_id: str | None = None,
 ) -> list[dict]:
@@ -2144,20 +2156,14 @@ def _query_index_impl(
     the FTS5 leg is reproducible on exactly the same terms as the scan leg
     rather than reading its own clock. ``None`` resolves to today in UTC.
 
-    ``since`` / ``until`` / ``return_k`` are this leg's half of the recall
-    filter push-down. ``recall()``'s date bounds map onto a real column
-    (``blocks.date``), so they ride the FTS5 ``SELECT`` itself and shape which
-    candidates are generated at all. Its other three filters — lifecycle,
-    event id, maturity — live inside ``json_blob`` with no column to test, so
-    they cannot be pushed; ``return_k`` is the answer for those. It says how
-    many ranked hits to hand back (``None`` = ``limit``, the historical
-    behaviour), and ``recall()`` sets it to the wide retrieval width whenever
-    any filter is set so that ``_apply_post_filters`` cuts to ``limit`` AFTER
-    filtering rather than filtering a list already cut to ``limit``. The two
-    together are why a filtered query stopped answering "nothing" when its
-    matches happened to rank below the top-k.
+    The five recall filters ride the FTS5 ``SELECT`` itself, so the fetch is cut
+    among the rows that meet them (:func:`_condition_sql`). A fact card is judged
+    by its parent, the block that is served. ``return_k`` says how many ranked
+    hits to hand back (``None`` = ``limit``); a caller that still has to drop
+    rows asks for more. The result carries ``more`` when the index holds rows
+    behind the ones it gives.
 
-    None of the three is set on an unfiltered query, and each is inert when
+    None of them is set on an unfiltered query, and each is inert when
     unset: the emitted SQL, its bound parameters and the returned slice are
     then character-for-character the ones this function always used.
 
@@ -2214,6 +2220,9 @@ def _query_index_impl(
                 # bounded query from an unbounded pool.
                 since=since,
                 until=until,
+                lifecycle=lifecycle,
+                event_id=event_id,
+                min_maturity=min_maturity,
                 agent_id=agent_id,
             )
         finally:
@@ -2325,20 +2334,11 @@ def _query_index_impl(
         # ``_recall_core._withhold_inadmissible``. What remains inside it is
         # a second-order effect on the ranking of admitted documents.
         weights = _bm25_weights()
-        date_sql, date_params = _date_predicate(since, until)
-        # Adaptive over-fetch. Widening only the RETURNED slice is not enough
-        # when the filter the caller still has to apply is one this leg cannot
-        # evaluate: the candidates it wants may never have been fetched. The
-        # measured shape — 200 strongly-matching blocks that fail the filter
-        # ahead of 30 weakly-matching blocks that pass it — puts every survivor
-        # outside a 200-row fetch, so the widened slice comes back full of
-        # rejects. The fetch itself therefore widens by the same predicate.
-        #
-        # Stated honestly, because it is a heuristic and not a guarantee: this
-        # widens the window, it does not prove completeness. What IS exact is
-        # ``date_sql`` — a bound this leg can evaluate is answered by the
-        # engine, not by fetching more rows and hoping. The multiplier is
-        # capped so a filtered query cannot turn into an unbounded scan.
+        conditions = RecallConditions(since, until, lifecycle, event_id, min_maturity)
+        cond_sql, cond_params = _condition_sql(conn, conditions, active_only)
+        fact_sql, fact_params = _condition_sql(conn, conditions, active_only, of_parent=True)
+        # Adaptive over-fetch, for what the caller drops after this leg (an edit or a
+        # withdrawal since the index pass) and for rows that collapse into one block.
         fetch_k = max(retrieve_wide_k, limit)
         if return_k is not None:
             fetch_k = min(max(fetch_k, return_k) * _FILTERED_OVERFETCH, _FILTERED_FETCH_CAP)
@@ -2349,16 +2349,17 @@ def _query_index_impl(
         root_sql, root_params = _file_filter(view.root_files)
         rows = []
         fact_rows = []
+        saturated = False
         if view.root_files != ():
             rows = conn.execute(
                 f"""SELECT b.*, f.rank as fts_rank,
                            -bm25(blocks_fts, {weights}) as bm25_score
                     FROM blocks_fts f
                     JOIN blocks b ON b.id = f.block_id
-                    WHERE blocks_fts MATCH ?{date_sql}{root_sql}
+                    WHERE blocks_fts MATCH ?{cond_sql}{root_sql}
                     ORDER BY bm25_score DESC
-                    LIMIT ?""",  # nosec B608 — `weights` is a comma-separated list of floats derived from FTS5_COLUMNS (a static constant), never from user input; `date_sql` / `root_sql` are fixed fragments whose values are bound parameters
-                (fts_query, *date_params, *root_params, fetch_k),
+                    LIMIT ?""",  # nosec B608 — `weights` is a comma-separated list of floats derived from FTS5_COLUMNS (a static constant), never from user input; `cond_sql` / `root_sql` are fixed fragments whose values are bound parameters
+                (fts_query, *cond_params, *root_params, fetch_k),
             ).fetchall()
             # The FACT surface is queried SEPARATELY so each side's bm25 is computed
             # over its own corpus. Fact scores are on a different scale from parent
@@ -2371,16 +2372,17 @@ def _query_index_impl(
                            -bm25(blocks_fts_facts, {weights}) as bm25_score
                     FROM blocks_fts_facts f
                     JOIN blocks b ON b.id = f.block_id
-                    WHERE blocks_fts_facts MATCH ?{date_sql}{root_sql}
+                    WHERE blocks_fts_facts MATCH ?{fact_sql}{root_sql}
                     ORDER BY bm25_score DESC
                     LIMIT ?""",  # nosec B608 -- same provenance as the parent query above
-                (fts_query, *date_params, *root_params, fetch_k),
+                (fts_query, *fact_params, *root_params, fetch_k),
             ).fetchall()
+            saturated = len(rows) >= fetch_k or len(fact_rows) >= fetch_k
             rows = _with_live_supplement(
-                conn, "blocks_fts", rows, fts_query, weights, fetch_k, date_sql, date_params, root_sql, root_params
+                conn, "blocks_fts", rows, fts_query, weights, fetch_k, cond_sql, cond_params, root_sql, root_params
             )
             fact_rows = _with_live_supplement(
-                conn, "blocks_fts_facts", fact_rows, fts_query, weights, fetch_k, date_sql, date_params, root_sql, root_params
+                conn, "blocks_fts_facts", fact_rows, fts_query, weights, fetch_k, fact_sql, fact_params, root_sql, root_params
             )
             rows = (
                 list(rows)
@@ -2391,23 +2393,25 @@ def _query_index_impl(
                     fts_query,
                     weights,
                     fetch_k,
-                    date_sql=date_sql + root_sql,
-                    date_params=(*date_params, *root_params),
+                    date_sql=fact_sql + root_sql,
+                    date_params=(*fact_params, *root_params),
                 )
             )
         # Each namespace the caller reads, on its own statistics surface.
         for _namespace, ns_table, ns_files in view.namespaces:
             ns_sql, ns_params = _file_filter(ns_files)
-            rows += conn.execute(
+            ns_rows = conn.execute(
                 f"""SELECT b.*, f.rank as fts_rank,
                            -bm25({ns_table}, {weights}) as bm25_score
                     FROM {ns_table} f
                     JOIN ns_blocks b ON b.file = f.file AND b.id = f.block_id
-                    WHERE {ns_table} MATCH ?{date_sql}{ns_sql}
+                    WHERE {ns_table} MATCH ?{cond_sql}{ns_sql}
                     ORDER BY bm25_score DESC
                     LIMIT ?""",  # nosec B608 — ns_table is a validated generated name; weights / fragments as above
-                (fts_query, *date_params, *ns_params, fetch_k),
+                (fts_query, *cond_params, *ns_params, fetch_k),
             ).fetchall()
+            saturated = saturated or len(ns_rows) >= fetch_k
+            rows += ns_rows
     except sqlite3.OperationalError as e:
         _log.warning(
             "fts_query_error_fallback",
@@ -2430,6 +2434,9 @@ def _query_index_impl(
             scoring_instant=scoring_instant,
             since=since,
             until=until,
+            lifecycle=lifecycle,
+            event_id=event_id,
+            min_maturity=min_maturity,
             agent_id=agent_id,
         )
         for r in fallback_results:
@@ -2455,7 +2462,7 @@ def _query_index_impl(
 
     results = []
     for row in rows:
-        if active_only and row["status"] not in {"active", TaskStatus.TODO, TaskStatus.DOING, "open"}:
+        if active_only and row["status"] not in _ACTIVE_ROW_STATUSES:
             continue
 
         score = row["bm25_score"]
@@ -2518,11 +2525,11 @@ def _query_index_impl(
         results.append(result)
 
     # --- Feature 2: Aggregate fact sub-blocks to parents (small-to-big) ---
-    results = _aggregate_facts_to_parents(conn, results, workspace, fts_query=fts_query, weights=weights)
+    results = _aggregate_facts_to_parents(conn, results, workspace, fts_query=fts_query, weights=weights, filtered=conditions.filtered)
 
     # Graph boost
     if graph_boost and results:
-        _apply_graph_boost(conn, results, query_type, workspace, view=view)
+        _apply_graph_boost(conn, results, query_type, workspace, view=view, conditions=conditions)
 
     # Note: read connection is managed by ConnectionManager — not closed here (#466)
 
@@ -2577,6 +2584,7 @@ def _query_index_impl(
     # ``return_k``.
     if rerank and len(deduped) > limit:
         rerank_cap = min(len(deduped), 200 if return_k is None else max(200, return_k))
+        saturated = saturated or len(deduped) > rerank_cap
         # Dead-status rows do not count against the cap (see _live_aware_window).
         from ._recall_core import _live_aware_window
 
@@ -2631,7 +2639,13 @@ def _query_index_impl(
     # query did not match it -- so a superseded memory is never returned
     # instead of its superseder at any limit.
     deduped = _apply_index_supersession(conn, workspace, deduped, view)
+    # A head that supersession pulled in meets the conditions too, or it takes no place.
+    deduped = conditions.keep_hits(deduped)
     top = deduped[: limit if return_k is None else max(return_k, limit)]
+    if saturated or len(deduped) > len(top):
+        from ._recall_core import _marked_more
+
+        top = _marked_more(top)
 
     _log.info(
         "query_complete",
@@ -2653,17 +2667,55 @@ def query_index(workspace: str, *args: Any, **kwargs: Any) -> list[dict]:
         return _query_index_impl(workspace, *args, **kwargs)
 
 
-#: How much wider the FTS fetch goes when the caller still holds a filter this
-#: leg cannot evaluate in SQL (lifecycle / event id / maturity all live inside
-#: ``json_blob``). Applied only when ``query_index`` is given a ``return_k``,
+#: How much wider the FTS fetch goes when the caller may still drop rows (a block
+#: edited or withdrawn since the index pass). Applied only when ``query_index`` is given a ``return_k``,
 #: so an unfiltered query fetches exactly ``max(retrieve_wide_k, limit)`` rows
 #: as it always has.
 _FILTERED_OVERFETCH: int = 5
 
 #: Hard ceiling on that widened fetch. Over-fetch trades latency for recall on
-#: a filtered query; without a ceiling a small ``limit`` with a rare filter
-#: would degenerate into scanning the index.
-_FILTERED_FETCH_CAP: int = 5000
+#: a filtered query; without a ceiling it would degenerate into scanning the
+#: index. An answer that met it says so (``recall_conditions.read_on``).
+_FILTERED_FETCH_CAP: int = READ_ON_CAP
+
+
+#: The row statuses that an ``active_only`` query of this leg serves.
+_ACTIVE_ROW_STATUSES: tuple[str, ...] = ("active", str(TaskStatus.TODO.value), str(TaskStatus.DOING.value), "open")
+
+
+def _condition_sql(
+    conn: sqlite3.Connection,
+    conditions: RecallConditions,
+    active_only: bool,
+    *,
+    of_parent: bool = False,
+) -> tuple[str, tuple[Any, ...]]:
+    """The conditions of one recall as a SQL fragment for ``b`` plus its parameters; empty when none is set.
+
+    The date and the status are columns. The other three filters read fields of ``json_blob``, so the one
+    Python filter runs inside the query, ahead of its LIMIT. ``of_parent`` judges a fact card by the block
+    it belongs to: the card is only a way to find that block, and it carries none of these fields.
+    """
+    sql, params = _date_predicate(conditions.since, conditions.until)
+    if of_parent and sql:
+        sql = sql.replace("b.date", "COALESCE((SELECT p.date FROM blocks p WHERE p.id = b.parent_id), b.date)")
+    bound: list[Any] = list(params)
+    if active_only:
+        sql += f" AND b.status IN ({', '.join('?' for _ in _ACTIVE_ROW_STATUSES)})"
+        bound += _ACTIVE_ROW_STATUSES
+    fields = RecallConditions(lifecycle=conditions.lifecycle, event_id=conditions.event_id, min_maturity=conditions.min_maturity)
+    if fields.filtered:
+        blob = "COALESCE((SELECT p.json_blob FROM blocks p WHERE p.id = b.parent_id), b.json_blob)" if of_parent else "b.json_blob"
+        conn.create_function("mm_meets", 4, _row_meets, deterministic=True)
+        sql += f" AND mm_meets({blob}, ?, ?, ?)"
+        bound += [fields.lifecycle, fields.event_id, fields.min_maturity]
+    return sql, tuple(bound)
+
+
+def _row_meets(json_blob: str | None, lifecycle: str | None, event_id: str | None, min_maturity: float | None) -> bool:
+    """Whether the block of one index row meets the filters that have no column."""
+    block = json.loads(json_blob) if json_blob else {}
+    return bool(RecallConditions(lifecycle=lifecycle, event_id=event_id, min_maturity=min_maturity).keep_blocks([block]))
 
 
 def _date_predicate(since: str | None, until: str | None) -> tuple[str, tuple[str, ...]]:
@@ -2810,6 +2862,7 @@ def _apply_graph_boost(
     workspace: str | None = None,
     *,
     view: _CallerView | None = None,
+    conditions: RecallConditions | None = None,
 ) -> None:
     """Apply cross-reference graph boost to results using xref_edges table.
 
@@ -2833,6 +2886,8 @@ def _apply_graph_boost(
         hop_decays.append(GRAPH_BOOST_FACTOR * 0.25)
 
     neighbor_scores: dict[str, float] = {}
+    # A neighbour that does not meet the conditions takes none of the places per hop.
+    cond_sql, cond_params = _condition_sql(conn, conditions, False) if conditions is not None else ("", ())
 
     for hop, decay in enumerate(hop_decays):
         seed_ids = list(result_ids) if hop == 0 else [nid for nid in neighbor_scores if nid not in result_ids]
@@ -2848,8 +2903,8 @@ def _apply_graph_boost(
         edge_rows = conn.execute(
             f"""SELECT e.src AS src, e.dst AS dst, b.status AS dst_status, b.file AS dst_file
                 FROM xref_edges e JOIN blocks b ON b.id = e.dst
-                WHERE e.src IN ({placeholders})""",  # nosec B608 — placeholders is `? * N`, values passed as bind params; seed_ids sanitized above
-            seed_ids,
+                WHERE e.src IN ({placeholders}){cond_sql}""",  # nosec B608 — placeholders is `? * N`, values passed as bind params; seed_ids sanitized above; cond_sql is a fixed fragment
+            [*seed_ids, *cond_params],
         ).fetchall()
         # ADMISSION. Destinations only: a seed is either an FTS hit (already
         # admitted, since blocks_fts carries the admitted set) or a neighbour
@@ -2903,6 +2958,7 @@ def _apply_graph_boost(
                         "line": row["line"],
                         "status": row["status"],
                         "via_graph": True,
+                        **(_filter_fields(row, block_data) if conditions is not None and conditions.filtered else {}),
                     }
                 )
 

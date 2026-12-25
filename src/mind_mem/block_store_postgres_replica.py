@@ -43,6 +43,7 @@ from .block_provenance import extract_provenance
 from .block_store import BlockStore, PrimaryCreateMixin, undo_landing_on_error
 from .block_store_postgres import PostgresBlockStore
 from .observability import get_logger, metrics
+from .recall_conditions import RecallConditions
 from .schema_step import schema_step_is_off
 
 _log = get_logger("postgres_replica")
@@ -194,6 +195,7 @@ class ReplicatedPostgresBlockStore(PrimaryCreateMixin):
         limit: int = 10,
         rrf_k: int = 60,
         candidate_pool: int = 100,
+        conditions: RecallConditions | None = None,
     ) -> list[dict[str, Any]]:
         # Read path: route to a replica (falls back to primary). Without
         # this delegation, recall(backend="hybrid") against a replicated
@@ -208,6 +210,7 @@ class ReplicatedPostgresBlockStore(PrimaryCreateMixin):
                 limit=limit,
                 rrf_k=rrf_k,
                 candidate_pool=candidate_pool,
+                conditions=conditions,
             ),
         )
 
