@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2335 | **Est. tokens:** ~6,203,159
-**Generated:** 2026-12-25 19:49 UTC
+**Files:** 2335 | **Est. tokens:** ~6,203,254
+**Generated:** 2026-12-25 21:55 UTC
 
 ## Token Budget Guide
 
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,954 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1214 | ~3,071,927 |
+| `tests/` | 1214 | ~3,072,022 |
 | `tests/fixtures/` | 9 | ~19,924 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1599,7 +1599,7 @@
 - `test_calibration_fd_bound.py` (~908 tok, large) — The calibration connection cache must stay bounded under workspace churn.
 - `test_calibration.py` (~3269 tok, huge) — Tests for calibration feedback loop.
 - `test_calibration_window_determinism.py` (~1159 tok, large) — The calibration window boundary is UTC-anchored and pinnable.
-- `test_captured_text_filter.py` (~1473 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_captured_text_filter.py` (~1531 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_capture_governed_signals.py` (~3277 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_capture.py` (~2193 tok, huge) — Tests for capture.py — zero external deps (stdlib unittest)."""
 - `test_capture_signal_id_store_collision.py` (~1826 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1995,7 +1995,7 @@
 - `test_init_workspace.py` (~4105 tok, huge) — Tests for init_workspace — config validation and workspace scaffolding."""
 - `test_injection_framing_e2e.py` (~4929 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_installed_program_in_client_config.py` (~562 tok, large) — # Copyright 2026 STARGA, Inc.
-- `test_install_script.py` (~918 tok, large) — # pip --user honours PYTHONUSERBASE on every platform; without it a
+- `test_install_script.py` (~955 tok, large) — # On Windows a client reads its config from the profile folder, and so ``mm`` writes it there, not in HOME.
 - `test_install_script_writes.py` (~1092 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_install_unparseable_configs.py` (~2534 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_integration.py` (~1386 tok, large) — Integration test: full mind-mem lifecycle init → capture → scan → recall."""

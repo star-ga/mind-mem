@@ -18,6 +18,8 @@ def test_install_sh_bootstraps_clean_home(tmp_path):
     env = os.environ.copy()
     home_str = str(home).replace("\\", "/") if os.name == "nt" else str(home)
     env["HOME"] = home_str
+    # On Windows a client reads its config from the profile folder, and so ``mm`` writes it there, not in HOME.
+    env["USERPROFILE"] = str(home)
     # pip --user honours PYTHONUSERBASE on every platform; without it a
     # Windows --user install lands in %APPDATA%, outside the isolated HOME,
     # and the isolation this test claims would not exist.

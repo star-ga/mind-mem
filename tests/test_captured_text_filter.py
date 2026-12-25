@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import time
@@ -122,9 +123,11 @@ def _end_session(ws: str, home: pathlib.Path, stdin: str) -> subprocess.Complete
     config = pathlib.Path(ws) / "mind-mem.json"
     data = json.loads(config.read_text(encoding="utf-8"))
     config.write_text(json.dumps({**data, "auto_ingest": {"enabled": True}}), encoding="utf-8")
-    env = {**os.environ, "HOME": str(home), "MIND_MEM_WORKSPACE": ws, "PYTHONPATH": str(ROOT / "src")}
+    # USERPROFILE: the home of a Windows program, which does not read HOME
+    env = {**os.environ, "HOME": str(home), "USERPROFILE": str(home), "MIND_MEM_WORKSPACE": ws, "PYTHONPATH": str(ROOT / "src")}
     env["PATH"] = os.path.dirname(sys.executable) + os.pathsep + env["PATH"]
-    hook = ["bash", str(ROOT / "hooks" / "session-end.sh")]
+    # the bash of PATH: for the bare name, Windows takes the WSL starter in System32 first
+    hook = [shutil.which("bash") or "bash", str(ROOT / "hooks" / "session-end.sh")]
     # the output is read to its end, which is the end of the jobs that the hook leaves behind
     return subprocess.run(hook, input=stdin, env=env, capture_output=True, text=True, encoding="utf-8", timeout=120)
 
