@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2271 | **Est. tokens:** ~6,115,163
-**Generated:** 2026-12-25 07:46 UTC
+**Files:** 2271 | **Est. tokens:** ~6,092,975
+**Generated:** 2026-12-25 07:53 UTC
 
 ## Token Budget Guide
 
@@ -24,7 +24,7 @@
 |-----------|-------|-------------|
 | `./` | 39 | ~78,121 |
 | `.agents/skills/mind-mem-development/` | 1 | ~456 |
-| `.arch-mind/` | 7 | ~15,618 |
+| `.arch-mind/` | 7 | ~15,718 |
 | `audits/` | 5 | ~23,699 |
 | `benchmarks/` | 73 | ~198,070 |
 | `benchmarks/public_release/` | 9 | ~24,766 |
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,398 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 335 | ~1,274,522 |
+| `src/mind_mem/` | 335 | ~1,252,227 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1180 | ~3,021,753 |
+| `tests/` | 1180 | ~3,021,760 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -171,7 +171,7 @@
 
 - `baseline_2026-08-29.json` (~159 tok, small) — Keys: _aggregated_for_phase_a, _comment, _languages, _repo_root, edges
 - `fixture.json` (~3542 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
-- `last_summary.json` (~3442 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
+- `last_summary.json` (~3542 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
 - `rescan.py` (~2916 tok, huge) — # Copyright 2026 STARGA, Inc. — Apache-2.0 (see ../LICENSE).
 - `rules.mind` (~1931 tok, huge) — mind-mem architectural-governance rules
 - `scan.json` (~3542 tok, huge) — Keys: _aggregated_for_phase_a, _comment, _languages, _redundancy, _repo_root
@@ -863,8 +863,8 @@
 - `block_parser.py` (~8854 tok, huge) — Mind Mem Block Parser v1.0 — Self-hosted, zero external dependencies.
 - `block_provenance.py` (~2729 tok, huge) — Provenance-rich blocks — optional actor/session/tool/source metadata.
 - `block_store_encrypted.py` (~6039 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `block_store_postgres.py` (~22275 tok, huge) — PostgresBlockStore — PostgreSQL-backed BlockStore for mind-mem v3.2.0.
-- `block_store_postgres_replica.py` (~3624 tok, huge) — v3.2.0 — read-replica routing for PostgresBlockStore.
+- `block_store_postgres.py` (~23289 tok, huge) — PostgresBlockStore — PostgreSQL-backed BlockStore for mind-mem v3.2.0.
+- `block_store_postgres_replica.py` (~3659 tok, huge) — v3.2.0 — read-replica routing for PostgresBlockStore.
 - `block_store.py` (~16802 tok, huge) — BlockStore abstraction — decouples block access from storage format.
 - `bootstrap_corpus.py` (~4111 tok, huge) — mind-mem Bootstrap Corpus — one-time backfill from existing knowledge sources.
 - `boundary_witness.py` (~3874 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1126,6 +1126,7 @@
 - `recall_abstention.py` (~4603 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `recall_attestation.py` (~13053 tok, huge) — Per-run recall attestation — runtime evidence of *how* an answer was produced.
 - `recall_cache.py` (~6896 tok, huge) — v3.2.0 — distributed recall result cache (Redis + in-process LRU fallback).
+- `recall_conditions.py` (~1188 tok, large) — # Copyright 2026 STARGA, Inc.
 - `_recall_constants.py` (~3628 tok, huge) — Recall engine constants — search fields, BM25 params, regex patterns, limits."""
 - `_recall_context.py` (~2655 tok, huge) — Recall engine context packing — post-retrieval augmentation rules."""
 - `_recall_detection.py` (~6949 tok, huge) — Recall engine detection — query type classification, text extraction, block utilities."""
@@ -1139,7 +1140,6 @@
 - `recall_supersede.py` (~2789 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `_recall_temporal.py` (~2214 tok, huge) — Recall engine temporal filtering — resolve relative time references and filter blocks."""
 - `_recall_tokenization.py` (~784 tok, large) — Recall engine tokenization — Porter stemmer and tokenizer."""
-- `recall_vector.py` (~24532 tok, huge) — mind-mem Vector Recall Backend (Semantic Search with Embeddings).
 - `_recall_workspace.py` (~2110 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `recompact_cli.py` (~4094 tok, huge) — Safe CLI orchestration for proposal-only memory recompaction.
 - `recompaction.py` (~2489 tok, huge) — mind-mem Iterative Re-Compression ("sleep") Engine. Zero external deps.
@@ -1610,7 +1610,7 @@
 - `test_compressors.py` (~2757 tok, huge) — Tests for compressors.py — real Compressor implementations.
 - `test_concurrency_stress.py` (~4169 tok, huge) — Concurrency and performance stress tests for recall engine.
 - `test_concurrent_integration.py` (~10951 tok, huge) — Integration tests for concurrent access and partial failure in mind-mem.
-- `test_conditions_before_limit.py` (~3110 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_conditions_before_limit.py` (~3117 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_config_keys_have_readers.py` (~5175 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_config_read_door.py` (~2871 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_configured_backend_degraded_public.py` (~1593 tok, huge) — # Copyright 2026 STARGA, Inc.

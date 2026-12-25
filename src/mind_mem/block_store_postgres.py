@@ -31,6 +31,7 @@ from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
 from .deleted_journal_pg import JOURNAL_INSERT, deleted_blocks_ddl, migrate_deleted_journal
 from .operator_text import redact_pool_log
+from .recall_conditions import READ_ON_CAP, RecallConditions
 from .rollback_rows import before_row_delete, restore_rows_in_tx, snapshot_manifest, write_row
 from .schema_step import schema_step_is_off
 from .undo_journal_pg import ensure as ensure_undo_journal
@@ -711,6 +712,21 @@ def _row_to_block(row: dict[str, Any]) -> dict[str, Any]:
     return block
 
 
+#: The day at the start of a ``Date`` field, as ``block_parser.canonical_day`` finds it.
+_DAY_PATTERN: Final = r"\m([0-9]{4}[-/][0-9]{2}[-/][0-9]{2})\M"
+
+
+def _nearest_sql(conditions: RecallConditions | None) -> Any:
+    """The order of a vector query. A conditioned one compares every row that meets the conditions.
+
+    The vector index gives its nearest few rows and the server applies the WHERE clause to those, so
+    it loses each match behind them. The ``+ 0`` keeps the query away from that index.
+    """
+    from psycopg import sql as pgsql
+
+    return pgsql.SQL("embedding <=> %s::vector" if conditions is None else "(embedding <=> %s::vector) + 0")
+
+
 def _embedding_to_pg(embedding: list[float]) -> str:
     """Render a Python float list as the pgvector text literal ``[a,b,...]``.
 
@@ -1122,6 +1138,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         limit: int = 10,
         rrf_k: int = 60,
         candidate_pool: int = 100,
+        conditions: RecallConditions | None = None,
     ) -> list[dict[str, Any]]:
         """Hybrid BM25 + cosine recall fused with reciprocal rank fusion.
 
@@ -1139,6 +1156,9 @@ class PostgresBlockStore(PostgresCreateMixin):
           * the column is empty (every row has NULL embedding — no
             backfill yet).
 
+        ``conditions`` go into the WHERE clause of both halves, so each half
+        takes its top rows among the blocks that meet them.
+
         Search semantics intentionally match the canonical mind-mem
         retrieval pipeline so callers can swap backends without
         re-tuning weights.
@@ -1149,8 +1169,8 @@ class PostgresBlockStore(PostgresCreateMixin):
         # Bound caller-controlled values so a runaway agent can't trigger
         # an OOM via huge candidate_pool / limit values. The caps are
         # generous (5x default) but finite. Enforced before SQL.
-        limit = min(int(limit), 200)
-        candidate_pool = min(int(candidate_pool), 500)
+        limit = min(int(limit), 200 if conditions is None else READ_ON_CAP)
+        candidate_pool = min(int(candidate_pool), 500 if conditions is None else READ_ON_CAP)
 
         # Treat None and empty list distinctly: empty-list is a caller bug
         # (likely an embedder regression) and should fail loudly rather
@@ -1171,8 +1191,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         # OR form mirrors the sqlite FTS path and keeps the arm live so
         # fusion actually discriminates. ``None`` => no usable terms => skip.
         bm25_tsquery = _tsquery_or_terms(query)
-        bm25_sql = _sql(
-            self._schema,
+        bm25_sql = (
             "SELECT id, ts_rank("
             "    to_tsvector('english', content || ' ' || COALESCE(metadata->>'Statement', '')),"
             "    to_tsquery('english', %s)"
@@ -1180,17 +1199,16 @@ class PostgresBlockStore(PostgresCreateMixin):
             " FROM {s}.blocks"
             " WHERE active"
             "   AND to_tsvector('english', content || ' ' || COALESCE(metadata->>'Statement', ''))"
-            "       @@ to_tsquery('english', %s)"
+            "       @@ to_tsquery('english', %s){where}"
             " ORDER BY rank DESC"
-            " LIMIT %s",
+            " LIMIT %s"
         )
-        cos_sql = _sql(
-            self._schema,
+        cos_sql = (
             "SELECT id, (embedding <=> %s::vector) AS dist"
             " FROM {s}.blocks"
-            " WHERE active AND embedding IS NOT NULL"
-            " ORDER BY embedding <=> %s::vector"
-            " LIMIT %s",
+            " WHERE active AND embedding IS NOT NULL{where}"
+            " ORDER BY {nearest}"
+            " LIMIT %s"
         )
         fetch_sql = _sql(
             self._schema,
@@ -1200,15 +1218,17 @@ class PostgresBlockStore(PostgresCreateMixin):
         try:
             with pool.connection() as conn:
                 with conn.cursor() as cur:
+                    where, bound = self._conditions_sql(cur, conditions)
                     bm25_rows: list[tuple[str, float]] = []
                     if bm25_tsquery is not None:
-                        cur.execute(bm25_sql, (bm25_tsquery, bm25_tsquery, candidate_pool))
+                        cur.execute(_sql(self._schema, bm25_sql, where=where), (bm25_tsquery, bm25_tsquery, *bound, candidate_pool))
                         bm25_rows = cur.fetchall()  # [(id, rank), ...]
                     cos_rows: list[tuple[str, float]] = []
                     if do_vector:
                         if emb_lit is None:
                             raise BlockStoreError("vector execution requires a validated embedding literal")
-                        cur.execute(cos_sql, (emb_lit, emb_lit, candidate_pool))
+                        nearest = _nearest_sql(conditions)
+                        cur.execute(_sql(self._schema, cos_sql, where=where, nearest=nearest), (emb_lit, *bound, emb_lit, candidate_pool))
                         cos_rows = cur.fetchall()
 
                     # RRF fusion. Both halves contribute 1/(k+rank); rank
@@ -1286,11 +1306,51 @@ class PostgresBlockStore(PostgresCreateMixin):
         except Exception as exc:
             raise BlockStoreError(f"hybrid_search failed: {exc}") from exc
 
+    def _conditions_sql(self, cur: Any, conditions: RecallConditions | None) -> tuple[Any, list[Any]]:
+        """The *conditions* as a SQL fragment for a WHERE clause of ``blocks`` plus its parameters; empty for none.
+
+        The date, the lifecycle and the event id are compared in SQL, as the filters of ``recall()`` compare
+        them. The source file and the maturity are decisions of Python code, so it decides on the distinct
+        values first and the query gets the names that passed.
+        """
+        from psycopg import sql as pgsql
+
+        if conditions is None:
+            return pgsql.SQL(""), []
+        parts: list[str] = []
+        bound: list[Any] = []
+        if conditions.since is not None or conditions.until is not None:
+            parts.append(" AND jsonb_typeof(metadata->'Date') = 'string' AND substring(metadata->>'Date' from %s) IS NOT NULL")
+            bound.append(_DAY_PATTERN)
+            for bound_day, operator in ((conditions.since, ">="), (conditions.until, "<=")):
+                if bound_day:
+                    parts.append(" AND replace(substring(metadata->>'Date' from %s), '/', '-') COLLATE \"C\" " + operator + " %s")
+                    bound += [_DAY_PATTERN, bound_day]
+        if conditions.lifecycle is not None:
+            parts.append(" AND lower(btrim(COALESCE(NULLIF(NULLIF(metadata->>'Lifecycle', ''), '[]'), 'durable'), %s)) = %s")
+            bound += [_STATUS_TRIM_CHARS, conditions.lifecycle.strip().lower()]
+        if conditions.event_id is not None:
+            parts.append(" AND lower(btrim(COALESCE(NULLIF(metadata->>'EventId', '[]'), ''), %s)) = %s")
+            bound += [_STATUS_TRIM_CHARS, conditions.event_id.strip().lower()]
+        if conditions.readable is not None:
+            cur.execute(_sql(self._schema, "SELECT DISTINCT file_path FROM {s}.blocks WHERE active"))
+            parts.append(" AND file_path = ANY(%s)")
+            bound.append([row[0] for row in cur.fetchall() if conditions.readable(row[0])])
+        if conditions.min_maturity is not None:
+            fields = "metadata->'Maturity', metadata->'Status', metadata->'Lifecycle'"
+            cur.execute(_sql(self._schema, f"SELECT id, {fields} FROM {{s}}.blocks WHERE active" + "".join(parts)), bound)
+            only = RecallConditions(min_maturity=conditions.min_maturity)
+            names = ("_id", "Maturity", "Status", "Lifecycle")
+            parts.append(" AND id = ANY(%s)")
+            bound.append([block["_id"] for block in only.keep_blocks([dict(zip(names, row)) for row in cur.fetchall()])])
+        return pgsql.SQL("".join(parts)), bound
+
     def vector_search(
         self,
         query_embedding: list[float],
         *,
         limit: int = 10,
+        conditions: RecallConditions | None = None,
     ) -> list[dict[str, Any]]:
         """Vector-only cosine recall against the pgvector ``embedding`` column.
 
@@ -1312,22 +1372,24 @@ class PostgresBlockStore(PostgresCreateMixin):
             return []
         if len(query_embedding) != self._embedding_dim:
             raise BlockStoreError(f"query_embedding dim mismatch: got {len(query_embedding)}, schema expects {self._embedding_dim}")
-        limit = min(int(limit), 200)
-        cos_sql = _sql(
-            self._schema,
+        limit = min(int(limit), 200 if conditions is None else READ_ON_CAP)
+        cos_sql = (
             "SELECT id, file_path, content, metadata, created_at, updated_at, active,"
             "       (embedding <=> %s::vector) AS dist"
             " FROM {s}.blocks"
-            " WHERE active AND embedding IS NOT NULL"
-            " ORDER BY embedding <=> %s::vector"
-            " LIMIT %s",
+            " WHERE active AND embedding IS NOT NULL{where}"
+            " ORDER BY {nearest}"
+            " LIMIT %s"
         )
         pool = self._get_pool()
         emb_lit = _embedding_to_pg(query_embedding)
         try:
             with pool.connection() as conn:
+                with conn.cursor() as plain:
+                    where, bound = self._conditions_sql(plain, conditions)
                 with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
-                    cur.execute(cos_sql, (emb_lit, emb_lit, limit))
+                    nearest = _nearest_sql(conditions)
+                    cur.execute(_sql(self._schema, cos_sql, where=where, nearest=nearest), (emb_lit, *bound, emb_lit, limit))
                     rows = [dict(r) for r in cur.fetchall()]
             out: list[dict[str, Any]] = []
             for row in rows:

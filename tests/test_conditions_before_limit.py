@@ -139,7 +139,8 @@ def _fill(store: Any, blocks: list[dict[str, Any]]) -> None:
             for block in blocks:
                 vector = _embed(None, [block["Statement"]])[0] + [0.0] * (dim - 4)
                 cur.execute(
-                    _sql(store._schema, "UPDATE {s}.blocks SET embedding = %s::vector WHERE id = %s"), (_embedding_to_pg(vector), block["_id"])
+                    _sql(store._schema, "UPDATE {s}.blocks SET embedding = %s::vector WHERE id = %s"),
+                    (_embedding_to_pg(vector), block["_id"]),
                 )
 
 
@@ -237,7 +238,8 @@ def test_the_graph_leg_spends_its_places_on_blocks_that_meet_the_condition(tmp_p
     seed["References"] = ", ".join([*later, "T-20260301-001"])
     near = {"_id": "T-20260301-001", "_source_file": "tasks/TASKS.md", "Date": "2026-03-16", "Status": "active", "Statement": "other text"}
     rest = [
-        {"_id": i, "_source_file": "decisions/DECISIONS.md", "Date": "2026-05-14", "Status": "active", "Statement": "other text"} for i in later
+        {"_id": i, "_source_file": "decisions/DECISIONS.md", "Date": "2026-05-14", "Status": "active", "Statement": "other text"}
+        for i in later
     ]
     arguments = CONDITIONS["date"][0]
     if leg == "sqlite":

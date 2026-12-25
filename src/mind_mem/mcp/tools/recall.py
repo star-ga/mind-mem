@@ -1130,7 +1130,8 @@ def _recall_impl_uncached(
     # rather than a choice of what the top-k is drawn from -- the distinction
     # ``_apply_post_filters``' docstring draws, and the reason it wants the wide
     # pool. The funnel below does the single narrowing cut back to ``limit``.
-    _filtered = any(v is not None for v in (since, until, lifecycle, event_id, min_maturity))
+    filters = {"since": since, "until": until, "lifecycle": lifecycle, "event_id": event_id, "min_maturity": min_maturity}
+    _filtered = any(v is not None for v in filters.values())
     _leg_limit = min(limit * _FILTER_WIDEN, limits["max_recall_results"]) if _filtered else limit
     timeout_seconds = limits.get("query_timeout_seconds", QUERY_TIMEOUT_SECONDS)
     recall_start = time.monotonic()
@@ -1168,6 +1169,8 @@ def _recall_impl_uncached(
             # ``limit`` meant the reranker's pool WAS the response set, and a
             # reranker over its own output cannot change what is recalled.
             # Costs nothing unless a reranker actually runs.
+            # The filters go to the legs: each one cuts its candidates among the blocks that meet them.
+            set_filters = {name: value for name, value in filters.items() if value is not None}
             results = hb.search(
                 query,
                 ws,
@@ -1176,6 +1179,7 @@ def _recall_impl_uncached(
                 rerank_depth=resolve_rerank_depth(recall_cfg, limit),
                 scoring_instant=scoring_instant,
                 agent_id=agent_id,
+                **set_filters,
             )
             used_backend = "hybrid"
             # Surface an in-band degradation marker: when the vector leg was
@@ -1229,6 +1233,9 @@ def _recall_impl_uncached(
                     scoring_instant=scoring_instant,
                     since=since,
                     until=until,
+                    lifecycle=lifecycle,
+                    event_id=event_id,
+                    min_maturity=min_maturity,
                     agent_id=agent_id,
                 )
                 if agent_id:
@@ -1283,9 +1290,7 @@ def _recall_impl_uncached(
     # and its own docstring records what divergence cost last time: "the sqlite
     # and vector early-returns applied only the date filter, silently ignoring
     # lifecycle/event_id/min_maturity - a backend-dependent correctness bug".
-    # ``query_index`` still accepts only since/until, so without this the other
-    # three would be accepted at the surface and silently dropped on every
-    # indexed workspace.
+    # The legs apply the filters before they cut their candidates; this confirms them.
     #
     # ``_apply_post_filters`` performs the admissibility withhold itself, as its
     # first step, so it replaces the previous backstop rather than doubling it.
@@ -1380,8 +1385,13 @@ def _recall_impl_uncached(
     # machine-readable envelope field, not just a log line.
     if hybrid_degraded:
         envelope["degraded"] = hybrid_degraded
+        read_bound = hybrid_degraded.get("reason") == "read_bound"
         warnings.append(
-            f"Recall degraded to BM25-only: the {hybrid_degraded.get('leg', 'vector')} leg "
+            "The filters were applied to the first "
+            f"{hybrid_degraded.get('rows_read')} rows of the {hybrid_degraded.get('leg')} leg; "
+            "blocks that rank behind them were not read. Use a narrower query."
+            if read_bound
+            else f"Recall degraded to BM25-only: the {hybrid_degraded.get('leg', 'vector')} leg "
             f"was not used (reason: {hybrid_degraded.get('reason', 'unknown')}). "
             "Results are BM25-only, not hybrid."
         )

@@ -45,7 +45,7 @@ import struct
 import sys
 import threading
 from datetime import date
-from typing import Any, cast
+from typing import Any, Iterator, cast
 
 from .corpus_registry import CORPUS_DIRS, discover_corpus_files
 from .enums import TaskStatus
@@ -59,6 +59,7 @@ from .recall import (
     get_block_type,
     get_excerpt,
 )
+from .recall_conditions import READ_ON_CAP, RecallConditions, next_width, read_bound_marker
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 
 # Import helpers from recall.py
@@ -81,6 +82,12 @@ _DEFAULT_EMBED_TIMEOUT_SECONDS = 8.0
 _EMBED_CB_THRESHOLD = 3
 _EMBED_CB_RECOVERY_S = 60.0
 _EMBED_CB_WINDOW_S = 60.0
+
+#: The most neighbours that one query of a ``vec0`` table may ask for.
+_VEC0_MAX_K = 4096
+
+#: The fields of a block that the recall filters read.
+_FILTER_FIELDS = ("Date", "Lifecycle", "EventId", "Maturity")
 
 
 def _embed_timeout_seconds(config: dict | None) -> float:
@@ -353,6 +360,7 @@ class VectorBackend(RecallBackend):
     """
 
     execution_backend = "vector"
+    accepts_conditions = True
 
     def __init__(self, config: dict[str, Any]):
         """Initialize vector backend from config.
@@ -1098,6 +1106,15 @@ class VectorBackend(RecallBackend):
             json.dump(meta, f)
         replace_file(tmp_path, meta_path)
 
+    @staticmethod
+    def _nearest(conn: Any, query_bytes: bytes, count: int) -> list[tuple[str, float]]:
+        """The *count* nearest ``(block_id, distance)`` rows; above the bound of the index, by a plain scan."""
+        if count <= _VEC0_MAX_K:
+            sql = "SELECT block_id, distance FROM vec_blocks WHERE embedding MATCH ? AND k = ? ORDER BY distance"
+        else:
+            sql = "SELECT block_id, vec_distance_L2(embedding, ?) AS distance FROM vec_blocks ORDER BY distance LIMIT ?"
+        return list(conn.execute(sql, (query_bytes, count)).fetchall())
+
     def _search_sqlite_vec(self, workspace: str, query: str, limit: int, active_only: bool) -> list[dict]:
         """ANN search via sqlite-vec vec0 table.
 
@@ -1151,19 +1168,14 @@ class VectorBackend(RecallBackend):
                 total = len(meta) or 1
                 active = sum(1 for v in meta.values() if v.get("status") == "active") or 0
                 ratio = max(active / total, 0.1) if active else 0.1
-                fetch_limit = min(int(limit / ratio) + limit, max(limit * 10, 200))
+                fetch_limit = min(int(limit / ratio) + limit, max(limit * 10, 200), max(limit, _VEC0_MAX_K))
             else:
                 fetch_limit = limit
-            rows = conn.execute(
-                """
-                SELECT block_id, distance
-                FROM vec_blocks
-                WHERE embedding MATCH ?
-                  AND k = ?
-                ORDER BY distance
-                """,
-                (query_bytes, fetch_limit),
-            ).fetchall()
+            rows = self._nearest(conn, query_bytes, fetch_limit)
+            if active_only and len(rows) >= fetch_limit:
+                held = sum(1 for block_id, _ in rows if meta.get(block_id, {}).get("status") == "active")
+                if held < limit:  # inactive rows took the places: read the whole ranking
+                    rows = self._nearest(conn, query_bytes, sys.maxsize)
         finally:
             conn.close()
 
@@ -1497,8 +1509,12 @@ class VectorBackend(RecallBackend):
         active_only: bool = False,
         *,
         scoring_instant: date | None = None,
+        conditions: RecallConditions | None = None,
     ) -> list[dict]:
         """Search using semantic/vector similarity.
+
+        With *conditions* the ranking is read until ``limit`` current rows meet them or the index is
+        through (:meth:`_search_conditions`). No vector index holds the fields that they ask for.
 
         Args:
             workspace: Workspace path
@@ -1519,18 +1535,10 @@ class VectorBackend(RecallBackend):
         _log.info("vector_search_start", query=query, limit=limit, provider=self.provider)
 
         with timed("vector_search"):
-            if self.provider == "sqlite_vec":
-                results = self._search_sqlite_vec(workspace, query, limit, active_only)
-            elif self.provider in ("local", "llama_cpp"):
-                results = self._search_local(workspace, query, limit, active_only, scoring_instant=scoring_instant)
-            elif self.provider == "qdrant":
-                results = self._search_qdrant(workspace, query, limit, active_only)
-            elif self.provider == "pinecone":
-                results = self._search_pinecone(workspace, query, limit, active_only)
-            elif self.provider == "postgres":
-                results = self._search_postgres(workspace, query, limit, active_only)
+            if conditions is not None:
+                results = self._search_conditions(workspace, query, limit, active_only, conditions, scoring_instant)
             else:
-                raise ValueError(f"Unknown provider: {self.provider}")
+                results = self._search_provider(workspace, query, limit, active_only, scoring_instant)
 
             metrics.inc("vector_searches")
             metrics.inc("vector_results", len(results))
@@ -1542,7 +1550,99 @@ class VectorBackend(RecallBackend):
             )
             return results
 
-    def _search_postgres(self, workspace: str, query: str, limit: int, active_only: bool) -> list[dict]:
+    def _search_provider(
+        self,
+        workspace: str,
+        query: str,
+        limit: int,
+        active_only: bool,
+        scoring_instant: date | None,
+        conditions: RecallConditions | None = None,
+    ) -> list[dict]:
+        """The first ``limit`` rows of the configured index. The database takes the *conditions* into its query."""
+        if self.provider == "sqlite_vec":
+            results = self._search_sqlite_vec(workspace, query, limit, active_only)
+        elif self.provider in ("local", "llama_cpp"):
+            results = self._search_local(workspace, query, limit, active_only, scoring_instant=scoring_instant)
+        elif self.provider == "qdrant":
+            results = self._search_qdrant(workspace, query, limit, active_only)
+        elif self.provider == "pinecone":
+            results = self._search_pinecone(workspace, query, limit, active_only)
+        elif self.provider == "postgres":
+            results = self._search_postgres(workspace, query, limit, active_only, conditions)
+        else:
+            raise ValueError(f"Unknown provider: {self.provider}")
+        if len(results) >= limit and conditions is None:
+            from ._recall_core import _marked_more
+
+            marker = getattr(results, "degraded", None)
+            results = _marked_more(results)
+            results.degraded = marker  # type: ignore[attr-defined]
+        return results
+
+    def _ranked_batches(
+        self,
+        workspace: str,
+        query: str,
+        limit: int,
+        active_only: bool,
+        conditions: RecallConditions,
+        scoring_instant: date | None,
+    ) -> Iterator[tuple[list[dict], bool]]:
+        """The ranking of the index in steps, each with the note that the upper bound ends it there."""
+        width = max(limit, next_width(0))
+        if self.provider in ("sqlite_vec", "local", "llama_cpp"):
+            # A local index compares each vector for any limit, so one read gives the whole ranking.
+            ranked = self._search_provider(workspace, query, sys.maxsize, active_only, scoring_instant)
+            start = 0
+            while start < len(ranked):
+                yield ranked[start : start + width], False
+                start, width = start + width, width * 4
+            return
+        read = 0
+        while True:
+            ranked = self._search_provider(workspace, query, width, active_only, scoring_instant, conditions)
+            through = len(ranked) < width
+            yield ranked[read:], not through and width >= READ_ON_CAP
+            if through or width >= READ_ON_CAP:
+                return
+            read, width = len(ranked), next_width(width)
+
+    def _search_conditions(
+        self,
+        workspace: str,
+        query: str,
+        limit: int,
+        active_only: bool,
+        conditions: RecallConditions,
+        scoring_instant: date | None,
+    ) -> list[dict]:
+        """The first ``limit`` rows whose blocks may be served now and meet the *conditions*.
+
+        The fields that the filters read come from the block as it is now, not from the index.
+        """
+        from .hybrid_recall import RecallResults
+        from .search_exits import current_rows
+
+        kept: list[dict] = []
+        read = 0
+        degraded = None
+        for batch, bounded in self._ranked_batches(workspace, query, limit, active_only, conditions, scoring_instant):
+            read += len(batch)
+            rows = [{**dict.fromkeys(_FILTER_FIELDS, ""), **row} for row in conditions.may_enter(batch)]
+            rows = conditions.keep_hits(current_rows(rows, workspace, allow=conditions.allow))
+            kept += [{k: v for k, v in row.items() if v != "" or k not in _FILTER_FIELDS} for row in rows]
+            if len(kept) >= limit:
+                break
+            if bounded:
+                degraded = read_bound_marker("vector", read, len(kept))
+        answer = RecallResults(kept[:limit])
+        answer.degraded = degraded
+        return answer
+
+    def _search_postgres(
+        self, workspace: str, query: str, limit: int, active_only: bool, conditions: RecallConditions | None = None
+    ) -> list[dict]:
         """Vector-only cosine search against the Postgres pgvector store.
 
         The vector store lives server-side (``recall.provider == "postgres"``)
@@ -1573,7 +1673,8 @@ class VectorBackend(RecallBackend):
         if not hasattr(store, "vector_search"):
             _log.warning("pg_vector_search_unsupported_store", store=type(store).__name__)
             return []
-        blocks = store.vector_search(list(emb[0]), limit=limit)
+        pushed = {} if conditions is None else {"conditions": conditions}
+        blocks = store.vector_search(list(emb[0]), limit=limit, **pushed)
         return [_pg_block_to_hit(block, block.get("_score", 0.0)) for block in blocks]
 
     def _search_local(
@@ -1843,6 +1944,7 @@ def search_batch(
     config: dict | None = None,
     *,
     scoring_instant: date | None = None,
+    conditions: RecallConditions | None = None,
 ) -> list[dict]:
     """Search using VectorBackend with the given (or default) config.
 
@@ -1886,7 +1988,8 @@ def search_batch(
     backend: VectorBackend | None = None
     try:
         backend = VectorBackend(config)
-        results = backend.search(workspace, query, limit=limit, active_only=active_only, scoring_instant=scoring_instant)
+        pushed: dict[str, Any] = {} if conditions is None else {"conditions": conditions}
+        results = backend.search(workspace, query, limit=limit, active_only=active_only, scoring_instant=scoring_instant, **pushed)
     except ImportError:
         _log.info("search_batch_unavailable", reason="sentence-transformers not installed")
         return []
@@ -1898,9 +2001,18 @@ def search_batch(
     if not results:
         reason = getattr(backend, "last_index_diagnostic", None) or "no_matches"
         _log.info("search_batch_empty", workspace=workspace, reason=reason)
+    if conditions is not None:
+        return results  # each row was read from its block already
     from .search_exits import current_rows
 
-    return current_rows(results, workspace)
+    rows = current_rows(results, workspace)
+    if getattr(results, "more", False) and len(rows) < len(results):
+        from ._recall_core import _marked_more
+
+        marker = getattr(rows, "degraded", None)
+        rows = _marked_more(rows)
+        rows.degraded = marker  # type: ignore[attr-defined]
+    return rows
 
 
 # ---------------------------------------------------------------------------
