@@ -684,8 +684,11 @@ _TEXT_FIELDS: tuple[str, ...] = (
 )
 
 
-def get_excerpt(block: dict, max_len: int = 300) -> str:
-    """The start of the text of a block; ``""`` when it has none (see :func:`mark_textless`), never its id."""
+def get_excerpt(block: dict, max_len: int | None = 300) -> str:
+    """The start of the text of a block (``None``: all of it); ``""`` when it has none, never its id.
+
+    :func:`mark_textless` states the second case in the hit.
+    """
     for field in _TEXT_FIELDS:
         val = block.get(field)
         if isinstance(val, (list, tuple)):

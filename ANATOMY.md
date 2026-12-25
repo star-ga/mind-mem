@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2271 | **Est. tokens:** ~6,114,966
-**Generated:** 2026-12-25 07:55 UTC
+**Files:** 2271 | **Est. tokens:** ~6,115,449
+**Generated:** 2026-12-25 08:09 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,398 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 335 | ~1,274,793 |
+| `src/mind_mem/` | 335 | ~1,274,817 |
 | `src/mind_mem/api/` | 5 | ~29,371 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~96,908 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1180 | ~3,021,185 |
+| `tests/` | 1180 | ~3,021,644 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -880,7 +880,7 @@
 - `chat_citations.py` (~2480 tok, huge) — Citation extraction + validation for the conversational chat layer.
 - `chat_cli.py` (~1192 tok, large) — ``mind-mem-chat`` — ask a workspace a question, get cited answers.
 - `chat_generators.py` (~2047 tok, huge) — Pluggable answer generators for the conversational chat layer.
-- `chat_memory.py` (~10943 tok, huge) — Conversational chat layer — grounded answers with ``[[block_id]]`` citations.
+- `chat_memory.py` (~10939 tok, huge) — Conversational chat layer — grounded answers with ``[[block_id]]`` citations.
 - `check_version.py` (~1189 tok, large) — Version consistency checker for mind-mem.
 - `client_config_io.py` (~1115 tok, large) — # Copyright 2026 STARGA, Inc.
 - `client_mcp.py` (~2905 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -1128,7 +1128,7 @@
 - `recall_cache.py` (~6896 tok, huge) — v3.2.0 — distributed recall result cache (Redis + in-process LRU fallback).
 - `_recall_constants.py` (~3628 tok, huge) — Recall engine constants — search fields, BM25 params, regex patterns, limits."""
 - `_recall_context.py` (~2655 tok, huge) — Recall engine context packing — post-retrieval augmentation rules."""
-- `_recall_detection.py` (~7204 tok, huge) — Recall engine detection — query type classification, text extraction, block utilities."""
+- `_recall_detection.py` (~7221 tok, huge) — Recall engine detection — query type classification, text extraction, block utilities."""
 - `recall_digests.py` (~2101 tok, huge) — Canonical digests the recall attestation commits to.
 - `_recall_expansion.py` (~3248 tok, huge) — Recall engine query expansion — domain synonyms, month normalization, RM3."""
 - `_recall_explain.py` (~2233 tok, huge) — Score decomposition record for explainable recall (v3.11.0, Pattern 1).
@@ -1178,7 +1178,7 @@
 - `sealed_presence.py` (~1883 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `sealed_set.py` (~820 tok, large) — # Copyright 2026 STARGA, Inc.
 - `sealed_text.py` (~1658 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `search_exits.py` (~2386 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `search_exits.py` (~2397 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `self_update.py` (~5247 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `semantic_capability.py` (~219 tok, medium) — Explicit capability boundary for semantic answer verification.
 - `served_ledger.py` (~13343 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2243,7 +2243,7 @@
 - `test_recall_filter_pushdown.py` (~5733 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_filters_reach_the_surface.py` (~1901 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_format_cache_isolation.py` (~1891 tok, huge) — ``format`` is not in the recall-cache key, so it must not be applied inside it.
-- `test_recall_hit_text.py` (~2541 tok, huge) — A recall hit shows the text of its block, for every block type and on every store.
+- `test_recall_hit_text.py` (~3000 tok, huge) — A recall hit shows the text of its block, for every block type and on every store.
 - `test_recall_hot_path_5_0_2.py` (~4348 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_recall_intent_router.py` (~1212 tok, large) — Tests for IntentRouter integration in recall pipeline."""
 - `test_recall_large_workspace.py` (~343 tok, medium) — Tests for recall with large workspaces."""

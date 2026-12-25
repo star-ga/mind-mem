@@ -177,11 +177,46 @@ def test_file_store_withholds_the_text_of_an_inadmissible_signal(files: str, ind
 
 
 @pytest.mark.usefixtures("admitted")
+def test_a_direct_hybrid_search_carries_the_text_too(files: str) -> None:
+    from mind_mem.hybrid_recall import HybridBackend
+
+    store = get_block_store(files)
+    store.write_block(_stored(LAYOUTS["signal"][0]))
+    store.write_block(_stored(NO_TEXT))
+    hits = {hit["_id"]: hit for hit in HybridBackend({"backend": "hybrid", "vector_enabled": False}).search(QUERY, files, limit=10)}
+    assert {key: (hit["excerpt"], hit.get("no_text", False)) for key, hit in hits.items()} == {
+        "SIG-20260528-702": ("text of a signal", False),
+        NO_TEXT["_id"]: ("", True),
+    }
+
+
+@pytest.mark.usefixtures("admitted")
 def test_the_command_prints_the_text(files: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
     get_block_store(files).write_block(_stored(LAYOUTS["signal"][0]))
     monkeypatch.setattr("sys.argv", ["mind-mem-recall", "--query", QUERY, "--workspace", files, "--json"])
     _recall_core.main()
     assert [hit["excerpt"] for hit in json.loads(capsys.readouterr().out)] == ["text of a signal"]
+
+
+def test_the_evidence_of_a_prompt_holds_the_text(files: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Chat takes the text of a graph source, and of a hit bound to an agent, from the block itself."""
+    from mind_mem import chat_memory
+
+    signal = {**LAYOUTS["signal"][0], "_source_file": "intelligence/SIGNALS.md"}
+    block_id = signal["_id"]
+    monkeypatch.setattr(chat_memory, "_admitted_blocks_for_agent", lambda *_a: {block_id: signal})
+    monkeypatch.setattr(chat_memory, "_admitted_graph_blocks", lambda *_a: {block_id: signal})
+    monkeypatch.setattr(chat_memory, "_graph_provenance_ids", lambda _context: {block_id, "SIG-20260528-999"})
+    assert [hit["excerpt"] for hit in chat_memory._graph_supporting_hits(files, None, agent_id=None)] == ["text of a signal"]
+    seen: list[str] = []
+
+    def generate(request: Any) -> str:
+        seen.extend(item.excerpt for item in request.evidence)
+        return chat_memory.NO_RECORD
+
+    row = {"_id": block_id, "file": "intelligence/SIGNALS.md", "score": 1.0, "excerpt": block_id}
+    chat_memory.chat_with_memory(files, "which port?", generator=generate, recall_fn=lambda *_a: [row], agent_id="alice")
+    assert seen == ["text of a signal"]
 
 
 def test_an_old_vector_row_that_holds_the_id_is_served_with_the_text(files: str) -> None:

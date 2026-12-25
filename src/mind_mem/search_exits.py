@@ -59,6 +59,8 @@ def current_rows(
         BlockStoreError: the store of the workspace refuses to start. Any other error
             withholds the rows of the source file it happened on, and is logged.
     """
+    from ._recall_core import _project_recall_carrier
+    from ._recall_detection import mark_textless
     from .content_lifecycle import content_identity
     from .storage.corpus_files import pass_refusal
 
@@ -77,7 +79,7 @@ def current_rows(
         elif identity is not None:
             sources.setdefault(identity[1], []).append({**row, _PLACE: place})
     if not sources and len(served) == len(rows):
-        return rows
+        return _project_recall_carrier(rows, mark_textless(rows))
     live = None if database else _read_together(sources, workspace)
     for source, group in sources.items():
         try:
@@ -88,9 +90,6 @@ def current_rows(
             pass_refusal(exc)
             _log.warning("search_exit_source_withheld", source=source, rows=len(group), error_type=type(exc).__name__)
     metrics.inc("search_exit_rows_withheld", len(rows) - len(served))
-
-    from ._recall_core import _project_recall_carrier
-    from ._recall_detection import mark_textless
 
     return _project_recall_carrier(rows, mark_textless([served[place] for place in sorted(served)]))
 
