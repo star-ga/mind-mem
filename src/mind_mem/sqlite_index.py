@@ -2584,6 +2584,7 @@ def _query_index_impl(
     # ``return_k``.
     if rerank and len(deduped) > limit:
         rerank_cap = min(len(deduped), 200 if return_k is None else max(200, return_k))
+        saturated = saturated or len(deduped) > rerank_cap
         # Dead-status rows do not count against the cap (see _live_aware_window).
         from ._recall_core import _live_aware_window
 

@@ -37,7 +37,7 @@ CONDITIONS: dict[str, tuple[dict[str, Any], dict[str, str], dict[str, str]]] = {
     "access": ({"agent_id": "reader"}, {}, {}),
     "active_only": ({"active_only": True}, {"Status": "draft"}, {}),
 }
-_VECTOR = {"index_path": ".mind-mem-vectors", "model": "stub", "dimension": 4, "vector_enabled": True}
+_VECTOR = {"index_path": ".mind-mem-vectors", "model": "stub", "dimension": 4, "vector_enabled": True, "dedup": {"enabled": False}}
 LEGS: dict[str, dict[str, Any]] = {
     "scan": {"backend": "scan"},
     "sqlite": {"backend": "sqlite"},
@@ -233,9 +233,9 @@ def test_a_quarantined_block_that_meets_the_condition_stays_hidden(database, tmp
 @pytest.mark.parametrize("leg", ("sqlite", "hybrid"))
 def test_the_graph_leg_spends_its_places_on_blocks_that_meet_the_condition(tmp_path, monkeypatch, leg) -> None:
     """One hit in March names 60 later blocks and one other block of March: that one takes a place."""
-    later = [f"D-20260514-{i:05d}" for i in range(60)]
+    later = [f"D-20260514-{i:03d}" for i in range(60)]
     seed = {"_id": "T-20260301-000", "_source_file": "tasks/TASKS.md", "Date": "2026-03-15", "Status": "active", "Statement": QUERY}
-    seed["References"] = ", ".join([*later, "T-20260301-001"])
+    seed["Context"] = ", ".join([*later, "T-20260301-001"])
     near = {"_id": "T-20260301-001", "_source_file": "tasks/TASKS.md", "Date": "2026-03-16", "Status": "active", "Statement": "other text"}
     rest = [
         {"_id": i, "_source_file": "decisions/DECISIONS.md", "Date": "2026-05-14", "Status": "active", "Statement": "other text"}
