@@ -4,9 +4,10 @@ Every door that stages a proposal for ``approve_apply`` (``propose_update``
 corrections, closed-slot proposals, ``lint_autofix`` repairs, scan
 proposals, import releases) renders its block and hands it here. The sink
 stamps ``ProposedBy`` from the principal the transport bound, or the
-unattributed identity when none is bound
+unattributed identity when none is bound, and ``ProposerParty`` when that
+principal holds an API key that another credential issued
 (:func:`mind_mem.approval_identity.proposer_stamp`), and drops any
-``ProposedBy`` line the rendered text carried, so the stamp is never a
+line of these two that the rendered text carried, so the stamp is never a
 caller claim and no door can stage a proposal without it. Before a byte
 lands, the sink reads its own output back the way the file reader does
 (universal newlines, :func:`_reader_view`) and requires one block, one ``ProposalId`` and one ``ProposedBy`` equal to the
@@ -35,7 +36,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from .approval_identity import PROPOSER_FIELD, proposer_stamp
+from .approval_identity import PARTY_FIELD, PROPOSER_FIELD, proposer_stamp
 from .block_parser import parse_blocks
 from .file_share import replace_file
 from .sealed_text import open_sealed, rewrite_text, sealed_key
@@ -55,7 +56,7 @@ def _reader_view(text: str) -> list[dict[str, Any]]:
     return parse_blocks(text.replace("\r\n", "\n").replace("\r", "\n"))
 
 
-def _check_read_back(stamped: str, stamp: str) -> None:
+def _check_read_back(stamped: str, stamp: str, party: str | None = None) -> None:
     """Raise :class:`ValueError` unless the reader (:func:`_reader_view`) sees exactly the one stamped proposal."""
     blocks = _reader_view(stamped)
     if len(blocks) != 1:
@@ -65,6 +66,8 @@ def _check_read_back(stamped: str, stamp: str) -> None:
     replaced = [line for line in block.get("_unparsed", ()) if _FIELD_LINE.match(str(line))]
     if replaced or not block.get(_ID_FIELD) or block.get(PROPOSER_FIELD) != stamp:
         raise ValueError(f"a staged proposal must read back with one {_ID_FIELD} and one {PROPOSER_FIELD} equal to the stamp")
+    if block.get(PARTY_FIELD) != party:
+        raise ValueError(f"a staged proposal must read back with the {PARTY_FIELD} of its proposer")
 
 
 def stamped_block(block_text: str) -> str:
@@ -79,15 +82,17 @@ def stamped_block(block_text: str) -> str:
     """
     if "\r" in block_text:
         raise ValueError("a staged proposal block must not hold a carriage return")
-    stamp = proposer_stamp()[PROPOSER_FIELD].strip()  # raises on a line separator or a control character
+    record = proposer_stamp()  # raises on a line separator or a control character
+    stamp, party = record[PROPOSER_FIELD].strip(), record.get(PARTY_FIELD)
     if not stamp:
         raise ValueError("the proposer stamp must not be blank")
-    lines = [line for line in block_text.split("\n") if not line.startswith(f"{PROPOSER_FIELD}:")]
+    lines = [line for line in block_text.split("\n") if not line.startswith((f"{PROPOSER_FIELD}:", f"{PARTY_FIELD}:"))]
     at = [index for index, line in enumerate(lines) if line.startswith(f"{_ID_FIELD}:")]
     if len(at) != 1:
         raise ValueError(f"a staged proposal block needs exactly one {_ID_FIELD}: line, found {len(at)}")
-    stamped = "\n".join([*lines[: at[0] + 1], f"{PROPOSER_FIELD}: {stamp}", *lines[at[0] + 1 :]])
-    _check_read_back(stamped, stamp)
+    stamp_lines = [f"{PROPOSER_FIELD}: {stamp}", *([f"{PARTY_FIELD}: {party}"] if party else [])]
+    stamped = "\n".join([*lines[: at[0] + 1], *stamp_lines, *lines[at[0] + 1 :]])
+    _check_read_back(stamped, stamp, party)
     return stamped
 
 
@@ -126,8 +131,8 @@ def stage_proposal_block(path: str, block_text: str) -> str:
 
 
 def stamped_signal_block(block: Mapping[str, Any]) -> dict[str, Any]:
-    """*block* (one relation signal) with ``ProposedBy`` from :func:`proposer_stamp`; a carried value is replaced."""
-    return {**{key: value for key, value in block.items() if key != PROPOSER_FIELD}, PROPOSER_FIELD: proposer_stamp()[PROPOSER_FIELD]}
+    """*block* (one relation signal) with the fields of :func:`proposer_stamp`; carried values are dropped."""
+    return {**{key: value for key, value in block.items() if key not in (PROPOSER_FIELD, PARTY_FIELD)}, **proposer_stamp()}
 
 
 def _one_line(value: Any, what: str) -> str:
@@ -200,7 +205,7 @@ def write_proposal_status(
     rendered: list[str] = []
     keys = {_STATUS_FIELD}
     for key, value in annotations:
-        if not _KEY.fullmatch(str(key)) or key in (_STATUS_FIELD, _ID_FIELD, PROPOSER_FIELD):
+        if not _KEY.fullmatch(str(key)) or key in (_STATUS_FIELD, _ID_FIELD, PROPOSER_FIELD, PARTY_FIELD):
             raise ValueError(f"a proposal annotation may not use the key {key!r}")
         rendered.append(f"{key}: {_one_line(value, f'{key} value')}")
         keys.add(key)

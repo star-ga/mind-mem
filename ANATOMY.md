@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2287 | **Est. tokens:** ~6,132,098
-**Generated:** 2026-12-25 19:08 UTC
+**Files:** 2288 | **Est. tokens:** ~6,133,570
+**Generated:** 2026-12-25 19:10 UTC
 
 ## Token Budget Guide
 
@@ -81,7 +81,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~20,316 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 338 | ~1,279,807 |
+| `src/mind_mem/` | 338 | ~1,278,952 |
 | `src/mind_mem/api/` | 7 | ~31,234 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
 | `src/mind_mem/compliance/` | 8 | ~17,643 |
@@ -96,7 +96,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~5,919 |
 | `src/mind_mem/v4/` | 24 | ~97,013 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1186 | ~3,028,051 |
+| `tests/` | 1187 | ~3,030,378 |
 | `tests/fixtures/` | 9 | ~19,854 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -938,7 +938,7 @@
 - `derivation_corpora.py` (~2343 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `derivation_sources.py` (~1558 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `doctor_cache.py` (~2278 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `door_guard.py` (~1875 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `door_guard.py` (~1020 tok, large) — # Copyright 2026 STARGA, Inc.
 - `dream_cycle.py` (~15473 tok, huge) — mind-mem Dream Cycle — autonomous memory enrichment. Zero external deps.
 - `drift_detector.py` (~5786 tok, huge) — mind-mem Semantic Belief Drift Detection.
 - `edge_grounded_answer.py` (~6356 tok, huge) — # Copyright 2026 STARGA, Inc.
@@ -2175,6 +2175,7 @@
 - `test_prefix_cache.py` (~3140 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_pre_push_hook_published_commits.py` (~938 tok, large) — # Copyright (c) 2026 STARGA, Inc. All rights reserved.
 - `test_proposal_field_screening.py` (~1229 tok, large) — # Copyright 2026 STARGA, Inc.
+- `test_proposal_names_the_party.py` (~2327 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_proposal_rewrite_bounds.py` (~2175 tok, huge) — The proposal sink: each comparison field and each scan boundary is pinned.
 - `test_proposal_rewrite.py` (~4043 tok, huge) — Every change of a staged proposal file passes the one rewrite, and the stamp never moves.
 - `test_proposal_sink.py` (~3918 tok, huge) — Every staged proposal passes one writer, and that writer stamps ``ProposedBy``.

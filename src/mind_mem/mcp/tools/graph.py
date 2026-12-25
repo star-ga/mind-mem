@@ -323,7 +323,7 @@ def _proposer_metadata(ws: str, derives_from: tuple[str, ...] = ()) -> dict[str,
     return meta
 
 
-_PROVENANCE_KEYS = ("proposer", "proposer_view", "derives_from")
+_PROVENANCE_KEYS = ("proposer", "proposer_party", "proposer_view", "derives_from")
 
 
 def _proposal_visible(scope: Any, proposal: Any, *, blocks: tuple[str, ...]) -> bool:

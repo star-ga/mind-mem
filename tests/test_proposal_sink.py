@@ -163,8 +163,8 @@ def _proposal_appenders(source: str) -> set[str]:
 
 #: The only modules that may write a stamp field.
 STAMP_WRITERS = frozenset({"proposal_sink.py", "approval_identity.py"})
-_STAMP_KEYS = frozenset({"ProposedBy", "proposer"})
-_STAMP_NAMES = frozenset({"PROPOSER_FIELD", "GRAPH_PROPOSER_KEY"})
+_STAMP_KEYS = frozenset({"ProposedBy", "proposer", "ProposerParty", "proposer_party"})
+_STAMP_NAMES = frozenset({"PROPOSER_FIELD", "GRAPH_PROPOSER_KEY", "PARTY_FIELD", "GRAPH_PARTY_KEY"})
 
 
 def _docstrings(tree: ast.AST) -> set[int]:
@@ -212,6 +212,7 @@ class TestStampFieldWriters:
             "dict(ProposedBy=who)",
             "line = f'ProposedBy: {who}'",
             "m['proposer'] = 1",
+            "m['ProposerParty'] = party",
         ],
     )
     def test_positive_control_the_guard_sees_each_write_form(self, snippet: str) -> None:
