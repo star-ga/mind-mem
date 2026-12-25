@@ -128,7 +128,8 @@ def test_live_database_hits_carry_text_and_source(database: tuple[str, PostgresB
     for block, _ in LAYOUTS.values():
         store.write_block(_stored(block))
     store.write_block(_stored(NO_TEXT))
-    hits = _hits(root)
+    # The database searches the statement alone when a block has one, else every field, the tags too.
+    hits = {**_hits(root), **_hits(root, "text")}
     assert {kind: hits[block["_id"]]["excerpt"] for kind, (block, _) in LAYOUTS.items()} == {k: t for k, (_, t) in LAYOUTS.items()}
     assert hits["SIG-20260528-702"]["Source"] == "memory/2026-05-28.md:7"
     assert hits["D-20260528-001"]["Sources"] == ["notes.md:4"]
