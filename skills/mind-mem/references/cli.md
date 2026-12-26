@@ -30,6 +30,7 @@ Conventions that hold for every command:
 | [`mm resume-on-start`](#mm-resume-on-start) | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no query and always exits 0. |
 | [`mm dead-ends`](#mm-dead-ends) | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | [`mm review`](#mm-review) | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
+| [`mm seal`](#mm-seal) | Check the sealed files of a workspace against their list, or accept them as they are. |
 | [`mm record-integrity`](#mm-record-integrity) | Read-only survey of days and ids where a stored record shows signs of having been replaced. |
 | [`mm wal-replay`](#mm-wal-replay) | Settle pending WAL entries and undo journals (under the apply locks) |
 | [`mm wal-status`](#mm-wal-status) | Show pending entries |
@@ -257,6 +258,26 @@ Example:
 
 ```bash
 mm review --json
+```
+
+## mm seal
+
+Check the sealed files of a workspace against their list, or accept them as they are.
+
+```text
+mm seal <action> [--workspace WORKSPACE] [--json]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<action>` | check changes nothing; accept writes the list again. Choices: `check`, `accept`. |
+| `--workspace` | Workspace to read (default: $MIND_MEM_WORKSPACE or cwd). |
+| `--json` | Machine-readable output. |
+
+Example:
+
+```bash
+mm seal check
 ```
 
 ## mm record-integrity

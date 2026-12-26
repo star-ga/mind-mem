@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import contextlib
 import os
+from collections.abc import Callable
 
 from . import sealed_presence
 from .file_share import open_bytes
@@ -50,12 +51,13 @@ def read_salt(path: str) -> bytes | None:
     )
 
 
-def load_or_make(workspace: str, keys_dir: str) -> bytes:
+def load_or_make(workspace: str, keys_dir: str, made: Callable[[], object] = bool) -> bytes:
     """The salt of *workspace*; a new one when none exists and nothing in the workspace needs the one that is gone.
 
     Replacing a damaged salt, or making one where it went missing over sealed content, destroys every ciphertext *and*
     disguises the loss: each later ``decrypt`` reports tampering. Both are refused and name the file, and a refusal leaves
-    nothing behind. A new key folder is owner-only (0700, whatever the umask); one that exists keeps its mode.
+    nothing behind. A new key folder is owner-only (0700, whatever the umask); one that exists keeps its mode. *made* is
+    called when this start made the salt.
 
     Raises:
         ValueError: the salt file has the wrong length; :class:`~mind_mem.sealed_presence.SaltMissing` or
@@ -81,6 +83,7 @@ def load_or_make(workspace: str, keys_dir: str) -> bytes:
                 sealed_presence.refuse_if_sealed(workspace, keys_dir, path)
                 new = False
                 salt = _make(keys_dir, path)
+                made()
         finally:
             lock.release()
             if new and salt is None:  # refused

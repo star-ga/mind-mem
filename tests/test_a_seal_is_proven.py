@@ -22,6 +22,8 @@ def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     root = make(tmp_path / "ws", "first", sealed=False)
     monkeypatch.setenv("MIND_MEM_WORKSPACE", str(root))
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    EncryptionManager(str(root), GOOD)  # it was opened before: its salt is there
     return root
 
 

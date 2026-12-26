@@ -31,7 +31,7 @@ from datetime import datetime
 from .acl_file import ACL_FILENAME
 from .archive_limits import BoundedMember, check_free_space, open_archive
 from .archive_members import ArchiveRefused, read_members
-from .backup_keys import KeyRecorder, names_of, not_held, what_it_holds
+from .backup_keys import KeyRecorder, list_restored, names_of, not_held, what_it_holds
 from .backup_members import LEDGER_ARCHIVE_PREFIX, block_ids_in_archive
 from .backup_private import config_for_archive, open_owner_only
 from .corpus_registry import BACKUP_DIRS, BACKUP_FILES, is_ledger_path, is_ledger_target, iter_ledger_paths
@@ -388,6 +388,7 @@ def _restore(tar: tarfile.TarFile, plan: RestorePlan, archive: str, archive_dige
         _live_config_kept(ws, fill_missing=True),
     ):
         plan.put_keys(force)
+        written: list[str] = []
         for member in members.write:
             dest = os.path.join(ws, member.name)
             if plan.skips(member.name):
@@ -405,7 +406,9 @@ def _restore(tar: tarfile.TarFile, plan: RestorePlan, archive: str, archive_dige
                 os.makedirs(dest, exist_ok=True)
             else:
                 write_file(tar, member, plan)
+                written.append(dest)
             restored += 1
+        list_restored(ws, written)
 
         admission = receipt.entry_id
 

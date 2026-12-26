@@ -725,6 +725,24 @@ Known limits of release 5.0.6:
   - A key folder that this user cannot write (mode 0500, a mount that is read-only) opens for a read. Its mode stays.
   - Of several first starts at once one makes the salt. The others wait for it.
 
+#### A sealed file that somebody else changed
+
+`.mind-mem-sealed/list` names each sealed file of the workspace with the SHA-256 of its sealed bytes. A MAC with a key of the passphrase covers the list, and each file that this version seals carries its own path under its MAC. Who can write into the folder (a sync folder, a file share) and does not have the passphrase cannot replace a sealed file unseen:
+
+- A read refuses with the cause `sealed_files_changed` when a plain text, an older sealed copy, another sealed file or nothing stands in the place of a sealed file, when a sealed file is not on the list, and when the list is gone. A list that was edited refuses with `decrypt_failed`. No write builds on such a file, no seal run and no change of the passphrase seals it again.
+- `mm seal check` names each difference and changes nothing. It exits 1 when there is one.
+- `mm seal accept` takes the files as they are now. Run it when you changed sealed files by hand (you put a copy back, renamed or deleted one). When you did not, restore a backup.
+- A restore of a backup, a rollback, a change of the passphrase and each write of mind-mem keep the list by themselves.
+- The first start of this version on a workspace of 5.0.6 or older makes the list from the sealed files that are there. No file is written for it. A file takes the new form at its next write.
+
+What it does not see:
+
+- A new plain file. A workspace can hold sealed and plain files, so a plain file that was never sealed is read as before.
+- The snapshots and receipts below `intelligence/applied/`.
+- A whole workspace that is put back together with its list, and one sealed file that is put back together with an older list when no other sealed file changed in between.
+- After a write that was cut off, the bytes from before that write, until the next write of that file. While a write has a sealed file open in plain text, and after a stop in it, plain text is taken for that file until its next write, which seals it again.
+- A program that reads the workspace with the `markdown` backend and no passphrase.
+
 #### Change the passphrase
 
 No command changes the passphrase. The library call does, with every other program of the workspace stopped:

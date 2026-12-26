@@ -8,8 +8,9 @@ The order on disk:
 2. The new seal of each file is written beside it (``<file>.<16 hex digits>.rotate.tmp``) and flushed to the disk.
 3. ``salt.next`` goes into the key folder, flushed: the new salt, a check value of the new passphrase, and the keys of the
    old one, sealed with the new ones. From here on the new passphrase opens every file, old or new.
-4. Each file is replaced. The folders are flushed.
-5. The new salt takes the place of ``salt``, and ``salt.next`` goes.
+4. The list of the sealed files takes the new bytes beside the old ones (:mod:`mind_mem.sealed_list`). Each file is
+   replaced. The folders are flushed.
+5. The new salt takes the place of ``salt``, the list keeps the new bytes only, and ``salt.next`` goes.
 
 A stop before step 3 leaves the workspace as it was. A stop after it leaves files under both passphrases. The next start
 with the new passphrase carries the rotation to its end (:func:`end_a_stopped_one`); the old passphrase opens the files
@@ -48,7 +49,8 @@ _log = get_logger("key_rotation")
 
 PENDING = "salt.next"
 _LABEL = b"mind-mem pending rotation"
-_TEMP = re.compile(r".+\.[0-9a-f]{16}\.rotate\.tmp")
+#: The temporary file of a rotation, and the one of a write that stopped before its replace: that write was not answered.
+_TEMP = re.compile(r".+\.[0-9a-f]{16}\.rotate\.tmp|\.enc-[a-z0-9_]{8}\.tmp")
 #: How long a start waits for the writers before it leaves the end of a stopped rotation to the next start.
 START_WAIT = 5.0
 
@@ -166,13 +168,16 @@ def _unique(paths: Iterable[str]) -> list[str]:
 
 def _stage(manager: EncryptionManager, path: str, pending: Pending) -> tuple[bytes, str] | None:
     """Write the new seal of *path* beside it: the bytes that it was made from and the new file. None when nothing is to do."""
-    from .encryption import _open_with, _seal_with, has_magic
+    from .encryption import _form_with, _seal_with, has_magic
 
     with open_bytes(path) as handle:
         data = handle.read()
-    if _open_with(pending.new, data) is not None:
+    plain, bound = manager._open(data) if has_magic(data) else (data, None)
+    if (why := manager._files.problem(path, data, bound)) is not None:
+        raise ValueError(f"{why}: a new seal would make it look like yours")
+    if _form_with(pending.new[0], data) is not None:
         return None  # it was replaced before the stop
-    plain = manager.decrypt(data) if has_magic(data) else data
+    name = bound or manager._files.name(path)  # a copy in a snapshot keeps the path of its file
     fresh = f"{path}.{secrets.token_hex(8)}.rotate.tmp"
     mode = os.stat(path).st_mode & 0o777
     try:
@@ -180,7 +185,7 @@ def _stage(manager: EncryptionManager, path: str, pending: Pending) -> tuple[byt
         with os.fdopen(os.open(fresh, flags, mode), "wb") as handle:
             if hasattr(os, "fchmod"):
                 os.fchmod(handle.fileno(), mode)  # the mode of the file that it replaces, whatever the umask is
-            handle.write(_seal_with(pending.new, plain))
+            handle.write(_seal_with(pending.new, plain, name))
             handle.flush()
             os.fsync(handle.fileno())
     except BaseException:
@@ -212,6 +217,13 @@ def _stage_all(manager: EncryptionManager, paths: list[str], pending: Pending) -
     return staged
 
 
+def _digest_of(path: str) -> str:
+    from .sealed_list import digest
+
+    with open_bytes(path) as handle:
+        return digest(handle.read())
+
+
 def _earlier_stop(keys_dir: str) -> str:
     """What to do when a rotation of an earlier version stopped here: it kept no trace of its new salt."""
     try:
@@ -240,6 +252,7 @@ def _replace_all(manager: EncryptionManager, staged: dict[str, tuple[bytes, str]
                 if again is None:
                     continue
                 fresh = again[1]
+                manager._files.expect({path: _digest_of(fresh)})
             try:
                 replace_file(fresh, path)
             except BaseException:
@@ -249,13 +262,19 @@ def _replace_all(manager: EncryptionManager, staged: dict[str, tuple[bytes, str]
         _fsync_dir(folder)  # each new file is on the disk before the new salt is
 
 
-def _finish(manager: EncryptionManager, pending: Pending, staged: dict[str, tuple[bytes, str]]) -> None:
+def _finish(manager: EncryptionManager, passphrase: str, pending: Pending, staged: dict[str, tuple[bytes, str]]) -> None:
     """Steps 4 and 5. ``salt.next`` is on the disk."""
     from .encryption import _fsync_dir, _write_key_material
 
     keys_dir = manager._keys_dir
+    if manager._pair != pending.new:
+        manager._others = [pending.new]  # the list opens under both passphrases until the new salt is there
+    manager._files.expect({path: _digest_of(fresh) for path, (_data, fresh) in staged.items()})
     _replace_all(manager, staged, pending)
     _write_key_material(os.path.join(keys_dir, "salt"), pending.salt)
+    manager._others = []
+    manager._take_keys(passphrase, pending.salt, pending.new)
+    manager._files.settle()  # and from here under the new one only
     for name in ("salt.previous", PENDING):  # the first one: a rotation of an earlier version that stopped
         with contextlib.suppress(FileNotFoundError):
             os.remove(os.path.join(keys_dir, name))
@@ -327,20 +346,20 @@ def rotate(manager: EncryptionManager, new_passphrase: str, file_paths: list[str
         try:
             if there is None:
                 _write_key_material(next_path, _pending_bytes(pending))
-            _finish(manager, pending, staged)
+            _finish(manager, new_passphrase, pending, staged)
         except BaseException as exc:
             _drop(fresh for _data, fresh in staged.values())
-            if there is None and _all_old(staged, pending) and _salt_of(keys_dir) == manager._salt:
+            if there is None and _all_old(staged, pending) and _salt_of(keys_dir) not in (pending.salt, None):
                 _drop([next_path])  # nothing was changed: the workspace is as it was
+                manager._others = []
                 raise
-            manager._others = [pending.new]
+            manager._others = [pending.new, pending.old]
             if not isinstance(exc, Exception):
                 raise
             raise RotationStopped(
                 "key rotation stopped part way. No file is lost: open the workspace with the new passphrase, which ends the "
                 f"rotation, or run it again with the same new passphrase ({type(exc).__name__}: {exc})"
             ) from exc
-        manager._take_keys(new_passphrase, pending.salt, pending.new)
     _log.info("key_rotation_complete", files=len(staged))
     metrics.inc("key_rotations")
     return len(staged)
@@ -383,11 +402,9 @@ def end_a_stopped_one(manager: EncryptionManager) -> None:
             files, _outside = _files_to_seal(manager, None)
             staged = _stage_all(manager, [*files, *pending.outside], pending)
             try:
-                _finish(manager, pending, staged)
+                _finish(manager, manager._passphrase, pending, staged)
             finally:
                 _drop(fresh for _data, fresh in staged.values())
-        manager._take_keys(manager._passphrase, pending.salt, pending.new)
-        manager._others = []
         _log.info("stopped_key_rotation_ended", files=len(staged))
     except (OSError, RuntimeError) as exc:  # it reads and writes with both keys until a start can end it
         _log.warning("stopped_key_rotation_not_ended", reason=f"{type(exc).__name__}: {exc}")

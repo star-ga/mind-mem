@@ -294,6 +294,7 @@ COUNTS: dict[str, int] = {
     "sub:mm resume": 3,
     "sub:mm resume-on-start": 3,
     "sub:mm review": 3,
+    "sub:mm seal": 1,
     "sub:mm send": 4,
     "sub:mm sign-model": 0,
     "sub:mm skill analyze": 1,

@@ -4505,9 +4505,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     from mind_mem.record_integrity import add_integrity_parser
     from mind_mem.review_cli import add_review_parser
+    from mind_mem.seal_cli import add_seal_parser
     from mind_mem.wal_resolve import add_mm_commands  # wal-replay, wal-status, wal-resolve, apply-undo
 
-    for _register in (add_review_parser, add_integrity_parser, add_mm_commands):
+    for _register in (add_review_parser, add_seal_parser, add_integrity_parser, add_mm_commands):
         _register(sub)
 
     # status
@@ -5850,9 +5851,9 @@ def _run_auto_update_hook(args: argparse.Namespace) -> None:
 
 #: Verbs that do not start the workspace store at the door: they serve no workspace content (client detection and
 #: removal, the list of the user's workspaces, models, MIC files, the release channel), or they are a server (each
-#: request starts the store at its own door).
+#: request starts the store at its own door), or they start it in their own way (``seal``, also when its list is gone).
 _NO_STORE_VERBS: Final = frozenset(
-    {"uninstall-all", "install-model", "detect", "self-update", "trust"}
+    {"uninstall-all", "install-model", "detect", "self-update", "trust", "seal"}
     | {"audit-model", "sign-model", "verify-model", "mic", "serve", "http-serve"}
 )
 

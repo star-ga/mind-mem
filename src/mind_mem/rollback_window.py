@@ -86,15 +86,18 @@ def unsealed(ws: str, paths: Iterable[str]) -> Iterator[None]:
     em = _encryption_of(ws)
     marks = {p: _mark(ws, p) for p in paths} if em is not None else {}
     sealed = [p for p, mark in marks.items() if os.path.isfile(p) and (em.is_encrypted(p) or os.path.exists(mark))]
+    for path in marks if em is not None else ():
+        if os.path.isfile(path):
+            em.decrypt_file(path)  # refuses a sealed file that somebody replaced, before the first change
     try:
         for path in sealed:
             os.makedirs(os.path.dirname(marks[path]), exist_ok=True)
             open(marks[path], "w", encoding="utf-8").close()
-            em.decrypt_file_in_place(path)  # its lock is the window's: encryption takes it through the held-aware file_lock
+            em.decrypt_file_in_place(path, window=True)  # its lock is the window's: encryption takes it through the held-aware file_lock
         yield
     finally:
         for path in sealed:
-            if os.path.isfile(path):
-                em.encrypt_file(path)
+            if not os.path.isfile(path) or em.encrypt_file(path) == "empty":
+                em._files.forget(path)  # the undo removed it, or left nothing to seal
             if os.path.exists(marks[path]):
                 os.remove(marks[path])

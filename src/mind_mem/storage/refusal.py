@@ -26,6 +26,7 @@ CAUSES: tuple[str, ...] = (
     "start_failed",
     "decrypt_failed",
     "keys_changed",
+    "sealed_files_changed",
 )
 REFUSAL_CODE = "encrypted_store_refused"
 #: The configuration fields that a refusal can name.
@@ -66,7 +67,7 @@ def config_refused(workspace: str, field: str, message: str) -> StoreConfigRefus
 def cause_of_start(exc: BaseException) -> str:
     """The cause code of an exception raised while the encrypted store starts."""
     said = getattr(exc, "cause", None)
-    if said in ("salt_missing", "data_key_missing", "data_key_unusable", "workspace_unreadable"):
+    if said in ("salt_missing", "data_key_missing", "data_key_unusable", "workspace_unreadable", "sealed_files_changed"):
         return str(said)
     if isinstance(exc, OSError):
         return "key_dir_unwritable"

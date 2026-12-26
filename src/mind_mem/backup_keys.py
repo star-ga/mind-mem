@@ -34,6 +34,7 @@ __all__ = [
     "closed_members",
     "holds_keys",
     "key_files",
+    "list_restored",
     "manifest_of",
     "names_of",
     "not_held",
@@ -171,18 +172,17 @@ class Opener:
             self.unusable.append(why)
 
     def _opens_in(self, folder: str, data: bytes) -> bool:
-        from .encryption import _MAC_SIZE, _MAGIC, _MAGIC_KMS, _NONCE_SIZE
+        from .encryption import _MAC_SIZE, _MAGIC, _MAGIC_KMS, _NONCE_SIZE, _form_with
 
         if data[: len(_MAGIC_KMS)] == _MAGIC_KMS:
             return self._service_opens(folder, data)
         if len(data) < len(_MAGIC) + _NONCE_SIZE + _MAC_SIZE:
             return False
-        body, mac = memoryview(data)[len(_MAGIC) : -_MAC_SIZE], data[-_MAC_SIZE:]
         for name in ("salt", "salt.previous"):  # the second one while a rotation stands between two files
             key = self._mac_key(folder, name)
-            if key is not None and hmac.compare_digest(mac, hmac.new(key, body, hashlib.sha256).digest()):
+            if key is not None and _form_with(key, data) is not None:
                 return True
-        return any(hmac.compare_digest(mac, hmac.new(key, body, hashlib.sha256).digest()) for key in self._rotation_keys(folder))
+        return any(_form_with(key, data) is not None for key in self._rotation_keys(folder))
 
     def _rotation_keys(self, folder: str) -> tuple[bytes, ...]:
         """The MAC keys of both sides of a rotation that stopped in *folder*, when the passphrase is its new one."""
@@ -224,6 +224,14 @@ def passphrase() -> str:
     from .block_store_encrypted import _passphrase as at_hand
 
     return at_hand() or ""
+
+
+def list_restored(ws: str, written: list[str]) -> None:
+    """At the end of a restore into *ws*: the list of its sealed files takes the files *written* (:mod:`mind_mem.sealed_list`)."""
+    from .encryption import EncryptionManager
+
+    if (word := passphrase()) and os.path.isfile(os.path.join(ws, KEYS_DIR, "salt")):
+        EncryptionManager(ws, word)._files.take(written)
 
 
 def why_closed(why: str) -> str:

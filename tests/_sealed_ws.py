@@ -29,6 +29,7 @@ __all__ = [
     "other_keys",
     "read",
     "repack",
+    "sealed_again",
     "text",
     "tree",
 ]
@@ -71,6 +72,14 @@ def extra(archive: str, out: Path, *more: tuple[str, bytes]) -> str:
             info.size = len(data)
             dst.addfile(info, io.BytesIO(data))
     return str(out)
+
+
+def sealed_again(ws: Path, rel: str, data: bytes) -> None:
+    """Put *data* in the place of the sealed file *rel* as its owner does: open it, write it, seal it."""
+    manager = EncryptionManager(str(ws), GOOD)
+    manager.decrypt_file_in_place(str(ws / rel))
+    (ws / rel).write_bytes(data)
+    manager.encrypt_file(str(ws / rel))
 
 
 def other_keys(ws: Path) -> None:

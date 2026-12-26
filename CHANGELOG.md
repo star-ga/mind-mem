@@ -6,6 +6,18 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- A sealed file that is replaced by plain text, by an older sealed copy or by another
+  sealed file, or that is deleted, is a refusal at the next read, with the cause
+  `sealed_files_changed`. The store took each of them, and after a plain text the next
+  write went to the disk in the clear. A list with a MAC (`.mind-mem-sealed/list`) holds
+  the digest of each sealed file and a counter, and a file that this version seals
+  carries its path under its MAC. A workspace of an older release opens as before, and
+  its list is made at the first start. A compiled page and a dream-cycle report that are
+  sealed stay sealed when they are written again. **Action:** update every program that
+  uses a sealed workspace together: 5.0.6 refuses a file that this version wrote, and
+  this version refuses one that 5.0.6 wrote after the list was made. When you change
+  sealed files by hand, run `mm seal accept` after it; `mm seal check` shows what
+  changed ([details](docs/configuration.md#a-sealed-file-that-somebody-else-changed)).
 - A file counts as sealed only when a key opens it. `encrypt_file` answered
   `encrypted: true` for a plain text that starts with the six letters of a sealed file,
   and for an empty file. The first one is an error now, and an empty file answers

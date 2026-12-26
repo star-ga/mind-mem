@@ -323,6 +323,7 @@ SHARED = {
     "recall_vector.py::save_local_index",
     "vector_sqlite_generation.py::_write_meta",
     "restore_files.py::write_file",
+    "restore_plan.py::RestorePlan._move_list",
     "restore_plan.py::RestorePlan.move_aside",  # the file that moves away can have a reader; its target is new
     "self_update.py::_write_state",
     "served_ledger.py::_write_head",

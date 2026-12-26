@@ -55,8 +55,9 @@ WALK_LIMIT = 1_000_000
 #: The files that make a key folder one that opens something, beside the salt: two other salts and the wrapped data key.
 _KEY_RECORDS = (_PREVIOUS, _NEXT, _DATA_KEY) = ("salt.previous", "salt.next", "tenant-default.dek")
 #: The folders of the root that hold nothing sealed under this workspace's keys: a forced restore puts files with their own
-#: keys into the first one, and the file system makes the second one. The key records are looked at by their names.
-_PASSED_OVER = (ASIDE_DIR, "lost+found", KEYS_DIR)
+#: keys into the first one, and the file system makes the second one. The key records are looked at by their
+#: names, and the last one holds a list.
+_PASSED_OVER = (ASIDE_DIR, "lost+found", KEYS_DIR, ".mind-mem-sealed")
 
 __all__ = [
     "WALK_LIMIT",

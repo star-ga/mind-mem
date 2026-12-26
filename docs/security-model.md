@@ -50,7 +50,9 @@ Be precise about these, because only one of them is authenticated encryption.
 **Default (`encrypted` backend).** An HMAC-SHA256 keystream with
 encrypt-then-MAC over block files. It is *not* an AEAD, and it is not AES.
 It is honest confidentiality plus integrity for a local file, and the name in
-the code says exactly that. The FTS5 / sqlite-vec recall index is not
+the code says exactly that. A list with a MAC says which sealed bytes belong to
+which path, so an exchanged or older sealed file refuses
+([what it covers and what not](configuration.md#a-sealed-file-that-somebody-else-changed)). The FTS5 / sqlite-vec recall index is not
 encrypted in either mode.
 
 **Opt-in envelope mode (AES-256-GCM).** Real AEAD, provided by `tenant_kms`.

@@ -48,18 +48,34 @@ from __future__ import annotations
 import hashlib
 import hmac
 import os
-import struct
 import tempfile
 from typing import TYPE_CHECKING, Literal
 
 from .file_share import open_bytes, replace_file
-from .key_guard import sealing
+from .key_guard import exclusive, sealing
 from .key_rotation import PENDING, end_a_stopped_one
 from .key_service import MasterKeyUnusable, workspace_mode
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .salt_file import OTHER_START_WAIT, SALT_SIZE, load_or_make
+from .sealed_list import SealedList, path_in
+from .sealed_list_whole import accept as accept_list
+from .sealed_list_whole import begin
 from .sealed_presence import refuse_if_data_key_lost
+from .sealed_record import (  # noqa: F401 - re-exported
+    _MAC_SIZE,
+    _MAGIC,
+    _MAX_PAYLOAD_BYTES,
+    _NONCE_SIZE,
+    _PATH_LABEL,
+    Form,
+    _form_with,
+    _open_record,
+    _open_with,
+    _seal_with,
+    _split_path,
+    _with_path,
+)
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .tenant_kms import MasterKey
@@ -70,18 +86,11 @@ _log = get_logger("encryption")
 _KDF_ITERATIONS = 600_000  # OWASP recommendation for PBKDF2-SHA256
 _SALT_SIZE = SALT_SIZE
 _KEY_SIZE = 32  # 256-bit key
-_NONCE_SIZE = 16
-_MAC_SIZE = 32  # HMAC-SHA256
 
-# Hard cap on a single encrypt/decrypt payload. The keystream XOR is a
-# pure-Python per-byte loop, so an unbounded input blocks the event loop /
-# exhausts memory (DoS). 256 MiB is far above any real memory block while
-# still bounding worst-case work. Override only with eyes open.
-_MAX_PAYLOAD_BYTES = 256 * 1024 * 1024
 
-# Envelope overhead on a ciphertext (MAGIC + NONCE + MAC), used to bound the
+# The most overhead on a ciphertext (MAGIC + NONCE + MAC + a path), used to bound the
 # on-disk ciphertext size against the plaintext cap.
-_ENVELOPE_SIZE = 6 + _NONCE_SIZE + _MAC_SIZE  # _MAGIC is 6 bytes
+_ENVELOPE_SIZE = 6 + _NONCE_SIZE + _MAC_SIZE + 2 + 0xFFFF  # _MAGIC is 6 bytes; the last two: the path that a record carries
 
 
 def _reject_oversized_file(path: str, max_bytes: int) -> None:
@@ -157,15 +166,15 @@ def _replace_corpus_file(path: str, data: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())  # on the disk before the list of the sealed files drops the bytes that were there
         replace_file(tmp_path, path)
     except BaseException:
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
         raise
+    _fsync_dir(os.path.dirname(path) or ".")
 
-
-# File header magic bytes
-_MAGIC = b"MMENC1"  # mind-mem encrypted v1
 
 # ---------------------------------------------------------------------------
 # Opt-in KMS envelope mode (v4.tenant_kms)
@@ -234,51 +243,10 @@ def _pbkdf2(passphrase: str, salt: bytes, iterations: int = _KDF_ITERATIONS) -> 
     )
 
 
-def _keystream(key: bytes, nonce: bytes, length: int) -> bytes:
-    """Generate a keystream using HMAC-SHA256 in counter mode.
-
-    Pure-Python counter-mode keystream with HMAC-SHA256 as the PRF (NOT
-    AES). Each block is HMAC(key, nonce || counter); blocks are concatenated
-    and truncated to ``length``.
-    """
-    stream = bytearray()
-    counter = 0
-    while len(stream) < length:
-        block_input = nonce + struct.pack(">Q", counter)
-        block = hmac.new(key, block_input, hashlib.sha256).digest()
-        stream.extend(block)
-        counter += 1
-    return bytes(stream[:length])
-
-
-def _xor_bytes(data: bytes, keystream: bytes) -> bytes:
-    """XOR two byte sequences."""
-    return bytes(a ^ b for a, b in zip(data, keystream))
-
-
 def _derive_pair(passphrase: str, salt: bytes) -> tuple[bytes, bytes]:
     """The key of the MAC and the key of the stream, of *passphrase* under *salt*."""
     key = _pbkdf2(passphrase, salt)
     return hmac.new(key, b"authenticate", hashlib.sha256).digest(), hmac.new(key, b"encrypt", hashlib.sha256).digest()
-
-
-def _seal_with(pair: tuple[bytes, bytes], plaintext: bytes) -> bytes:
-    """Seal *plaintext* with the keys *pair*: encrypt-then-MAC, the MAC covers the nonce and the ciphertext."""
-    if len(plaintext) > _MAX_PAYLOAD_BYTES:
-        raise ValueError(f"plaintext exceeds {_MAX_PAYLOAD_BYTES} byte encrypt cap")
-    nonce = os.urandom(_NONCE_SIZE)
-    ciphertext = _xor_bytes(plaintext, _keystream(pair[1], nonce, len(plaintext)))
-    return _MAGIC + nonce + ciphertext + hmac.new(pair[0], nonce + ciphertext, hashlib.sha256).digest()
-
-
-def _open_with(pair: tuple[bytes, bytes], data: bytes) -> bytes | None:
-    """What the sealed *data* holds, or ``None`` when its MAC is not one of the keys *pair* (compared in constant time)."""
-    if data[: len(_MAGIC)] != _MAGIC or len(data) < len(_MAGIC) + _NONCE_SIZE + _MAC_SIZE:
-        return None
-    nonce, ciphertext = data[len(_MAGIC) : len(_MAGIC) + _NONCE_SIZE], data[len(_MAGIC) + _NONCE_SIZE : -_MAC_SIZE]
-    if not hmac.compare_digest(data[-_MAC_SIZE:], hmac.new(pair[0], nonce + ciphertext, hashlib.sha256).digest()):
-        return None
-    return _xor_bytes(ciphertext, _keystream(pair[1], nonce, len(ciphertext)))
 
 
 class _KmsEnvelopeCipher:
@@ -305,17 +273,27 @@ class _KmsEnvelopeCipher:
 
         self._aead = AESGCM(dek)
 
-    def seal(self, plaintext: bytes) -> bytes:
+    def seal(self, plaintext: bytes, path: str | None = None) -> bytes:
         nonce = os.urandom(_KMS_NONCE_SIZE)
-        return _MAGIC_KMS + nonce + self._aead.encrypt(nonce, plaintext, _MAGIC_KMS)
+        if path is None:
+            return _MAGIC_KMS + nonce + self._aead.encrypt(nonce, plaintext, _MAGIC_KMS)
+        return _MAGIC_KMS + nonce + self._aead.encrypt(nonce, _with_path(path, plaintext), _MAGIC_KMS + _PATH_LABEL)
 
     def open(self, data: bytes) -> bytes:
+        return self.open_record(data)[0]
+
+    def open_record(self, data: bytes) -> tuple[bytes, str | None]:
+        """What the record *data* holds, and the path that it carries: the associated data tells the two forms apart."""
         body = data[len(_MAGIC_KMS) :]
         if len(body) < _KMS_NONCE_SIZE + _KMS_TAG_SIZE:
             raise ValueError("KMS envelope record too short")
         nonce, ct = body[:_KMS_NONCE_SIZE], body[_KMS_NONCE_SIZE:]
         try:
-            return bytes(self._aead.decrypt(nonce, ct, _MAGIC_KMS))
+            return bytes(self._aead.decrypt(nonce, ct, _MAGIC_KMS)), None
+        except Exception:  # the form with a path, or a record that does not open
+            _log.debug("kms_record_of_the_other_form")
+        try:
+            return _split_path(bytes(self._aead.decrypt(nonce, ct, _MAGIC_KMS + _PATH_LABEL)))
         except Exception as exc:
             # Surface as ValueError like every other failure in this module,
             # so callers keep one exception contract. InvalidTag carries no
@@ -429,12 +407,13 @@ class EncryptionManager:
     opening from the same manager.
     """
 
-    def __init__(self, workspace: str, passphrase: str) -> None:
+    def __init__(self, workspace: str, passphrase: str, *, accept: bool = False) -> None:
         """Initialize with workspace and passphrase.
 
         Args:
             workspace: Workspace root path.
             passphrase: User passphrase for key derivation.
+            accept: The caller takes the sealed files as they are (:meth:`accept_files`), so a list that is gone is no refusal.
 
         Raises:
             ValueError: If passphrase is too short (< 8 chars), or the salt file has the wrong length or is missing.
@@ -444,15 +423,19 @@ class EncryptionManager:
 
         self.workspace = os.path.realpath(workspace)
         self._keys_dir = os.path.join(self.workspace, ".mind-mem-keys")
+        self._minted = False
         self._salt = self._get_or_create_salt()
         self._take_keys(passphrase, self._salt, _derive_pair(passphrase, self._salt))
         #: The keys of the other side of a rotation that stopped: each file opens with these or with the keys above.
         self._others: list[tuple[bytes, bytes]] = []
+        self._files = SealedList(self)
         end_a_stopped_one(self)
 
         # Opt-in KMS envelope provider. ``None`` — the default, and the only value a stock install ever sees — leaves
         # every byte of the path below untouched.
         self._kms: _KmsEnvelopeCipher | None = _kms_envelope_cipher(self._keys_dir)
+        if not self._files.exists() and not accept:
+            begin(self._files, new_workspace=self._minted)
 
     def _take_keys(self, passphrase: str, salt: bytes, pair: tuple[bytes, bytes]) -> None:
         self._passphrase, self._salt = passphrase, salt
@@ -464,9 +447,13 @@ class EncryptionManager:
 
     def _get_or_create_salt(self) -> bytes:
         """The workspace salt; a new one only when none exists and nothing in the workspace is sealed (see :mod:`mind_mem.salt_file`)."""
-        return load_or_make(self.workspace, self._keys_dir)
 
-    def encrypt(self, plaintext: bytes) -> bytes:
+        def made() -> None:
+            self._minted = True
+
+        return load_or_make(self.workspace, self._keys_dir, made)
+
+    def encrypt(self, plaintext: bytes, path: str | None = None) -> bytes:
         """Encrypt data.
 
         Format: MAGIC(6) + NONCE(16) + CIPHERTEXT(N) + MAC(32) — an
@@ -477,6 +464,7 @@ class EncryptionManager:
 
         Args:
             plaintext: Data to encrypt.
+            path: The path of the file that it is for, in the spelling of the list (see :meth:`record_for`).
 
         Returns:
             Encrypted bytes with nonce and MAC.
@@ -484,8 +472,8 @@ class EncryptionManager:
         if len(plaintext) > _MAX_PAYLOAD_BYTES:
             raise ValueError(f"plaintext exceeds {_MAX_PAYLOAD_BYTES} byte encrypt cap")
         if self._kms is not None:
-            return self._kms.seal(plaintext)
-        return _seal_with(self._pair, plaintext)
+            return self._kms.seal(plaintext, path)
+        return _seal_with(self._pair, plaintext, path)
 
     def _previous_keys(self) -> "tuple[bytes, bytes] | None":
         """(mac_key, enc_key) from the retained rotation salt, or None.
@@ -504,7 +492,7 @@ class EncryptionManager:
         return _derive_pair(self._passphrase, salt) if len(salt) == _SALT_SIZE else None
 
     def decrypt(self, data: bytes) -> bytes:
-        """Decrypt data.
+        """Decrypt data. What the sealed bytes of a file stand for in the workspace is asked by :meth:`decrypt_file`.
 
         Args:
             data: Encrypted bytes (MAGIC + NONCE + CIPHERTEXT + MAC).
@@ -515,11 +503,15 @@ class EncryptionManager:
         Raises:
             ValueError: If data is malformed or MAC verification fails.
         """
+        return self._open(data)[0]
+
+    def _open(self, data: bytes) -> tuple[bytes, str | None]:
+        """What the sealed *data* holds, and the path that it carries under its MAC (see :meth:`decrypt`)."""
         # Route on the header FIRST. A KMS envelope record is shorter than the
         # legacy minimum (34 bytes vs 54 for an empty payload), so the legacy
         # length guard below would reject a perfectly valid one as "too short".
         if data[: len(_MAGIC_KMS)] == _MAGIC_KMS:
-            if len(data) > _MAX_PAYLOAD_BYTES + _KMS_RECORD_OVERHEAD:
+            if len(data) > _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE:
                 raise ValueError(f"ciphertext exceeds {_MAX_PAYLOAD_BYTES} byte decrypt cap")
             if self._kms is None:
                 raise ValueError(
@@ -527,26 +519,26 @@ class EncryptionManager:
                     f"available here: set {_KMS_MASTER_ENV}, enable v4.tenant_kms in "
                     "mind-mem.json, and install 'cryptography'. Refusing to guess a key."
                 )
-            return self._kms.open(data)
+            return self._kms.open_record(data)
 
         min_len = len(_MAGIC) + _NONCE_SIZE + _MAC_SIZE
         if len(data) < min_len:
             raise ValueError("Encrypted data too short")
-        if len(data) > _MAX_PAYLOAD_BYTES + min_len:
+        if len(data) > _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE:
             raise ValueError(f"ciphertext exceeds {_MAX_PAYLOAD_BYTES} byte decrypt cap")
 
         if data[: len(_MAGIC)] != _MAGIC:
             raise ValueError("Invalid encryption header (not mind-mem encrypted)")
 
         for pair in (self._pair, *self._others):
-            if (opened := _open_with(pair, data)) is not None:
+            if (opened := _open_record(pair, data)) is not None:
                 return opened
         # Before declaring tampering, try the retained previous key. It exists only while a rotation of an earlier version
         # is in flight (or crashed partway), and it is exactly the case where a file legitimately carries the OLD key while
         # `salt` already names the new one. Reporting "data may be tampered" for a half-finished rotation sends the operator
         # hunting an attacker instead of re-running the rotation.
         previous = self._previous_keys()
-        if previous is not None and (opened := _open_with(previous, data)) is not None:
+        if previous is not None and (opened := _open_record(previous, data)) is not None:
             return opened
         if os.path.exists(os.path.join(self._keys_dir, PENDING)):
             raise ValueError(
@@ -555,13 +547,45 @@ class EncryptionManager:
             )
         raise ValueError("MAC verification failed — data may be tampered")
 
-    def opens(self, data: bytes) -> bool:
-        """True when *data* is a record that the keys at hand open. Six letters at its start do not make it one."""
+    def form_of(self, data: bytes) -> Form | None:
+        """The form of the record *data*, or ``None`` when no key at hand opens it. Six letters at its start do not make a record."""
+        if data[: len(_MAGIC)] == _MAGIC:
+            previous = self._previous_keys()
+            pairs = (self._pair, *self._others, *(() if previous is None else (previous,)))
+            return next((form for pair in pairs if (form := _form_with(pair[0], data)) is not None), None)
         try:
-            self.decrypt(data)
+            return "plain" if self._open(data)[1] is None else "with its path"
         except ValueError:
-            return False
-        return True
+            return None
+
+    def bound_path(self, data: bytes) -> str | None:
+        """The path that the sealed *data* carries. Raises ``ValueError`` when it does not open."""
+        return self._open(data)[1] if self.form_of(data) != "plain" else None
+
+    def record_for(self, path: str, plaintext: bytes) -> bytes:
+        """The sealed bytes of *plaintext* for the file *path*: with the path under the MAC when the list names such files."""
+        return self.encrypt(plaintext, self._files.name(path))
+
+    def put(self, path: str, record: bytes, now: bytes) -> None:
+        """Replace the file *path*, which holds *now*, by *record* (:meth:`record_for`), and list it. The caller holds its lock."""
+        with self._files.landing(path, now, record):
+            _replace_corpus_file(path, record)
+
+    def rebind(self, path: str) -> bool:
+        """Seal the file *path* again when its record carries another path: the owner renamed it. False when nothing was to do."""
+        with FileLock(path):
+            with open_bytes(path) as handle:
+                data = handle.read()
+            name = path_in(self.workspace, path)
+            if name is None or self.form_of(data) != "with its path" or self.bound_path(data) == name:
+                return False
+            _replace_corpus_file(path, self.record_for(path, self.decrypt(data)))
+            return True
+
+    def accept_files(self) -> dict[str, list[str]]:
+        """Take the sealed files of the workspace as they are now, on the word of its owner (:func:`mind_mem.sealed_list_whole.accept`)."""
+        with exclusive(self.workspace, [self._keys_dir]):
+            return accept_list(self._files)
 
     def encrypt_file(self, file_path: str) -> Literal["sealed", "was sealed", "empty"]:
         """Encrypt the file *file_path* in place (temp file and ``os.replace`` under its lock: a crash leaves either version).
@@ -575,7 +599,7 @@ class EncryptionManager:
         resolved = os.path.realpath(file_path)
         with sealing(self, resolved):  # held-aware: inside an undo window that holds this lock it does not wait for it
             _reject_oversized_file(resolved, _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE)
-            with open(resolved, "rb") as f:
+            with open_bytes(resolved) as f:
                 plaintext = f.read()
 
             # Nothing to do for empty files. Encrypting an empty
@@ -587,43 +611,43 @@ class EncryptionManager:
                 return "empty"
 
             # Already encrypted, in EITHER record format: only when it opens. The header alone proves nothing.
-            if has_magic(plaintext):
-                if self.opens(plaintext):
-                    return "was sealed"
+            is_sealed = has_magic(plaintext)
+            if is_sealed and self.form_of(plaintext) is None:
                 raise ValueError(
                     f"{os.path.basename(resolved)!r} starts as a sealed file and no key at hand opens it: it is a damaged sealed file, "
                     "one of another key, or a plain text that starts with these letters. Nothing was written"
                 )
-
-            _replace_corpus_file(resolved, self.encrypt(plaintext))
+            self._files.refuse_a_change(resolved, plaintext, self.bound_path(plaintext) if is_sealed else None)
+            if is_sealed:
+                return "was sealed"
+            self.put(resolved, self.record_for(resolved, plaintext), plaintext)
 
         _log.info("file_encrypted", path=file_path)
         metrics.inc("files_encrypted")
         return "sealed"
 
     def decrypt_file(self, file_path: str) -> bytes:
-        """Return the plaintext of the file *file_path* without modifying it."""
+        """Return the plaintext of the file *file_path* without modifying it.
+
+        Raises:
+            ValueError: it does not open.
+            StoreRefused: it opens, or is plain, and is not what the list of the sealed files says (``sealed_files_changed``).
+        """
         _reject_oversized_file(file_path, _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE)
-        with open_bytes(file_path) as f:
-            data = f.read()
+        return self._files.read(file_path, lambda data: self._open(data) if has_magic(data) else (data, None))
 
-        if not has_magic(data):
-            return data  # Not encrypted, return as-is
+    def decrypt_file_in_place(self, file_path: str, *, window: bool = False) -> None:
+        """Decrypt the file *file_path* in place (temp file and ``os.replace`` under its lock).
 
-        return self.decrypt(data)
-
-    def decrypt_file_in_place(self, file_path: str) -> None:
-        """Decrypt the file *file_path* in place (temp file and ``os.replace`` under its lock)."""
+        With *window* a writer seals it again soon, and the list says that it is open; else it leaves the list for good.
+        """
         resolved = os.path.realpath(file_path)
         with sealing(self, resolved):
-            _reject_oversized_file(resolved, _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE)
-            with open(resolved, "rb") as f:
-                data = f.read()
-
-            if not has_magic(data):
-                return  # Not encrypted
-
-            _replace_corpus_file(resolved, self.decrypt(data))
+            plaintext = self.decrypt_file(resolved)
+            if not self.is_encrypted(resolved):
+                return
+            with self._files.opening(resolved, window=window):
+                _replace_corpus_file(resolved, plaintext)
 
         _log.info("file_decrypted", path=file_path)
         metrics.inc("files_decrypted")

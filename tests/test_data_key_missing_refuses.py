@@ -35,7 +35,7 @@ def test_a_start_refuses_and_makes_nothing(ws: Path) -> None:  # noqa: F811
     with pytest.raises(DataKeyMissing) as said:
         EncryptionManager(str(ws), GOOD)
     message = str(said.value)
-    assert _KMS_DEK_FILE in message and SEALED[0] in message.replace(os.sep, "/") and "mind-mem-backup restore" in message
+    assert _KMS_DEK_FILE in message and any(rel in message.replace(os.sep, "/") for rel in SEALED) and "mind-mem-backup restore" in message
     assert cause_of_start(said.value) == "data_key_missing" and tree(ws) == before
 
 
@@ -98,7 +98,8 @@ def test_a_workspace_with_a_data_key_is_not_sealed_with_the_passphrase(ws: Path,
     assert said.value.cause == "data_key_unusable" and (ws / PLAIN).read_bytes() == text(PLAIN, "first")
     (ws / "decisions" / "OTHER.md").write_bytes(text(PLAIN, "other"))
     got = encrypt_workspace(str(ws))
-    assert got["encrypted"] == 0 and got["failed"] == 1 and (ws / "decisions" / "OTHER.md").read_bytes() == text(PLAIN, "other")
+    assert got["encrypted"] == 0 and got["failed"] == 1 + len(SEALED), "a file that cannot be opened here is not called sealed"
+    assert (ws / "decisions" / "OTHER.md").read_bytes() == text(PLAIN, "other")
 
 
 def test_a_workspace_that_left_the_mode_seals_with_the_passphrase(ws: Path, monkeypatch) -> None:  # noqa: F811

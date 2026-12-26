@@ -33,5 +33,15 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "passphrase rotation: the second salts of the key folder, after the new salt is on the disk"
+ },
+ "src/mind_mem/restore_plan.py::RestorePlan._move_list::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "restore with --force: the list of the sealed files goes aside with the files and their keys"
+ },
+ "src/mind_mem/sealed_text.py::write_text::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a compiled page (its caller holds the admission) or a dream-cycle report, over a file that is plain; a sealed one is sealed again"
  }
 }

@@ -40,7 +40,7 @@ from __future__ import annotations
 
 import copy
 import os
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import Any, Iterator, Optional, cast
 
 from .admission import require_admission, require_delete_admission, require_restore_admission
@@ -131,6 +131,7 @@ class EncryptedBlockStore(InnerCreateMixin):
             if active_only:
                 parsed = get_active(parsed)
             blocks.extend(parsed)
+        self._em._files.refuse_if_gone(self._workspace)
         return blocks
 
     def get_by_id(self, block_id: str) -> Optional[dict[str, Any]]:
@@ -139,6 +140,7 @@ class EncryptedBlockStore(InnerCreateMixin):
             result = get_by_id(parsed, block_id)
             if result:
                 return result
+        self._em._files.refuse_if_gone(self._workspace)  # "not found" is no answer while a sealed file is gone
         return None
 
     def search(self, query: str, *, limit: int = 10) -> list[dict[str, Any]]:
@@ -257,7 +259,9 @@ class EncryptedBlockStore(InnerCreateMixin):
             UngatedRestoreError: No RESTORE admission is open.
         """
         require_restore_admission(snap_dir if snap_dir is not None else str(snap_id))
-        self._inner.restore(snap_dir, snap_id=snap_id)
+        where = getattr(self._inner, "_snapshot_dir", lambda given, _id: given)(snap_dir, snap_id)
+        with self._em._files.restoring(self._workspace, where):  # the list takes the bytes that came from the snapshot
+            self._inner.restore(snap_dir, snap_id=snap_id)
 
     def diff(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> list[str]:
         """Per-file diff vs. a snapshot — a SHA-256 compare of raw bytes.
@@ -343,18 +347,21 @@ class EncryptedBlockStore(InnerCreateMixin):
 
         with window(self._em, target):  # no restore and no rotation changes the keys between the unseal and the seal
             had_content = os.path.isfile(target) and os.path.getsize(target) > 0
-            was_sealed = had_content and self._em.is_encrypted(target)
+            is_sealed = had_content and self._em.is_encrypted(target)
+            # Plain and open on the list: a write stopped here, and this one seals the file again. Plain and only on the
+            # list: somebody replaced the sealed file, and the read below refuses.
+            was_sealed = is_sealed or self._em._files.is_open(target)
+            with suppress(FileNotFoundError):
+                self._em.decrypt_file(target)
             # Short-circuits: the corpus probe only runs on the create path.
             seal_after = was_sealed or (not had_content and self._corpus_is_sealed())
-            if was_sealed:
-                self._em.decrypt_file_in_place(target)
+            if is_sealed:
+                self._em.decrypt_file_in_place(target, window=True)
             try:
                 yield
             finally:
-                if seal_after and os.path.isfile(target):
-                    # encrypt_file is a no-op on an already-sealed or
-                    # zero-length file, so this is safe to call blind.
-                    self._em.encrypt_file(target)
+                if seal_after and (not os.path.isfile(target) or self._em.encrypt_file(target) == "empty"):
+                    self._em._files.forget(target)  # nothing is left to seal
 
     def _corpus_is_sealed(self) -> bool:
         """True when any block file the inner store manages is ciphertext.
@@ -389,11 +396,10 @@ class EncryptedBlockStore(InnerCreateMixin):
             # I/O) propagates: a file we cannot read is not a file with
             # nothing in it.
             return []
-        if not has_magic(head):
-            return parse_file(fpath)
-
         try:
-            plaintext = self._em.decrypt_file(fpath)
+            plaintext = self._em.decrypt_file(fpath)  # and refuses a file that is not what the list of the sealed files says
+            if not has_magic(head):
+                return parse_file(fpath)
         except (OSError, ValueError) as exc:
             # Never report an unreadable file as an empty one. A wrong or
             # rotated passphrase fails the MAC check here; swallowing it

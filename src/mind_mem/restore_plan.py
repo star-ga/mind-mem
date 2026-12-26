@@ -26,6 +26,7 @@ from .file_share import open_bytes, replace_file
 from .key_guard import FILE_WAIT
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .sealed_list import LIST
 from .sealed_set import KEYS_DIR
 from .storage.corpus_files import has_seal
 
@@ -88,7 +89,15 @@ class RestorePlan:
             self._save_present_keys()
             written = {self._as_here(m.name) for m in self.members.write if m.isfile() and not self.skips(m.name)}
             self._move_files(written if force else set())
+            self._move_list()
         self._install()
+
+    def _move_list(self) -> None:
+        """The list of the sealed files goes aside with them: it opens with their keys, and the files of the archive get a new one."""
+        here, there = os.path.join(self.workspace, LIST), os.path.join(self.aside_folder(), LIST)
+        if os.path.isfile(here):
+            os.makedirs(os.path.dirname(there), mode=0o700, exist_ok=True)
+            replace_file(here, there)
 
     def _save_present_keys(self) -> None:
         from .encryption import _write_key_material
