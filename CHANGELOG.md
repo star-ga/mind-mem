@@ -128,6 +128,8 @@ All notable changes to MIND-Mem are documented in this file.
   serve (`tests/test_active_only_index_legs.py`).
 - The anticipation cache answered a larger limit from a bundle that a smaller limit had cut
   (`tests/test_anticipation_cache_limit.py`).
+- The cap of 50 co-occurrence partners kept an arbitrary set. It keeps the partners seen last, newest
+  first (`tests/test_cooccurrence_partner_order.py`).
 
 ## [5.0.6] - 2026-12-25
 
