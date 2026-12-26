@@ -26,6 +26,7 @@ from datetime import datetime, timezone
 from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
+from .proposal_fingerprint import proposal_digest
 from .storage.corpus_files import start_reader
 
 __all__ = [
@@ -70,6 +71,7 @@ class ReviewItem:
     ops: tuple[Mapping[str, Any], ...] = ()
     op_summary: tuple[str, ...] = ()
     validation_errors: tuple[str, ...] = ()
+    digest: str = ""
 
     @property
     def applicable(self) -> bool:
@@ -100,6 +102,7 @@ class ReviewItem:
             "created": self.created,
             "rollback": self.rollback,
             "fingerprint": self.fingerprint,
+            "digest": self.digest,
             "evidence": list(self.evidence),
             "files_touched": list(self.files_touched),
             "sources": list(self.sources),
@@ -263,6 +266,7 @@ def _build(block: Mapping[str, Any], source_file: str) -> ReviewItem:
         ops=ops,
         op_summary=tuple(_summarise(op) for op in ops),
         validation_errors=tuple(validate_proposal(dict(block))),
+        digest=proposal_digest(block),
     )
 
 

@@ -27,6 +27,7 @@ from __future__ import annotations
 from typing import Any, Sequence
 
 from .codepoint_sanitize import sanitize_codepoints
+from .proposal_fingerprint import LEGACY_NOTE, is_legacy
 from .review_batch import BatchReport
 from .review_evidence import EvidencePanel
 from .review_preview import PreviewResult
@@ -79,6 +80,9 @@ def render_detail(item: ReviewItem, preview: PreviewResult, panel: EvidencePanel
     ]
     lines.extend(f"  - {_line(entry)}" for entry in item.evidence or ("(none)",))
     lines.append(f"Rollback: {_line(item.rollback) or '(none)'}")
+    lines.append(f"Digest: {_line(item.digest)}   (approve this text only: --approve {_line(item.proposal_id)}@{_line(item.digest)})")
+    if is_legacy(item.fingerprint):
+        lines.append(f"  note: {LEGACY_NOTE}")
     lines.append("Ops:")
     lines.extend(f"  - {_line(entry)}" for entry in item.op_summary or ("(none)",))
     lines.extend(["", "Target block:"])

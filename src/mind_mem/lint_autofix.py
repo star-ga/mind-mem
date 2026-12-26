@@ -42,6 +42,7 @@ from .lint import (
 )
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .proposal_fingerprint import staged_already
 from .proposal_sink import stage_proposal_block
 from .sealed_text import text_of
 
@@ -206,7 +207,7 @@ def lint_autofix(workspace: str, finding_id: str, *, now: datetime | None = None
         proposal_id = _next_proposal_id(existing, date_compact)
         proposal = build_proposal(match, proposal_id)
         fingerprint = str(proposal["Fingerprint"])
-        if f"Fingerprint: {fingerprint}" in existing:
+        if staged_already(existing, proposal):
             raise LintAutofixError(f"an identical repair is already staged (fingerprint {fingerprint})")
         stage_proposal_block(proposal_path, render_proposal_block(proposal))
 

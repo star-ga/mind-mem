@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
 import time
 from datetime import datetime, timezone
@@ -30,6 +31,8 @@ from .review_session import read_keys, review_session
 
 __all__ = ["add_review_parser", "cmd_review"]
 
+#: A whole digest of :func:`~mind_mem.proposal_fingerprint.proposal_digest`.
+_DIGEST_RE = re.compile(r"[0-9a-f]{32}")
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
@@ -53,7 +56,8 @@ def add_review_parser(subparsers: Any) -> argparse.ArgumentParser:
         "--approve",
         metavar="IDS",
         default="",
-        help="Comma-separated proposal ids to approve. Each is named explicitly.",
+        help="Comma-separated proposal ids to approve. Each is named explicitly. ID@DIGEST, with the Digest line of --show, "
+        "refuses a proposal that changed after it was shown.",
     )
     parser.add_argument("--reject", metavar="IDS", default="", help="Comma-separated proposal ids to reject.")
     parser.add_argument("--reason", default="", help="Rationale for --reject (required, >= 8 characters).")
@@ -157,9 +161,17 @@ def _batch(workspace: str, args: argparse.Namespace, *, now_iso: str, started: f
 
 def _decisions_from_flags(args: argparse.Namespace) -> tuple[ReviewDecision, ...]:
     """Build decisions from ``--approve`` / ``--reject``. Origin: cli-flag."""
-    approvals = tuple(ReviewDecision(pid, "approve", origin="cli-flag") for pid in _split(args.approve))
+    named = (entry.partition("@") for entry in _split(args.approve))
+    approvals = tuple(ReviewDecision(pid, "approve", origin="cli-flag", shown=_shown(at, digest)) for pid, at, digest in named)
     rejections = tuple(ReviewDecision(pid, "reject", origin="cli-flag", reason=args.reason) for pid in _split(args.reject))
     return approvals + rejections
+
+
+def _shown(at: str, digest: str) -> str:
+    """The digest of ``ID@DIGEST``, as ``--show`` prints it."""
+    if at and not _DIGEST_RE.fullmatch(digest):
+        raise ReviewBatchError(f"malformed digest {digest!r}: copy the Digest line of --show")
+    return digest
 
 
 def _interactive(workspace: str, items: Sequence[ReviewItem], *, now_iso: str, started: float) -> int:

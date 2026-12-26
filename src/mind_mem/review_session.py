@@ -108,7 +108,7 @@ def _handle(
     """Apply one keystroke to the session state. Returns the new cursor."""
     item = items[cursor]
     if action == KEY_APPROVE:
-        _record(decided, order, ReviewDecision(item.proposal_id, "approve", origin="keypress"))
+        _record(decided, order, ReviewDecision(item.proposal_id, "approve", origin="keypress", shown=item.digest))
         return cursor + 1
     if action == KEY_REJECT:
         _reject(item, decided, order, out, reason_prompt)

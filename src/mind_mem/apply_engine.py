@@ -25,6 +25,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Final, Optional
 
+from . import proposal_fingerprint
 from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
 from .apply_gates import gate_refusal
@@ -363,7 +364,7 @@ def validate_proposal(proposal):
     # Fingerprint integrity: recompute and verify against stored value
     stored_fp = proposal.get("Fingerprint", "")
     if stored_fp and ops:
-        computed_fp = compute_fingerprint(proposal)
+        computed_fp = proposal_fingerprint.expected_for(stored_fp, proposal)
         if computed_fp != stored_fp:
             errors.append(f"Fingerprint mismatch: stored={stored_fp}, computed={computed_fp} (proposal may have been tampered)")
 
@@ -1594,36 +1595,14 @@ def stage_supersede_decision(
 
 
 def compute_fingerprint(proposal):
-    """Deterministic fingerprint from proposal content. Prevents duplicates.
-
-    Includes op payload fields (value, patch, status) to distinguish proposals
-    targeting the same block with different mutations.
-    """
-    canon = json.dumps(
-        {
-            "type": proposal.get("Type", ""),
-            "target": proposal.get("TargetBlock", ""),
-            "ops": [
-                {
-                    "op": op.get("op"),
-                    "file": op.get("file"),
-                    "target": op.get("target"),
-                    "value": op.get("value", ""),
-                    "patch": op.get("patch", ""),
-                    "status": op.get("status", ""),
-                }
-                for op in proposal.get("Ops", [])
-            ],
-        },
-        sort_keys=True,
-    )
-    return hashlib.sha256(canon.encode()).hexdigest()[:16]
+    """Fingerprint of a proposal's type, target and every field of its ops (:mod:`mind_mem.proposal_fingerprint`)."""
+    return proposal_fingerprint.compute(proposal)
 
 
 def check_fingerprint_dedup(ws, proposal):
     """Check if a different proposal with same fingerprint already exists (staged or deferred)."""
     read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
-    fp = compute_fingerprint(proposal)
+    fp, legacy_fp = compute_fingerprint(proposal), proposal_fingerprint.compute_legacy(proposal)
     my_id = proposal.get("ProposalId", proposal.get("_id", ""))
     for pfile in PROPOSED_FILES:
         path = os.path.join(ws, pfile)
@@ -1636,7 +1615,7 @@ def check_fingerprint_dedup(ws, proposal):
                 if bid == my_id:
                     continue  # Skip self
                 existing_fp = b.get("Fingerprint", "")
-                if existing_fp == fp:
+                if existing_fp == fp or (proposal_fingerprint.is_legacy(existing_fp) and existing_fp == legacy_fp):
                     return True, bid
     return False, None
 
@@ -1853,8 +1832,9 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
     print("Proposal validation: PASS")
 
     # 2b. Fingerprint
-    fp = compute_fingerprint(proposal)
-    print(f"Fingerprint: {fp}")
+    print(f"Fingerprint: {proposal['Fingerprint']}")
+    if proposal_fingerprint.is_legacy(proposal["Fingerprint"]):
+        print(f"  NOTE: {proposal_fingerprint.LEGACY_NOTE}")
 
     if dry_run:
         # Dry run: show ops without mutation (skip preconditions to avoid side effects)
@@ -1900,6 +1880,8 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approve
     if fresh_proposal.get("Status") != "staged":
         return False, f"Proposal {proposal_id} is no longer staged (status: '{fresh_proposal.get('Status')}') — concurrent apply"
     if refusal := stamp_recheck_refusal(proposal, fresh_proposal, approver, proposal_id):  # the stamp may have moved since the first read
+        return False, refusal
+    if refusal := proposal_fingerprint.moved_since_shown(proposal_id, fresh_proposal):
         return False, refusal
     if errors := validate_proposal(fresh_proposal):
         return False, f"Validation failed: {len(errors)} error(s); the proposal changed while its approval waited: {'; '.join(errors)}"
