@@ -463,6 +463,8 @@ class LLMQueryExpander:
         import json as _json
         import urllib.request
 
+        from . import outbound_http
+
         url = "https://api.anthropic.com/v1/messages"
         headers = {
             "Content-Type": "application/json",
@@ -478,7 +480,7 @@ class LLMQueryExpander:
         ).encode("utf-8")
 
         req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=10) as resp:  # nosec B310 — URL is hardcoded to https://api.anthropic.com (constant, always https)
+        with outbound_http.open_url(req, timeout=10) as resp:  # nosec B310 — URL is hardcoded to https://api.anthropic.com (constant, always https)
             data = _json.loads(resp.read().decode("utf-8"))
 
         text = ""
@@ -507,6 +509,8 @@ class LLMQueryExpander:
         import json as _json
         import urllib.request
 
+        from . import outbound_http
+
         base = self.base_url.rstrip("/")
         if not base.startswith(("http://", "https://")):
             raise ValueError(f"LLMQueryExpander: invalid URL scheme for base_url: {base!r}")
@@ -524,7 +528,7 @@ class LLMQueryExpander:
         ).encode("utf-8")
 
         req = urllib.request.Request(url, data=body, headers=headers, method="POST")
-        with urllib.request.urlopen(req, timeout=10) as resp:  # nosec B310 — scheme validated above to http/https only
+        with outbound_http.open_url(req, timeout=10) as resp:  # nosec B310 — scheme validated above to http/https only
             data = _json.loads(resp.read().decode("utf-8"))
 
         # Extract text from the first choice

@@ -619,6 +619,7 @@ def _embed_via_ollama(texts: list[str], model: str = "mxbai-embed-large") -> lis
     """
     import urllib.request as _req
 
+    from . import outbound_http
     from .ollama_host import ollama_base_url
 
     embed_url = ollama_base_url() + "/api/embed"
@@ -633,7 +634,7 @@ def _embed_via_ollama(texts: list[str], model: str = "mxbai-embed-large") -> lis
             data=payload,
             headers={"Content-Type": "application/json"},
         )
-        with _req.urlopen(req, timeout=180) as resp:  # nosec B310 — URL from operator-controlled env only (ollama_base_url enforces http/https), never user input.
+        with outbound_http.open_url(req, timeout=180) as resp:  # nosec B310 — URL from operator-controlled env only (ollama_base_url enforces http/https), never user input.
             data = json.loads(resp.read().decode("utf-8"))
         out.extend(data.get("embeddings", []))
     return out

@@ -7,6 +7,7 @@ import re
 import urllib.error
 import urllib.request
 
+from . import outbound_http
 from ._recall_constants import MONTH_TOKEN_SET
 from ._recall_scoring import (
     _category_match_boost,
@@ -17,6 +18,7 @@ from ._recall_scoring import (
     _extract_speaker_names,
     _negation_penalty,
 )
+from .data_marking import DATA_PREAMBLE, mark, strip_markers
 from .observability import get_logger
 
 _log = get_logger("reranking")
@@ -378,10 +380,11 @@ def llm_rerank(
     # Build scoring prompt with numbered candidates
     candidates = []
     for i, h in enumerate(hits):
-        excerpt = h.get("excerpt", "")[:200]
-        candidates.append(f"{i}: {excerpt}")
+        excerpt = strip_markers(h.get("excerpt", ""))[:200]
+        candidates.append(f"{i}: {mark(excerpt)}")
 
     prompt = (
+        f"{DATA_PREAMBLE}\n\n"
         f"Score the relevance of each candidate to the query.\n"
         f"Query: {query}\n\n"
         f"Candidates:\n" + "\n".join(candidates) + "\n\n"
@@ -410,7 +413,7 @@ def llm_rerank(
             headers={"Content-Type": "application/json"},
             method="POST",
         )
-        with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310 — scheme validated above to http/https only
+        with outbound_http.open_url(req, timeout=timeout) as resp:  # nosec B310 — scheme validated above to http/https only
             body = json.loads(resp.read().decode())
 
         response_text = body.get("response", "")

@@ -17,7 +17,7 @@ import urllib.request
 
 import pytest
 
-from mind_mem import mm_cli
+from mind_mem import mm_cli, outbound_http
 from mind_mem.init_workspace import init
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -50,6 +50,7 @@ def requests(monkeypatch: pytest.MonkeyPatch) -> list[str]:
         raise OSError("no request leaves a test")
 
     monkeypatch.setattr(urllib.request, "urlopen", record)
+    monkeypatch.setattr(outbound_http, "open_url", record)
     return seen
 
 

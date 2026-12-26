@@ -21,6 +21,8 @@ benchmark harness).
 
 from __future__ import annotations
 
+from .data_marking import DATA_PREAMBLE, mark
+
 COMPRESS_SYSTEM_PROMPT = """\
 You are a memory compression expert. Given a set of conversation memory excerpts \
 and a question, extract ONLY the facts relevant to answering the question.
@@ -130,7 +132,7 @@ def compress_context(
     system_prompt = _CATEGORY_PROMPTS.get(query_type or "", COMPRESS_SYSTEM_PROMPT)
 
     messages = [
-        {"role": "system", "content": system_prompt},
-        {"role": "user", "content": COMPRESS_USER_TEMPLATE.format(question=question, context=context)},
+        {"role": "system", "content": f"{system_prompt}\n\n{DATA_PREAMBLE}"},
+        {"role": "user", "content": COMPRESS_USER_TEMPLATE.format(question=question, context=mark(context))},
     ]
     return str(llm_fn(messages, model=model, max_tokens=max_tokens))

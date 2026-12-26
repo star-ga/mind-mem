@@ -43,6 +43,7 @@ import time
 import unicodedata
 from typing import Any, NamedTuple
 
+from .data_marking import DATA_PREAMBLE, mark
 from .file_share import read_text
 from .path_redact import config_value
 
@@ -193,6 +194,7 @@ def _ollama_available(model: str = "", base_url: str | None = None) -> bool:
     try:
         import urllib.request
 
+        from . import outbound_http
         from .ollama_host import ollama_base_url
 
         resolved = base_url if base_url else ollama_base_url()
@@ -200,7 +202,7 @@ def _ollama_available(model: str = "", base_url: str | None = None) -> bool:
             f"{resolved.rstrip('/')}/api/tags",
             method="GET",
         )
-        with urllib.request.urlopen(req, timeout=2) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user input
+        with outbound_http.open_url(req, timeout=2) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user input
             if resp.status == 200:
                 return True
     except (OSError, ValueError):
@@ -301,11 +303,13 @@ def _openai_compatible_available(base_url: str) -> bool:
     import urllib.error
     import urllib.request
 
+    from . import outbound_http
+
     if not base_url.startswith(("http://", "https://")):
         return False
     try:
         req = urllib.request.Request(f"{base_url}/models", method="GET")
-        with urllib.request.urlopen(req, timeout=2) as resp:  # nosec B310 — scheme validated above to http/https only
+        with outbound_http.open_url(req, timeout=2) as resp:  # nosec B310 — scheme validated above to http/https only
             if resp.status != 200:
                 return False
             # A bare 200 is not proof of an OpenAI-compatible server. The default vLLM port (8000) is a popular port
@@ -364,6 +368,7 @@ def _ollama_call(prompt: str, model: str, base_url: str | None = None) -> _Model
     """
     import urllib.request
 
+    from . import outbound_http
     from .ollama_host import ollama_base_url
 
     resolved = base_url if base_url else ollama_base_url()
@@ -381,7 +386,7 @@ def _ollama_call(prompt: str, model: str, base_url: str | None = None) -> _Model
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user input
+    with outbound_http.open_url(req, timeout=30) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user input
         body = json.loads(resp.read().decode())
     return _ModelResponse(
         str(body.get("response", "")),
@@ -429,6 +434,8 @@ def _openai_compatible_call(prompt: str, model: str, base_url: str) -> _ModelRes
     """
     import urllib.request
 
+    from . import outbound_http
+
     if not base_url.startswith(("http://", "https://")):
         raise ValueError(f"Invalid URL scheme for LLM base_url: {config_value(base_url)!r}")
 
@@ -451,7 +458,7 @@ def _openai_compatible_call(prompt: str, model: str, base_url: str) -> _ModelRes
         headers=headers,
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310 — base_url from env/config, validated by _validate_base_url (http/https only)
+    with outbound_http.open_url(req, timeout=60) as resp:  # nosec B310 — base_url from env/config, validated by _validate_base_url (http/https only)
         body = json.loads(resp.read().decode())
     usage = body.get("usage") or {}
     prompt_tokens = _reported(usage.get("prompt_tokens")) if isinstance(usage, dict) else None
@@ -706,6 +713,11 @@ def _parse_json_from_response(text: str) -> list[dict]:
     return []
 
 
+def _framed_prompt(template: str, text: str, **fields: str) -> str:
+    """*template* over the first 2000 characters of *text*, which stand inside of the data frame, under its note."""
+    return f"{DATA_PREAMBLE}\n\n{template.format(text=mark(text[:2000]), **fields)}"
+
+
 # ---------------------------------------------------------------------------
 # Entity extraction
 # ---------------------------------------------------------------------------
@@ -749,7 +761,7 @@ def extract_entities(
         return []
     if not is_available(backend, ollama_url=ollama_url):
         return []
-    prompt = _ENTITY_PROMPT.format(text=text[:2000])
+    prompt = _framed_prompt(_ENTITY_PROMPT, text)
     _start = time.monotonic()
     response = _query_llm(prompt, model, backend, ollama_url=ollama_url, workspace=workspace)
     _latency_ms = (time.monotonic() - _start) * 1000.0
@@ -806,7 +818,7 @@ def extract_facts(
         return []
     if not is_available(backend, ollama_url=ollama_url):
         return []
-    prompt = _FACT_PROMPT.format(text=text[:2000])
+    prompt = _framed_prompt(_FACT_PROMPT, text)
     _start = time.monotonic()
     response = _query_llm(prompt, model, backend, ollama_url=ollama_url, workspace=workspace)
     _latency_ms = (time.monotonic() - _start) * 1000.0
@@ -889,7 +901,7 @@ def extract_relations(
     if not is_available(backend, ollama_url=ollama_url):
         return []
     vocabulary = ", ".join(p.value for p in Predicate)
-    prompt = _RELATION_PROMPT.format(predicates=vocabulary, text=text[:2000])
+    prompt = _framed_prompt(_RELATION_PROMPT, text, predicates=vocabulary)
     _start = time.monotonic()
     response = _query_llm(prompt, model, backend, ollama_url=ollama_url, workspace=workspace)
     _latency_ms = (time.monotonic() - _start) * 1000.0

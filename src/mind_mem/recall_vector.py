@@ -709,6 +709,8 @@ class VectorBackend(RecallBackend):
         import urllib.request as _req
         from urllib.parse import urlparse as _urlparse
 
+        from . import outbound_http
+
         _parsed = _urlparse(self.llama_cpp_url)
         if _parsed.hostname not in ("localhost", "127.0.0.1", "::1"):
             raise ValueError(f"llama_cpp_url must be localhost, got: {_parsed.hostname}")
@@ -723,7 +725,7 @@ class VectorBackend(RecallBackend):
             batch = texts[i : i + BATCH]
             payload = json.dumps({"input": batch}).encode("utf-8")
             req = _req.Request(url, data=payload, headers={"Content-Type": "application/json"})
-            with _req.urlopen(req, timeout=_embed_timeout) as resp:  # nosec B310 — URL is hardcoded to http://localhost:*/ (loopback only)
+            with outbound_http.open_url(req, timeout=_embed_timeout) as resp:  # nosec B310 — URL is hardcoded to http://localhost:*/ (loopback only)
                 result = json.loads(resp.read().decode("utf-8"))
             # llama.cpp returns a list of {index, embedding} objects
             if isinstance(result, list):
@@ -757,6 +759,7 @@ class VectorBackend(RecallBackend):
         """
         import urllib.request as _req
 
+        from . import outbound_http
         from .ollama_host import ollama_base_url
 
         # Base URL: recall.ollama_url config key > OLLAMA_HOST env >
@@ -775,7 +778,7 @@ class VectorBackend(RecallBackend):
             payload = json.dumps({"model": model, "input": batch}).encode("utf-8")
             req = _req.Request(url, data=payload, headers={"Content-Type": "application/json"})
             with timed("embed_ollama"):
-                with _req.urlopen(req, timeout=_embed_timeout) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user or recall input
+                with outbound_http.open_url(req, timeout=_embed_timeout) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user or recall input
                     result = json.loads(resp.read().decode("utf-8"))
             embeddings = result.get("embeddings", [])
             all_embeddings.extend(embeddings)

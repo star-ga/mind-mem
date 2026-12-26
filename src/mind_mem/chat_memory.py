@@ -75,8 +75,10 @@ from .chat_citations import (
     validate_answer,
 )
 from .chat_generators import ChatRequest, EvidenceItem, Generator, extractive_generator
+from .data_marking import DATA_PREAMBLE, mark, may_stand_outside, strip_markers
 from .observability import get_logger
 from .path_redact import public_cause
+from .request_text import MAX_QUERY_CHARS
 from .semantic_capability import (
     SEMANTIC_VERIFICATION_NOT_ESTABLISHED,
     semantic_entailment_verification_available,
@@ -94,8 +96,8 @@ __all__ = [
 ]
 
 
-#: Boundary cap on question length, matching the MCP recall surface.
-MAX_QUESTION_CHARS = 8192
+#: Boundary cap on question length, the query limit of every door.
+MAX_QUESTION_CHARS = MAX_QUERY_CHARS
 
 #: Boundary cap on how many blocks may be requested per turn.
 MAX_LIMIT = 50
@@ -420,14 +422,20 @@ def make_workspace_resolver(
 
 
 def _render_facts(evidence: Sequence[EvidenceItem], max_chars: int) -> str:
-    """Render evidence as citation-anchored lines, capped at *max_chars*."""
+    """Render evidence as citation-anchored lines, capped at *max_chars*.
+
+    The excerpt stands inside of the data frame. So does an id or a date that is more than a name: the anchor and
+    the date are outside of it only when :func:`~mind_mem.data_marking.may_stand_outside` accepts them.
+    """
     lines: list[str] = []
     total = 0
     for item in evidence:
-        prefix = f"[[{item.block_id}]]"
+        heads = [("id", item.block_id, f"[[{item.block_id}]]")]
         if item.date:
-            prefix = f"{prefix} [Block date: {item.date}]"
-        line = f"{prefix} {item.excerpt}".strip()
+            heads.append(("date", item.date, f"[Block date: {item.date}]"))
+        outside = [shown for field, value, shown in heads if may_stand_outside(field, value)]
+        inside = [shown for field, value, shown in heads if not may_stand_outside(field, value)]
+        line = " ".join([*outside, mark(" ".join([*inside, item.excerpt]).strip())])
         if total + len(line) > max_chars and lines:
             break
         lines.append(line)
@@ -454,9 +462,9 @@ def _anchor_note_markers(notes: str, evidence: Sequence[EvidenceItem]) -> str:
 
 
 def _build_prompt(question: str, category: str, facts: str) -> str:
-    """Compose the category template with the grounding rules prepended."""
-    body = prompt_for_category(category, question, facts=facts)
-    return _GROUNDING_RULES + body
+    """Compose the category template with the grounding rules and the data note prepended."""
+    body = prompt_for_category(category, strip_markers(question), facts=facts)
+    return f"{_GROUNDING_RULES}{DATA_PREAMBLE}\n\n{body}"
 
 
 def _graph_evidence_payload(context: Any, *, error: str | None = None) -> dict[str, Any]:
@@ -796,7 +804,7 @@ def chat_with_memory(
         )
         if expanded:
             hits = expanded
-            max_evidence_chars = max(max_evidence_chars, session_expansion_chars + 64 * len(expanded))
+            max_evidence_chars = max(max_evidence_chars, session_expansion_chars + 96 * len(expanded))
 
     evidence = _to_evidence(hits or ())
 
@@ -821,10 +829,7 @@ def chat_with_memory(
     graph_facts = ""
 
     if graph_context is not None:
-        graph_lines = [
-            "Graph evidence is structural only; cite the supporting document id, not the edge id.",
-            "Every graph claim must be supported by one of these source documents:",
-        ]
+        graph_lines = []  # names and gaps of the graph are stored text: one frame holds them
         for triple in graph_context.ranked_triples:
             graph_lines.append(
                 f"- {triple.subject} {triple.predicate} {triple.object} "
@@ -836,7 +841,13 @@ def chat_with_memory(
         # Keep this separate while the optional chain-of-note condenser works
         # on document evidence below; graph evidence must never disappear as
         # a side effect of an unrelated prompt projection.
-        graph_facts = "\n".join(graph_lines)
+        graph_facts = "\n".join(
+            [
+                "Graph evidence is structural only; cite the supporting document id, not the edge id.",
+                "Every graph claim must be supported by one of these source documents:",
+                mark("\n".join(graph_lines)),
+            ]
+        )
 
     if condenser is not None:
         from .chain_of_note import chain_of_note_pack
@@ -854,7 +865,7 @@ def chat_with_memory(
         )
         anchored = _anchor_note_markers(notes, evidence).strip()
         if anchored and extract_citations(anchored):
-            facts = anchored
+            facts = mark(anchored)  # the notes are made from stored text, so they stay data
         else:
             warnings.append("chain-of-note produced no anchored notes; used raw evidence")
 

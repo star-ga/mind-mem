@@ -31,13 +31,17 @@ import urllib.request
 from collections.abc import Callable
 from typing import Any
 
+from . import outbound_http
+from .data_marking import DATA_PREAMBLE, mark, may_stand_outside, strip_markers
 from .ollama_host import ollama_base_url as _ollama_base_url
 from .path_redact import config_value
 
 _DEFAULT_TIMEOUT_S = 60.0
 _ALLOWED_SCHEMES = ("http", "https")
 
-_PROMPT_TEMPLATE = """You are re-compressing a cluster of related memory blocks into a single \
+_PROMPT_TEMPLATE = """{note}
+
+You are re-compressing a cluster of related memory blocks into a single \
 tight summary. Re-read the sibling blocks below together with the current \
 summary, then emit a TIGHTER summary that PRESERVES EVERY FACT (every \
 number, identifier, date, name, and decision) — do not drop or generalize \
@@ -92,7 +96,10 @@ def _render_siblings(blocks: list[dict[str, Any]]) -> str:
         else:
             parts = [str(v) for k, v in block.items() if not k.startswith("_") and isinstance(v, (str, int, float))]
             text = " ".join(parts)
-        lines.append(f"[{bid}] {text}")
+        if may_stand_outside("id", bid) or bid == "?":
+            lines.append(f"[{bid}] {mark(text)}")
+        else:
+            lines.append(f"[?] {mark(f'id: {bid} {text}')}")
     return "\n".join(lines)
 
 
@@ -114,7 +121,7 @@ def _clean_response(raw: str) -> str:
     required for the fixed point: `recompact_cluster` compares cleaned output
     to the previous cleaned output, not raw model text.
     """
-    text = raw.strip()
+    text = strip_markers(raw).strip()  # a model that copies the frame back must not put it into the store
     fence_match = _FENCE_RE.match(text)
     if fence_match:
         text = fence_match.group(1).strip()
@@ -163,7 +170,7 @@ class OllamaCompressor:
         self._timeout = timeout
 
     def __call__(self, current_text: str, blocks: list[dict[str, Any]]) -> str:
-        prompt = _PROMPT_TEMPLATE.format(current=current_text, siblings=_render_siblings(blocks))
+        prompt = _PROMPT_TEMPLATE.format(note=DATA_PREAMBLE, current=mark(current_text), siblings=_render_siblings(blocks))
         body = {
             "model": self._model,
             "prompt": prompt,
@@ -187,7 +194,7 @@ class OllamaCompressor:
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as resp:  # nosec B310 — scheme validated to http/https only by __init__ and the _post guard above
+            with outbound_http.open_url(req, timeout=self._timeout) as resp:  # nosec B310 — scheme validated to http/https only by __init__ and the _post guard above
                 status = getattr(resp, "status", 200)
                 if status != 200:
                     raise CompressorError(f"ollama returned HTTP {status} for model {config_value(self._model)!r}")

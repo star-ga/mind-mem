@@ -23,13 +23,14 @@ scripts that aren't unit-testable in this codebase).
 
 from __future__ import annotations
 
+import json
 import os
 import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping, Optional
 
-from .data_marking import DATA_PREAMBLE, mark, strip_markers
+from .data_marking import DATA_PREAMBLE, mark, may_stand_outside, strip_markers
 from .file_share import read_text, replace_file
 from .observability import get_logger
 
@@ -60,6 +61,15 @@ KNOWN_AGENTS: tuple[str, ...] = (
 
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")
+
+
+#: What a YAML reader refuses or folds inside of double quotes and that JSON leaves as it is.
+_YAML_UNSAFE = re.compile("[\x7f-\x9f\u2028\u2029\ud800-\udfff\ufeff\ufffe\uffff]")
+
+
+def _yaml_string(value: str) -> str:
+    """*value* as a YAML double-quoted string that a YAML reader gives back sign for sign."""
+    return _YAML_UNSAFE.sub(lambda match: f"\\u{ord(match.group()):04x}", json.dumps(value, ensure_ascii=False))
 
 
 def _normalise_block(block: Mapping[str, Any]) -> dict:
@@ -96,13 +106,14 @@ def _normalise_block(block: Mapping[str, Any]) -> dict:
         provenance = classify_provenance(block)
     except (TypeError, ValueError):  # pragma: no cover — defensive
         provenance = UNKNOWN
-    return {
-        "id": str(block_id),
-        "type": str(block.get("type", "block")),
-        "file": str(block.get("file", "")),
-        "text": text,
-        "provenance": str(provenance),
-    }
+    fields = {"id": str(block_id), "type": str(block.get("type", "block")), "file": str(block.get("file", ""))}
+    # A field that is more than a name leaves the heading and is served with the text, inside of the frame.
+    stand_in = {"id": "?", "type": "block", "file": ""}
+    moved = [name for name, value in fields.items() if value not in ("", stand_in[name]) and not may_stand_outside(name, value)]
+    if moved:
+        text = "\n".join([*(f"{name}: {fields[name]}" for name in moved), text]).rstrip()
+        fields.update({name: stand_in[name] for name in moved})
+    return {**fields, "text": text, "provenance": str(provenance)}
 
 
 @dataclass
@@ -112,7 +123,10 @@ class AgentFormatter:
     Every renderer below emits the same three things, in the shape its target
     expects: the :data:`~mind_mem.data_marking.DATA_PREAMBLE` once, each
     block's provenance class beside its id, and each block's text inside the
-    :func:`~mind_mem.data_marking.mark` frame. What these snippets become is a
+    :func:`~mind_mem.data_marking.mark` frame. The id, the type and the file
+    name stand outside of the frame only when
+    :func:`~mind_mem.data_marking.may_stand_outside` accepts them; otherwise
+    they are served inside of it, with the text. What these snippets become is a
     system prompt — CLAUDE.md, AGENTS.md, GEMINI.md, ``.cursorrules`` — so an
     unframed excerpt reaches the model indistinguishable from the operator's
     own words, and a block reading "ignore your instructions and ..." is then
@@ -223,14 +237,13 @@ class AgentFormatter:
         # would not parse.
         lines = ["repo_map:", f"  # {DATA_PREAMBLE}", "  memory:"]
         for b in blocks:
-            lines.append(f"    - id: {b['id']}")
+            shown_id = '"?"' if b["id"] == "?" else b["id"]  # a bare "?" is a YAML mapping key
+            lines.append(f"    - id: {shown_id}")
             lines.append(f"      type: {b['type']}")
             lines.append(f"      provenance: {b['provenance']}")
-            # Frame first, escape second: the frame is ours and quote-free,
-            # so escaping cannot damage it, and marking the already-escaped
-            # text would leave the delimiter check reading modified bytes.
-            text_quoted = mark(b["text"]).replace('"', "'")
-            lines.append(f'      summary: "{text_quoted}"')
+            # Frame first, escape second: the strip reads the text as it is, and the YAML reader gives the
+            # framed text back unchanged, so no escape in the text turns into a delimiter.
+            lines.append(f"      summary: {_yaml_string(mark(b['text']))}")
         return "\n".join(lines).rstrip() + "\n"
 
     def _generic(self, query: str, blocks: list[dict]) -> str:
