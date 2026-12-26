@@ -55,9 +55,12 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
-- The audit record of a rollback names its caller (`rolled_back_by`), `anonymous` for one with no name.
-  `docs/governance.md` says who may roll back: admin scope is enough, and an approval still needs a second,
-  named person (`tests/test_rollback_record_names_its_caller.py`).
+- Who may not approve a proposal may not roll it back. `rollback_proposal`, `staged_change`, REST, gRPC and the library
+  ask the question of the approval, and answer `rollback_refused` with its words in `message`. The audit record names the
+  caller (`rolled_back_by`). **Action:** a caller with no name, such as a stdio client with `MIND_MEM_SCOPE=admin`, and the
+  one that proposed the change can no longer roll it back. Roll back as another named caller, or as the operator in the
+  workspace folder with `python3 -m mind_mem.apply_engine --rollback <receipt>`. The undo of an apply that failed or
+  was killed runs as before (`tests/test_rollback_needs_an_approver.py`, `docs/governance.md`).
 - One observation of a compiled truth page is one evidence entry. A line in it that looks like a heading of the page
   is stored with a backslash and read back as it was. Before, it became a second entry with the source and the
   confidence that the text gave. A `source` or `entity_type` with a line break is refused, and a page that would not

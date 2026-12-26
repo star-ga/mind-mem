@@ -39,6 +39,9 @@ Identity rules, stated once:
   :func:`bound_identity`, whatever the caller passed, and never the OS
   operator. Outside one, a library call with no approver approves as the
   bound identity, else the local OS operator.
+* A rollback asks the same question of its caller, with the same function:
+  who may not approve a proposal may not roll it back. The automatic undo of
+  an apply that failed or died has no caller and asks nothing.
 * A stamp never holds a line separator or a control character
   (:func:`checked_stamp`); an approver or a stored stamp that holds one is
   refused at every door.
@@ -81,6 +84,7 @@ __all__ = [
     "USER_PRINCIPAL",
     "acl_entry_name",
     "PROPOSER_FIELD",
+    "RollbackRefused",
     "approval_refusal",
     "approving_as",
     "bound_identity",
@@ -96,6 +100,7 @@ __all__ = [
     "proposer_stamp",
     "require_approval",
     "resolve_approver",
+    "rollback_text",
     "self_approval_refusal",
     "stamp_recheck_refusal",
     "stamp_graph_proposer",
@@ -343,6 +348,20 @@ def approval_refusal(record: Mapping[str, Any], approver: str, proposal_id: Any 
 
         return same_party_refusal(_identity(record.get(field)), _identity(approver), pid)
     return None
+
+
+class RollbackRefused(str):
+    """The text of a rollback that its caller may not do; ``key`` is the stable name of the refusal in a reply."""
+
+    key = "rollback_refused"
+
+
+def rollback_text(refusal: str, receipt: str) -> RollbackRefused:
+    """The words of a rollback refused by :func:`approval_refusal`: who may not approve a proposal may not roll it back."""
+    return RollbackRefused(
+        f"who may not approve a proposal may not roll it back: {refusal}. The operator rolls back in the workspace folder with"
+        f" `python3 -m mind_mem.apply_engine --rollback {receipt}`"
+    )
 
 
 def stamp_recheck_refusal(first: Mapping[str, Any], fresh: Mapping[str, Any], approver: str, proposal_id: Any = None) -> Optional[str]:

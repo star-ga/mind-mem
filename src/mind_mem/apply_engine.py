@@ -35,8 +35,15 @@ from .apply_state import holding_apply_locks
 from .apply_text_ops import admitted_records, text_op_refusal
 from .apply_undo import commit_apply, restore_snapshot_journal, undo_failed_apply
 from .apply_writes import with_kept_note, with_pending_note
-from .approval_identity import approval_refusal, approving_as, local_operator, resolve_approver, stamp_recheck_refusal
-from .audit_context import UNATTRIBUTED
+from .approval_identity import (
+    RollbackRefused,
+    approval_refusal,
+    approving_as,
+    local_operator,
+    resolve_approver,
+    rollback_text,
+    stamp_recheck_refusal,
+)
 from .backup_restore import WAL  # noqa: F401 — re-exported
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks
@@ -2126,7 +2133,8 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
     * the receipt's current state (its last ``Result:`` line) is
       ``applied`` and it carries no ``RolledBack:`` line;
     * if that proposal is still on file, its ``Status`` is ``applied``
-      (a proposal already rolled back has nothing left to undo).
+      (a proposal already rolled back has nothing left to undo);
+    * the caller may approve that proposal (:func:`~mind_mem.approval_identity.approval_refusal`).
 
     A snapshot directory with no receipt is never a rollback target: it is
     what an apply that failed its preconditions leaves behind, and it
@@ -2167,6 +2175,9 @@ def _rollback_refusal(ws, snap_dir, receipt_ts):
         status = str(proposal.get("Status", "")).strip()
         if status != "applied":
             return f"proposal {proposal_id} is {status!r}, not 'applied'", None
+    # The rule of the approval, on the same stamp; a proposal that is no longer on file reads as one with no stamp.
+    if unfit := approval_refusal(proposal or {}, resolve_approver(), proposal_id):
+        return rollback_text(unfit, receipt_ts), None
     return None, receipt_path
 
 
@@ -2189,7 +2200,7 @@ def rollback(ws, receipt_ts, reason="", strict=False):
 
 
 def _rollback_outcome(ws, receipt_ts, reason="", strict=False):
-    """:func:`rollback` under the apply locks: ``(rolled back, the reason screen's refusal key or None)``."""
+    """:func:`rollback` under the apply locks: ``(rolled back, the reason screen's refusal key, a `RollbackRefused` for the caller, or None)``."""
     with LateRefusal() as late:  # an exception at any step after the screen is a late refusal
         return _rollback_steps(ws, receipt_ts, reason, strict, late)
 
@@ -2221,7 +2232,7 @@ def _rollback_steps(ws, receipt_ts, reason, strict, late):
         rolled_back_proposal = _proposal_id_from_receipt(_pre_receipt) or ""
         print(f"Restoring from snapshot: {snap_dir}")
         metadata = {"door": "apply_engine.rollback", "receipt_ts": receipt_ts, "proposal_id": rolled_back_proposal, "strict": bool(strict)}
-        metadata["rolled_back_by"] = resolve_approver() or UNATTRIBUTED  # recorded, not required: docs/governance.md
+        metadata["rolled_back_by"] = resolve_approver()  # named: _rollback_refusal asked for it
         refusal = rollback_applied(ws, snap_dir, metadata)
     if refusal is not None:
         late.refused()
@@ -2229,6 +2240,8 @@ def _rollback_steps(ws, receipt_ts, reason, strict, late):
         print(msg)
         print(msg, file=sys.stderr)
         _log.warning("rollback_refused", receipt_ts=receipt_ts, reason=refusal)
+        if isinstance(refusal, RollbackRefused):
+            return False, refusal
         return False, (refusal.key if isinstance(refusal, ReasonRefusal) else None)
 
     late.ask(lambda: reason_kept(ws, snap_dir, reason))  # the steps below store the reason, and can fail before or after it
@@ -2288,7 +2301,8 @@ if __name__ == "__main__":
 
         if args.rollback:
             # strict: a restored workspace that fails validation exits non-zero, so a CI step that reads only the exit code sees it.
-            ok = rollback(ws, args.rollback, strict=True)
+            with approving_as(local_operator()):  # the operator door, as for an apply
+                ok = rollback(ws, args.rollback, strict=True)
             sys.exit(0 if ok else 1)
 
         if not args.proposal_id:

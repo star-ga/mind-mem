@@ -21,7 +21,7 @@ import re as _re_mod
 import sqlite3
 from typing import Any
 
-from mind_mem.approval_identity import approval_refusal, bound_identity, declared_actor
+from mind_mem.approval_identity import RollbackRefused, approval_refusal, bound_identity, declared_actor
 from mind_mem.block_parser import get_active, parse_blocks
 from mind_mem.contradiction_summary import contradiction_scan_summary, incomplete_contradiction_summary
 from mind_mem.event_fanout import (
@@ -1460,9 +1460,9 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
     ``reject``, a malformed policy or a failing detector refuse with nothing
     changed and the refusal key in ``error``.
 
-    Admin scope is enough: a rollback withdraws what an approval added, so it
-    needs no second person. The audit record names the caller as
-    ``rolled_back_by``, ``anonymous`` for one with no name.
+    Who may not approve the proposal may not roll it back: a caller with no
+    name and the one that proposed it are refused (``rollback_refused``, the
+    words in ``message``). The audit record names the caller as ``rolled_back_by``.
     """
     ws = _workspace()
 
@@ -1496,6 +1496,9 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
         success, refused = rollback_outcome(ws, receipt_ts, reason=reason)
 
     log_output = capture.getvalue()
+    # "error" too: a transport that reads only that key must not report a refused rollback as done
+    named = isinstance(refused, RollbackRefused)
+    said = {"error": RollbackRefused.key, "message": str(refused)} if named else {"error": refused} if refused else {}
     metrics.inc("mcp_rollbacks")
     _log.info("mcp_rollback", receipt_ts=receipt_ts, success=success, has_reason=True)
 
@@ -1522,7 +1525,7 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
             "status": "rolled_back" if success else "rollback_failed",
             "receipt_ts": receipt_ts,
             "success": success,
-            **({"error": refused} if refused else {}),
+            **said,
             "log": log_tail(log_output),
         },
         indent=2,

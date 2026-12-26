@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""The audit record of a rollback names the caller that withdrew an approved proposal, or says that it has no name."""
+"""The audit record of a rollback names the caller that withdrew an approved proposal."""
 
 from __future__ import annotations
 
@@ -45,13 +45,13 @@ def _recorded(ws: str) -> list[str]:
 
 
 @MARKDOWN
-@pytest.mark.parametrize(("name", "recorded"), [("reviewer-7", "reviewer-7"), ("", "anonymous")])
+@pytest.mark.parametrize("name", ["reviewer-7"])
 def test_the_audit_record_of_a_rollback_names_the_caller(applied: tuple[str, str, str], name: str, recorded: str) -> None:
     ws, receipt, new_id = applied
-    with transport_call(), approving_as(name):
+    with transport_call(), approving_as("reviewer-7"):
         assert _rollback(receipt)["status"] == "rolled_back"
     assert get_block_store(ws).get_by_id(new_id) is None
-    assert _recorded(ws) == [recorded]
+    assert _recorded(ws) == ["reviewer-7"]
 
 
 @MARKDOWN

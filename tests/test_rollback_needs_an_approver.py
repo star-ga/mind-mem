@@ -52,7 +52,7 @@ def _grpc(_ws: str, receipt: str) -> tuple[bool, str]:
     from mind_mem.api.grpc_server import GovernanceRequest, handle_governance
 
     reply = handle_governance(GovernanceRequest(operation="rollback", args={"receipt_ts": receipt, "reason": REASON}))
-    return bool(reply.ok), reply.payload + reply.error
+    return bool(reply.ok), f"{reply.payload}{reply.error}"
 
 
 def _library(ws: str, receipt: str) -> tuple[bool, str]:
@@ -147,8 +147,8 @@ def test_the_command_line_of_the_operator_rolls_back_what_it_may_approve(applied
     with bind_current_agent(REVIEWER):
         done, said = _mcp(ws, receipt)
     assert not done and "Unstamped proposal refused" in said and _active(ws, new_id)
-    command = [sys.executable, "-m", "mind_mem.apply_engine", ws, "--rollback", receipt]
-    run = subprocess.run(command, env=_env(), capture_output=True, encoding="utf-8", timeout=120)
+    command = [sys.executable, "-m", "mind_mem.apply_engine", "--rollback", receipt]
+    run = subprocess.run(command, cwd=ws, env=_env(), capture_output=True, encoding="utf-8", timeout=120)
     assert not _active(ws, new_id), run.stdout[-1500:] + run.stderr[-1500:]
 
 

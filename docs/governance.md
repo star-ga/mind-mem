@@ -179,11 +179,15 @@ rule separates each transport principal from every other principal and from the
 operator door; a person or agent with a shell in the workspace can write the
 corpus files directly and is outside the rule.
 
-A rollback (`rollback_proposal`) needs admin scope and no second person: it
-withdraws what one approval added and puts back the text from before it, so it
-brings no text that nobody approved. A caller with no name, such as a stdio client with
-`MIND_MEM_SCOPE=admin`, may do it. The audit record holds the caller as
-`rolled_back_by`, `anonymous` for one with no name.
+Who may not approve a proposal may not roll it back. The rollback asks the same
+question with the same function at every door: MCP, REST, gRPC, `staged_change`
+and the command line. A caller with no name is refused, and so are the one that
+proposed it and another name of the same credential. A proposal with no
+`ProposedBy`, or one that is no longer on file, takes the operator door. The
+operator rolls back in the workspace folder with
+`python3 -m mind_mem.apply_engine --rollback <receipt>`. The audit record names
+the caller as `rolled_back_by`. The undo of an apply that failed or was killed
+has no caller and asks nobody.
 
 ## L5 — Continuous
 
