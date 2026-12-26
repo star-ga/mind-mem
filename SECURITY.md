@@ -120,6 +120,15 @@ It does not prove:
   and every record of the PostgreSQL and the encrypted store.
 - **The tail of a chain whose `hash_chain_v2.head` file is gone.** The check names
   the file under `missing` and passes. `--strict` fails.
+- **That a reviewer read the text that an approval landed.** An approval by id
+  with no digest trusts the proposal file: it lands what the file holds at that
+  moment, also when another program changed it after the review. To bind the
+  approval to the text, give the `Digest` that `mm review --show` prints beside
+  it: `mm review --approve ID@DIGEST`, or `proposal_digest` in `approve_apply`,
+  `staged_change`, `POST /v1/approve_apply` and the gRPC `approve` operation, or
+  `--digest` of `python3 -m mind_mem.apply_engine`. `mm review -i` does it by
+  itself. `approve_edge`, `approve_entity_merge` and the other approvals of the
+  graph and of a self-edit take an id only, and trust the store that holds it.
 - **That an approval was given for a text that was changed by hand first.** A
   later admitted write of the same record takes the live text as it is, so run
   the check before you approve a change of a record.

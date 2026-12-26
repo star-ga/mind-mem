@@ -30,6 +30,7 @@ from mind_mem.event_fanout import (
     EVENT_ROLLBACK_EXECUTED,
     emit_event,
 )
+from mind_mem.proposal_fingerprint import checked_digest, expecting, moved_since_shown
 from mind_mem.storage import iter_active_blocks
 from mind_mem.storage.corpus_files import start_reader
 from mind_mem.v4.block_metadata import FLAG as _V4_METADATA_FLAG
@@ -1270,15 +1271,29 @@ def propose_slot_update(
 
 
 @mcp_tool_observe
-def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
-    """Apply a staged proposal from intelligence/proposed/."""
+def approve_apply(proposal_id: str, dry_run: bool = True, proposal_digest: str | None = None) -> str:
+    """Apply a staged proposal from intelligence/proposed/.
+
+    ``proposal_digest`` is the ``Digest`` that ``mm review --show`` prints
+    beside the text (``digest`` in ``mm review --json``). When it is given and
+    the stored proposal has another one, the approval is refused and nothing
+    changes. Without it the approval is for whatever the proposal file holds.
+    """
     ws = _workspace()
 
     import re
 
     if not re.match(r"^P-\d{8}-\d{3}$", proposal_id):
         return json.dumps({"error": f"Invalid proposal ID format: {proposal_id}. Expected P-YYYYMMDD-NNN."})
+    try:
+        shown = checked_digest(proposal_digest)
+    except ValueError as exc:  # our own words and the value that the caller gave
+        return json.dumps({"error": caller_text("invalid_proposal_digest", exc), "proposal_id": proposal_id, "success": False})
+    with expecting(proposal_id, shown):
+        return _approve_and_report(ws, proposal_id, dry_run)
 
+
+def _approve_and_report(ws: str, proposal_id: str, dry_run: bool) -> str:
     import contextlib
     import io
 
@@ -1292,7 +1307,7 @@ def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
     try:
         proposal, _source = find_proposal(ws, proposal_id)
         # A self-approval is refused below, before this check can touch any sidecar.
-        if proposal and not approval_refusal(proposal, bound_identity()):
+        if proposal and not approval_refusal(proposal, bound_identity()) and not moved_since_shown(proposal_id, proposal):
             contra_report = check_proposal_contradictions(ws, proposal)
     except Exception as e:
         _log.warning("contradiction_check_failed", error=str(e))

@@ -9,6 +9,19 @@
             "title": "Dry Run",
             "type": "boolean"
           },
+          "proposal_digest": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-f]{32}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Digest line of `mm review --show`: another stored proposal is refused",
+            "title": "Proposal Digest"
+          },
           "proposal_id": {
             "description": "Proposal ID in format P-YYYYMMDD-NNN",
             "maxLength": 64,

@@ -10,9 +10,11 @@ under the old rule; the review says so.
 
 Anyone who can write the proposal file can also write a new fingerprint. What
 ties an approval to a text is :func:`proposal_digest`, the digest of the whole
-proposal as the reviewer saw it: the review passes it on
-(:func:`expecting`), and the apply is refused when the proposal it reads under
-its lock has another one (:func:`moved_since_shown`).
+proposal as the reviewer saw it. Each door that approves takes it (``mm review
+--approve ID@DIGEST``, ``proposal_digest`` of ``approve_apply``) and passes it on
+(:func:`expecting`): the apply is refused when the proposal it reads under its
+lock has another one (:func:`moved_since_shown`). An approval by id with no
+digest lands what the proposal file holds.
 """
 
 from __future__ import annotations
@@ -28,6 +30,7 @@ from typing import Any
 from .block_parser import _coerce_value
 
 VERSION_2 = "v2-"
+_DIGEST = re.compile(r"[0-9a-f]{32}")
 _LEGACY = re.compile(r"[0-9a-f]{16}\Z")
 _EXPECTED: ContextVar[dict[str, str] | None] = ContextVar("mind_mem_shown_proposals", default=None)
 #: Said beside a proposal whose fingerprint is of the old kind.
@@ -84,6 +87,16 @@ def proposal_digest(block: Mapping[str, Any]) -> str:
     return hashlib.sha256(json.dumps(shown, sort_keys=True, default=str).encode("utf-8", "surrogatepass")).hexdigest()[:32]
 
 
+def checked_digest(digest: str | None) -> str:
+    """The digest that a caller gave with an approval, or ``""`` for ``None``. :class:`ValueError` for anything else, also an
+    empty text: a variable that was not set must not switch the check off."""
+    if digest is None:
+        return ""
+    if not isinstance(digest, str) or not _DIGEST.fullmatch(digest):
+        raise ValueError(f"malformed digest {digest!r}: copy the Digest line of mm review --show")
+    return digest
+
+
 @contextmanager
 def expecting(proposal_id: str, digest: str) -> Iterator[None]:
     """Inside: an apply of *proposal_id* is refused unless the proposal still has *digest* (empty: no expectation)."""
@@ -95,7 +108,7 @@ def expecting(proposal_id: str, digest: str) -> Iterator[None]:
 
 
 def moved_since_shown(proposal_id: str, proposal: Mapping[str, Any]) -> str | None:
-    """Why *proposal*, read under the apply lock, is not the one that the reviewer was shown, or ``None``."""
+    """Why *proposal*, read before and again under the apply lock, is not the one that the reviewer was shown, or ``None``."""
     shown = (_EXPECTED.get() or {}).get(proposal_id)
     if not shown or proposal_digest(proposal) == shown:
         return None

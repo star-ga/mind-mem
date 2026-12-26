@@ -81,6 +81,11 @@ All notable changes to MIND-Mem are documented in this file.
 - `mm review -i` approves the text that it showed: when the proposal changed since, the approval is refused.
   `mm review --show` prints a `Digest`, and `mm review --approve ID@DIGEST` does the same on the command line
   (`tests/test_proposal_fingerprint_and_shown_digest.py`).
+- Each door that approves a staged proposal takes that digest: `proposal_digest` of `approve_apply`, `staged_change`,
+  `POST /v1/approve_apply` and gRPC `approve`, and `--digest` of `python3 -m mind_mem.apply_engine`. An approval, or a dry
+  run, of a proposal with another digest is refused and nothing changes. An empty or malformed digest is refused too.
+  **Action:** an approval by id with no digest trusts the proposal file, as before (`SECURITY.md`). Pass the digest
+  from a program that approves (`tests/test_an_approval_can_name_its_text.py`).
 - Every check that can refuse an apply (duplicate, backlog, cooldown, the 10 minute pause,
   contradiction, ACL, the fingerprint) runs after the apply lock is held, on the proposal that is read
   then. Before, two approvals that started together both passed the pause and the contradiction check, and

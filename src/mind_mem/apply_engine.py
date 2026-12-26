@@ -1845,6 +1845,9 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
     if refusal:
         print(f"ERROR: {refusal}")
         return False, refusal
+    if refusal := proposal_fingerprint.moved_since_shown(proposal_id, proposal):  # also for a dry run; read again under the lock
+        print(f"ERROR: {refusal}")
+        return False, refusal
     print(f"Type: {proposal.get('Type')}  Risk: {proposal.get('Risk')}  Status: {proposal.get('Status')}")
 
     # 2. Validate proposal
@@ -2309,8 +2312,13 @@ if __name__ == "__main__":
     parser.add_argument("proposal_id", nargs="?", help="ProposalId to apply (e.g. P-20260213-002)")
     parser.add_argument("workspace", nargs="?", default=".", help="Workspace path")
     parser.add_argument("--dry-run", action="store_true", help="Validate and show ops without executing")
+    parser.add_argument("--digest", help="Digest line of mm review --show: refuse the apply when the proposal has another one")
     parser.add_argument("--rollback", metavar="TS", help="Rollback to receipt timestamp")
     args = parser.parse_args()
+    try:
+        shown = proposal_fingerprint.checked_digest(args.digest)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     ws = os.path.abspath(args.workspace)
     from .storage.corpus_files import cli_door
@@ -2327,7 +2335,8 @@ if __name__ == "__main__":
         if not args.proposal_id:
             parser.error("proposal_id is required (or use --rollback)")
 
-        with approving_as(local_operator()):  # the operator at this terminal is the operator door
+        # the operator at this terminal is the operator door
+        with approving_as(local_operator()), proposal_fingerprint.expecting(args.proposal_id, shown):
             ok, msg = apply_proposal(ws, args.proposal_id, dry_run=args.dry_run)
         print(f"\n{msg}")
         sys.exit(0 if ok else 1)
