@@ -2,6 +2,11 @@
 
 from __future__ import annotations
 
+import ast
+import inspect
+from pathlib import Path
+from unittest.mock import patch
+
 from mind_mem._recall_constants import (
     _STOPWORDS,
     _VALID_RECALL_KEYS,
@@ -52,6 +57,66 @@ def test_stopwords_lowercase():
 def test_valid_recall_keys_not_empty():
     """Valid recall keys set is not empty."""
     assert len(_VALID_RECALL_KEYS) > 0
+
+
+def _recall_reads(path):
+    """Collect literal reads on the recall section, excluding its nested sections."""
+    source = path.read_text(encoding="utf-8")
+    if "recall" not in source:
+        return
+    tree = ast.parse(source)
+    for function in (node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)):
+        names = {"recall", "_recall_section"}
+        if path.stem == "recall_vector":
+            names.update({"config", "self.config", "config or {}"})
+        if path.stem == "hybrid_recall":
+            names.add("self._config")
+            if function.name == "__init__":
+                names.add("cfg")
+            if function.name == "resolve_rerank_depth":
+                names.add("config")
+        if function.name in {"from_recall_config", "apply_validity_gate", "feedback_quality_credit"}:
+            names.add("cfg")
+        for node in ast.walk(function):
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get" and node.args:
+                owner, key = node.func.value, node.args[0]
+            elif isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load):
+                owner, key = node.value, node.slice
+            else:
+                continue
+            if not isinstance(key, ast.Constant) or not isinstance(key.value, str):
+                continue
+            name = ast.unparse(owner)
+            if name in names or name.endswith("recall_cfg") or name.endswith((".get('recall', {})", "['recall']")):
+                yield key.value
+
+
+def test_all_recall_reads_are_known():
+    from mind_mem.hybrid_recall import _NUMERIC_POSITIVE_KEYS
+    from mind_mem.init_workspace import _RECALL_RANGES
+    from mind_mem.ollama_host import ollama_base_url
+
+    root = Path(__file__).resolve().parents[1] / "src" / "mind_mem"
+    keys = {key for path in root.rglob("*.py") for key in _recall_reads(path)}
+    keys.update(_RECALL_RANGES)
+    keys.update(_NUMERIC_POSITIVE_KEYS)
+    keys.add(inspect.signature(ollama_base_url).parameters["config_key"].default)
+    assert {"backend", "vector_device", "rerank_depth", "ollama_url"} <= keys
+    assert not keys - _VALID_RECALL_KEYS
+
+
+def test_recall_warnings_only_name_unknown_keys():
+    from mind_mem import _recall_core, recall_vector
+
+    cfg = {"backend": "vector", "ollama_url": "http://localhost:11434", "vector_device": "cpu", "typo": True}
+    with (
+        patch.object(_recall_core, "_get_config", return_value={"recall": cfg}),
+        patch.object(_recall_core._log, "warning") as recall_warning,
+        patch.object(recall_vector._log, "warning") as vector_warning,
+    ):
+        _recall_core._load_backend(".")
+    recall_warning.assert_called_once_with("unknown_recall_config_keys", keys=["typo"])
+    vector_warning.assert_called_once_with("vector_config_unknown_keys", keys=["typo"])
 
 
 def test_common_stopwords_present():

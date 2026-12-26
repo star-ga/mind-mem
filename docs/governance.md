@@ -181,7 +181,7 @@ corpus files directly and is outside the rule.
 
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (15,842 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (15,853 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.
@@ -191,6 +191,16 @@ corpus files directly and is outside the rule.
   The release workflow does not establish a new model-quality result or a
   LoCoMo benchmark for every release. Planned long-running and cross-deployment
   studies remain separate roadmap items.
+
+### Release order for the public card
+
+1. Before the tag, update the scope date in `train/HF_MODEL_CARD_v4.md`.
+   Use the release version in both the package name and the package link.
+2. Run `python scripts/check_docs_alignment.py --check-live` for gate (f).
+   The public card can name an earlier release in both fields. Only its scope date can also differ.
+   The gate still checks the public counts. A failed fetch or any other content change blocks publication.
+3. Publish the package after all gates pass.
+4. Publish the repository card verbatim. Verify that the public copy matches it, including the date and both versions.
 
 ## Cross-repo discipline
 

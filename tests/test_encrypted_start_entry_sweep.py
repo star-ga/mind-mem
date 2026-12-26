@@ -21,6 +21,7 @@ plain twin every entry reaches store work, or is on a measured list.
 
 from __future__ import annotations
 
+import json
 import ntpath
 import os
 import posixpath
@@ -76,6 +77,7 @@ _FULL_CAUSES = frozenset(
 )
 #: The doors that answer over the network (a body with the code and the cause); every other door is a CLI.
 NETWORK = ("mcp", "rest", "http", "resource", "grpc")
+PINNED_AUDIT = "sub:mm audit-pinned"
 
 
 def _entries() -> dict[str, tuple]:
@@ -173,7 +175,11 @@ def test_each_entry_refuses_each_case_and_touches_nothing(templates, tmp_path, m
     assert snapshot(ws) == before, f"{entry} changed a file under the workspace -> {answer[:300]}"
     assert not [f for f in seen["built"] if not f.startswith(("storage/__init__.py", "block_store_encrypted.py"))], seen["built"]
     assert no_leak(answer, ws, TOKEN) is None, f"{entry}: {no_leak(answer, ws, TOKEN)}"
-    if entry not in ANSWERS_WITHOUT_STORE:
+    if entry == PINNED_AUDIT:
+        response = json.loads(answer)
+        assert response["rc"] == 0 and "audit-pinned: no models pinned" in response["out"], answer
+        assert seen["built"] == seen["readers"] == seen["events"] == [] and seen["kdf"] == 0
+    elif entry not in ANSWERS_WITHOUT_STORE:
         why = refusal_of(_door(entry), answer, cause_code(case), ws)
         assert why is None, f"{entry}: {why} -> {answer[:400]}"
         if _door(entry) != "cli":  # a network answer names no path of the workspace or its key folder
@@ -211,13 +217,10 @@ def _reach(entry: str, template: dict, tmp_path, monkeypatch) -> tuple[bool, set
 
     The host HOME holds no file that an entry reads (transcripts, client configs): HOME is an empty folder of the run.
     """
-    home = str(tmp_path / "home")
-    os.makedirs(home)
-    monkeypatch.setenv("HOME", home)
     ws = copy(template, "unsealed", tmp_path, monkeypatch, None)  # plaintext files and a store that starts
     if _door(entry) == "cli":
         kind, target, argv = ENTRIES[entry]
-        env = {"MIND_MEM_WORKSPACE": ws, "HOME": home}
+        env = {"MIND_MEM_WORKSPACE": ws}
         seen = call_child(kind, target, [fill(a, ws, template["staged"]) for a in argv], ws, tmp_path, env=env)[1]
     else:
         seen = run(entry, ws, template["staged"], tmp_path)[1]
@@ -227,7 +230,10 @@ def _reach(entry: str, template: dict, tmp_path, monkeypatch) -> tuple[bool, set
 @pytest.mark.parametrize("entry", REACH)
 def test_on_the_plain_twin_each_entry_reaches_store_work(templates, tmp_path, monkeypatch, entry) -> None:
     reached, _REACHED[entry] = _reach(entry, templates("backend"), tmp_path, monkeypatch)
-    assert reached or entry.split("#")[0] in NO_STORE_WORK, f"{entry} did no store work on the plain twin and is not on the list"
+    if entry == PINNED_AUDIT:
+        assert not reached and not _REACHED[entry], "the audit started the store or reached a reader"
+    else:
+        assert reached or entry.split("#")[0] in NO_STORE_WORK, f"{entry} did no store work on the plain twin and is not on the list"
 
 
 def test_the_union_of_the_plain_twin_runs_runs_each_reader_row(templates, tmp_path_factory) -> None:

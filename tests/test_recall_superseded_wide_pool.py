@@ -71,10 +71,7 @@ def _assert_live_first(ids: list[str], dead: list[str], limit: int) -> None:
 
 
 @pytest.fixture(autouse=True)
-def _isolated(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    home = tmp_path / "home"
-    home.mkdir()
-    monkeypatch.setenv("HOME", str(home))
+def _isolated(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
 
 

@@ -26,20 +26,20 @@ pytestmark = pytest.mark.skipif(os.name == "nt", reason="a program of this test 
 
 
 @pytest.fixture
-def home(tmp_path: Path) -> Path:
+def home(isolated_home: Path) -> Path:
     """A home with an installed ``mind-mem-mcp`` and ``mm`` that run this checkout."""
-    programs = tmp_path / "home" / ".local" / "bin"
+    programs = isolated_home / ".local" / "bin"
     programs.mkdir(parents=True)
     for name, call in (("mind-mem-mcp", "exit 0"), ("mm", f'exec "{sys.executable}" -P -m mind_mem.mm_cli "$@"')):
         (programs / name).write_text(f"#!/bin/sh\n{call}\n", encoding="utf-8")
         (programs / name).chmod(0o755)
-    return tmp_path / "home"
+    return isolated_home
 
 
 def _run(script: str, home: Path, *args: str) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if not k.startswith("MIND_MEM")}
     env["PATH"] = os.pathsep.join([str(home / ".local" / "bin"), os.path.dirname(sys.executable), env["PATH"]])
-    env.update(HOME=str(home), PYTHONPATH=str(ROOT / "src"))
+    env["PYTHONPATH"] = str(ROOT / "src")
     done = subprocess.run(
         ["bash", str(ROOT / script), *args], env=env, cwd=home, capture_output=True, text=True, encoding="utf-8", timeout=300
     )

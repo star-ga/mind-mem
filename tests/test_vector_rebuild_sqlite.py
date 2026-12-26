@@ -13,13 +13,46 @@ import sqlite3
 import pytest
 from _vector_rebuild_harness import QUERY, Stop, Vec0Conn, backend, corpus, install, install_embedders, served, state
 
-from mind_mem import block_parser
+from mind_mem import block_parser, vector_sqlite_generation
 from mind_mem.recall_vector import search_batch
 
 A, B = "D-20260101-001", "D-20260101-002"
 TASK = "T-20260101-001"
 OLD = {A: "old text of the first block", B: "old text of the second block"}
 NEW = {A: "new text of the first block", B: "new text of the second block"}
+
+
+@pytest.mark.parametrize("table", vector_sqlite_generation.TABLES)
+@pytest.mark.parametrize("count", [4096, 4097])
+def test_vector_queries_use_fixed_table_statements(table, count, tmp_path):
+    from unittest.mock import Mock
+
+    class Table(str):
+        def __format__(self, spec):
+            pytest.fail("the table name must select a fixed statement")
+
+    conn = Mock()
+    conn.execute.return_value.fetchall.return_value = [(A,)]
+    record = {"table": Table(table), "generation": ""}
+    assert vector_sqlite_generation._indexed_blocks(conn, str(tmp_path), record) == {A: ""}
+    assert conn.execute.call_args.args[0].endswith(" FROM " + table)
+    conn.execute.return_value.fetchall.return_value = [(A, 0.25)]
+    assert vector_sqlite_generation._nearest(conn, Table(table), b"vector", count) == [(A, 0.25)]
+    sql, values = conn.execute.call_args.args
+    assert " FROM " + table + " " in sql
+    assert (" MATCH " in sql) == (count == 4096)
+    assert values == (b"vector", count)
+
+
+def test_each_generation_has_a_literal_insert():
+    import ast
+    import inspect
+    import textwrap
+
+    tree = ast.parse(textwrap.dedent(inspect.getsource(vector_sqlite_generation._switch)))
+    literals = {node.value for node in ast.walk(tree) if isinstance(node, ast.Constant) and isinstance(node.value, str)}
+    inserts = [s for s in literals if s.startswith("INSERT INTO ") and s.endswith("VALUES (?, ?)")]
+    assert {s.split("(", 1)[0].split()[-1] for s in inserts} == set(vector_sqlite_generation.TABLES)
 
 
 @pytest.fixture()

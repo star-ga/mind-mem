@@ -120,6 +120,7 @@ def sandbox_env(tree: str, home: str) -> dict[str, str]:
     return {
         "PATH": "/usr/local/bin:/usr/bin:/bin",
         "HOME": home,
+        "USERPROFILE": home,
         # User site is derived from HOME; pin the real base so the installed
         # test dependencies stay importable under the sandboxed HOME.
         "PYTHONUSERBASE": site.getuserbase(),

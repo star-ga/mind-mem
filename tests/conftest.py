@@ -384,7 +384,7 @@ def _contain_bare_tempfiles(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _isolate_operator_home_state(tmp_path_factory, monkeypatch):
+def isolated_home(tmp_path_factory, monkeypatch):
     """Never let a test read or write the operator's real ``~/.mind-mem``.
 
     ``model_gate._registry_path`` falls back to ``~/.mind-mem`` when
@@ -409,7 +409,9 @@ def _isolate_operator_home_state(tmp_path_factory, monkeypatch):
     home = tmp_path_factory.mktemp("operator-home")
     monkeypatch.setenv("MIND_MEM_GATE_REGISTRY", str(home / "model_gate.json"))
     monkeypatch.setenv("MIND_MEM_PROMOTION_LEDGER", str(home / "model_promotions.json"))
-    yield
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(home))
+    yield home
 
 
 @pytest.fixture(autouse=True, scope="session")

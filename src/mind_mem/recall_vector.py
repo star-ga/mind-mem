@@ -50,6 +50,7 @@ from typing import Any, Iterator, cast
 from uuid import uuid4
 
 from . import vector_sqlite_generation
+from ._recall_constants import _VALID_RECALL_KEYS
 from .corpus_registry import discover_corpus_files
 from .enums import TaskStatus
 from .file_share import open_text, read_text, replace_file
@@ -397,33 +398,7 @@ class VectorBackend(RecallBackend):
         if not isinstance(config, dict):
             _log.warning("vector_config_invalid", reason="config is not a dict")
             config = {}
-        _VALID_KEYS = {
-            "backend",
-            "provider",
-            "model",
-            "index_path",
-            "dimension",
-            "top_k",
-            "pinecone_index",
-            "pinecone_namespace",
-            "qdrant_url",
-            "qdrant_collection",
-            "pinecone_environment",
-            "rrf_k",
-            "bm25_weight",
-            "vector_weight",
-            "vector_model",
-            "vector_enabled",
-            "onnx_backend",
-            "sqlite_vec_db",
-            "llama_cpp_url",
-            "ollama_embed_model",
-            "ollama_url",
-            "embed_timeout_seconds",
-            "vector_deadline_seconds",
-            "postgres",
-        }
-        unknown = set(config.keys()) - _VALID_KEYS
+        unknown = set(config) - _VALID_RECALL_KEYS
         if unknown:
             _log.warning("vector_config_unknown_keys", keys=list(unknown))
 

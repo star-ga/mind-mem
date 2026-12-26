@@ -64,6 +64,18 @@ All notable changes to MIND-Mem are documented in this file.
   It is checked against the published NIST ACVP vectors for that parameter set
   (`tests/test_slh_dsa_vectors.py`, `tests/test_slh_dsa_properties.py`).
 
+- `mm audit-pinned` checks the selected configuration without starting the memory store in the current folder
+  (`test_audit_pinned_checks_the_selected_config_without_a_store`).
+
+- The benchmark now sets both home variables for each child. Install tests use a temporary profile on all platforms
+  (`test_both_profile_paths_select_the_control_home`, `test_install_uses_a_temporary_profile`).
+
+- Release preflight accepts a public card for an earlier package when only the package fields and scope date differ
+  (`test_previous_package_card_passes_preflight`, `test_package_lag_does_not_mask_card_drift`, `test_identical_stale_package_cards_fail_preflight`).
+
+- Recall and vector search now share one list of valid settings. Both warn only about unknown keys
+  (`test_all_recall_reads_are_known`, `test_recall_warnings_only_name_unknown_keys`).
+
 ## [5.0.6] - 2026-12-25
 
 Search returns the text of each hit and every block that a filter asks for. The servers and the

@@ -27,7 +27,7 @@ from _f6_entries import PROGRAMS, SUB_NOT_CALLED, parser_of, subcommands
 from _f6_lists import ANSWERS_WITHOUT_STORE
 from _f6_sites import build
 from _f6_sweep import call_child, copy, everything, snapshot
-from test_encrypted_start_entry_sweep import ENTRIES
+from test_encrypted_start_entry_sweep import ENTRIES, PINNED_AUDIT
 from test_encrypted_start_refuses_doors import ADMIN
 
 from mind_mem.hook_installer import AGENT_REGISTRY
@@ -80,6 +80,8 @@ def _leaves() -> dict[str, list[str]]:
 
 def test_each_no_store_verb_is_swept_or_has_a_run_here() -> None:
     swept = {key[len("sub:") :] for key in ANSWERS_WITHOUT_STORE if key.startswith("sub:mm ")}
+    assert PINNED_AUDIT in ENTRIES
+    swept.add(PINNED_AUDIT.removeprefix("sub:"))  # the sweep requires a successful audit with zero starts
     assert set(SUB_NOT_CALLED) == {*SERVERS, *RUNS}, "a row with no run here"
     leaves = _leaves()
     assert all(leaves.values()), f"a verb that the parser does not have: {[v for v, found in leaves.items() if not found]}"
@@ -89,6 +91,26 @@ def test_each_no_store_verb_is_swept_or_has_a_run_here() -> None:
 
 def test_no_client_config_that_uninstall_all_edits_is_in_the_workspace() -> None:
     assert [name for name, spec in AGENT_REGISTRY.items() if "{ws}" in str(spec.mcp_path_tmpl)] == []
+
+
+def test_audit_pinned_checks_the_selected_config_without_a_store(failed, tmp_path, monkeypatch) -> None:
+    from test_mm_cli_audit_pinned_tilde import _clean_checkpoint
+
+    monkeypatch.delenv("MIND_MEM_WORKSPACE")
+    config = tmp_path / "pins.json"
+    _clean_checkpoint(tmp_path / "checkpoint")
+    config.write_text(json.dumps({"audit_pinned_models": ["checkpoint"]}), encoding="utf-8")
+    before = snapshot(failed)
+    args = ["audit-pinned", "--config", str(config), "--fail-on-missing", "--json"]
+    answer, seen = call_child("script", "mind_mem.mm_cli:main", args, failed, tmp_path, watch=everything(failed))
+    response = json.loads(answer)
+    assert response["rc"] == 0, answer
+    [finding] = json.loads(response["out"])["findings"]
+    assert finding["path"] == "checkpoint" and finding["audit_passed"] is True
+    assert seen["built"] == seen["readers"] == [] and seen["kdf"] == 0
+    assert not any(event[0] == "start" for event in seen["events"])
+    assert {path for path, _frame in seen["opens"]} <= {os.path.realpath(os.path.join(failed, "mind-mem.json"))}
+    assert snapshot(failed) == before
 
 
 @pytest.mark.parametrize("row", RUNS)
