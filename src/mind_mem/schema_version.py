@@ -24,6 +24,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 from .file_share import read_text  # noqa: E402
 from .observability import get_logger  # noqa: E402
 from .storage.corpus_files import refusal_line  # noqa: E402
+from .terminal_text import plain_output  # noqa: E402
 from .workspace_registry import WorkspaceNotRegistered, require_argument  # noqa: E402
 
 _log = get_logger("schema_version")
@@ -232,6 +233,7 @@ _MIGRATIONS.append(("2.0.0", "2.1.0", "Rename self_correcting_mode to governance
 # ---------------------------------------------------------------------------
 
 
+@plain_output()
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="mind-mem-migrate",

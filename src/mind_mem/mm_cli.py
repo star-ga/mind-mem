@@ -34,6 +34,7 @@ from typing import Any, Final, Mapping, Optional, Sequence, cast
 from mind_mem.file_share import read_text
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
 from mind_mem.operator_text import redact_dsn, redact_one_dsn
+from mind_mem.terminal_text import styled, write_exact
 
 # --------------------------------------------------------------------------- Workspace resolution (mirrors mcp_server._workspace)
 # ---------------------------------------------------------------------------
@@ -565,7 +566,7 @@ def _cmd_tool_recall(args: argparse.Namespace) -> int:
     if text is None:
         print(f"no stored output for handle {args.handle!r}", file=sys.stderr)
         return 3
-    sys.stdout.write(text)
+    write_exact(text)
     return 0
 
 
@@ -1447,13 +1448,12 @@ def _cmd_import(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 # ANSI colour codes — used only when stdout is a TTY
-_C_RESET = "\033[0m"
-_C_BOLD = "\033[1m"
-_C_DIM = "\033[2m"
-_C_GREEN = "\033[32m"
-_C_YELLOW = "\033[33m"
-_C_CYAN = "\033[36m"
-_C_RED = "\033[31m"
+_C_BOLD = "1"
+_C_DIM = "2"
+_C_GREEN = "32"
+_C_YELLOW = "33"
+_C_CYAN = "36"
+_C_RED = "31"
 
 _INSPECT_FIXED_FIELDS = ("_id", "Statement", "Status", "Date", "Tags")
 _INSPECT_SKIP = frozenset({"_source_file", "_line_number", "_raw"})
@@ -1464,9 +1464,7 @@ def _use_color() -> bool:
 
 
 def _c(text: str, *codes: str) -> str:
-    if not _use_color():
-        return text
-    return "".join(codes) + text + _C_RESET
+    return styled(text, *codes) if _use_color() else text
 
 
 def _build_provenance(workspace: str, block_id: str) -> dict[str, Any]:
@@ -2554,7 +2552,7 @@ def _cmd_mic_convert(args: argparse.Namespace) -> int:
     if args.mic_to == "mic2":
         out_text = emit_mic2(graph)
         if args.mic_out == "-":
-            sys.stdout.write(out_text)
+            write_exact(out_text)
         else:
             with open(os.path.expanduser(args.mic_out), "w", encoding="utf-8") as f:
                 f.write(out_text)
@@ -4089,7 +4087,7 @@ def _cmd_compliance_redact(args: argparse.Namespace) -> int:
     elif args.in_place:
         print(result.summary())
     else:
-        sys.stdout.write(result.text)
+        write_exact(result.text)
     return 0
 
 
@@ -4153,7 +4151,7 @@ def _cmd_compliance_screen(args: argparse.Namespace) -> int:
     else:
         for warning in screening.provenance.warnings:
             print(warning, file=sys.stderr)
-        sys.stdout.write(screening.text)
+        write_exact(screening.text)
     return 0
 
 

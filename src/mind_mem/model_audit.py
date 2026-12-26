@@ -28,6 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from .path_redact import public_cause
+from .terminal_text import styled
 
 DANGEROUS_PICKLE_IMPORTS = {
     "os",
@@ -484,7 +485,7 @@ def audit_model(
 
 def format_report_text(report: AuditReport, *, color: bool = True) -> str:
     def c(text: str, code: str) -> str:
-        return f"\033[{code}m{text}\033[0m" if color else text
+        return styled(text, code) if color else text
 
     ok = c("PASS", "32")
     bad = c("FAIL", "31")

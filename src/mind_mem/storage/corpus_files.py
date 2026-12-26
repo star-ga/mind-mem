@@ -216,7 +216,8 @@ def cli_door(*roots: str | Callable[[], str] | None) -> Iterator[Reader | None]:
     no folder, so a named workspace never starts the current folder). The resolver itself can be given, so that its
     refusal is answered here too. The current folder as an argument (``.``, the default of most entries) is served
     only by the rule of :mod:`mind_mem.workspace_registry`. A refusal, at the door or late
-    in the body, prints :func:`refusal_line` on stderr and exits 1, never a traceback. Gives the reader of the
+    in the body, prints :func:`refusal_line` on stderr and exits 1, never a traceback. What the body prints passes
+    :func:`~mind_mem.terminal_text.plain_output`. Gives the reader of the
     first root when that root is a workspace itself, else None::
 
         with cli_door(args.workspace) as read:
@@ -225,29 +226,31 @@ def cli_door(*roots: str | Callable[[], str] | None) -> Iterator[Reader | None]:
     import os
     import sys
 
+    from ..terminal_text import plain, plain_output
     from ..workspace_registry import names_current_folder, require
 
     first: Reader | None = None
     named: str | None = None
     try:
-        started: set[str] = set()
-        for i, given in enumerate(roots):
-            path = given() if callable(given) else given
-            root = store_root(path) if path else None
-            named = named or path
-            if path and names_current_folder(path):
-                require(root or path)  # no root: blocks outside of the folders that make a workspace, or an index alone
-            if root is None or root in started:
-                continue
-            started.add(root)
-            read = start_reader(root)
-            if i == 0 and root == os.path.realpath(str(path)):
-                first = read
-        yield first
+        with plain_output():
+            started: set[str] = set()
+            for i, given in enumerate(roots):
+                path = given() if callable(given) else given
+                root = store_root(path) if path else None
+                named = named or path
+                if path and names_current_folder(path):
+                    require(root or path)  # no root: blocks outside of the folders that make a workspace, or an index alone
+                if root is None or root in started:
+                    continue
+                started.add(root)
+                read = start_reader(root)
+                if i == 0 and root == os.path.realpath(str(path)):
+                    first = read
+            yield first
     except BlockStoreError as exc:
         if not is_refusal(exc):
             raise
-        print(refusal_line(exc, named or "."), file=sys.stderr)
+        print(plain(refusal_line(exc, named or ".")), file=sys.stderr)
         raise SystemExit(1) from exc
 
 
