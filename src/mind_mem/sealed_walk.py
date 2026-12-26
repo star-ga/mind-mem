@@ -18,6 +18,7 @@ from typing import TYPE_CHECKING
 from .aside import ASIDE_DIR
 from .corpus_registry import CORPUS_DIRS
 from .file_share import open_bytes
+from .sealed_names import is_linked
 from .sealed_presence import has_own_keys
 from .sealed_set import KEYS_DIR
 
@@ -124,8 +125,8 @@ def sealed_files(root: str) -> tuple[list[str], list[str]]:
 def not_reached(manager: EncryptionManager, walk: Walk, listed: dict[str, str]) -> list[str]:
     """Each sealed file of the workspace of *manager* that *walk* did not meet, with the reason. *listed*: name -> path.
 
-    Such a file is on the list and was not read, or it lies in a folder with keys of its own and opens with the keys of this
-    workspace: somebody put a key folder above it.
+    Such a file is on the list and was not read, or is a link now. Or it lies in a folder with keys of its own and opens with
+    the keys of this workspace: somebody put a key folder above it.
     """
     root, out = manager.workspace, {}
     for folder in walk.inner:
@@ -136,6 +137,9 @@ def not_reached(manager: EncryptionManager, walk: Walk, listed: dict[str, str]) 
                     out[path] = f"{_name(root, path)} (the folder {where} has a key folder of its own: move {where}/{KEYS_DIR} away)"
     for name, path in listed.items():
         real = os.path.realpath(path)
+        if os.path.lexists(path) and is_linked(root, path):
+            out[path] = f"{name} (a link stands in its place)"
+            continue
         if real in walk.read or real in out or not os.path.lexists(path):
             continue
         above = next((folder for folder in walk.inner if real.startswith(os.path.realpath(folder) + os.sep)), None)

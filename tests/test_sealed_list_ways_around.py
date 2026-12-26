@@ -102,6 +102,8 @@ def test_a_link_in_the_place_of_a_sealed_file_refuses(ws: Path, change: Callable
     _refuses(ws)
     with pytest.raises(StoreRefused):
         _write(ws, "third")
+    with pytest.raises(RuntimeError, match="a link stands in its place"):
+        EncryptionManager(str(ws), GOOD).rotate_key(NEXT)
     if there is not None:
         with pytest.raises(StoreRefused):
             text_of(str(ws / DECISIONS))

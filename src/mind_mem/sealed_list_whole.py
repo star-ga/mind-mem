@@ -194,11 +194,13 @@ def differences(files_of: SealedList) -> list[str]:
         files_of._stop(f"{exc}. Let this user read them, then run it again")
     paths.update({rel: path for path in walk.sealed if (rel := files_of.name(path)) is not None and rel not in paths})
     for rel, path in sorted(paths.items()):
+        if is_linked(files_of._root, path):
+            continue  # said above
         try:
             with open_bytes(path) as handle:
                 data = handle.read()
         except FileNotFoundError:
-            said.append(files_of.link_in_place(path) or f"{rel!r} is a sealed file, and it is gone")
+            said.append(f"{rel!r} is a sealed file, and it is gone")
             continue
         except OSError as exc:
             said.append(f"{rel!r} cannot be read ({type(exc).__name__})")
