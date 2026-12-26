@@ -111,6 +111,11 @@ def continues_field(line: str) -> bool:
     return line.startswith("  ") and not line.lstrip().startswith("-")
 
 
+def without_mark(text: str) -> str:
+    """*text* without a byte order mark at its start, which would hide a block header in the first line."""
+    return text.removeprefix("\ufeff")
+
+
 def parse_blocks(text: str) -> list[dict]:
     """Parse all [ID] blocks from text. Returns list of dicts.
 
@@ -125,10 +130,7 @@ def parse_blocks(text: str) -> list[dict]:
     """
     if not isinstance(text, str):
         raise BlockTextError(f"block text must be a string, got {type(text).__name__}")
-    # Strip UTF-8 BOM if present so the first block header is not masked.
-    if text.startswith("﻿"):
-        text = text[1:]
-    lines = text.split("\n")
+    lines = without_mark(text).split("\n")
     blocks: list[dict[str, Any]] = []
     current: dict[str, Any] | None = None
     current_field: str | None = None

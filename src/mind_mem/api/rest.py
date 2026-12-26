@@ -827,7 +827,9 @@ class RollbackProposalRequest(BaseModel):
 def _active_workspace(workspace: str | None) -> str:
     if workspace:
         return os.path.abspath(workspace)
-    return os.environ.get("MIND_MEM_WORKSPACE", os.getcwd())
+    from mind_mem.workspace_registry import selected_workspace
+
+    return selected_workspace()  # the current folder only by the rule of the registry
 
 
 def _set_workspace_env(workspace: str) -> None:
@@ -884,9 +886,7 @@ def _parse_tool_json(raw: str) -> Any:
 
 
 # These four live above ``create_app`` rather than beside the launcher
-# they otherwise belong to: the module ends with a module-level
-# ``app = create_app()``, so anything the constructor consults must
-# already be bound by the time that line executes.
+# they otherwise belong to: the constructor consults them.
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
@@ -964,7 +964,8 @@ def create_app(
     ----------
     workspace:
         Absolute path to the mind-mem workspace.  When *None* the
-        ``MIND_MEM_WORKSPACE`` environment variable (or cwd) is used.
+        ``MIND_MEM_WORKSPACE`` environment variable is used, or the cwd by
+        the rule of :mod:`mind_mem.workspace_registry`.
 
     A directly constructed application is fail-closed when no authentication
     is configured. The private capability is supplied only by :func:`run`
@@ -1466,7 +1467,17 @@ def create_app(
 # Default application instance (used by `mm serve` and in tests)
 # ---------------------------------------------------------------------------
 
-app = create_app()
+app: FastAPI
+
+
+def __getattr__(name: str) -> Any:
+    """Build ``app`` at its first use: an import of this module chooses no workspace and changes no variable."""
+    if name != "app":
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    global app
+    app = create_app()
+    return app
+
 
 # ---------------------------------------------------------------------------
 # Convenience launcher

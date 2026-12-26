@@ -23,6 +23,7 @@ from typing import Any, Mapping, Optional
 
 from mind_mem.client_config_io import UnsafeConfigError, read_json_object, read_text_file
 from mind_mem.client_paths import expand
+from mind_mem.gateway_hook import refresh_copy
 from mind_mem.secret_text import privacy_filter
 
 # ---------------------------------------------------------------------------
@@ -216,7 +217,7 @@ def _merge_claude_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
     ]
     changed = False
     for event, verb in wanted:
-        command = f"{verb} --workspace {shlex.quote(workspace)}"
+        command = f"{verb} --workspace {_hook_path(workspace)}"
         entries = hooks.setdefault(event, [])
         if not isinstance(entries, list):
             continue
@@ -247,6 +248,15 @@ def _merge_claude_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
             entries.append(_nested_hook(command))
             changed = True
     return out, changed
+
+
+def _hook_path(path: str) -> str:
+    """*path* as one word of a hook command. On Windows the client can run it with ``cmd.exe``, PowerShell or a POSIX
+    shell: a path in double quotes with ``/`` is one word in all three. A name with a character that one of them expands
+    is quoted for a POSIX shell."""
+    if os.name == "nt" and not re.search(r"[$`%!]", path):
+        return '"' + path.replace("\\", "/") + '"'
+    return shlex.quote(path)
 
 
 def _runs_verb(command: object, verb: str) -> bool:
@@ -423,11 +433,22 @@ def install_config(
 
         {"agent": ..., "path": ..., "written": bool,
          "content": ..., "merged": bool, "skipped": bool}
+
+    For a gateway that has a copy of the hook files, also what
+    :func:`~mind_mem.gateway_hook.refresh_copy` replaced.
     """
     spec = AGENT_REGISTRY.get(agent)
     if spec is None:
         raise ValueError(f"unknown agent: {agent!r}")
+    result = _install_client_config(spec, workspace, dry_run=dry_run, force=force)
+    if spec.config_fmt == "json-openclaw-hooks":
+        return {**result, **refresh_copy(spec.expand_path(workspace), dry_run=dry_run)}
+    return result
 
+
+def _install_client_config(spec: AgentSpec, workspace: str, *, dry_run: bool, force: bool) -> dict:
+    """The config file of :func:`install_config`."""
+    agent = spec.name
     path = spec.expand_path(workspace)
     merged = False
     skipped = False

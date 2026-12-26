@@ -169,8 +169,9 @@ def _config_path() -> Path:
 
     Search order:
         1. ``$MIND_MEM_CONFIG`` env var (explicit override)
-        2. ``$MIND_MEM_WORKSPACE/mind-mem.json`` (workspace-local)
-        3. ``./mind-mem.json`` (cwd), when the user took that folder as a workspace (:mod:`mind_mem.workspace_registry`)
+        2. ``$MIND_MEM_WORKSPACE/mind-mem.json`` (workspace-local), when the variable is an absolute path
+        3. the same for a relative value, then ``./mind-mem.json`` (cwd), each only when the user took that folder as a
+           workspace (:mod:`mind_mem.workspace_registry`)
         4. ``~/.mind-mem/mind-mem.json`` (user-level)
 
     Returns the first path that exists; if nothing is found, the user-level
@@ -180,18 +181,16 @@ def _config_path() -> Path:
     if explicit:
         return Path(explicit)
 
-    ws = os.environ.get("MIND_MEM_WORKSPACE")
-    if ws:
-        candidate = Path(ws) / "mind-mem.json"
-        if candidate.is_file():
-            return candidate
+    ws = os.environ.get("MIND_MEM_WORKSPACE", "").strip()
+    if os.path.isabs(ws) and (Path(ws) / "mind-mem.json").is_file():
+        return Path(ws) / "mind-mem.json"
 
-    cwd = Path.cwd() / "mind-mem.json"
-    if cwd.is_file():
-        from ..workspace_registry import is_registered
+    for folder in (Path.cwd() / ws, Path.cwd()):
+        if (folder / "mind-mem.json").is_file():
+            from ..workspace_registry import is_registered
 
-        if is_registered(str(cwd.parent)):
-            return cwd
+            if is_registered(str(folder)):
+                return folder / "mind-mem.json"
 
     user = Path.home() / ".mind-mem" / "mind-mem.json"
     return user

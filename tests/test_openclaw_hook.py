@@ -140,3 +140,58 @@ def test_the_installer_keeps_the_environment_of_the_entry(tmp_path: pathlib.Path
     written = json.loads(config.read_text(encoding="utf-8"))["hooks"]["internal"]["entries"]["mind-mem"]
     assert written["env"] == {"MIND_MEM_WORKSPACE": ws, "MIND_MEM_HOME": "/opt/mind-mem"}
     assert install_config("openclaw", ws)["skipped"] is True
+
+
+def _gateway(home: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathlib.Path:
+    """The hook folder of a gateway below *home*, which is the home of the user."""
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    return home / ".openclaw" / "hooks" / "mind-mem"
+
+
+def test_the_installer_replaces_an_older_copy_of_the_hook_and_keeps_it(tmp_path: pathlib.Path, monkeypatch) -> None:
+    copy, ws = _gateway(tmp_path, monkeypatch), str(tmp_path / "ws")
+    copy.mkdir(parents=True)
+    (copy / "handler.js").write_text("// an older one\n", encoding="utf-8")
+    planned = install_config("openclaw", ws, dry_run=True)
+    assert planned["hook_files"] == [str(copy / name) for name in ("handler.js", "HOOK.md")]
+    assert (copy / "handler.js").read_text(encoding="utf-8") == "// an older one\n"
+    result = install_config("openclaw", ws)
+    assert result["hook_files"] == planned["hook_files"] and "error" not in result
+    for name in ("handler.js", "HOOK.md"):
+        assert (copy / name).read_text(encoding="utf-8") == (HANDLER.parent / name).read_text(encoding="utf-8")
+    assert [pathlib.Path(p).read_text(encoding="utf-8") for p in result["hook_backups"]] == ["// an older one\n"]
+    assert "hook_files" not in install_config("openclaw", ws)
+
+
+def test_the_installer_adds_no_copy_and_follows_no_link(tmp_path: pathlib.Path, monkeypatch) -> None:
+    copy, ws = _gateway(tmp_path, monkeypatch), str(tmp_path / "ws")
+    assert "hook_files" not in install_config("openclaw", ws) and not copy.exists()
+    checkout = tmp_path / "checkout"
+    checkout.mkdir()
+    (checkout / "handler.js").write_text("// of a checkout\n", encoding="utf-8")
+    copy.parent.mkdir(parents=True)
+    try:
+        copy.symlink_to(checkout, target_is_directory=True)
+    except OSError:
+        pytest.skip("this host makes no link")
+    assert "hook_files" not in install_config("openclaw", ws)
+    assert (checkout / "handler.js").read_text(encoding="utf-8") == "// of a checkout\n"
+
+
+def test_a_copy_that_can_not_be_replaced_is_an_error(tmp_path: pathlib.Path, monkeypatch) -> None:
+    from mind_mem import gateway_hook
+
+    copy = _gateway(tmp_path, monkeypatch)
+    copy.mkdir(parents=True)
+    (copy / "handler.js").write_text("// an older one\n", encoding="utf-8")
+    monkeypatch.setattr(gateway_hook, "shipped_dirs", lambda relative: [])
+    assert "install.sh" in install_config("openclaw", str(tmp_path / "ws"))["error"]
+
+
+def test_the_package_ships_the_hook_files() -> None:
+    from mind_mem.gateway_hook import FILES
+
+    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
+    named = ", ".join(f'"hooks/openclaw/mind-mem/{name}"' for name in FILES)
+    assert f'"share/mind-mem/hooks/openclaw/mind-mem" = [{named}]' in pyproject

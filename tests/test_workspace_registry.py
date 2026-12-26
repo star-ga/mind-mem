@@ -142,6 +142,51 @@ def test_memory_without_settings_is_refused_too(given: pathlib.Path, capsys) -> 
     assert status != 0 and "harmless marker" not in out
 
 
+@pytest.mark.parametrize("lead", ["", "\ufeff"], ids=["plain first line", "byte order mark"])
+@pytest.mark.parametrize("name", ["DECISIONS.md", "NOTES.md"])
+def test_each_file_that_the_parser_reads_counts_as_memory(given: pathlib.Path, capsys, name: str, lead: str) -> None:
+    (given / "mind-mem.json").unlink()
+    (given / "decisions" / "DECISIONS.md").unlink()
+    (given / "decisions" / name).write_text(lead + BLOCK, encoding="utf-8")
+    status, out, err = _mm(["recall", "alpha"], capsys)
+    assert status != 0 and "mm trust" in err and "harmless marker" not in out
+
+
+@pytest.mark.parametrize("name", ["DECISIONS.MD", "decisions.Md"])
+def test_a_name_counts_in_each_case(given: pathlib.Path, name: str) -> None:
+    from mind_mem.workspace_registry import holds_memory
+
+    (given / "mind-mem.json").unlink()
+    (given / "decisions" / "DECISIONS.md").rename(given / "decisions" / name)
+    assert holds_memory(str(given)) is True
+    (given / "decisions" / name).write_text("# Notes\n", encoding="utf-8")
+    assert holds_memory(str(given)) is False
+
+
+def test_a_search_index_counts_without_its_files(given: pathlib.Path) -> None:
+    from mind_mem import sqlite_index, workspace_registry
+
+    sqlite_index.build_index(str(given), incremental=False)
+    (given / "mind-mem.json").unlink()
+    shutil.rmtree(given / "decisions")
+    assert workspace_registry.holds_memory(str(given)) is True
+    shutil.rmtree(given / ".mind-mem-index")
+    assert workspace_registry.holds_memory(str(given)) is False
+    (given / ".mind-mem-vectors").mkdir()
+    (given / ".mind-mem-vectors" / "index.json").write_text("{}", encoding="utf-8")
+    assert workspace_registry.holds_memory(str(given)) is True
+
+
+def test_blocks_of_the_inbox_alone_are_refused_and_can_be_taken(given: pathlib.Path, capsys) -> None:
+    (given / "mind-mem.json").unlink()
+    shutil.rmtree(given / "decisions")
+    (given / "memory" / "INBOX.md").write_text(BLOCK.replace("D-2026", "INBOX-2026"), encoding="utf-8")
+    done = _child([sys.executable, "-P", "-m", "mind_mem.capture"], given)
+    assert done.returncode != 0 and "mm trust" in done.stderr, done.stdout + done.stderr
+    assert _mm(["trust", "."], capsys)[0] == 0
+    assert _mm(["status"], capsys)[0] == 0
+
+
 def _child(argv: list[str], cwd: pathlib.Path) -> subprocess.CompletedProcess[str]:
     env = {k: v for k, v in os.environ.items() if k != "MIND_MEM_WORKSPACE"}
     env["PYTHONPATH"] = str(ROOT / "src")
@@ -156,7 +201,7 @@ def test_the_recall_modules_follow_the_rule(given: pathlib.Path, module: str, be
     assert os.path.realpath(given) in done.stderr and "mm trust" in done.stderr, done.stderr
 
 
-@pytest.mark.parametrize("module", ["intel_scan", "capture", "validate_py", "sqlite_index status"])
+@pytest.mark.parametrize("module", ["intel_scan", "capture", "validate_py", "schema_version", "sqlite_index status"])
 def test_a_module_with_the_current_folder_as_default_follows_the_rule(given: pathlib.Path, module: str) -> None:
     name, *rest = module.split()
     done = _child([sys.executable, "-P", "-m", f"mind_mem.{name}", *rest], given)
@@ -175,8 +220,44 @@ def test_the_v4_switches_of_it_are_not_read(given: pathlib.Path, monkeypatch) ->
 
     monkeypatch.delenv("MIND_MEM_CONFIG", raising=False)
     assert feature_flags._config_path() != given / "mind-mem.json"
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ".")
+    assert os.path.realpath(feature_flags._config_path()) != os.path.realpath(given / "mind-mem.json")
     workspace_registry.register(str(given))
     assert feature_flags._config_path() == given / "mind-mem.json"
+    monkeypatch.delenv("MIND_MEM_WORKSPACE")
+    assert feature_flags._config_path() == given / "mind-mem.json"
+
+
+def test_the_switches_of_a_named_workspace_are_read(given: pathlib.Path, tmp_path: pathlib.Path, monkeypatch) -> None:
+    from mind_mem.v4 import feature_flags
+
+    monkeypatch.delenv("MIND_MEM_CONFIG", raising=False)
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", str(given))
+    monkeypatch.chdir(tmp_path)
+    assert feature_flags._config_path() == given / "mind-mem.json"
+
+
+def test_the_rest_application_follows_the_rule(given: pathlib.Path, monkeypatch) -> None:
+    pytest.importorskip("fastapi")
+    from mind_mem import workspace_registry
+    from mind_mem.api import rest
+
+    with pytest.raises(workspace_registry.WorkspaceNotRegistered):
+        rest.create_app()
+    workspace_registry.register(str(given))
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ".")  # create_app writes the variable: the fixture puts it back
+    assert rest._active_workspace(None) == os.path.realpath(given)
+
+
+def test_an_import_of_the_rest_module_chooses_no_workspace(given: pathlib.Path) -> None:
+    pytest.importorskip("fastapi")
+    code = "import os; from mind_mem.api import rest, create_app; print(os.environ.get('MIND_MEM_WORKSPACE')); rest.app"
+    done = _child([sys.executable, "-P", "-c", code], given)
+    assert done.stdout.strip() == "None" and done.returncode != 0 and "mm trust" in done.stderr, done.stderr[-2000:]
+    (given.parent / "plain").mkdir()
+    code = "from mind_mem.api import app; from mind_mem.api.rest import app as same; assert app is same; print(app.title)"
+    done = _child([sys.executable, "-P", "-c", code], given.parent / "plain")
+    assert done.stdout.strip() == "mind-mem REST API", done.stderr[-2000:]
 
 
 @pytest.mark.skipif(shutil.which("bash") is None or os.name == "nt", reason="needs bash on a POSIX host")
@@ -207,6 +288,19 @@ def test_the_installed_hooks_carry_the_workspace(tmp_path: pathlib.Path, monkeyp
             "SessionStart": [f"mm status --workspace {quoted}", f"mm resume-on-start --workspace {quoted}"],
             "Stop": [f"mm status --workspace {quoted}"],
         }
+
+
+@pytest.mark.parametrize(
+    ("path", "word"),
+    [("C:\\Users\\one user\\ws", '"C:/Users/one user/ws"'), ("C:\\ws", '"C:/ws"'), ("C:\\100%\\ws", "'C:\\100%\\ws'")],
+)
+def test_a_windows_path_is_one_word_in_a_hook_command(monkeypatch, path: str, word: str) -> None:
+    from mind_mem import hook_installer
+
+    with monkeypatch.context() as patch:
+        patch.setattr(hook_installer.os, "name", "nt")
+        written = hook_installer._hook_path(path)
+    assert written == word
 
 
 def test_an_installed_hook_command_serves_its_workspace(given: pathlib.Path, tmp_path: pathlib.Path, capsys) -> None:

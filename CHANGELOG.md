@@ -113,6 +113,12 @@ commands check more at their entry points: read the entries with **Action** befo
   the command exits 1. **After an update, run `mm trust <folder>` once for each workspace that you
   use as the current folder**, or set `MIND_MEM_WORKSPACE` to its absolute path
   (`tests/test_workspace_registry.py`).
+- The same rule holds for the default REST application (`mind_mem.api.rest:app`) and for a relative
+  `MIND_MEM_WORKSPACE`. That application is built at its first use, so an import of the module
+  chooses no workspace and changes no variable. A folder counts as one with memory by the header
+  rule of the parser, for a corpus file with a byte order mark and for a name such as
+  `DECISIONS.MD` too, and also when it holds a search index
+  (`tests/test_workspace_registry.py`).
 - `mm install-all` writes the workspace into the Claude Code hook commands
   (`mm status --workspace <path>`) and replaces its older commands. It keeps the other keys and the
   `env` of the OpenClaw entry and sets `MIND_MEM_WORKSPACE` there.
@@ -185,6 +191,11 @@ commands check more at their entry points: read the entries with **Action** befo
 - The OpenClaw hook starts the capture module of the installed package with an argument list
   (`python3 -P -m mind_mem.capture <workspace>`), follows `auto_capture`, and does nothing
   without an absolute workspace path (`tests/test_openclaw_hook.py`).
+  `mm install openclaw` and `mm install-all` replace the copy of the hook in
+  `~/.openclaw/hooks/mind-mem/` with the one of the package and keep the old file as a backup.
+  **After an update, run one of them once**: an update of the package does not change that copy.
+- The Claude Code hook commands quote a Windows path so that each shell of Windows reads it as one
+  word.
 - The health line of the session-start hook and of the OpenClaw hook prints a known mode, a date
   and counts, and `unknown` for any other value (`tests/test_session_start_line.py`).
 - The in-process `transformers` backend loads weights and settings of a model, not its code files.
