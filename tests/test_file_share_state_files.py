@@ -294,7 +294,6 @@ def test_a_read_waits_for_the_replace_of_its_file(site, tmp_path, clock, monkeyp
 
 #: Every replace whose target has a reader that holds no lock.
 SHARED = {
-    "agent_bridge.py::VaultBridge.write",
     "apply_engine.py::_live_config_kept",
     "apply_engine.py::_save_intel_state",
     "backup_restore.py::_whole_file",  # a program that copies the older archive away can have it open
@@ -332,6 +331,7 @@ SHARED = {
     "spec_binding.py::SpecBindingManager._persist",
     "undo_journal.py::mark_sealed",
     "usage_meter.py::_write_ledger",
+    "vault_target_guard.py::write_note",
     "wal_legacy.py::_rewrite",
     "write_ids.py::stamp",
 }

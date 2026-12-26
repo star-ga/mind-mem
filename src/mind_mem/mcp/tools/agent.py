@@ -290,6 +290,7 @@ def vault_sync(
             ),
             overwrite=bool(overwrite),
             kg_path=kg_path,
+            workspace=_workspace(),
         )
     except FileExistsError:
         return json.dumps({"error": f"{relative_path.strip()!r} is already in the vault; pass overwrite=true to replace a note"})

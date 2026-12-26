@@ -34,6 +34,7 @@ USERS_OWN = {
     "private_files.py::connect_private::sqlite3.connect": "the helper itself",
     "review_preview.py::_seed::os.makedirs": "below a temporary folder of mode 0700",
     "skill_bundle.py::install_skill::.mkdir": "the skill folder of another program",
+    "vault_target_guard.py::write_note::open": "a note in the vault of the user, with the mode of the note before it or of the umask",
 }
 
 
