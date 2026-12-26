@@ -1438,14 +1438,12 @@ _Rationale: when a block is invalidated, every block that depends on it inherits
 - [x] **Staleness audit log** — every propagation event recorded with source block, affected blocks, reason
 
 ### 4-Tier Memory Consolidation
-_Rationale: not every memory deserves equal recall priority — working/episodic/semantic/procedural tiers with biologically-motivated decay match how agents actually use memory across a session._
+_Rationale: `memory_tiers.MemoryTier` is the lifecycle ladder. `default_policies()` sets the promotion thresholds and the idle decay below. Recall ranking does not read the tier._
 
-MIND-Mem currently has append-only logs → manual promotion to MEMORY.md. This formalizes the pipeline:
-
-- [x] **Tier 0 (Working)** — raw daily log entries (`memory/YYYY-MM-DD.md`), TTL 30 days before decay review
-- [x] **Tier 1 (Episodic)** — compressed session summaries (`summaries/weekly/`), auto-generated from Tier 0
-- [x] **Tier 2 (Semantic)** — verified facts and entity knowledge (`entities/`, `MEMORY.md`), promoted from Tier 1 after N repetitions or explicit confirmation
-- [x] **Tier 3 (Procedural)** — learned patterns and strategies (`decisions/`), highest durability, governance-gated
+- [x] **Working** (`MemoryTier.WORKING` = 1) — entry tier. `ttl_hours` is `24 * 7` (7 days). This is the only default tier with a TTL.
+- [x] **Shared** (`MemoryTier.SHARED` = 2) — `min_access_count` 3, `min_age_hours` 1, `max_idle_hours` `24 * 14`.
+- [x] **Long-term** (`MemoryTier.LONG_TERM` = 3) — `min_access_count` 10, `min_age_hours` 24, `min_confirmations` 2, `max_idle_hours` `24 * 60`.
+- [x] **Verified** (`MemoryTier.VERIFIED` = 4) — `min_confirmations` 5, `min_confidence` 0.9, `max_idle_hours` `24 * 180`. The default policy sets no TTL on this tier.
 - [ ] **Ebbinghaus strength decay** — not shipped: the current tier implementation uses TTL/max-idle demotion and eviction. A per-block `strength` field, exponential half-life, and access reset remain open.
 - [ ] **Auto-promotion triggers** — repeated dated observations produce consolidation candidates, but that candidate path is not wired to a governed automatic next-tier trigger. `memory_tiers.run_promotion_cycle` is a separate policy-driven direct API; proposal/approval semantics remain to be reconciled.
 - [ ] **Tier-aware retrieval** — the historical boosts were removed during the RA.0 tier-axis collapse; no tier currently changes recall ranking. Any future boost needs an explicit governed policy and end-to-end evidence, not just connecting the stores.

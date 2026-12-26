@@ -217,3 +217,20 @@ def test_block_tier_tags_are_memory_tier() -> None:
     assert "RA.0 deleted" in line
     ra0 = between(read("ROADMAP.md"), "**RA.0 — one tier axis**", "**RA.1 — served-set ledger**")
     assert "tiered_memory.py" in ra0 and "deleted" in ra0
+
+
+def test_live_tier_ladder_matches_default_policies() -> None:
+    src = read("src/mind_mem/memory_tiers.py")
+    assert "ttl_hours=24.0 * 7" in src
+    assert "max_idle_hours=24.0 * 14" in src
+    assert "max_idle_hours=24.0 * 60" in src
+    assert "max_idle_hours=24.0 * 180" in src
+    assert "min_confidence=0.9" in src
+    section = between(read("ROADMAP.md"), "### 4-Tier Memory Consolidation", "### Agent Hook Auto-Capture")
+    assert "(Episodic)" not in section
+    assert "(Semantic)" not in section
+    assert "(Procedural)" not in section
+    assert "TTL 30 days" not in section
+    assert "`24 * 7`" in section
+    assert "MemoryTier.VERIFIED" in section
+    assert "- [ ] **Ebbinghaus strength decay**" in section
