@@ -921,7 +921,7 @@ HITL gate deliberately refuses.
 - *(tracked below — see “Per-peer identity beyond bearer token” in the status section; listed twice, counted once)*
 - [x] **Operator-side peer allowlist** (`MIND_MEM_FED_PEERS=10.0.0.5,…`) — **shipped v4.0.14**
 - [x] **Token rotation primitive** (N-of-K active tokens, `mm token rotate`)
-  - Residual: the grace window is ADVISORY. `grace_seconds` is printed and the operator must run the emitted `shell_final` export; the server never timestamps or auto-expires an old token, so the "then expires" half of the original line is not implemented.
+  - The grace window is an absolute epoch on each retiring entry (`<token>|exp=<epoch>`). `mm token rotate` stamps that deadline (`token_expiry.py`, `mm_cli._cmd_token_rotate`). The HTTP transport drops an expired entry on each request (`http_transport.py` calls `active_token_values`). The operator still applies the emitted shell export to the server process; a child process cannot change a running server's environment. `shell_final` remains the export that drops old tokens immediately.
 
 ### Cross-cutting (deferred infrastructure)
 

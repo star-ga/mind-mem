@@ -118,3 +118,18 @@ def test_predicate_widening_shipped_and_backfill_stays_open() -> None:
     assert "same_as" in status
     assert "live-corpus backfill" in status
     assert "- [ ] **Run the backfill over the live corpus**" in read("ROADMAP.md")
+
+
+def test_token_rotation_grace_expires_on_the_transport() -> None:
+    expiry = read("src/mind_mem/token_expiry.py")
+    assert 'EXPIRY_KEY = "exp"' in expiry
+    assert "def active_token_values" in expiry
+    cli = read("src/mind_mem/mm_cli.py")
+    assert "|exp={expiry}" in cli or '"|exp="' in cli or "|exp=" in cli
+    assert "active_token_values" in read("src/mind_mem/http_transport.py")
+    item = between(read("ROADMAP.md"), "- [x] **Token rotation primitive**", "### Cross-cutting")
+    assert "ADVISORY" not in item
+    assert "never timestamps" not in item
+    assert "|exp=<epoch>" in item
+    assert "active_token_values" in item
+    assert "shell_final" in item
