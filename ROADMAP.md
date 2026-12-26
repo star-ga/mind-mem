@@ -12,10 +12,11 @@
 
 ## Current source and publication
 
-**Source: v5.0.5.** The published versions are listed on
-[PyPI](https://pypi.org/project/mind-mem/#history). The version before it is
-[v5.0.4](https://pypi.org/project/mind-mem/5.0.4/) (2026-12-23). Published tags
-and archives remain immutable. See `CHANGELOG.md` for the per-version record.
+**Source: v5.0.6.** Published versions are listed on
+[PyPI](https://pypi.org/project/mind-mem/#history). The version before this
+source is v5.0.5 (2026-12-24, `CHANGELOG.md`). Publication of this source is a
+separate release check (`docs/status.md`). Published tags and archives remain
+immutable. See `CHANGELOG.md` for the per-version record.
 
 The source includes, since 5.0.4, Qdrant collection import, admitted graph
 context for chat, native top-k boundary checks, configuration-bound training

@@ -265,3 +265,13 @@ def test_vault_sync_status_and_watch_stay_open() -> None:
     setup = read("docs/setup.md")
     assert '"conflict_policy"' not in setup
     assert "mm vault scan" in setup
+
+
+def test_roadmap_records_source_version_5_0_6() -> None:
+    assert 'version = "5.0.6"' in read("pyproject.toml")
+    assert "## [5.0.5] - 2026-12-24" in read("CHANGELOG.md")
+    header = between(read("ROADMAP.md"), "## Current source and publication", "The source includes, since 5.0.4")
+    assert "**Source: v5.0.6.**" in header
+    assert "v5.0.5 (2026-12-24, `CHANGELOG.md`)" in header
+    assert "mind-mem/5.0.4" not in header
+    assert "Source: v5.0.5" not in header
