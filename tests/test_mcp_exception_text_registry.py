@@ -24,6 +24,7 @@ ROOT = Path(mind_mem.mcp.__file__).parent
 
 ARGUMENT = "the try body reads the caller's own arguments only, and the text repeats them"
 POLICY = "the text names config keys, detector names and counts, never a stored value"
+SIGNING = "names a file or an entry of the checkpoint or the key file in the caller's own spelling, never what a key file holds"
 GRAPH = "graph messages name the caller's arguments and graph ids; no OS error is a ValueError"
 
 #: ``file::function`` -> (uses, reason).
@@ -60,8 +61,8 @@ KEPT: dict[str, tuple[int, str]] = {
     "tools/mic_map.py::_decode_input": (1, ARGUMENT),
     "tools/mic_map.py::mic_convert_tool": (1, ARGUMENT),
     "tools/mic_map.py::mic_inspect_tool": (1, ARGUMENT),
-    "tools/model.py::_write_private_key": (2, "raised, not returned; sign_model_tool answers with a fixed text"),
-    "tools/model.py::sign_model_tool": (1, "rewritten to the caller's own spelling of the model path"),
+    "tools/model.py::sign_model_tool": (5, SIGNING),
+    "tools/model.py::verify_model_tool": (4, SIGNING),
     "tools/ontology.py::ontology_load": (2, ARGUMENT),
     "tools/ontology.py::ontology_validate": (1, ARGUMENT),
     "tools/recall.py::_recall_impl_ranked": (2, ARGUMENT),
@@ -124,6 +125,8 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
     "telemetry.py::wrapper": (2, "goes to the trace exporter that the operator set up"),
     "v4/feature_flags.py::_read_v4_block": (1, "kept to write one log line per text"),
     "v4/federation_client.py::_request": (2, "no tool builds a federation client"),
+    "model_gate.py::gate_check": (2, SIGNING),
+    "model_signing.py::verify_model": (4, SIGNING),
     "vector_postgres_generation.py::backfill_vectors": (2, f"{COMMAND_LINE} (the receipt of mm migrate-store)"),
     "verify_cli.py::check_spec_binding": (1, LOCAL_FILE),
     "wal_resolve.py::_mm_run": (1, COMMAND_LINE),

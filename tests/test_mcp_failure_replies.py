@@ -189,7 +189,7 @@ HANDLERS: dict[str, tuple[str, dict[str, Any]]] = {
     "memory_ops.index_stats:pq": ("mind_mem.v4.pq.load_codebook", {}),
     "memory_ops.memory_health": ("mind_mem.compaction.archive_completed_blocks", {}),
     "memory_ops.stale_blocks": ("mind_mem.causal_graph.CausalGraph", {}),
-    "model.sign_model_tool": ("mind_mem.mcp.tools.model._write_private_key", {"path": "@ws", "generate_key_prefix": "@ws/key"}),
+    "model.sign_model_tool": ("mind_mem.model_signing_doors.generate_key", {"path": "@ws", "generate_key_prefix": "@ws/key"}),
     "trajectory.similar_trajectories": ("mind_mem.trajectory.similar_trajectories", {"task": "probe"}),
 }
 

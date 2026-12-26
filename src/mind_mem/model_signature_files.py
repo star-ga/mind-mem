@@ -72,7 +72,7 @@ def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in pairs:
         if key in out:
-            raise FormatError(f"duplicate key {key!r}")
+            raise FormatError("a field is there twice")
         out[key] = value
     return out
 
@@ -109,7 +109,7 @@ def parse_json(data: bytes, name: str) -> dict[str, Any]:
 
 def _exact_keys(obj: dict[str, Any], keys: set[str], name: str) -> None:
     if set(obj) != keys:
-        raise FormatError(f"{name} must hold exactly {sorted(keys)}, not {sorted(obj)}")
+        raise FormatError(f"{name} must hold exactly the fields {sorted(keys)}")
 
 
 def _b64(value: Any, length: int, what: str) -> bytes:
@@ -154,7 +154,7 @@ def parse_public_key(data: bytes, name: str = PUBKEY_FILENAME) -> dict[str, byte
     obj = parse_json(data, name)
     _exact_keys(obj, {"schema", "keys"}, name)
     if obj["schema"] != PUBKEY_SCHEMA:
-        raise FormatError(f"{name} has the schema {obj['schema']!r}, not {PUBKEY_SCHEMA!r}")
+        raise FormatError(f"{name} does not have the schema {PUBKEY_SCHEMA!r}")
     return _per_algorithm(obj["keys"], PUBLIC_KEY_BYTES, f"{name} keys")
 
 
@@ -172,7 +172,7 @@ def parse_signature(data: bytes, name: str = SIGNATURE_FILENAME) -> tuple[str, s
     obj = parse_json(data, name)
     _exact_keys(obj, {"schema", "manifest_sha256", "key_id", "signatures"}, name)
     if obj["schema"] != SIGNATURE_SCHEMA:
-        raise FormatError(f"{name} has the schema {obj['schema']!r}, not {SIGNATURE_SCHEMA!r}")
+        raise FormatError(f"{name} does not have the schema {SIGNATURE_SCHEMA!r}")
     manifest_sha = _hex64(obj["manifest_sha256"], f"{name} manifest_sha256")
     kid = _hex64(obj["key_id"], f"{name} key_id")
     return manifest_sha, kid, _per_algorithm(obj["signatures"], SIGNATURE_BYTES, f"{name} signatures")

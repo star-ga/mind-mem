@@ -243,3 +243,20 @@ class TestGeneratedPrivateKeyPermissions:
         assert result["ok"] is False
         assert key_path.read_bytes() == b"stale"
         assert not (tiny_ckpt / "MODEL_SIGNATURE.json").exists()
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"api_key_name_probe": "value-probe"}',
+        '{"schema": "value-probe", "seeds": {}}',
+        '{"value-probe": 1, "value-probe": 2}',
+    ],
+)
+def test_a_file_that_is_no_key_file_is_refused_without_its_contents(tiny_ckpt: Path, tmp_path: Path, text: str) -> None:
+    other = tmp_path / "settings.json"
+    other.write_text(text, encoding="utf-8")
+    other.chmod(0o600)
+    for reply in (sign_model_tool(str(tiny_ckpt), key_file=str(other)), verify_model_tool(str(tiny_ckpt), pubkey_path=str(other))):
+        assert json.loads(reply)["error_kind"] == "bad_format", reply
+        assert "probe" not in reply, reply

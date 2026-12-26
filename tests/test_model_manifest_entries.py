@@ -207,6 +207,18 @@ def test_the_three_file_names_are_skipped_only_at_the_root(ckpt: Path) -> None:
     assert "sub/MODEL_SIGNATURE.json" in compute_manifest_text(ckpt)[1]
 
 
+def _remove_chain(ckpt: Path) -> None:
+    """Remove ``d/d/.../leaf.bin`` one level at a time: ``shutil.rmtree`` recurses on Python 3.12."""
+    top, lifted = ckpt / "d", ckpt / "lifted"
+    while top.exists():
+        (top / "leaf.bin").unlink(missing_ok=True)
+        if (top / "d").exists():
+            (top / "d").rename(lifted)
+        top.rmdir()
+        if lifted.exists():
+            lifted.rename(top)
+
+
 def test_a_deep_folder_tree_is_walked_without_a_recursion_error(ckpt: Path) -> None:
     if os.mkdir not in os.supports_dir_fd:
         pytest.skip("no mkdir relative to a folder handle here")
@@ -220,7 +232,10 @@ def test_a_deep_folder_tree_is_walked_without_a_recursion_error(ckpt: Path) -> N
         os.close(leaf)
     finally:
         os.close(fd)
-    assert any(p.endswith("/leaf.bin") for p in compute_manifest_text(ckpt)[1])
+    try:
+        assert any(p.endswith("/leaf.bin") for p in compute_manifest_text(ckpt)[1])
+    finally:
+        _remove_chain(ckpt)
 
 
 def test_the_model_gate_refuses_a_folder_the_manifest_cannot_hold(ckpt: Path) -> None:
