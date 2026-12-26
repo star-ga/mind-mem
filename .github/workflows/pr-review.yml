@@ -42,8 +42,9 @@ jobs:
           # The checker runs from the base branch once it exists there, so a PR cannot weaken its own check.
           git show "$BASE:.github/scripts/pr_review.py" > /tmp/pr_review.py 2>/dev/null || cp .github/scripts/pr_review.py /tmp/pr_review.py
           # An older base-branch checker imports the API client at load time, before its leak check runs.
-          # Install the client only for that checker, so its leak check still runs; it gets no API credentials.
-          if grep -q '^import anthropic' /tmp/pr_review.py; then python3 -m pip install --quiet --upgrade anthropic; fi
+          # An empty stand-in lets its leak check run; its model call then fails and is reported as unavailable.
+          # No package is installed: this job holds secrets.
+          if grep -q '^import anthropic' /tmp/pr_review.py; then stub=$(mktemp -d); : > "$stub/anthropic.py"; export PYTHONPATH="$stub"; fi
           # A stale verdict must not stand in for one this run produced.
           rm -f /tmp/leaks.txt
           # Outside the checkout, so the single-turn CLI call does not stop on file reads.
