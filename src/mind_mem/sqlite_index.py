@@ -66,7 +66,7 @@ from .recall import (
     resolve_expand_mode,
     tokenize,
 )
-from .recall_conditions import ACTIVE_ONLY_STATUSES, READ_ON_CAP, RecallConditions
+from .recall_conditions import ACTIVE_ONLY_STATUSES, READ_ON_CAP, RecallConditions, is_active_status
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .status_cell import status_cell
@@ -2468,7 +2468,7 @@ def _query_index_impl(
 
     results = []
     for row in rows:
-        if active_only and row["status"] not in ACTIVE_ONLY_STATUSES:
+        if active_only and not is_active_status(row["status"]):
             continue
 
         score = row["bm25_score"]
@@ -2703,7 +2703,9 @@ def _condition_sql(
         sql = sql.replace("b.date", "COALESCE((SELECT p.date FROM blocks p WHERE p.id = b.parent_id), b.date)")
     bound: list[Any] = list(params)
     if active_only:
-        sql += f" AND b.status IN ({', '.join('?' for _ in ACTIVE_ONLY_STATUSES)})"
+        # A fact card has no status of its own: it is served when its block is.
+        status = "COALESCE((SELECT p.status FROM blocks p WHERE p.id = b.parent_id), b.status)" if of_parent else "b.status"
+        sql += f" AND lower(trim({status})) IN ({', '.join('?' for _ in ACTIVE_ONLY_STATUSES)})"
         bound += ACTIVE_ONLY_STATUSES
     fields = RecallConditions(lifecycle=conditions.lifecycle, event_id=conditions.event_id, min_maturity=conditions.min_maturity)
     if fields.filtered:

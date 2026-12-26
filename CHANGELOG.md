@@ -121,6 +121,9 @@ All notable changes to MIND-Mem are documented in this file.
 - A block that was replaced after the last index build was still served under `active_only`, by
   `recall()`, the hybrid search and the MCP recall of the text index
   (`tests/test_index_rows_active_only.py`).
+- Under `active_only` the SQLite text index and the local vector indexes read a Status only in exact
+  case, and a fact card was served when its block was not
+  (`tests/test_active_only_index_legs.py`).
 
 ## [5.0.6] - 2026-12-25
 

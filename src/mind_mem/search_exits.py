@@ -18,7 +18,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from .observability import get_logger, metrics
-from .recall_conditions import ACTIVE_ONLY_STATUSES
+from .recall_conditions import is_active_status
 from .storage.corpus_files import starts_once
 
 __all__ = ["current_rows"]
@@ -94,15 +94,10 @@ def current_rows(
             pass_refusal(exc)
             _log.warning("search_exit_source_withheld", source=source, rows=len(group), error_type=type(exc).__name__)
     if active_only:
-        served = {place: row for place, row in served.items() if _is_active(row)}
+        served = {place: row for place, row in served.items() if is_active_status(row.get("status", ""))}
     metrics.inc("search_exit_rows_withheld", len(rows) - len(served))
 
     return _project_recall_carrier(rows, mark_textless([served[place] for place in sorted(served)]))
-
-
-def _is_active(row: Mapping[str, Any]) -> bool:
-    """Whether the status of *row* is one that an ``active_only`` search serves."""
-    return str(row.get("status", "")).strip().lower() in ACTIVE_ONLY_STATUSES
 
 
 def _source_of(row: Mapping[str, Any]) -> Any:
