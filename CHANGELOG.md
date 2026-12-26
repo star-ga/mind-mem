@@ -89,6 +89,9 @@ All notable changes to MIND-Mem are documented in this file.
 - A contradiction check that cannot run refuses the apply and names the cause. **Action:** `contradiction` in
   `mind-mem.json` must be an object, and only `"block_on_detect": false` switches the block off;
   `null`, `0` or another type does not.
+- The checks of a proposal read the text that each op writes. A harmless `new_block` beside the `patch` of an
+  `append_block` or `insert_after_block` op hid the text from the contradiction check
+  (`tests/test_checks_read_what_an_op_writes.py`).
 - An apply that was killed is undone before the next step reads its proposal: at the next approval, before a
   rejection, and when a server starts (`mind-mem-mcp`, `mm serve`, `mm http-serve`). Before, a second approval
   was refused because the new id was taken, and a rejection answered `rejected` while the text stayed active.

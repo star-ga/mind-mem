@@ -65,6 +65,8 @@ def rollback_applied(ws: str, snap_dir: str, metadata: dict[str, Any]) -> str | 
     note_kept(result.kept)
     if result.refused:
         named = _named([f"{bid} ({reason})" for bid, reason in sorted(result.kept.items())])
+        if set(result.kept.values()) == {"duplicate_id"}:
+            return f"a file holds an id two times since this apply, so it is not clear which record to undo: {named}"
         return f"records changed after this apply (later writes); a rollback would undo them: {named}"
     for path in opened:  # pending until rollback_finish has written the receipt and the proposal status
         undo_journal.set_status(path, UNDONE)

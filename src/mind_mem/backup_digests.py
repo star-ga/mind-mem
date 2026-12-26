@@ -81,7 +81,7 @@ def check_digests(tar: tarfile.TarFile, members: Members, closed: Collection[str
     files = {normal_name(name) or name: digest for name, digest in listed.items()}
     written = [info for info in members.write if info.isfile() and info.name not in closed]
     wrong = {info.name for info in written if files.get(info.name) != _sha256(tar, info)}
-    there = {info.name for info in members.write}
+    there = {normal_name(info.name) or info.name for info in tar.getmembers()}  # a blocked member is there: the restore reports it
     wrong |= {name for name in files if name.endswith(".md") and name not in there and name.split("/")[0] in BACKUP_DIRS}
     if wrong:
         names = sorted(wrong)

@@ -221,12 +221,18 @@ def plan(ws: str, journal: Journal, target: Any) -> dict[tuple[str, str], str]:
     return out
 
 
-def _doubled_elsewhere(journal: Journal) -> dict[str, str]:
-    """Each id that a file of *journal* holds two times: no rollback of such a file can be shown to be complete."""
+def _doubled_elsewhere(ws: str, journal: Journal) -> dict[str, str]:
+    """Each id that a file of *journal* holds two times and its snapshot copy did not: a double that came after the snapshot."""
     from .apply_text_ops import duplicate_ids
 
     files = sorted({where for where, _bid in journal.records if where})
-    return {bid: "duplicate_id" for where in files for bid in sorted(duplicate_ids(_read(where)))}
+    root = os.path.realpath(ws)
+    copies = os.path.join(root, "intelligence", "applied", journal.snap_id)
+    out: dict[str, str] = {}
+    for where in files:
+        before = duplicate_ids(_read(os.path.join(copies, os.path.relpath(where, root))))
+        out.update({bid: "duplicate_id" for bid in sorted(duplicate_ids(_read(where)) - before)})
+    return out
 
 
 def _withdraw(text: str, block_id: str) -> str:
@@ -348,7 +354,7 @@ def undo_records(
         restore = [journal.records[k] for k, d in sorted(decisions.items()) if d == "restore"]
         kept.update({named(k): d for k, d in sorted(decisions.items()) if d not in ("restore", "done")})
         if mode == ALL_OR_NONE:
-            kept.update(_doubled_elsewhere(journal))
+            kept.update(_doubled_elsewhere(ws, journal))
         done = tuple(sorted(k[1] for k, d in decisions.items() if d == "done" and not is_gap(k[1])))
         restored = tuple(sorted(r.block_id for r in restore if r.before is not None and not is_gap(r.block_id)))
         withdrawn = tuple(sorted(r.block_id for r in restore if r.before is None and not is_gap(r.block_id)))

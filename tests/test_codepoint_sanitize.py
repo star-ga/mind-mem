@@ -126,7 +126,7 @@ class TestSanitizeCodepoints:
     def test_full_unicode_category_cross_check(self) -> None:
         """The pattern must cover every Cf/Co/Cs codepoint of the
         interpreter's own Unicode DB, keep \\t \\n \\r, and never strip
-        anything outside the C* categories."""
+        a character that a reader sees."""
         import unicodedata
 
         everything = "".join(map(chr, range(0x110000)))
@@ -139,9 +139,10 @@ class TestSanitizeCodepoints:
             elif cat in ("Cf", "Co", "Cs") or cat == "Cc":
                 assert ch not in kept, f"U+{cp:04X} ({cat}) must be stripped"
             elif ch not in kept:
-                # Only unassigned codepoints inside widened invisible
-                # blocks may additionally be stripped.
-                assert cat == "Cn", f"U+{cp:04X} ({cat}) wrongly stripped"
+                # Beside them only unassigned codepoints inside widened invisible
+                # blocks, and those that Unicode names as ignorable, go.
+                ignorable = any(first <= cp <= last for first, last in _IGNORABLE)
+                assert cat == "Cn" or ignorable, f"U+{cp:04X} ({cat}) wrongly stripped"
 
 
 # ---------------------------------------------------------------------------

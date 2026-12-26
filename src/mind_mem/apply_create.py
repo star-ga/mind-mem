@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
+from .apply_text_ops import op_text
 from .block_create import BlockExistsError, create_verified
 from .observability import get_logger
 from .read_own_write import get_by_id_current
@@ -61,7 +62,7 @@ def taken_new_ids(store: Any, proposal: dict[str, Any]) -> list[str]:
         if op.get("op") not in _PATCH_OPS:
             continue
         try:
-            blocks = parse_blocks(op.get("new_block") or op.get("patch") or "")
+            blocks = parse_blocks(op_text(op))
         except BlockTextError as exc:  # the op reports its own parse failure when it runs; the probe names the skip
             _log.warning("taken_new_ids_unparsed", op=str(op.get("op")), index=index, error=type(exc).__name__)
             continue
@@ -80,7 +81,7 @@ def live_texts(store: Any, proposal: dict[str, Any]) -> tuple[list[str], list[st
         if op.get("op") not in _PATCH_OPS:
             continue
         try:
-            blocks = parse_blocks(op.get("new_block") or op.get("patch") or "")
+            blocks = parse_blocks(op_text(op))
         except BlockTextError:  # such an op can not have landed
             continue
         for block in blocks:
@@ -106,7 +107,7 @@ def verified_records(ws: str, proposal: dict[str, Any]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for op in proposal.get("Ops", []):
         if op.get("op") in ("append_block", "supersede_decision", "insert_after_block"):
-            for i, block in enumerate(parse_blocks(op.get("new_block") or op.get("patch") or "")):
+            for i, block in enumerate(parse_blocks(op_text(op))):
                 if op.get("op") == "supersede_decision" and i == 0 and op.get("target"):
                     block = {**block, "Supersedes": str(op["target"])}  # the op points the successor at what it retired
                 if block.get("_id"):

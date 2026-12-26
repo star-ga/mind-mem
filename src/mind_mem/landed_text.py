@@ -91,14 +91,14 @@ def _file_digests(path: str) -> dict[str, str]:
         return {}
 
 
-def _still_ours(path: str, bid: str, digest: str, wid: str) -> bool:
-    """Whether the write noted for *bid* is the last one: another writer that came after it notes its own text."""
+def _still_ours(path: str, noted: Mapping[str, tuple[str, str]]) -> dict[str, str]:
+    """``{id: digest}`` of the *noted* writes that are the last ones: another writer that came after one notes its own text."""
     from . import write_ids
 
     if write_ids.sidecar_path(path) is None:
-        return True  # no write ids in this workspace: the order of the rows decides
-    live = write_ids.read(path).get(bid, "")
-    return live == wid if digest else not live
+        return {bid: digest for bid, (digest, _wid) in noted.items()}  # no write ids here: the order of the rows decides
+    live = write_ids.read(path)  # one read for the file, not one for each record
+    return {bid: digest for bid, (digest, wid) in noted.items() if (live.get(bid, "") == wid if digest else not live.get(bid))}
 
 
 def text_metadata(landings: Any, ws: str) -> dict[str, Any]:
@@ -113,7 +113,7 @@ def text_metadata(landings: Any, ws: str) -> dict[str, Any]:
         if path.startswith(root) and path not in landings.whole_files:
             by_file.setdefault(path, {})[bid] = value
     for path, noted in by_file.items():
-        out[_rel(path, root)] = {bid: digest for bid, (digest, wid) in noted.items() if _still_ours(path, bid, digest, wid)}
+        out[_rel(path, root)] = _still_ours(path, noted)
     meta: dict[str, Any] = {}
     if any(out.values()) or whole:
         kept, truncated = _bounded(out)

@@ -13,12 +13,21 @@ op changes, which also names it as landed.
 from __future__ import annotations
 
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from typing import Any
 
 from .block_parser import BLOCK_HEADER_RE, parse_blocks
 from .path_redact import public_cause
+
+
+def op_text(op: Mapping[str, Any]) -> str:
+    """The block text that *op* writes: a supersede takes ``new_block`` first, every other op writes ``patch`` only.
+
+    Each check reads this one answer, so a harmless ``new_block`` beside the ``patch`` hides nothing from it.
+    """
+    text = (op.get("new_block") or op.get("patch")) if op.get("op") == "supersede_decision" else op.get("patch")
+    return text if isinstance(text, str) else ""
 
 
 def duplicate_ids(text: str) -> set[str]:

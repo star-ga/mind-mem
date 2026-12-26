@@ -158,7 +158,8 @@ def test_the_reply_names_a_record_that_the_undo_kept(ws: str) -> None:
     pid, new_id = _killed_apply(ws, "between_ops")
     assert door((ws, "cas", new_id, "later-write"))["ack"]
     reply = _reject(pid)
-    assert reply.get("status") == "rejected" and new_id in str(reply.get("settled")), reply
+    assert new_id in str(reply.get("settled")), reply
+    assert reply.get("status") == "unchanged" and new_id in reply["error"], reply  # its text is still served
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)

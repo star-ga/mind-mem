@@ -25,6 +25,7 @@ import json
 import os
 import re
 
+from .apply_text_ops import op_text
 from .block_parser import parse_blocks
 from .fact_slots import changed_fact
 from .file_share import read_text
@@ -111,8 +112,8 @@ def _payload_blocks(proposal: dict) -> list[dict]:
     for op in ops:
         if not isinstance(op, dict) or op.get("op") not in _BLOCK_PAYLOAD_OPS:
             continue
-        patch = op.get("new_block") or op.get("patch")
-        if not isinstance(patch, str) or not patch.strip():
+        patch = op_text(op)
+        if not patch.strip():
             continue
         try:
             blocks.extend(parse_blocks(patch))
