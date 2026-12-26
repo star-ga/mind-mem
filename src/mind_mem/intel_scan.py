@@ -24,6 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 from .admissibility import admit_workspace_blocks
 from .block_create import BlockStoreError, verify_text_block
+from .block_parser import canonical_day
 from .derivation_sources import derived_from_field
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
 from .file_share import open_text, read_text, replace_file
@@ -777,7 +778,7 @@ def generate_briefing(data, contradictions, drift_signals, impacts, ws, report):
     # Decisions this week (compare full date range, not just month prefix)
     monday_str = monday.strftime("%Y-%m-%d")
     sunday_str = sunday.strftime("%Y-%m-%d")
-    week_decisions = [d for d in decisions if monday_str <= d.get("Date", "") <= sunday_str]
+    week_decisions = [d for d in decisions if monday_str <= canonical_day(d.get("Date", "")) <= sunday_str]
 
     # Done tasks
     done_tasks = [t for t in tasks if t.get("Status") == TaskStatus.DONE]

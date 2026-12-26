@@ -137,6 +137,8 @@ All notable changes to MIND-Mem are documented in this file.
   replicas or shards is not cached (`tests/test_status_blind_readers.py`).
 - The links section of a vault note named blocks that no read may serve, a quarantined one for
   instance (`tests/test_status_blind_readers.py`).
+- The weekly briefing left out a decision of the Sunday whose `Date` has a time
+  (`tests/test_status_blind_readers.py`).
 
 ## [5.0.6] - 2026-12-25
 
