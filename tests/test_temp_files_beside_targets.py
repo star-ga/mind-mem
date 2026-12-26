@@ -161,7 +161,7 @@ def _journal(ws: str) -> str:
 
 def _s_seal(ws: str, _monkeypatch):
     journal = _journal(ws)
-    snap = os.path.join(ws, "snap")
+    snap = os.path.join(ws, "s1")  # the sealed journal names its folder
     os.makedirs(snap)
     path = os.path.join(snap, undo_journal.SEALED)
     return [path], lambda: undo_journal.seal(journal, snap), lambda p: undo_journal.load_sealed(snap)[0] is not None

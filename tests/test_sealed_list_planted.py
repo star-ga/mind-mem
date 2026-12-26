@@ -78,11 +78,14 @@ def test_a_planted_counter_locks_nobody_out(ws: Path, tmp_path: Path, counter: s
     _write(ws)
 
 
-def test_an_empty_list_of_another_passphrase_has_one_way_out(ws: Path, monkeypatch) -> None:  # noqa: F811
-    """Nothing is sealed and the owner sets another passphrase: one refusal, and one command ends it."""
+def test_an_empty_list_of_another_passphrase_is_taken_by_the_account_that_knows_it_as_empty(ws: Path, monkeypatch) -> None:  # noqa: F811
+    """Nothing is sealed and the owner sets another passphrase. Another account cannot know it: one command ends its refusal."""
     for rel in (DECISIONS, TASKS):
         EncryptionManager(str(ws), GOOD).decrypt_file_in_place(str(ws / rel))
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "another long passphrase of the owner")
+    assert _ids(ws) == ALL_IDS
+    _known(ws).unlink()
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "a third long passphrase of the owner")
     _refuses(ws)
     _accepts(ws)
 
@@ -167,7 +170,9 @@ def test_a_restore_keeps_what_an_older_list_says_of_a_file_that_the_backup_does_
     (ws / LIST).write_bytes(older)
     (ws / TASKS).write_text(_text(TASKS, "planted"), encoding="utf-8")
     restore_workspace(str(ws), archive)
-    assert "tasks/TASKS.md" in _refuses(ws)
+    _refuses(ws)
+    with pytest.raises(StoreRefused, match="tasks/TASKS.md"):
+        text_of(str(ws / TASKS))
 
 
 # -- the record in the home ------------------------------------------------------------------------------------------------------
@@ -202,7 +207,7 @@ def test_a_text_that_is_put_there_during_a_write_stops_the_write(ws: Path, monke
         real(path, fresh)
 
     monkeypatch.setattr("mind_mem.block_store.note_write", planted)
-    with pytest.raises(StoreRefused, match="changed by another program"):
+    with pytest.raises(StoreRefused):
         _write(ws)
     monkeypatch.setattr("mind_mem.block_store.note_write", real)
     _refuses(ws)

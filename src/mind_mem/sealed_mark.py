@@ -22,7 +22,7 @@ from contextvars import ContextVar
 from .file_share import open_bytes, replace_file
 from .observability import get_logger
 
-__all__ = ["a_restore_runs", "highest", "keep", "restoring"]
+__all__ = ["a_restore_runs", "highest", "keep", "restoring", "was_empty"]
 
 _log = get_logger("sealed_list")
 _RESTORES: ContextVar[bool] = ContextVar("mind_mem_sealed_restore", default=False)
@@ -34,6 +34,15 @@ def _file(root: str) -> str:
     from .workspace_registry import state_file
 
     return state_file(root, "sealed")
+
+
+def was_empty(root: str) -> bool:
+    """True when the last list that this account saw or wrote for *root* named no file."""
+    try:
+        with open_bytes(_file(root)) as handle:
+            return json.loads(handle.read())["files"] == 0
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
 
 
 def highest(root: str) -> int | None:
@@ -54,14 +63,14 @@ def highest(root: str) -> int | None:
         return 0
 
 
-def keep(root: str, counter: int) -> None:
-    """Record *counter*, after the list that has it is on the disk. A home that cannot be written is said, and no failure."""
+def keep(root: str, counter: int, files: int) -> None:
+    """Record *counter* and the number of the *files* that the list names, after the list that has it is on the disk. A home that cannot be written is said, and no failure."""
     path, fresh = _file(root), ""
     try:
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
         handle, fresh = tempfile.mkstemp(prefix=".sealed-", dir=os.path.dirname(path))  # 0600
         with os.fdopen(handle, "w", encoding="utf-8", errors="surrogateescape") as out:
-            json.dump({"counter": counter, "workspace": root}, out, ensure_ascii=False)
+            json.dump({"counter": counter, "files": files, "workspace": root}, out, ensure_ascii=False)
             out.flush()
             os.fsync(out.fileno())  # an empty record after a power loss would take an older list
         replace_file(fresh, path)

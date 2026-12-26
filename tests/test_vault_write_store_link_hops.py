@@ -254,7 +254,7 @@ def test_a_goal_that_cannot_be_listed_refuses_the_write(tmp_path: Path, monkeypa
     real = os.scandir
 
     def refuse(path: str) -> object:
-        if os.path.realpath(path) == os.path.realpath(data / "arch" / "locked"):
+        if not isinstance(path, int) and os.path.realpath(path) == os.path.realpath(data / "arch" / "locked"):
             raise PermissionError(13, "listing refused")
         return real(path)
 

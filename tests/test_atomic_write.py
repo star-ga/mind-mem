@@ -104,10 +104,11 @@ def test_a_writer_keeps_the_mode_that_its_user_gave_the_file(tmp_path: Path) -> 
     config.write_text("{}", encoding="utf-8")
     config.chmod(0o600)
     config_set(str(config), "auto_recall", False)
-    note = tmp_path / "n.md"
+    note = tmp_path / "notes" / "n.md"
+    note.parent.mkdir()
     note.write_text("old", encoding="utf-8")
     note.chmod(0o664)
-    VaultBridge(vault_root=str(tmp_path)).write(VaultBlock("n.md", "D-1", "note", "t", "body"), overwrite=True)
+    VaultBridge(vault_root=str(tmp_path)).write(VaultBlock("notes/n.md", "D-1", "note", "t", "body"), overwrite=True)
     assert _mode(config) == 0o600 and _mode(note) == 0o664
 
 
@@ -116,7 +117,7 @@ def test_new_state_files_are_owner_only_and_a_new_note_is_not(tmp_path: Path) ->
     config.write_text("{}", encoding="utf-8")
     spec_binding.SpecBindingManager(str(config)).bind(str(config))
     records = spec_binding.record_arming(str(config), spec_hash="h")
-    note = VaultBridge(vault_root=str(tmp_path)).write(VaultBlock("new.md", "D-1", "note", "t", "body"))
+    note = VaultBridge(vault_root=str(tmp_path)).write(VaultBlock("notes/new.md", "D-1", "note", "t", "body"))
     assert [_mode(p) for p in (str(tmp_path / ".spec_binding.json"), *records)] == [0o600] * 3
     assert _mode(note) == 0o644
 

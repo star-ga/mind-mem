@@ -85,7 +85,7 @@ def test_plain_values_pass_in_each_protocol_that_names_itself(tmp_path: Path, pr
     value["order"] = collections.OrderedDict(a=1)
     result = _check(tmp_path, pickle.dumps(value, protocol=protocol))
     assert result.passed == (protocol > 1), "0 and 1 have no mark at their start, so another form can stand there"
-    assert result.passed or "does not start with the mark of a protocol" in result.evidence[0]
+    assert result.passed or "has no mark of a protocol" in result.evidence[0]
 
 
 @pytest.mark.parametrize(
@@ -157,7 +157,7 @@ def test_a_frame_that_is_longer_than_its_stream_hides_no_other_stream(tmp_path: 
         (b"\x80\x04\x95" + struct.pack("<Q", 2) + b"N.", True),
         (b"\x80\x04\x95" + struct.pack("<Q", 1) + b"N.", True),  # STOP behind the frame: the loader reads on from the file
         (b"\x80\x04\x95" + struct.pack("<Q", 3) + b"N." + b"N.", False),
-        (b"\x80\x04\x95" + struct.pack("<Q", 2) + b"K\x01\x01.", True),
+        (b"\x80\x04\x95" + struct.pack("<Q", 2) + b"K\x01.", True),
         (b"\x80\x04\x95" + struct.pack("<Q", 1) + b"K\x01.", False),  # an opcode across the end
         (b"\x80\x04\x95" + struct.pack("<Q", 11) + b"\x95" + struct.pack("<Q", 2) + b"N.", False),  # a frame in a frame
         (b"\x80\x04\x95" + struct.pack("<Q", 99) + b"N.", False),

@@ -322,6 +322,9 @@ def test_a_key_folder_above_a_sealed_file_stops_the_rotation(ws: Path, salt: str
 
 def test_the_salt_in_a_namespace_folder_makes_it_no_copy(ws: Path) -> None:
     """With no list the salt is all that a look has: the store reads these files with the keys of the workspace."""
+    first = EncryptionManager(str(ws), GOOD)
+    for rel in ALL:  # the form of 5.0.6: a record with no path
+        (ws / rel).write_bytes(encryption._seal_with(first._pair, first._open((ws / rel).read_bytes())[0]))
     (ws / "shared" / "decisions").mkdir(parents=True)
     shutil.copy2(ws / SEALED[0], ws / "shared" / "decisions" / "DECISIONS.md")
     shutil.rmtree(ws / ".mind-mem-sealed", ignore_errors=True)

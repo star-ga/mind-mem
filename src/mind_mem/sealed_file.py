@@ -168,7 +168,7 @@ class ListFile:
                 not_checked="whether an older list was put back before this first look",
             )
         if known is None or counter > known:
-            sealed_mark.keep(self._root, counter)
+            sealed_mark.keep(self._root, counter, len(entries))
         if known is None or counter >= known:  # an older list is no answer to the next question
             self._seen = (mark, entries, counter)
         return entries, counter
@@ -182,6 +182,8 @@ class ListFile:
         if self._is_mine(body, macs):
             files = {name: {"is": list(entry["is"]), "open": list(entry.get("open") or [])} for name, entry in said["files"].items()}
             return files, said["counter"]
+        if sealed_mark.was_empty(self._root) and not said["files"] and not self._any_sealed():
+            return {}, sealed_mark.highest(self._root) or 0  # nothing was sealed, and the owner set another passphrase
         why = f"the list of the sealed files ({LIST}) does not open: the passphrase is another one, or the list was changed"
         self._refuse(why, cause="decrypt_failed")
 
@@ -195,6 +197,14 @@ class ListFile:
         if os.path.exists(self._path):
             return self._load()
         self._refuse(f"this workspace had a list of its sealed files, and the list ({LIST}) is gone")
+
+    def _any_sealed(self) -> bool:
+        from .sealed_walk import sealed_files
+
+        try:
+            return bool(sealed_files(self._root)[0])
+        except RuntimeError:
+            return True
 
     # -- write ---------------------------------------------------------------------------------------------------------
 
@@ -216,5 +226,5 @@ class ListFile:
         macs = [self._mac_with(pair, _LABEL, raw).encode("ascii") for pair in self._pairs()]
         like = self._path if self.exists() else os.path.join(self._manager._keys_dir, "salt")
         _write_key_material(self._path, b"\n".join([raw, *macs]) + b"\n", like=like)
-        sealed_mark.keep(self._root, now)
+        sealed_mark.keep(self._root, now, len(entries))
         self._seen, self.not_made = None, ""

@@ -215,7 +215,9 @@ def test_no_policy_stores_each_door_as_written(ws: str, door: Callable[[str, str
     del data["v4"]["redaction"]
     config.write_text(json.dumps(data), encoding="utf-8")
     assert door(ws, f"the harbour note {SHAPES['api-key']} end") == "stored"
-    assert _on_disk(ws, [_RUN])  # also the positive control of the search
+    masks = door is _tool_output  # the output of a program is masked with no policy too
+    assert _on_disk(ws, ["[REDACTED"] if masks else [_RUN])  # also the positive control of the search
+    assert not masks or _on_disk(ws, [_RUN]) == []
 
 
 def test_a_policy_that_does_not_parse_refuses(ws: str, door: Callable[[str, str], str]) -> None:

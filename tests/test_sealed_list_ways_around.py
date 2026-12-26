@@ -264,8 +264,8 @@ def _lists_of_a_write(ws: Path, monkeypatch, write: Callable[[Path], None]) -> l
 
     caught, real = [], encryption._write_key_material
 
-    def seen(path: str, data: bytes) -> None:
-        real(path, data)
+    def seen(path: str, data: bytes, **more: str) -> None:
+        real(path, data, **more)
         if path.endswith(os.path.join(".mind-mem-sealed", "list")):
             files = json.loads(data.split(b"\n")[0])["files"]
             if any(entry.get("open") for entry in files.values()):

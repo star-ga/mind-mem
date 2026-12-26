@@ -30,7 +30,7 @@ def _no_listing_of_the_root(monkeypatch: pytest.MonkeyPatch) -> list[str]:
     real = os.scandir
 
     def guarded(path: str) -> object:
-        if os.path.realpath(path) == os.path.realpath(os.sep):
+        if not isinstance(path, int) and os.path.realpath(path) == os.path.realpath(os.sep):
             asked.append(str(path))
             return real(os.path.join(os.path.dirname(__file__), "fixtures", "empty-dir-that-does-not-exist"))
         return real(path)
@@ -104,7 +104,7 @@ def test_each_listing_error_of_a_goal_but_gone_refuses(tmp_path: Path, monkeypat
     real = os.scandir
 
     def failing(path: str) -> object:
-        if os.path.realpath(path) == os.path.realpath(data / "arch" / "inner"):
+        if not isinstance(path, int) and os.path.realpath(path) == os.path.realpath(data / "arch" / "inner"):
             raise OSError(code, os.strerror(code))
         return real(path)
 

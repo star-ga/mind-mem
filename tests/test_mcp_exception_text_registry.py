@@ -93,6 +93,8 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
     "sealed_list_whole.py::after_restore": (1, UNREAD),
     "sealed_list_whole.py::begin": (1, UNREAD),
     "sealed_list_whole.py::differences": (1, UNREAD),
+    "sealed_mark.py::highest": (1, "written to the log only: why the record in the home folder cannot be reached"),
+    "sealed_mark.py::keep": (1, "written to the log only: why the record in the home folder cannot be written"),
     "pickle_scan.py::problems_of": (1, "UnreadablePickle holds fixed words, the name of an opcode and a number"),
     "_recall_core.py::_hybrid_blocks": (1, "VectorIndexStale.leg_reason is a fixed word"),
     "_recall_core.py::recall": (1, "VectorIndexStale.leg_reason is a fixed word"),

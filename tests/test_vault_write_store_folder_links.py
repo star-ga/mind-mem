@@ -281,7 +281,7 @@ def test_a_store_folder_that_cannot_be_listed_refuses_the_write(tmp_path: Path, 
     real = os.scandir
 
     def refuse(path: str) -> object:
-        if os.path.realpath(path) == os.path.realpath(ws / "decisions" / "locked"):
+        if not isinstance(path, int) and os.path.realpath(path) == os.path.realpath(ws / "decisions" / "locked"):
             raise PermissionError(13, "listing refused")
         return real(path)
 
@@ -312,7 +312,7 @@ def test_a_store_folder_gone_when_the_walk_reaches_it_gives_no_cause(tmp_path: P
     real = os.scandir
 
     def gone(path: str) -> object:
-        if os.path.realpath(path) == os.path.realpath(ws / "decisions"):
+        if not isinstance(path, int) and os.path.realpath(path) == os.path.realpath(ws / "decisions"):
             raise FileNotFoundError(2, "gone")
         return real(path)
 

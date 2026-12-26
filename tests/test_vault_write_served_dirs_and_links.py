@@ -189,7 +189,7 @@ def test_a_served_root_that_cannot_be_listed_refuses_the_write(tmp_path: Path, m
     real = os.scandir
 
     def refuse(path: str) -> object:
-        if os.path.realpath(path) == os.path.realpath(ws):
+        if not isinstance(path, int) and os.path.realpath(path) == os.path.realpath(ws):
             raise PermissionError(13, "listing refused")
         return real(path)
 

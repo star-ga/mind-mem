@@ -250,7 +250,10 @@ def _r_wal_scan(ws):
 
 
 def _r_sealed(ws):
-    path = _put(os.path.join(ws, undo_journal.SEALED), {"version": undo_journal.SEALED_VERSION, "status": "applied", "records": []})
+    path = _put(
+        os.path.join(ws, undo_journal.SEALED),
+        {"version": undo_journal.SEALED_VERSION, "status": "applied", "records": [], "header": {"snap_id": os.path.basename(ws)}},
+    )
     return path, lambda: undo_journal.load_sealed(ws)[0] is not None
 
 
