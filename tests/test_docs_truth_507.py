@@ -69,3 +69,20 @@ def test_four_b_retrain_is_deferred() -> None:
     assert "deferred until after the Pure-MIND port" in heading
     assert "Qwen/Qwen3.5-4B" in heading
     assert "100% on every gate" in heading
+
+
+def test_anticipation_cache_imports_the_novel_term_gate() -> None:
+    prefetch = read("src/mind_mem/prefetch.py")
+    assert "evaluate_stems" in prefetch
+    assert "from .novel_term_gate import" in prefetch
+    recall = read("src/mind_mem/mcp/tools/recall.py")
+    assert "from mind_mem.prefetch import" in recall
+    core = read("src/mind_mem/_recall_core.py")
+    assert "from .prefetch import anticipation_generation_identity" in core
+    gate = read("src/mind_mem/novel_term_gate.py")
+    assert "DEFAULT_NOVEL_RATIO_THRESHOLD: Final = 0.45" in gate
+    assert "DEFAULT_MIN_CORPUS_STEMS: Final = 200" in gate
+    road = read("ROADMAP.md")
+    assert "39 call sites" not in road
+    assert "nothing\n      imports it yet" not in road
+    assert "evaluate_stems" in road

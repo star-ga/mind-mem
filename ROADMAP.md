@@ -659,7 +659,7 @@ ships as a versioned config, like any other governed change.
 ### Group J — Client-side anticipation cache + tool-output offload (2026-07-03)
 
 Two client-side
-patterns are missing here, both aimed at the same goal — **keep bytes out of the
+patterns were the gap here, both aimed at the same goal — **keep bytes out of the
 round-trip / out of the context window**. (1) An *anticipation cache*: a
 local TTL-scoped bundle store fronted by a cheap BM25 lookup, so likely-
 relevant context is served locally at sub-round-trip latency instead of
@@ -688,7 +688,7 @@ thresholds ship as versioned config, not autonomous reweighting. Fail
 safe: the offload summarizer must never silently drop a failure line;
 dropped-line counts are logged.
 
-- [x] **Anticipation-cache consumer** *(SHIPPED — `prefetch.py`, 39 call sites on the MCP recall path; ticked 2026-09-06)* — wire the existing idle
+- [x] **Anticipation-cache consumer** *(SHIPPED — `prefetch.py`, imported by `mcp/tools/recall.py` and `_recall_core.py`; ticked 2026-09-06)* — wire the existing idle
       `prefetch` / `speculative_prefetch` tools into a local TTL bundle
       cache fronted by BM25, so a recall checks the local bundle before a
       round-trip. Reuses the co-retrieval graph as the "what to prefetch"
@@ -708,9 +708,9 @@ dropped-line counts are logged.
       clock, no randomness, no I/O, stdlib only; thresholds arrive as a
       validated frozen config, so the verdict is reproducible from the
       log. The cheap local-vs-source confidence signal the prefetch
-      layer lacks, shipped **first** as specified — the
-      anticipation-cache consumer above is still open, so nothing
-      imports it yet (`tests/test_novel_term_gate.py`).
+      layer lacks, shipped **first** as specified. `prefetch.py` imports
+      `evaluate_stems` from `novel_term_gate` and calls it on the serve
+      decision (`tests/test_novel_term_gate.py`).
 - [x] **Tool-output offload store** (v4.2.0, `mind_mem.tool_output`) — a new
       Postgres-backed block kind + `store_and_summarize(text, source,
       exit_code)` path returning `{handle, summary, line_count}` only,
