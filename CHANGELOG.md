@@ -114,6 +114,12 @@ All notable changes to MIND-Mem are documented in this file.
   rejection is refused and names the record. That is also so for a field, a status, a list item or a range that the
   apply changed. `mm review` prints what the undo kept. The receipt of a killed apply that was undone ends with
   `rolled_back`.
+- An apply that was killed after its commit can be rolled back. The settling step now ends its receipt with `applied`;
+  before, the receipt stayed open and each rollback was refused (`tests/test_reject_after_a_killed_apply.py`).
+- With many active decisions (20,000 measured) no proposal could be approved: the scan before an apply compared every
+  pair of decisions and passed its limit of 60 seconds. That comparison only stores signals for later queries and has
+  no part in the check, so the check leaves it out. `python3 -m mind_mem.intel_scan` still does it, and has
+  `--no-semantic-drift` (`tests/test_apply_engine_audit_gates.py`).
 - An undo journal is checked before anything settles it: it must name this workspace and one of its proposal files, each of its
   files must lie inside of it, and its snapshot id must be the plain name of a folder. Before, a server start followed a
   journal that named another workspace and wrote there. A journal that fails changes nothing and stays: `mm wal-status`

@@ -136,3 +136,14 @@ def finish(ws: str, snap_dir: str, reason: str) -> bool:
     for path in paths if receipt_ok else ():
         undo_journal.close_rollback(path, snap_dir, "rolled_back")  # last: until here the journal names this rollback
     return True
+
+
+def receipt_applied(snap_dir: str) -> None:
+    """The receipt of an apply that died after its commit point: without its last line no rollback would take it."""
+    from .apply_engine import update_receipt
+
+    receipt = os.path.join(snap_dir, "APPLY_RECEIPT.md")
+    if os.path.isfile(receipt) and [line for line in text_of(receipt).splitlines() if line.startswith("Result: ")][-1:] == [
+        "Result: in_progress"
+    ]:
+        update_receipt(receipt, ["COMMIT SETTLED: the apply ended after its commit"], {}, "applied")

@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from datetime import datetime, timedelta, timezone
@@ -166,6 +167,22 @@ class TestIntelScanGateProbesWhatItRuns:
         assert not any("SKIP" in line for line in report), report
         assert any("intel_scan: PASS" in line for line in report), report
         assert ["-m", "mind_mem.intel_scan"] == [c for c in calls[-1] if c in ("-m", "mind_mem.intel_scan")]
+        assert "--no-semantic-drift" in calls[-1]  # the comparison of every pair has no part in the gate
+
+    @pytest.mark.parametrize("left_out", [False, True])
+    def test_only_the_flag_leaves_out_the_comparison_of_every_pair(self, monkeypatch, tmp_path, left_out: bool) -> None:
+        from mind_mem import intel_scan
+        from mind_mem.init_workspace import init
+
+        ws, ran = str(tmp_path / "ws"), []
+        init(ws)
+        monkeypatch.setattr(intel_scan, "_run_semantic_drift_detector", lambda *_args: ran.append(1))
+        monkeypatch.setattr(sys, "argv", ["intel_scan", ws, *(["--no-semantic-drift"] if left_out else [])])
+        try:
+            intel_scan.main()
+        except SystemExit as ended:
+            assert not ended.code
+        assert ran == ([] if left_out else [1])
 
     def test_gate_skips_when_the_module_is_not_importable(self, monkeypatch, tmp_path) -> None:
         """The SKIP path is kept — it now keys on the real precondition."""

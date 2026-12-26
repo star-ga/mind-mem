@@ -305,11 +305,13 @@ def _close_committed(ws: str, path: str, journal: Journal) -> str | None:
     from .enums import IngestTier
     from .governance_gate import get_gate
     from .record_gaps import is_gap
+    from .rollback_finish import receipt_applied
 
     full, snap_dir = _with_rows(ws, journal), _snap_dir(ws, journal.snap_id)
     records = [rec for rec in full.records.values() if not is_gap(rec.block_id)]
     ids = sorted({rec.block_id for rec in records})
     if not ids:
+        receipt_applied(snap_dir)
         _close(path, snap_dir, COMMITTED)
         return None
     try:
@@ -326,6 +328,7 @@ def _close_committed(ws: str, path: str, journal: Journal) -> str | None:
             for bid in ids:
                 require_admission(bid)
             note_settled(ws, [(rec.where, rec.block_id, rec.wrote, rec.wrote_wid) for rec in records if rec.where])
+            receipt_applied(snap_dir)
             _close(path, snap_dir, COMMITTED)
     except GovernanceBypassError as exc:  # the gate refuses now: the journal stays, and the next replay records it
         return f"its commit cannot be recorded ({public_cause(exc)})"

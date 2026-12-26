@@ -222,6 +222,21 @@ def test_a_killed_apply_is_undone_when_the_intelligence_folder_is_a_link(ws: str
     assert (_status(ws, OLD), _status(ws, new_id), undo_journal.pending(ws)) == ("active", None, [])
 
 
+@pytest.mark.parametrize("ws", ["markdown", "postgres"], indirect=True)
+def test_an_apply_that_was_killed_after_its_commit_can_be_rolled_back(ws: str) -> None:
+    from mind_mem import apply_engine
+    from mind_mem.apply_settle import settle_at_start
+    from mind_mem.approval_identity import approving_as, local_operator
+
+    pid, new_id = _killed_apply(ws, "after_status")
+    settle_at_start(ws)
+    assert (_status(ws, new_id), _proposal_status(ws, pid), undo_journal.pending(ws)) == ("active", "applied", [])
+    (stamp,) = os.listdir(os.path.join(ws, "intelligence", "applied"))
+    with approving_as(local_operator()):
+        assert apply_engine.rollback(ws, stamp, reason=REASON)
+    assert (_status(ws, OLD), _status(ws, new_id), _proposal_status(ws, pid)) == ("active", None, "rolled_back")
+
+
 VALUE = "the text of a changed field"
 
 

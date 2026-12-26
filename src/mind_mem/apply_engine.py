@@ -467,7 +467,9 @@ def check_preconditions(ws):
         report.append("intel_scan: SKIP (module not importable)")
         return True, report
     try:
-        scan = module_command("mind_mem.intel_scan", ws)
+        # The gate reads the count of critical findings. The comparison of every pair of decisions adds none, and with
+        # 20,000 decisions it alone passed the time limit, so that nothing could be approved.
+        scan = module_command("mind_mem.intel_scan", ws, "--no-semantic-drift")
         result = subprocess.run(  # nosec B603 — fixed argument list using sys.executable; no user input in args; shell=False (default)
             scan.argv,
             capture_output=True,

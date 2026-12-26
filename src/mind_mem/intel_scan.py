@@ -1372,6 +1372,11 @@ def main():
     parser.add_argument("workspace", nargs="?", default=".")
     parser.add_argument("--snapshot-only", action="store_true")
     parser.add_argument("--briefing", action="store_true")
+    parser.add_argument(
+        "--no-semantic-drift",
+        action="store_true",
+        help="Leave out the comparison of every pair of decisions, which only stores signals for later queries.",
+    )
     args = parser.parse_args()
 
     ws = args.workspace
@@ -1404,7 +1409,8 @@ def main():
         # Run the semantic DriftDetector alongside the lexical pass so
         # DRIFT_SIGNALS entries accumulate on the SQLite side for
         # belief-timeline queries and the MCP drift surface.
-        _run_semantic_drift_detector(ws, data, report)
+        if not args.no_semantic_drift:
+            _run_semantic_drift_detector(ws, data, report)
         impacts = build_impact_graph(data, report)
         generate_snapshot(data, ws, report)
 
