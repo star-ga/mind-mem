@@ -157,9 +157,37 @@ def _toml_inline_table(mapping: dict[str, str]) -> str:
     return "{ " + ", ".join(f"{k} = {_toml_str(v)}" for k, v in mapping.items()) + " }"
 
 
-_CODEX_SECTION = re.compile(
-    r"\[mcp_servers\.(?:\"mind-mem\"|mind-mem)(?:\.[^\]]+)?\][\s\S]*?(?=\n\[(?!mcp_servers\.(?:\"mind-mem\"|mind-mem)[\].])[^\]]+\]|\Z)"
-)
+#: A table header alone on its line; a ``]`` inside a quoted key does not end it.
+_TOML_HEADER = re.compile(r"""^[ \t]*\[\[?(?:"(?:\\.|[^"\\\n])*"|'[^'\n]*'|[^\[\]"'\n#])+\]\]?[ \t]*(?:#.*)?\r?$""", re.MULTILINE)
+_CODEX_OWN = re.compile(r"""^[ \t]*\[[ \t]*mcp_servers\.(?:"mind-mem"|mind-mem)(?:\.[^\]\n]+)?[ \t]*\][ \t]*(?:#.*)?\r?$""", re.MULTILINE)
+
+
+def _table_size(text: str, own: str = "") -> int:
+    """The length of the table whose header starts *text*, up to its last key line.
+
+    Comments and blank lines after that line belong to what comes next. *own* starts the headers of its sub-tables.
+    """
+    lines = text.splitlines(keepends=True)
+    size = last = len(lines[0])
+    for line in lines[1:]:
+        if _TOML_HEADER.match(line.rstrip("\n")) and not (own and line.lstrip().startswith(own)):
+            break
+        size += len(line)
+        if not _skip(line):
+            last = size
+    return last
+
+
+def _without_spans(text: str, spans: list[tuple[int, int]]) -> str:
+    """*text* without *spans*; only at a cut do blank lines not pile up."""
+    for start, end in reversed(spans):
+        before, after = text[:start], text[end:]
+        if not before.strip() or before.endswith("\n\n"):
+            after = after.lstrip("\n")
+        text = before + after
+    if spans and text.endswith("\n\n"):
+        text = text.rstrip("\n") + "\n"
+    return text if text.strip() else ""
 
 
 def merge_codex_toml(existing_text: str, ws: str, srv: dict[str, Any]) -> tuple[str, bool]:
@@ -177,8 +205,7 @@ def merge_codex_toml(existing_text: str, ws: str, srv: dict[str, Any]) -> tuple[
     text = existing_text or ""
     if new_section.strip() in text:
         return text, False
-    text = _CODEX_SECTION.sub("", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
+    text, _ = remove_codex_toml(text)
     if text and not text.endswith("\n"):
         text += "\n"
     text += ("\n" + new_section) if text.strip() else new_section
@@ -187,31 +214,93 @@ def merge_codex_toml(existing_text: str, ws: str, srv: dict[str, Any]) -> tuple[
 
 def remove_codex_toml(existing_text: str) -> tuple[str, bool]:
     text = existing_text or ""
-    new = _CODEX_SECTION.sub("", text)
-    if new == text:
+    spans: list[tuple[int, int]] = []
+    for found in _CODEX_OWN.finditer(text):
+        if not spans or found.start() >= spans[-1][1]:
+            spans.append((found.start(), found.start() + _table_size(text[found.start() :])))
+    if not spans:
         return text, False
-    new = re.sub(r"\n{3,}", "\n\n", new)
-    return new, True
+    return _without_spans(text, spans), True
 
 
-_VIBE_INLINE = re.compile(r"^mcp_servers\s*=\s*\[([\s\S]*?)\]\s*$", re.MULTILINE)
-_VIBE_AOT_HEADER = re.compile(r"^\[\[mcp_servers\]\]\s*$", re.MULTILINE)
-_TABLE_HEADER = re.compile(r"^\[", re.MULTILINE)
+_VIBE_INLINE = re.compile(r"^mcp_servers[ \t]*=[ \t]*\[", re.MULTILINE)
+_VIBE_AOT_HEADER = re.compile(r"^\[\[mcp_servers\]\][ \t]*(?:#.*)?$", re.MULTILINE)
+
+
+def closing_bracket(text: str, start: int) -> int | None:
+    """The index of the bracket that closes ``text[start]``; strings and comments are passed over."""
+    depth, index = 0, start
+    while index < len(text):
+        char = text[index]
+        if char == "#":
+            index = text.find("\n", index)
+            if index < 0:
+                return None
+        elif char in "\"'":
+            index += 1
+            while index < len(text) and text[index] != char:
+                index += 2 if char == '"' and text[index] == "\\" else 1
+        elif char in "[{":
+            depth += 1
+        elif char in "]}":
+            depth -= 1
+            if depth == 0:
+                return index
+        index += 1
+    return None
+
+
+def _inline_tables(body: str) -> list[tuple[int, int]]:
+    """The spans of the inline tables that stand directly in the array *body*."""
+    spans, index = [], 0
+    while index < len(body):
+        if body[index] == "#":
+            newline = body.find("\n", index)
+            index = len(body) if newline < 0 else newline
+        elif body[index] == "{":
+            end = closing_bracket(body, index)
+            if end is None:
+                raise UnsafeConfigError("an inline table of `mcp_servers` is not closed; left untouched")
+            spans.append((index, end + 1))
+            index = end
+        index += 1
+    return spans
+
+
+def _without_inline_mm(body: str) -> str:
+    """The array *body* without the mind-mem table; a neighbour on the same line stays."""
+    for start, end in reversed(_inline_tables(body)):
+        if not re.search(r'\bname\s*=\s*"mind-mem"', body[start:end]):
+            continue
+        comma = re.match(r"[ \t]*,", body[end:])
+        head, rest = body[:start], body[end + (len(comma.group()) if comma else 0) :]
+        line = head.rfind("\n") + 1
+        alone = re.match(r"[ \t]*(?:\n|$)", rest)
+        if not head[line:].strip() and alone:
+            head, rest = head[:line], rest[alone.end() :]
+        else:
+            rest = rest.lstrip(" \t")
+        body = head + rest
+    return body
+
+
+def _vibe_inline(text: str) -> tuple[int, int, str] | None:
+    """``(start, end, body)`` of a ``mcp_servers = [ ... ]`` array."""
+    found = _VIBE_INLINE.search(text)
+    if found is None:
+        return None
+    end = closing_bracket(text, found.end() - 1)
+    if end is None:
+        raise UnsafeConfigError("`mcp_servers` is not closed; left untouched")
+    return found.start(), end + 1, text[found.end() : end]
 
 
 def _vibe_aot_blocks(text: str) -> list[tuple[int, int, str]]:
-    """``[[mcp_servers]]`` blocks as (start, end, body), each running to the
-    next table header that is not one of its own sub-tables."""
+    """``[[mcp_servers]]`` blocks as (start, end, body), each with its own sub-tables and up to its last key line."""
     blocks = []
-    for m in _VIBE_AOT_HEADER.finditer(text):
-        end = len(text)
-        for h in _TABLE_HEADER.finditer(text, m.end()):
-            line = text[h.start() : text.find("\n", h.start()) if "\n" in text[h.start() :] else len(text)]
-            if line.startswith("[mcp_servers.") and not line.startswith("[["):
-                continue  # sub-table of this array element
-            end = h.start()
-            break
-        blocks.append((m.start(), end, text[m.start() : end]))
+    for found in _VIBE_AOT_HEADER.finditer(text):
+        end = found.start() + _table_size(text[found.start() :], own="[mcp_servers.")
+        blocks.append((found.start(), end, text[found.start() : end]))
     return blocks
 
 
@@ -227,17 +316,19 @@ def merge_vibe_toml(existing_text: str, ws: str, srv: dict[str, Any]) -> tuple[s
     twice. Any earlier mind-mem element is replaced; others are kept.
     """
     text = existing_text or ""
-    m = _VIBE_INLINE.search(text)
-    if m:
+    inline = _vibe_inline(text)
+    if inline:
+        start, end, body = inline
         fields = (
             f"name = {_toml_str(SERVER)}, transport = {_toml_str('stdio')}, command = {_toml_str(srv['command'])}, "
             f"args = {_toml_array(srv['args'])}, env = {_toml_inline_table(srv['env'])}"
         )
-        entry = f"  {{ {fields} }}"
-        kept = [ln for ln in m.group(1).split("\n") if not re.search(r'\{\s*name\s*=\s*"mind-mem"', ln)]
-        body = "\n".join(kept).strip().rstrip(",").strip()
-        inner = f"{body},\n{entry}" if body else entry
-        new = text[: m.start()] + f"mcp_servers = [\n{inner}\n]" + text[m.end() :]
+        body = _without_inline_mm(body).strip()
+        tables = _inline_tables(body)
+        if tables and not re.match(r"\s*,", body[tables[-1][1] :]):
+            body = f"{body[: tables[-1][1]]},{body[tables[-1][1] :]}"
+        inner = f"{body}\n  {{ {fields} }}" if body else f"  {{ {fields} }}"
+        new = f"{text[:start]}mcp_servers = [\n{inner}\n]{text[end:]}"
         return new, new != text
     block = (
         "[[mcp_servers]]\n"
@@ -259,19 +350,18 @@ def merge_vibe_toml(existing_text: str, ws: str, srv: dict[str, Any]) -> tuple[s
 
 def remove_vibe_toml(existing_text: str) -> tuple[str, bool]:
     text = existing_text or ""
-    m = _VIBE_INLINE.search(text)
-    if m:
-        kept = [ln for ln in m.group(1).split("\n") if not re.search(r'\{\s*name\s*=\s*"mind-mem"', ln)]
-        body = "\n".join(kept).strip().rstrip(",").strip()
-        new = text[: m.start()] + (f"mcp_servers = [\n{body}\n]" if body else "mcp_servers = []") + text[m.end() :]
-        return new, new != text
-    new = text
-    for start, end, body in reversed(_vibe_aot_blocks(text)):
-        if _is_mm_block(body):
-            new = new[:start] + new[end:]
-    if new == text:
+    inline = _vibe_inline(text)
+    if inline:
+        start, end, body = inline
+        if (kept := _without_inline_mm(body)) == body:
+            return text, False
+        kept = kept.strip().rstrip(",").strip()
+        array = f"mcp_servers = [\n{kept}\n]" if kept else "mcp_servers = []"
+        return text[:start] + array + text[end:], True
+    spans = [(start, end) for start, end, body in _vibe_aot_blocks(text) if _is_mm_block(body)]
+    if not spans:
         return text, False
-    return re.sub(r"\n{3,}", "\n\n", new).rstrip("\n") + ("\n" if new.strip() else ""), True
+    return _without_spans(text, spans), True
 
 
 # ---------------------------------------------------------------------------
@@ -328,9 +418,15 @@ def _find(lines: list[str], key: str, lo: int, hi: int, indent: int) -> tuple[in
     return None
 
 
-def _yaml_value(v: Any) -> str:
-    """JSON is a subset of YAML 1.2 flow style."""
-    return json.dumps(v, ensure_ascii=False)
+def yaml_quoted(value: Any) -> str:
+    """*value* in YAML 1.2 flow style, which JSON is a subset of. The characters that YAML does not take raw are escaped."""
+    return re.sub("[\x7f-\x9f\u2028\u2029\ufeff]", lambda found: f"\\u{ord(found.group()):04x}", json.dumps(value, ensure_ascii=False))
+
+
+def _bare_key(line: str, indent: int, key: str) -> str:
+    """``key:`` for a line whose empty value goes; a comment on the line stays."""
+    comment = re.search(r"\s+#.*$", line)
+    return " " * indent + f"{key}:" + (comment.group() if comment else "")
 
 
 def _locate_map(lines: list[str], path: tuple[str, ...], create: bool) -> tuple[int, int, int] | None:
@@ -348,7 +444,7 @@ def _locate_map(lines: list[str], path: tuple[str, ...], create: bool) -> tuple[
             return insert_at + len(new), insert_at + len(new), indent + 2 * len(new)
         idx, rest = found
         if rest in ("{}", "null", "~"):
-            lines[idx] = " " * indent + f"{key}:"
+            lines[idx] = _bare_key(lines[idx], indent, key)
         elif rest:
             raise UnsafeConfigError(f"`{key}` uses YAML flow style; left untouched — add the snippet by hand")
         end = _block_end(lines, idx, indent)
@@ -414,7 +510,7 @@ def yaml_upsert_map(existing_text: str, path: tuple[str, ...], body: dict[str, A
     text = existing_text or ""
     lines = text.splitlines()
     lo, hi, ci = _locate_map(lines, path, create=True)  # type: ignore[misc]
-    entry = [" " * ci + f"{SERVER}:"] + [" " * (ci + 2) + f"{k}: {_yaml_value(v)}" for k, v in body.items()]
+    entry = [" " * ci + f"{SERVER}:"] + [" " * (ci + 2) + f"{k}: {yaml_quoted(v)}" for k, v in body.items()]
     found = _find(lines, SERVER, lo, hi, ci)
     if found is not None:
         idx = found[0]
@@ -471,7 +567,7 @@ def _locate_list(lines: list[str], key: str, create: bool) -> tuple[int, int] | 
         return len(lines), len(lines)
     idx, rest = found
     if rest in ("[]", "null", "~"):
-        lines[idx] = f"{key}:"
+        lines[idx] = _bare_key(lines[idx], 0, key)
     elif rest:
         raise UnsafeConfigError(f"`{key}` uses YAML flow style; left untouched — add the snippet by hand")
     return idx + 1, _block_end(lines, idx, 0, dash_same=True)
@@ -484,7 +580,7 @@ def yaml_upsert_list(existing_text: str, key: str, body: dict[str, Any]) -> tupl
     lo, hi = _locate_list(lines, key, create=True)  # type: ignore[misc]
     item_ind, items = _list_items(lines, lo, hi)
     ii = item_ind if item_ind >= 0 else 2
-    pairs = [f"{k}: {_yaml_value(v)}" for k, v in body.items()]
+    pairs = [f"{k}: {yaml_quoted(v)}" for k, v in body.items()]
     entry = [" " * ii + "- " + pairs[0]] + [" " * (ii + 2) + p for p in pairs[1:]]
     mine = [(s, e) for s, e in items if _is_mm_item(lines, s, e)]
     if mine:
@@ -573,6 +669,7 @@ __all__ = [
     "SERVER",
     "TEXT_FORMATS",
     "TEXT_WRITERS",
+    "closing_bracket",
     "json_entry",
     "merge_codex_toml",
     "merge_json_mcp",
@@ -581,6 +678,7 @@ __all__ = [
     "remove_json_mcp",
     "remove_opencode_mcp",
     "remove_vibe_toml",
+    "yaml_quoted",
     "yaml_remove_list",
     "yaml_remove_map",
     "yaml_upsert_list",

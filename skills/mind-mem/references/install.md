@@ -53,7 +53,7 @@ mm install-all                  # configure every detected client
 mm install claude-code          # configure one client
 ```
 
-* Install is a non-destructive merge; `--force` overwrites instead.
+* Install is a non-destructive merge; `--force` replaces the mind-mem block or entry of an earlier install.
 * `mm install-all --no-mcp` writes only the text/hook integration and skips
   native MCP server registration.
 * `mm uninstall-all` removes only the mind-mem MCP entry from each detected

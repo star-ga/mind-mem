@@ -10,24 +10,61 @@ A system note stands beside the user's own text in one setting (:func:`with_note
 
 from __future__ import annotations
 
-import glob
 import json
 import os
 import re
 from collections.abc import Callable, Iterator
 from typing import Any
 
-from mind_mem.client_config_io import BACKUP_INFIX, UnsafeConfigError, atomic_write_text, read_json_object, read_text_file, write_result
-from mind_mem.client_registry import _MM_MARKER, AGENT_REGISTRY, AgentSpec
-
-__all__ = ["uninstall_config", "with_note"]
-
-#: The commands that an install of this or an earlier version put on a client's events, also with the workspace in front.
-_COMMAND = re.compile(
-    r"(?:MIND_MEM_WORKSPACE=(?:'[^']*'|\"[^\"]*\"|\S+) )?(?:'[^']*/mm'|\"[^\"]*/mm\"|(?:\S*/)?mm)"
-    r" (?:(?:status|resume-on-start)(?: --workspace (?:'[^']*'|\"[^\"]*\"|[^\s'\"])+)?|capture --stdin|inject --workspace .*)"
+from mind_mem.client_config_io import (
+    UnsafeConfigError,
+    atomic_write_text,
+    backup_file,
+    backups_of,
+    check_workspace_target,
+    read_json_object,
+    read_text_file,
+    write_result,
 )
-_NOTE = re.compile(r"(?:\n\n)?mind-mem workspace: [^\n]*`mm inject --agent (?:gemini|continue|zed) [^\n]*")
+from mind_mem.client_registry import _MM_MARKER, AGENT_REGISTRY, AgentSpec
+from mind_mem.client_yaml_read import own_block, with_read, without_read
+
+__all__ = ["runs_verb", "uninstall_config", "with_block", "with_note"]
+
+#: One shell word with no operator and no expansion outside single quotes: what ``shlex.quote`` writes is one.
+_WORD = r"""(?:'[^']*'|"[^"$`]*"|[^\s'";&|<>()`$])+"""
+#: The commands that an install of this or an earlier version put on a client's events, also with the workspace in front.
+#: A command is mind-mem's own only as a whole: one that the user joined to another command is the user's.
+_COMMAND = re.compile(
+    rf"(?:MIND_MEM_WORKSPACE={_WORD} )?(?:'[^']*/mm'|\"[^\"$`]*/mm\"|(?:[^\s'\";&|<>()`$]*/)?mm)"
+    rf" (?:(?:status|resume-on-start)(?: --workspace {_WORD})?|capture --stdin"
+    r"|inject(?: --agent claude-code)? --workspace [^;&|<>()`$\r\n]+)"
+)
+#: The sentence that an install of this or an earlier version wrote into a client's system text.
+_NOTE = re.compile(
+    r"(?:\n\n)?mind-mem workspace: (?:(?!mind-mem workspace: )[\s\S])*?"
+    r"(?:; run `mm inject --agent gemini(?: \"<question>\")?` (?:before answering|for context)\."
+    r"|\. Run `mm inject --agent continue(?: \"<question>\")?` before composing responses\."
+    r"|\. Use `mm inject --agent zed(?: \"<question>\")?` for context\.)"
+)
+
+
+def runs_verb(command: object, verb: str) -> bool:
+    """True for a hook command that is *verb* alone, with or without its workspace."""
+    return isinstance(command, str) and re.fullmatch(rf"{re.escape(verb)}(?: --workspace {_WORD})?", command) is not None
+
+
+#: Instruction blocks that earlier versions wrote: ``--force`` replaces one and uninstall takes one out.
+_FORMER_BLOCKS = (
+    f'{_MM_MARKER}: agent instructions (auto-written)\n\nBefore every response, run `mm context "$QUERY"` and prepend the output.\n',
+    f"{_MM_MARKER}\nmind-mem workspace: {{ws}}\nUse `mm inject --agent cursor` before answering.\n",
+    f"{_MM_MARKER}\nworkspace: {{ws}}\nprefer `mm inject --agent windsurf`.\n",
+    f"{_MM_MARKER}\nmind-mem workspace: {{ws}}\nRun `mm inject --agent cline` before tool use.\n",
+    f"{_MM_MARKER}\nmind-mem workspace: {{ws}}\nUse `mm inject --agent roo` before answering.\n",
+    f"{_MM_MARKER}: GitHub Copilot workspace instructions\n\nThis repository uses mind-mem for persistent memory. Before answering, "
+    "consult memory with `mm inject --agent copilot`. Respect ADR / DECISION blocks; route new decisions through `propose_update` "
+    "rather than modifying them directly.\n",
+)
 
 #: The setting that holds the system note, by format.
 _NOTE_KEYS = {
@@ -52,6 +89,31 @@ def with_note(value: Any, note: str) -> str:
     return f"{own}\n\n{note}" if own.strip() else note
 
 
+def _blocks(spec: AgentSpec, text: str) -> list[tuple[int, int]]:
+    """The spans of *text* that hold exactly a block that an install wrote, of this or an earlier version."""
+    known = {spec.content_tmpl, *_FORMER_BLOCKS, *(other.content_tmpl for other in AGENT_REGISTRY.values())} - {""}
+    spans: list[tuple[int, int]] = []
+    for template in sorted(known, key=len, reverse=True):
+        pattern = "^" + "[^\\n]*".join(re.escape(part) for part in template.rstrip("\n").split("{ws}")) + "$\n?"
+        for found in re.finditer(pattern, text, re.MULTILINE):
+            if all(found.end() <= start or found.start() >= end for start, end in spans):
+                spans.append(found.span())
+    return sorted(spans)
+
+
+def with_block(spec: AgentSpec, text: str, block: str) -> str:
+    """*text* with *block* in the place of the blocks of an install, else at its end. The text of the user stays."""
+    spans = _blocks(spec, text)
+    if not spans:
+        if _MM_MARKER in text:
+            raise UnsafeConfigError("the mind-mem block was changed after the install, or no install wrote it; left untouched")
+        return f"{text.rstrip()}\n\n{block}" if text.strip() else block
+    for start, end in reversed(spans[1:]):
+        text = text[:start] + text[end:]
+    start, end = spans[0]
+    return text[:start] + block + text[end:]
+
+
 def _get(doc: Any, keys: tuple[str, ...]) -> Any:
     for key in keys:
         doc = doc.get(key) if isinstance(doc, dict) else None
@@ -66,7 +128,7 @@ def _put(doc: dict, keys: tuple[str, ...], value: Any) -> dict:
 
 def _backups(path: str) -> Iterator[tuple[str, str]]:
     """``(path, exact text)`` of each backup that an install made of *path*, the newest first."""
-    for backup in sorted(glob.glob(glob.escape(path) + BACKUP_INFIX + "*"), reverse=True):
+    for backup in backups_of(path):
         try:
             with open(backup, encoding="utf-8", newline="") as handle:
                 yield backup, handle.read()
@@ -113,7 +175,14 @@ def _without_note(doc: dict, keys: tuple[str, ...], path: str) -> dict:
     return _put(doc, keys, next((found for found in earlier if not (isinstance(found, str) and _NOTE.search(found))), None))
 
 
-def _json_removed(spec: AgentSpec, path: str) -> tuple[str, bool, Callable[[str], bool]]:
+def _without_empty(value: Any) -> Any:
+    """*value* without the empty containers: one that was empty before the install is gone after the removal."""
+    if isinstance(value, dict):
+        return {key: item for key, item in ((k, _without_empty(v)) for k, v in value.items()) if item not in ({}, [])}
+    return value
+
+
+def _json_removed(spec: AgentSpec, path: str, workspace: str) -> tuple[str, bool, Callable[[str], bool]]:
     """``(new text, whether it changed, whether a backup's text holds the same document)``."""
     doc, fmt = read_json_object(path) or {}, spec.config_fmt
     if fmt == "json-claude-hooks":
@@ -124,24 +193,59 @@ def _json_removed(spec: AgentSpec, path: str) -> tuple[str, bool, Callable[[str]
         keys = _ENTRY_KEYS[fmt]
         new = _put(doc, keys, None) if _get(doc, keys) is not None else doc
 
-    def full(value: Any) -> Any:  # a container that was empty before the install is gone now
-        if isinstance(value, dict):
-            return {key: item for key, item in ((k, full(v)) for k, v in value.items()) if item not in ({}, [])}
-        return value
+    def same(backup: str) -> bool:
+        return _json(backup) is not None and _without_empty(_json(backup)) == _without_empty(new)
 
-    return json.dumps(new, indent=2) if new else "", new != doc, lambda text: _json(text) is not None and full(_json(text)) == full(new)
+    return json.dumps(new, indent=2) if new else "", new != doc, same
 
 
-def _text_removed(spec: AgentSpec, path: str) -> tuple[str, bool, Callable[[str], bool]]:
+def _read_removed(text: str, workspace: str) -> tuple[str, bool, Callable[[str], bool]]:
+    """The ``read`` entry of mind-mem goes from a YAML file; the list and the comments of the user stay."""
+    if (new := without_read(text)) == text:
+        if _MM_MARKER in text:
+            raise UnsafeConfigError("the mind-mem entry was changed after the install; left untouched")
+        return text, False, lambda _backup: False
+
+    def same(backup: str) -> bool:
+        backup = backup.replace("\r\n", "\n")
+        if without_read(backup) != backup:  # a second install backed up a file that held the entry already
+            return False
+        try:  # the file is what an install made of this backup, or the backup is what is left of the file
+            return backup.rstrip() == new.rstrip() or with_read(backup, workspace).rstrip() == text.rstrip()
+        except UnsafeConfigError:
+            return False
+
+    return new, True, same
+
+
+def _text_removed(spec: AgentSpec, path: str, workspace: str) -> tuple[str, bool, Callable[[str], bool]]:
     text = read_text_file(path) or ""
-    block = "[^\\n]*".join(re.escape(part) for part in spec.content_tmpl.split("{ws}"))
-    if (found := re.search(block, text)) is None:
+    if spec.config_fmt == "yaml-block":
+        return _read_removed(text, workspace)
+    if not (spans := _blocks(spec, text)):
         if _MM_MARKER in text:
             raise UnsafeConfigError("the mind-mem block was changed after the install; left untouched")
         return text, False, lambda _backup: False
-    parts = [part for part in (text[: found.start()].rstrip(), text[found.end() :].strip("\n")) if part.strip()]
+    starts, ends = [0, *(end for _start, end in spans)], [*(start for start, _end in spans), len(text)]
+    between = [text[start:end] for start, end in zip(starts, ends)]
+    parts = [part for part in (between[0].rstrip(), *(piece.strip("\n") for piece in between[1:])) if part.strip()]
     new = "\n\n".join(parts) + "\n" if parts else ""
     return new, True, lambda backup: backup.replace("\r\n", "\n").rstrip() == new.rstrip()
+
+
+def _holds_ours(spec: AgentSpec, text: str) -> bool:
+    return without_read(text) != text if spec.config_fmt == "yaml-block" else bool(_blocks(spec, text))
+
+
+def _as_installed(spec: AgentSpec, path: str, workspace: str) -> bool:
+    """True when the file holds what an install writes into an empty file, and nothing that the user set."""
+    if spec.config_fmt.startswith("json-"):
+        from mind_mem.hook_installer import _JSON_MERGERS  # noqa: PLC0415 - that module imports this one
+
+        fresh = _JSON_MERGERS[spec.config_fmt]({}, workspace)[0]
+        return bool(_without_empty(read_json_object(path) or {}) == _without_empty(fresh))
+    block = own_block(workspace) if spec.config_fmt == "yaml-block" else spec.content_tmpl.format(ws=workspace)
+    return (read_text_file(path) or "").strip() == block.strip()
 
 
 def uninstall_config(agent: str, workspace: str, *, dry_run: bool = False) -> dict:
@@ -151,10 +255,13 @@ def uninstall_config(agent: str, workspace: str, *, dry_run: bool = False) -> di
         raise ValueError(f"unknown agent: {agent!r}")
     path = spec.expand_path(workspace)
     base = {"agent": agent, "path": path, "written": False, "removed": False}
-    if spec.config_fmt == "none" or not os.path.isfile(path):
+    if spec.config_fmt == "none":
         return {**base, "reason": "no instruction file"}
     try:
-        text, changed, same = (_json_removed if spec.config_fmt.startswith("json-") else _text_removed)(spec, path)
+        check_workspace_target(spec.path_tmpl, path, workspace)
+        if not os.path.isfile(path):
+            return {**base, "reason": "no instruction file"}
+        text, changed, same = (_json_removed if spec.config_fmt.startswith("json-") else _text_removed)(spec, path, workspace)
     except UnsafeConfigError as exc:
         return {**base, "skipped": True, "reason": f"{exc}; remove the mind-mem part by hand"}
     if not changed:
@@ -167,6 +274,16 @@ def uninstall_config(agent: str, workspace: str, *, dry_run: bool = False) -> di
             os.unlink(backup)  # the file holds its exact bytes now
             return {**base, "written": True, "removed": True, "restored": True, "content": original}
     if not text.strip():  # nothing but what the install wrote
-        os.unlink(os.path.realpath(path))
-        return {**base, "removed": True, "deleted": True, "content": ""}
+        if spec.config_fmt in ("text-block", "yaml-block"):  # an earlier ``--force`` put the block in the place of the user's text
+            for backup, original in _backups(path):
+                if original.strip() and not _holds_ours(spec, original):
+                    atomic_write_text(os.path.realpath(path), original)
+                    os.unlink(backup)
+                    return {**base, "written": True, "removed": True, "restored": True, "content": original}
+        target = os.path.realpath(path)
+        gone = {**base, "removed": True, "deleted": True, "content": ""}
+        if not _as_installed(spec, target, workspace):  # the user had set something on an entry of mind-mem
+            gone["backup"] = backup_file(target, "uninstall")
+        os.unlink(target)
+        return gone
     return {**write_result(agent, path, text, merged=True, step="uninstall"), "removed": True}

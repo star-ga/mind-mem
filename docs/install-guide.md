@@ -11,7 +11,7 @@ LLM, wired into every supported CLI. Three tiers: **Quick** (working in
 
 ```bash
 pip install mind-mem
-mm install-all --force      # auto-wires every detected AI CLI
+mm install-all              # auto-wires every detected AI CLI
 mm install-model            # downloads mind-mem-4b GGUF + imports to Ollama
 ```
 
@@ -28,7 +28,7 @@ search, governance, MCP server. No local LLM.
 
 ```bash
 pip install mind-mem
-mm install-all --force
+mm install-all
 ```
 
 **Verify**:
@@ -54,7 +54,7 @@ running locally for extraction + governance.
 
 ```bash
 pip install mind-mem
-mm install-all --force
+mm install-all
 mm install-model
 ```
 
@@ -186,7 +186,7 @@ mm install-all [--agent NAME]... [--dry-run] [--force] [--no-mcp]
 |---|---|
 | `--agent NAME` | Restrict to specific agents. Repeat for multiple. Default = auto-detect every installed client. |
 | `--dry-run` | Show what would change, write nothing. |
-| `--force` | Overwrite existing config files. Without `--force`, existing files are left alone. |
+| `--force` | Replace the mind-mem block or entry of an earlier install. Your own text and settings stay with and without it. |
 | `--no-mcp` | Skip native MCP server registration. Default = write both the text hook AND the MCP entry for every MCP-aware client. |
 
 **What it writes per client**:
@@ -199,8 +199,9 @@ mm install-all [--agent NAME]... [--dry-run] [--force] [--no-mcp]
   `MIND_MEM_WORKSPACE` set. Goes into the right format for each client
   (Codex TOML, Gemini/Cursor/Windsurf JSON, etc.).
 
-Re-run anytime with `--force` to upgrade the snippet (e.g. after a
-mind-mem version bump that improves the protocol text).
+After a mind-mem version bump that improves the protocol text, add `--force`
+to replace the earlier snippet; the rest of each file stays. A snippet that
+you changed yourself stays as it is, and the command says so.
 
 ### `mm install-model`
 
@@ -279,7 +280,7 @@ Direct CLI for memory queries.
 
 ## Multi-CLI setup notes
 
-After `mm install-all --force`, **all detected CLIs share one
+After `mm install-all`, **all detected CLIs share one
 workspace by default** so a fact captured in one tool is immediately
 visible to every other.
 
@@ -311,7 +312,7 @@ config dir (`~/.codex`, `~/.gemini`, etc.). If your CLI is installed
 under a non-standard path, force it:
 
 ```bash
-mm install-all --agent codex --force
+mm install-all --agent codex
 ```
 
 ### `mm install-model` says `ollama not found on PATH`

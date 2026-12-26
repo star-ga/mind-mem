@@ -553,7 +553,7 @@ mm install <agent> [--dry-run] [--force]
 | --- | --- |
 | `<agent>` | Agent key: claude-code, codex, opencode, gemini, cursor, windsurf, aider, openclaw, nanoclaw, nemoclaw, continue, cline, roo, zed, copilot, cody, qodo. |
 | `--dry-run` | - |
-| `--force` | Overwrite existing config instead of non-destructive merge. |
+| `--force` | Replace the mind-mem block or entry of an earlier install; your own text and settings stay. |
 
 Example:
 
@@ -573,7 +573,7 @@ mm install-all [--agent AGENT] [--dry-run] [--force] [--no-mcp]
 | --- | --- |
 | `--agent` | Restrict installation to these named agents. Repeat flag for multiple. Default = auto-detect every installed client. |
 | `--dry-run` | - |
-| `--force` | - |
+| `--force` | Replace the mind-mem block or entry of an earlier install; your own text and settings stay. |
 | `--no-mcp` | Skip native MCP server registration. Default: write both the text hook AND the MCP registration for every agent with an MCP config file (see `mm detect` and docs/client-integrations.md); clients without one get printed manual steps. |
 
 Example:

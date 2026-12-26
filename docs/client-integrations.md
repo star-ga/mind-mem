@@ -110,8 +110,9 @@ Use `mm install <agent>` to configure a single client; use
 
 Every writer is **non-destructive**: existing config files are parsed
 and the MIND-Mem stanza is merged in under the `# mind-mem` marker.
-Re-running the command is idempotent. Pass `--force` to overwrite a
-hand-rolled config you want replaced.
+Re-running the command is idempotent. Pass `--force` to replace the
+MIND-Mem block or entry of an earlier install; your own text and settings
+stay. `mm uninstall-all` takes out what the install wrote and keeps the rest.
 
 ### Native MCP formats per client
 
@@ -1255,9 +1256,9 @@ namespaces apply only to an authenticated HTTP principal.
   [Qwen Code](#qwen-code-alibaba).
 - **Re-running `mm install-all` shows every client as `skipped`** —
   that's correct. The installers are idempotent; the `# mind-mem`
-  marker prevents duplicate blocks. Use `--force` to rewrite.
+  marker prevents duplicate blocks. Use `--force` to replace the earlier block.
 - **Config file was hand-edited and won't merge** — for JSON configs
   MIND-Mem does a structured merge (your keys survive). For text
-  configs MIND-Mem only appends once. If the hand-edit broke the
-  marker, run `mm install <client> --force` and re-apply your hand
-  edits on top.
+  configs MIND-Mem only appends once. A MIND-Mem block that you changed
+  is left as it is, also with `--force`: delete it and run
+  `mm install <client>` again.

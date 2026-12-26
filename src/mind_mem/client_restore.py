@@ -15,7 +15,7 @@ content changed. Two cases are restored exactly instead:
   added (``"mcpServers": {}`` in a settings file that had none): a backup
   equal to it once that empty skeleton is laid over the backup matches too.
 
-Both checks compare parsed documents, never guess: a user edit made after
+Both checks compare parsed documents (and, for TOML and YAML, the comments), never guess: a user edit made after
 install (another server, a changed setting) makes the post-removal document
 differ from the skeleton and from every backup, and the plain re-serialised
 removal is kept. Nothing here deletes anything a user wrote.
@@ -23,11 +23,11 @@ removal is kept. Nothing here deletes anything a user wrote.
 
 from __future__ import annotations
 
-import glob
 import json
+import re
 from typing import Any
 
-from mind_mem.client_config_io import BACKUP_INFIX
+from mind_mem.client_config_io import backups_of
 from mind_mem.client_writers import JSON_FORMATS, JSON_WRITERS, TEXT_FORMATS, remove_json_mcp, remove_opencode_mcp
 
 _PROBE_SRV: dict[str, Any] = {"command": "mind-mem-mcp", "args": [], "env": {}}
@@ -67,6 +67,11 @@ def _same(kind: str, a: str, b: str) -> bool:
         return a.rstrip("\n") == b.rstrip("\n")
 
 
+def _comments(text: str) -> list[str]:
+    """The comments of a TOML or YAML text: a parsed document does not hold them."""
+    return sorted(found.rstrip() for found in re.findall(r"#[^\n]*", text))
+
+
 def skeleton(fmt: str) -> str:
     """What remains after removing mind-mem from a file mind-mem created from nothing."""
     if fmt == "mcp-json-opencode":
@@ -84,6 +89,8 @@ def is_skeleton(fmt: str, removed_text: str) -> bool:
     """The post-removal content is only what mind-mem itself created."""
     kind = _kind(fmt)
     try:
+        if kind != "json" and _comments(removed_text) != _comments(skeleton(fmt)):
+            return False
         return bool(_parse(kind, removed_text) == _parse(kind, skeleton(fmt))) or not removed_text.strip()
     except Exception:  # noqa: BLE001
         return removed_text.strip() == skeleton(fmt).strip()
@@ -123,14 +130,15 @@ def matching_backup_path(fmt: str, path: str, removed_text: str) -> tuple[str, s
     """``(backup path, text)`` of the newest backup holding *removed_text*'s document."""
     kind = _kind(fmt)
     skel = _skeleton_doc(fmt, kind)
-    candidates = sorted(glob.glob(glob.escape(path) + BACKUP_INFIX + "*"), reverse=True)  # newest stamp first
-    for backup in candidates:
+    for backup in backups_of(path):
         try:
             with open(backup, "r", encoding="utf-8", newline="") as fh:
                 raw = fh.read()  # exact text, so a CRLF file is restored as CRLF
         except (OSError, UnicodeDecodeError):
             continue
         text = raw.replace("\r\n", "\n").replace("\r", "\n")  # compare as the reader saw the live file
+        if kind != "json" and _comments(text) != _comments(removed_text):
+            continue
         if _same(kind, text, removed_text) or _same_with_container(kind, skel, text, removed_text):
             return backup, raw
     return None

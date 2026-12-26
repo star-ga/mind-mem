@@ -815,6 +815,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
 
 def _cmd_install(args: argparse.Namespace) -> int:
     """Install mind-mem config for a single named agent."""
+    from mind_mem.client_config_io import printable_result
     from mind_mem.hook_installer import install_config
 
     ws = _workspace()
@@ -823,7 +824,7 @@ def _cmd_install(args: argparse.Namespace) -> int:
     except ValueError as exc:
         print(json.dumps({"error": str(exc)}, indent=2))
         return 1
-    print(json.dumps(result, indent=2))
+    print(json.dumps(printable_result(result), indent=2))
     return 0
 
 
@@ -1041,6 +1042,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
 
 def _cmd_install_all(args: argparse.Namespace) -> int:
     """Auto-detect installed AI clients and configure all of them."""
+    from mind_mem.client_config_io import printable_result
     from mind_mem.hook_installer import detect_installed_agents, install_all
 
     ws = _workspace()
@@ -1056,7 +1058,7 @@ def _cmd_install_all(args: argparse.Namespace) -> int:
     summary: dict[str, Any] = {
         "workspace": ws,
         "agents": agents if agents is not None else detect_installed_agents(ws),
-        "results": results,
+        "results": [printable_result(r) for r in results],
         "summary": {
             "written": sum(1 for r in results if r.get("written")),
             "merged": sum(1 for r in results if r.get("merged")),
@@ -1071,6 +1073,7 @@ def _cmd_install_all(args: argparse.Namespace) -> int:
 
 def _cmd_uninstall_all(args: argparse.Namespace) -> int:
     """Remove what ``install-all`` wrote from each named or detected client."""
+    from mind_mem.client_config_io import printable_result
     from mind_mem.hook_installer import detect_installed_agents, uninstall_all
     from mind_mem.workspace_registry import selected_path
 
@@ -1081,7 +1084,7 @@ def _cmd_uninstall_all(args: argparse.Namespace) -> int:
     summary: dict[str, Any] = {
         "workspace": ws,
         "agents": agents if agents is not None else detect_installed_agents(ws),
-        "results": results,
+        "results": [printable_result(r) for r in results],
         "summary": {
             "removed": sum(1 for r in results if r.get("removed") or r.get("hook", {}).get("removed")),
             "errored": errored,
@@ -4642,7 +4645,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_install.add_argument(
         "--force",
         action="store_true",
-        help="Overwrite existing config instead of non-destructive merge.",
+        help="Replace the mind-mem block or entry of an earlier install; your own text and settings stay.",
     )
     p_install.set_defaults(func=_cmd_install)
 
@@ -4657,7 +4660,11 @@ def build_parser() -> argparse.ArgumentParser:
         help=("Restrict installation to these named agents. Repeat flag for multiple. Default = auto-detect every installed client."),
     )
     p_install_all.add_argument("--dry-run", action="store_true")
-    p_install_all.add_argument("--force", action="store_true")
+    p_install_all.add_argument(
+        "--force",
+        action="store_true",
+        help="Replace the mind-mem block or entry of an earlier install; your own text and settings stay.",
+    )
     p_install_all.add_argument(
         "--no-mcp",
         action="store_true",

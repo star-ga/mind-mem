@@ -262,17 +262,17 @@
  "src/mind_mem/client_config_io.py::backup_file::open": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+  "reason": "the backup of a client's config file, created exclusively beside it (not a corpus record file)"
  },
  "src/mind_mem/client_config_io.py::backup_file::os.open": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+  "reason": "the backup of a client's config file, created exclusively beside it (not a corpus record file)"
  },
  "src/mind_mem/client_config_io.py::backup_file::shutil.copyfileobj": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+  "reason": "the backup of a client's config file, created exclusively beside it (not a corpus record file)"
  },
  "src/mind_mem/client_mcp.py::_uninstall_one::os.unlink": {
   "class": "NON_CORPUS",

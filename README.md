@@ -673,7 +673,7 @@ python3 benchmarks/locomo_harness.py --conv-ids 4,7,8
 
 ```bash
 pip install mind-mem
-mm install-all --force      # auto-wires every detected AI CLI
+mm install-all              # auto-wires every detected AI CLI
 mm install-model            # downloads mind-mem-4b GGUF + imports to Ollama
 ```
 

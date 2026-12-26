@@ -13,6 +13,9 @@ goes through these helpers:
   or slightly malformed config with a file holding only the mind-mem entry.
 * :func:`backup_file` writes a timestamped copy next to the file
   (``<file>.bak-mind-mem-YYYYmmdd-HHMMSS``) before it is changed.
+* :func:`check_workspace_target` refuses a workspace file whose real path
+  leaves the workspace (a link in a folder that someone else filled). A link
+  that the user made in the home folder is followed.
 * :func:`atomic_write_text` writes through a temp file and ``os.replace`` so
   a crash mid-write cannot leave a truncated config, and writes through a
   symlink (dotfile managers) instead of replacing the link.
@@ -20,6 +23,7 @@ goes through these helpers:
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 import shutil
@@ -31,6 +35,25 @@ from mind_mem.client_registry_schema import UnsafeConfigError
 from mind_mem.file_share import replace_file
 
 BACKUP_INFIX = ".bak-mind-mem-"
+
+
+def check_workspace_target(template: str, path: str, workspace: str) -> None:
+    """Raise when the file of a ``{ws}`` *template* leads out of the workspace, by itself or by a parent folder."""
+    if "{ws}" not in template:
+        return
+    root, real = (os.path.normcase(os.path.realpath(p)) for p in (workspace, path))
+    try:
+        inside = os.path.commonpath([root, real]) == root
+    except ValueError:  # another drive
+        inside = False
+    if not inside:
+        raise UnsafeConfigError("a link leads this path outside the workspace; left untouched")
+
+
+def backups_of(path: str) -> list[str]:
+    """The backups beside the file that *path* names, the newest stamp first. A link is never a backup."""
+    found = glob.glob(glob.escape(os.path.realpath(path)) + BACKUP_INFIX + "*")
+    return [backup for backup in sorted(found, reverse=True) if os.path.isfile(backup) and not os.path.islink(backup)]
 
 
 def read_text_file(path: str) -> str | None:
@@ -125,11 +148,29 @@ def write_config(path: str, text: str, step: str = "") -> str | None:
     return backup
 
 
+def printable_result(result: dict) -> dict:
+    """*result* as a command prints it: ``content`` is mind-mem's own part (``entry``), never the file of the client.
+
+    A client's file holds other servers and their tokens. A result without ``entry`` (an uninstall) prints no content.
+    """
+    shown = {key: value for key, value in result.items() if key not in ("content", "entry")}
+    if "entry" in result:
+        shown["content"] = result["entry"]
+    if "hook" in shown:
+        shown["hook"] = printable_result(shown["hook"])
+    if "also" in shown:
+        shown["also"] = [printable_result(other) for other in shown["also"]]
+    return shown
+
+
 __all__ = [
     "BACKUP_INFIX",
     "UnsafeConfigError",
     "atomic_write_text",
     "backup_file",
+    "backups_of",
+    "check_workspace_target",
+    "printable_result",
     "read_json_object",
     "read_text_file",
     "write_config",
