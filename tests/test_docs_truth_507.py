@@ -133,3 +133,17 @@ def test_token_rotation_grace_expires_on_the_transport() -> None:
     assert "|exp=<epoch>" in item
     assert "active_token_values" in item
     assert "shell_final" in item
+
+
+def test_sizing_summary_drops_work_that_already_shipped() -> None:
+    summary = between(read("ROADMAP.md"), "**Sizing summary**", "## v1.0.6 — Hybrid Retrieval")
+    for shipped in ("audit headers", "peer allowlist", "token rotation", "mm view", "anticipation cache"):
+        assert shipped in summary
+    assert "Still open from that list" in summary
+    assert "Pinecone and Weaviate" in summary
+    assert "Pure-MIND port" in summary
+    assert "ship-this-month" not in summary
+    assert "- **Small" not in summary
+    declined = read("ROADMAP.md")
+    assert "~~**mTLS for service-to-service**" in declined
+    assert "~~**Kubernetes operator" in declined

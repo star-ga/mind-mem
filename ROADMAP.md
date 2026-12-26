@@ -955,12 +955,11 @@ milestone in the MIND compiler roadmap.
 
 ---
 
-**Sizing summary** (genuine remaining work):
+**Sizing summary** (what that old remaining-work list still owes):
 
-- **Small (1–3 day items, ship-this-month):** audit headers, public/private workspaces, peer allowlist, token rotation, time-bounded recall, time-travel/as_of, OpenAPI specs, vocabulary-bound fields, Group J `mind-mem connect`
-- **Medium (1–3 weeks):** TLS 1.3 + cert pinning, mTLS service-to-service, lint with auto-fix, audit attribution ContextVar fix, FastAPI request.state, migration importers, plugin SDK, cost metering, Group I per-hit feedback-quality credit + recall-sufficiency score, Group J tool-output offload store + anticipation-cache consumer
-- **Large (multi-month):** local visual viewer (`mm view` web UI), conversational chat layer, Kubernetes operator, managed-service console, Byzantine consensus, Pure-MIND port (gated on `mindc` C-ABI maturity)
-- **Long-horizon / research (post-v4):** Pure-MIND port completion, [CAUSAL]/[SKILL]/[VISUAL] block types, ActivityPub interop, edge deployment, Group I validity-gated fusion + feedback-quality→success bench
+- **Still open from that list:** Pinecone and Weaviate migration, and complete endpoint acceptance for importers. `mm import` already ships the file-based chroma, mem0, and letta dumps, and Qdrant has a bounded read-only scroll. The Pure-MIND port stays planned (`docs/status.md`).
+- **Shipped since the list was written:** audit headers, the peer allowlist, token rotation, time-bounded recall, time-travel/`as_of`, OpenAPI and AsyncAPI specs, vocabulary-bound fields, `mind-mem connect`, the TLS 1.3 floor, lint with auto-fix, FastAPI audit attribution, token metering (`mm usage`), Group I (feedback-quality credit, recall-sufficiency, the validity gate, the feedback-quality bench), tool-output offload, the anticipation cache, `mm view`, and conversational chat.
+- **Declined, recorded under "Deliberately not pursued":** public/private workspaces, mTLS, ActivityPub, the plugin SDK, a Kubernetes operator, Byzantine PBFT, edge deployment, a managed-service console, and the `[CAUSAL]` / `[SKILL]` / `[VISUAL]` block types.
 
 ---
 
