@@ -582,10 +582,12 @@ is adopted below, no code.)
       Observation, not a new claim: all six committed LongMemEval scorecards
       recompute exactly from their own rows.
 - [ ] **Publish artifact-backed headline numbers** — the machinery above is
-      landed; the runs are not. Outstanding: (a) a full 250-cell NIAH package
-      committed and verifying, so `250/250` stops being a test-suite result and
-      becomes an artifact-backed one (`benchmarks/STATUS.md` records that gap;
-      `EVIDENCE.md` rows 1-3 no longer cite artifacts that never existed);
+      landed. (a) A 250-cell NIAH package is committed at
+      `benchmarks/repro/niah/`. `manifest.json` records `headline.as_text`
+      `250/250` and `headline_claim` true; `raw.ndjson` has 250 rows and
+      `metrics.json` records the same 250/250. The manifest pins
+      `repo_commit` `acb5a8ba6574b70ce92f8b5c344f5ec6c928db95`, which is
+      not this source version. This tree did not re-run the verifier.
       (b) a LoCoMo repro package — **not covered**: LoCoMo scores through an
       external judge LLM, so it needs a judge-response artifact and a
       judge-pinning story of its own before its rows can be recomputed offline;

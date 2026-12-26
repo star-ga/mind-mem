@@ -181,3 +181,23 @@ def test_provenance_acceptance_stays_open() -> None:
     assert "- [x] **Provenance-rich blocks**" not in later
     assert "193 lines" not in later
     assert "transport/backend acceptance remains open" in later
+
+
+def test_niah_250_cell_package_is_committed() -> None:
+    manifest = json.loads(read("benchmarks/repro/niah/manifest.json"))
+    assert manifest["headline"]["as_text"] == "250/250"
+    assert manifest["headline_claim"] is True
+    assert manifest["pinned"]["repo_commit"] == "acb5a8ba6574b70ce92f8b5c344f5ec6c928db95"
+    metrics = json.loads(read("benchmarks/repro/niah/metrics.json"))
+    assert metrics["headline"]["passed"] == 250
+    assert metrics["integrity"]["rows"] == 250
+    assert len(read("benchmarks/repro/niah/raw.ndjson").splitlines()) == 250
+    road = between(read("ROADMAP.md"), "**Publish artifact-backed headline numbers**", "(b) a LoCoMo")
+    assert "benchmarks/repro/niah/" in road
+    assert "acb5a8ba6574b70ce92f8b5c344f5ec6c928db95" in road
+    assert "the runs are not" not in road
+    assert "(c) an independent third-party rerun" in read("ROADMAP.md")
+    status = read("benchmarks/STATUS.md")
+    assert "no full-matrix repro package has ever been committed" not in status
+    assert "acb5a8ba6574b70ce92f8b5c344f5ec6c928db95" in status
+    assert "headline_claim: false" in status or "headline_claim" in status
