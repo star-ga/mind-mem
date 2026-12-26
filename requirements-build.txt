@@ -1,6 +1,6 @@
 # Build tools of the release and SBOM jobs, installed with `pip install --require-hashes -r requirements-build.txt`.
 # The build runs with `python -m build --no-isolation`, so nothing else is fetched. Roots: requirements-build.in.
-# Relock: uv pip compile requirements-build.in --universal --generate-hashes --python-version 3.12 \
+# Relock: uv pip compile requirements-build.in --python-platform linux --generate-hashes --python-version 3.12 \
 #   --exclude-newer 2026-12-05T00:00:00Z -o requirements-build.txt
 build==1.6.1 \
     --hash=sha256:51cc11666391ab6f092070437ac747002ff46f3e4113a3622177ee6b488bfc53 \

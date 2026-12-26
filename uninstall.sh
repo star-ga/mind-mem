@@ -35,7 +35,11 @@ Client flags (default: all clients):
   --client NAME     any other client in mind-mem's registry (repeatable);
                     runs `mm uninstall-all --agent NAME`. With --all (or no
                     client flags) every detected registry client is also
-                    cleaned this way when `mm` is available.
+                    cleaned this way.
+
+The command hooks and instructions are removed by the source beside this
+script, or by `mm` when the script stands alone. With neither, only the MCP
+entries go, the script says so and ends with status 1.
 
 Options:
   --dry-run         show what would be changed, change nothing
@@ -154,9 +158,14 @@ echo -e "\n${BLUE}  mind-mem${NC} uninstaller$($dry_run && echo ' (dry run)')\n"
 
 # `mm uninstall-all` removes what the installer wrote: the MCP entry, the command
 # hooks, the system note and the instruction block (backing a changed file up
-# first). It runs before the plain removal below, which also works without `mm`.
+# first). It runs before the plain removal below. The source beside this script goes
+# first: it knows what this version wrote, also when the package is not installed any more.
+here="$(cd "$(dirname "$0")" && pwd)"
+incomplete=false
 mm_cli() {
-  if command -v mm &>/dev/null; then
+  if [ -f "$here/src/mind_mem/mm_cli.py" ]; then
+    PYTHONPATH="$here/src${PYTHONPATH:+:$PYTHONPATH}" python3 -P -m mind_mem.mm_cli "$@"
+  elif command -v mm &>/dev/null; then
     mm "$@"
   elif python3 -P -c 'import mind_mem.mm_cli' 2>/dev/null; then
     python3 -P -m mind_mem.mm_cli "$@"
@@ -176,12 +185,16 @@ for workspace in "${workspaces[@]}"; do
   rc=0
   out=$(MIND_MEM_WORKSPACE="$workspace" mm_cli "${mm_args[@]}") || rc=$?
   if [ "$rc" -eq 127 ]; then
-    warn "mm not found; only the MCP entries of the clients below are removed"
+    warn "mm and the source of mind-mem not found: only the MCP entries of the clients below are removed; the command hooks,"
+    warn "the system notes and the instruction blocks stay. Install mind-mem again, or run this script from its checkout."
+    incomplete=true
     break
   else
-    MM_OUT="$out" python3 -P - <<'PYEOF' || warn "mm uninstall-all: $out"
+    MM_OUT="$out" python3 -P - <<'PYEOF' || { warn "mm uninstall-all: $out"; incomplete=true; }
 import json, os
 for r in json.loads(os.environ["MM_OUT"]).get("results", []):
+    if r.get("error"):
+        print(f"[mind-mem] {r['agent']}: failed ({r['error']})")
     for x in [r, *r.get("also", []), r.get("hook", {})]:
         if x.get("removed"):
             verb = "removed" if x.get("written") or x.get("deleted") else "would remove"
@@ -189,6 +202,7 @@ for r in json.loads(os.environ["MM_OUT"]).get("results", []):
         elif x.get("skipped"):
             print(f"[mind-mem] {x['agent']}: left untouched ({x.get('reason', '')})")
 PYEOF
+    [ "$rc" -eq 0 ] || incomplete=true
   fi
 done
 
@@ -224,7 +238,10 @@ if $purge; then
 fi
 
 echo ""
-if $dry_run; then
+if $incomplete; then
+  err "Uninstall is not complete: see the messages above."
+  exit 1
+elif $dry_run; then
   info "Dry run complete. Nothing was changed."
 else
   ok "Uninstall complete. Restart your AI coding clients to apply changes."

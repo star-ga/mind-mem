@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -94,6 +95,42 @@ def test_uninstall_gives_the_files_back(home: Path) -> None:
     _run("uninstall.sh", home, "--claude-code")
     assert settings.read_text(encoding="utf-8") == '{"model" : "x"}\n'
     assert not (home / ".claude.json").exists()
+
+
+def _run_without_the_package(script: Path, home: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    """*script* where no ``mm`` is on PATH and ``python3`` cannot import the package."""
+    programs = home / "bare"
+    programs.mkdir()
+    (programs / "python3").write_text(f'#!/bin/sh\nexec "{sys.executable}" -S "$@"\n', encoding="utf-8")
+    (programs / "python3").chmod(0o755)
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("MIND_MEM", "PYTHON"))}
+    env.update(HOME=str(home), PATH=os.pathsep.join([str(programs), "/usr/bin", "/bin"]))
+    assert subprocess.run([programs / "python3", "-P", "-c", "import mind_mem"], env=env, cwd=home, capture_output=True).returncode != 0
+    assert shutil.which("mm", path=env["PATH"]) is None
+    return subprocess.run(["bash", str(script), *args], env=env, cwd=home, capture_output=True, text=True, encoding="utf-8", timeout=300)
+
+
+def test_uninstall_gives_the_files_back_when_the_package_is_gone(home: Path) -> None:
+    settings, rules = home / ".claude" / "settings.json", home / ".mind-mem" / "workspace" / "AGENTS.md"
+    settings.parent.mkdir()
+    settings.write_text('{"model" : "x"}\n', encoding="utf-8")
+    _run("install.sh", home, "--no-install", "--claude-code", "--codex")
+    assert "mm status" in settings.read_text(encoding="utf-8") and rules.is_file()
+    done = _run_without_the_package(ROOT / "uninstall.sh", home, "--claude-code", "--codex")
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert settings.read_text(encoding="utf-8") == '{"model" : "x"}\n'
+    assert not rules.exists() and not (home / ".claude.json").exists()
+
+
+def test_uninstall_says_what_it_cannot_remove(home: Path) -> None:
+    _run("install.sh", home, "--no-install", "--claude-code")
+    alone = home / "alone" / "uninstall.sh"
+    alone.parent.mkdir()
+    shutil.copy(ROOT / "uninstall.sh", alone)
+    done = _run_without_the_package(alone, home, "--claude-code")
+    assert done.returncode == 1
+    assert "hooks" in done.stdout and "not complete" in done.stderr and "Uninstall complete" not in done.stdout
+    assert "mind-mem" not in json.loads((home / ".claude.json").read_text(encoding="utf-8")).get("mcpServers", {})
 
 
 def test_the_installer_writes_no_client_file_itself() -> None:

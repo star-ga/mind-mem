@@ -14,6 +14,7 @@ import time
 import pytest
 
 from mind_mem.capture import append_signals, scan_log
+from mind_mem.compliance.detectors import scan_text
 from mind_mem.init_workspace import init
 from mind_mem.secret_text import privacy_filter, scrubbed
 from mind_mem.session_summarizer import extract_summary
@@ -84,6 +85,42 @@ def test_a_plain_signal_is_stored_as_written(ws: str) -> None:
 )
 def test_the_filter_keeps_the_text_and_the_lines_around(text: str, kept: str) -> None:
     assert privacy_filter(text) == kept
+
+
+@pytest.mark.parametrize("before", ["\\n", "\\t", "KEY_", "'", "="])
+@pytest.mark.parametrize("shape", SHAPES[:-1])
+def test_a_credential_is_found_behind_an_escape_or_a_name(before: str, shape: str) -> None:
+    assert privacy_filter(f"the log has {before}{shape} in it") == f"the log has {before}[REDACTED] in it"
+
+
+#: Text that begins the shape of a credential again and again and never ends one.
+STARTS = ["<private>", "sk-ab-", "-eyJ", "eyJ" + "a" * 12 + ".", "-----BEGIN PRIVATE" + " KEY-----", "password=", "://a:"]
+
+
+@pytest.mark.parametrize("start", STARTS)
+def test_the_filter_is_linear(start: str) -> None:
+    text = start * (400_000 // len(start))
+    begin = time.perf_counter()
+    privacy_filter(text)
+    scan_text(text)
+    assert time.perf_counter() - begin < 5
+
+
+def test_a_long_scan_for_addresses_is_linear() -> None:
+    begin = time.perf_counter()
+    assert scan_text("a." * 200_000) == []
+    assert time.perf_counter() - begin < 5
+
+
+@pytest.mark.parametrize("text", ["a <private> tag alone", "sk-learn-" + "wide-word-" * 4, "eyJ" + BODY + "." + BODY, "eyJ" + BODY])
+def test_a_shape_without_its_end_stays_as_written(text: str) -> None:
+    assert privacy_filter(text) == text
+
+
+@pytest.mark.parametrize("shape", SHAPES)
+def test_a_credential_behind_a_shape_without_its_end_is_found(shape: str) -> None:
+    for lead in ("sk-learn-" + "wide-word-" * 4, "eyJ" + BODY + "." + BODY):
+        assert privacy_filter(f"{lead} {shape} <private> x") == f"{lead} [REDACTED]{chr(10) * shape.count(chr(10))} <private> x"
 
 
 def test_the_filter_leaves_its_input_alone() -> None:

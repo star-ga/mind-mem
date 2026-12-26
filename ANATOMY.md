@@ -84,7 +84,7 @@
 | `src/mind_mem/` | 355 | ~1,310,644 |
 | `src/mind_mem/api/` | 7 | ~31,192 |
 | `src/mind_mem/bench/` | 17 | ~49,071 |
-| `src/mind_mem/compliance/` | 8 | ~17,589 |
+| `src/mind_mem/compliance/` | 8 | ~17,663 |
 | `src/mind_mem/importers/` | 10 | ~34,545 |
 | `src/mind_mem/mcp/` | 3 | ~8,608 |
 | `src/mind_mem/mcp/infra/` | 13 | ~28,142 |
@@ -159,7 +159,7 @@
 - `pyproject.toml` (~4117 tok, huge) — [project]
 - `.python-version` (~2 tok, tiny) — 3.12
 - `requirements-build.in` (~66 tok, small) — # Direct roots for requirements-build.txt, the hash-pinned build tools of the re
-- `requirements-build.txt` (~313 tok, medium) — # Build tools of the release and SBOM jobs, installed with `pip install --requir
+- `requirements-build.txt` (~316 tok, medium) — # Build tools of the release and SBOM jobs, installed with `pip install --requir
 - `requirements-optional.in` (~137 tok, small) — # Direct roots for the reproducible optional embedding/reranking lock.
 - `requirements-optional.txt` (~25419 tok, huge) — # mind-mem optional ML stack — universal, marker-aware SHA256 lock.
 - `.run-ledger.jsonl` (~148 tok, small) — {"ended_at": "2026-05-11T03:10:20+00:00", "eval_summary": "127/131 (109 main + 1
@@ -169,7 +169,7 @@
 - `SPEC.md` (~6488 tok, huge) — Mind Mem Formal Specification v1.5.1
 - `train_mind7b_runpod.py` (~1483 tok, large)
 - `.trivyignore` (~137 tok, small) — # Trivy ignore file — intentionally empty.
-- `uninstall.sh` (~2192 tok, huge) — mind-mem uninstaller — removes what the installer wrote to client configs.
+- `uninstall.sh` (~2418 tok, huge) — mind-mem uninstaller — removes what the installer wrote to client configs.
 - `.windsurfrules` (~18 tok, tiny) — # mind-mem
 ### `.agents/skills/mind-mem-development/`
 
@@ -912,7 +912,7 @@
 ### `src/mind_mem/compliance/`
 
 - `audit.py` (~1156 tok, large) — # Copyright 2026 STARGA, Inc.
-- `detectors.py` (~4238 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `detectors.py` (~4312 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `export.py` (~3347 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `__init__.py` (~1055 tok, large) — # Copyright 2026 STARGA, Inc.
 - `prewrite.py` (~1547 tok, huge) — # Copyright 2026 STARGA, Inc.
