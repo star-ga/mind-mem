@@ -32,6 +32,7 @@ from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
 from . import undo_journal
+from .admission import GovernanceBypassError
 from .observability import get_logger
 from .path_redact import public_cause
 from .record_undo import ALL_OR_NONE, BEST_EFFORT, UndoResult, UndoWindowBusy, undo_records
@@ -280,6 +281,46 @@ def _commit_point(header: dict[str, Any], ws: str) -> tuple[str, str]:
     return (APPLIED, "") if str(block.get("Status", "")).strip() == "applied" else (NOT_APPLIED, "")
 
 
+def _close_committed(ws: str, path: str, journal: Journal) -> str | None:
+    """Close the journal of an apply that died after its commit point, and record what it landed: its own scope never closed."""
+    from .admission import require_admission
+    from .enums import IngestTier
+    from .governance_gate import get_gate
+    from .record_gaps import is_gap
+
+    full, snap_dir = _with_rows(ws, journal), _snap_dir(ws, journal.snap_id)
+    records = [rec for rec in full.records.values() if not is_gap(rec.block_id)]
+    ids = sorted({rec.block_id for rec in records})
+    if not ids:
+        _close(path, snap_dir, COMMITTED)
+        return None
+    try:
+        with get_gate(ws).admit_batch(
+            action="WRITE",
+            batch_id=f"replay:{journal.snap_id}",
+            block_ids=ids,
+            content="\n".join(ids),
+            tier=IngestTier.RESTAMP,
+            actor="apply_undo.replay",
+            target_file=_snapshot_target(ws, snap_dir),
+            metadata={"door": "apply_undo.replay", "snapshot": journal.snap_id},
+        ):
+            for rec in records:
+                receipt = require_admission(rec.block_id)
+                if rec.where:
+                    receipt.landings.texts[(os.path.realpath(os.path.join(ws, rec.where)), rec.block_id)] = (rec.wrote, rec.wrote_wid)
+            _close(path, snap_dir, COMMITTED)
+    except GovernanceBypassError as exc:  # the gate refuses now: the journal stays, and the next replay records it
+        return f"its commit cannot be recorded ({public_cause(exc)})"
+    return None
+
+
+def _snapshot_target(ws: str, snap_dir: str) -> str:
+    from .apply_engine import _snapshot_target_file
+
+    return str(_snapshot_target_file(ws, snap_dir))
+
+
 def _replay_one(ws: str, path: str, journal: Journal, notes: list[str]) -> str | None:
     """Settle one journal of a dead apply or a crashed rollback; ``None`` when settled, else why it stays pending."""
     if journal.header.get("ws") and os.path.realpath(str(journal.header["ws"])) != os.path.realpath(ws):
@@ -289,8 +330,10 @@ def _replay_one(ws: str, path: str, journal: Journal, notes: list[str]) -> str |
         return None
     point, why = (APPLIED, "") if journal.status == COMMITTED else _commit_point(journal.header, ws)
     if journal.status in (COMMITTED, UNDONE) or (journal.status == RUNNING and point == APPLIED):
-        _close(path, _snap_dir(ws, journal.snap_id), COMMITTED if journal.status != UNDONE else UNDONE)
-        return None
+        if journal.status == UNDONE:
+            _close(path, _snap_dir(ws, journal.snap_id), UNDONE)
+            return None
+        return _close_committed(ws, path, journal)
     if journal.status == RUNNING and point == UNKNOWN:
         return why  # kept pending, named; settle with mm wal-resolve --keep-live after a check
     rollback = journal.header.get("door") == "rollback"
@@ -329,6 +372,18 @@ def replay_pending(ws: str, notes: list[str] | None = None) -> tuple[int, list[s
     return settled, pending
 
 
+def _altered(ws: str, snap_dir: str) -> str:
+    """Why the sealed state of *snap_dir* does not match the evidence chain; empty when it does, or the apply recorded none."""
+    from .evidence_objects import EvidenceChain
+    from .landed_text import sealed_states
+
+    chain = os.path.join(ws, "memory", "evidence_chain.jsonl")
+    if not os.path.isfile(chain):
+        return ""
+    recorded = sealed_states(EvidenceChain(store_path=chain)).get(os.path.basename(os.path.normpath(snap_dir)))
+    return undo_journal.altered_state(snap_dir, recorded) if recorded else ""
+
+
 def rollback_applied(ws: str, snap_dir: str, metadata: dict[str, Any]) -> str | None:
     """The operator rollback of the applied apply of *snap_dir*: ``None`` when done, else the refusal (nothing changed)."""
     from .apply_writes import note_kept
@@ -344,6 +399,8 @@ def rollback_applied(ws: str, snap_dir: str, metadata: dict[str, Any]) -> str | 
     full = _with_rows(ws, journal)
     if not full.records:
         return "the apply changed no record, so a rollback would change nothing"
+    if altered := _altered(ws, snap_dir):
+        return f"{altered}. A rollback would write its text into the corpus; correct the records with a new proposal"
     base, opened = _scope(ws, snap_dir, "ROLLBACK", "rollback", metadata), []
 
     @contextmanager

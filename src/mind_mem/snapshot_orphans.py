@@ -14,6 +14,8 @@ from collections.abc import Iterable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 
+from .landed_text import note_whole_file
+
 #: Inside :func:`only_orphans`: the workspace-relative files a restore may remove (``None``: no limit).
 _ONLY: ContextVar[frozenset[str] | None] = ContextVar("mind_mem_only_orphans", default=None)
 
@@ -129,3 +131,4 @@ def _cleanup_orphans_from_manifest(ws: str, manifest: list[str], cleanup_invento
     for path in list(iter_orphans(ws, manifest, cleanup_inventory)):
         if only is None or os.path.relpath(path, ws).replace(os.sep, "/") in only:
             os.remove(path)
+            note_whole_file(path)  # its records are gone from the corpus

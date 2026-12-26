@@ -191,7 +191,15 @@ mind-mem-verify . --json
 ```
 
 Exit codes: 0 ok / 1 generic / 2 chain / 3 spec / 4 evidence /
-5 merkle / 6 snapshot. Use these to gate CI promotions.
+5 merkle / 6 snapshot / 7 audit sidecar / 8 served ledger / 9 open scope /
+10 unanchored block / 11 ledgers disagree / 12 a record or a sealed apply
+state is not what its last admitted write left. Use these to gate CI
+promotions.
+
+Exit code 12 also follows an edit that you made by hand in a corpus file.
+`mm anchor` lists the records, and `mm anchor --accept-changed` admits the
+text that is there now. [`SECURITY.md`](../SECURITY.md) says what the check
+proves and what it does not.
 
 ## Hook installer
 

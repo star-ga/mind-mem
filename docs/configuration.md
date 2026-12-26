@@ -731,6 +731,8 @@ A backup that holds a sealed file also holds `.mind-mem-keys/` and a `backup-man
 
 A restore writes only what a backup holds: the corpus folders, `memory/`, `summaries/`, `shared/`, `agents/`, `mind-mem.json` and `mind-mem-acl.json`. Any other name in the archive is counted in `blocked`. The config and the access list of a workspace that is there stay as they are, also with `--force`.
 
+A backup lists the sha256 of each of its files as its last member. A restore refuses an archive with a corpus file that differs from the list, is not on it or is gone, and writes nothing then. The reply of `restore_workspace` says `"digests": "verified"`, or `"absent"` for an archive of 5.0.6 or older.
+
 A restore opens each sealed file of the archive in memory before it writes anything, so it needs `MIND_MEM_ENCRYPTION_PASSPHRASE` with the passphrase of the time of the backup:
 
 - A sealed file that does not open is a refusal, and nothing is written. With `--force` the files that open are restored, and the others stay in the archive and are named. When none opens, `--force` is refused too.

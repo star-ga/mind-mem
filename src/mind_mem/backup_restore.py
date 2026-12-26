@@ -31,6 +31,7 @@ from datetime import datetime
 from .acl_file import ACL_FILENAME
 from .archive_limits import BoundedMember, check_free_space, open_archive
 from .archive_members import ArchiveRefused, read_members
+from .backup_digests import ABSENT, DigestingTar, check_digests
 from .backup_keys import KeyRecorder, names_of, not_held, what_it_holds
 from .backup_members import LEDGER_ARCHIVE_PREFIX, block_ids_in_archive
 from .backup_private import config_for_archive, open_owner_only
@@ -92,6 +93,8 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False, 
     The archive is written under a temporary name beside *output* and takes its place at the end, so a backup that fails
     leaves an older archive of that name as it was. Only its owner can read it. The passwords of the config are masked in it.
 
+    The last member lists the sha256 of each file (:mod:`mind_mem.backup_digests`).
+
     A backup that holds a sealed file holds the key folder too, and a manifest that says so (see :mod:`mind_mem.backup_keys`).
     """
     start_reader(workspace)  # the archive reads every corpus file: a failed encrypted start refuses first
@@ -120,7 +123,7 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False, 
         return kept and keys.saw(kept)
 
     masked: list[str] = []
-    with _whole_file(output) as fresh, open(fresh, "xb", opener=open_owner_only) as out, tarfile.open(fileobj=out, mode="w:gz") as tar:
+    with _whole_file(output) as fresh, open(fresh, "xb", opener=open_owner_only) as out, DigestingTar.open(fileobj=out, mode="w:gz") as tar:
         own |= {os.path.realpath(fresh), os.path.realpath(output)}  # an output inside of the workspace is no part of itself
         for d in BACKUP_DIRS:
             path = os.path.join(ws, d)
@@ -141,6 +144,7 @@ def backup_workspace(workspace: str, output: str, *, allow_empty: bool = False, 
         for rel in ledgers:
             tar.add(os.path.join(ws, rel), arcname=f"{LEDGER_ARCHIVE_PREFIX}/{rel}")
         keys.finish(tar)
+        tar.write_digests()
         if not archived and not allow_empty:
             _log.error("backup_empty", workspace=ws, output=output)
             expected = ", ".join([*BACKUP_DIRS, *BACKUP_FILES])
@@ -287,7 +291,8 @@ def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> 
     Returns:
         Summary dict. ``refused_ledgers`` counts members refused because
         their destination was a ledger; ``ledger_archive`` counts the
-        relocated copies left in the archive for the operator.
+        relocated copies left in the archive for the operator. ``digests``
+        is ``verified``, or ``absent`` for an archive of an older release.
 
     **It never closes a sealed file.** Each sealed file of the archive is opened in memory first, before a store starts (see
     :mod:`mind_mem.restore_plan`), and no writer, apply or passphrase rotation runs beside it from there to the last write
@@ -297,8 +302,8 @@ def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> 
 
     Raises:
         GovernanceBypassError: the gate refused; nothing was extracted.
-        ArchiveRefused: sealed files would not open after the restore, two members are one file, or the archive expands to more
-            than its size allows or than the disk has free; nothing was written.
+        ArchiveRefused: a file is not the one that the backup wrote, sealed files would not open after the restore, two members
+            are one file, or the archive expands to more than its size allows or than the disk has free; nothing was written.
         KeysBusy: a writer, an apply or a rotation did not end in time; nothing was written.
         RestoreStopped: it stopped after the present files moved aside; the text names their folder.
     """
@@ -311,8 +316,11 @@ def restore_workspace(workspace: str, backup_path: str, force: bool = False) -> 
             check_free_space(ws, members.write, force)
             with restoring(ws, members):
                 plan = plan_restore(ws, tar, members, force)
+                digests = check_digests(tar, members, plan.left)
+                if digests == ABSENT:
+                    _log.warning("restore_digests_absent", archive=os.path.basename(backup_path), reason="an older release wrote it")
                 try:
-                    return _restore(tar, plan, os.path.basename(backup_path), digest, force)
+                    return {**_restore(tar, plan, os.path.basename(backup_path), digest, force), "digests": digests}
                 except Exception as exc:
                     if plan.aside is None:
                         raise

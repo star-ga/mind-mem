@@ -37,6 +37,7 @@ line is a write that did not land, and is ignored. Postgres rows go to the
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -44,6 +45,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any
 
+from .admission import current_admission
 from .file_share import read_text, replace_file
 from .observability import get_logger
 from .path_redact import public_cause
@@ -252,8 +254,17 @@ def pending(ws: str) -> list[str]:
     return sorted(os.path.join(folder, n) for n in os.listdir(folder) if n.endswith(SUFFIX))
 
 
+def state_digest(sealed: dict[str, Any]) -> str:
+    """The digest of a sealed apply state without its ``status``, the one field that a later rollback changes."""
+    body = json.dumps({k: v for k, v in sealed.items() if k != "status"}, sort_keys=True, ensure_ascii=True, default=str)
+    return hashlib.sha256(body.encode("ascii")).hexdigest()
+
+
 def seal(path: str, snap_dir: str) -> None:
-    """Move a finished journal into its snapshot folder as ``APPLIED_STATE.json`` (version 2): the record of the apply."""
+    """Move a finished journal into its snapshot folder as ``APPLIED_STATE.json`` (version 2): the record of the apply.
+
+    Its digest goes into the open admission, so the record that closes the apply names it.
+    """
     journal = load(path)
     if journal is None:
         return
@@ -272,6 +283,9 @@ def seal(path: str, snap_dir: str) -> None:
         handle.flush()
         os.fsync(handle.fileno())
     os.replace(tmp, os.path.join(snap_dir, SEALED))
+    receipt = current_admission()
+    if receipt is not None:
+        receipt.landings.sealed_states[os.path.basename(os.path.normpath(snap_dir))] = state_digest(sealed)
     shutil.move(path, os.path.join(snap_dir, "UNDO_JOURNAL.jsonl"))  # kept, not deleted: the raw lines stay with the snapshot
 
 
@@ -290,6 +304,16 @@ def load_sealed(snap_dir: str) -> tuple[Journal | None, str]:
     header = dict(data.get("header") or {})
     trails = {str(k): int(v) for k, v in (data.get("trails") or {}).items()}
     return Journal(path, header, records, frozenset(data.get("created_files") or ()), str(data.get("status")), trails), ""
+
+
+def altered_state(snap_dir: str, recorded: str) -> str:
+    """Why the sealed state of *snap_dir* is not the one of the digest *recorded* by its apply, or an empty text."""
+    snap = os.path.basename(os.path.normpath(snap_dir))
+    try:
+        same = state_digest(json.loads(read_text(os.path.join(snap_dir, SEALED)))) == recorded
+    except (OSError, ValueError, AttributeError) as exc:
+        return f"{SEALED} of {snap} cannot be read ({public_cause(exc)})"
+    return "" if same else f"{SEALED} of {snap} is not the state that its apply recorded; it was changed after the apply"
 
 
 def mark_sealed(snap_dir: str, status: str) -> None:

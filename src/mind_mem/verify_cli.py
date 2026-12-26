@@ -56,6 +56,9 @@ walks of one:
   corpus is human-editable Markdown, and a block appended to it by hand
   was indexed, served, and verified green against empty ledgers
   (:mod:`mind_mem.anchoring`).
+* ``landed_text`` — the text of each corpus record against the digest that
+  its last admitted write recorded, and each sealed apply state against the
+  digest of its apply (:mod:`mind_mem.landed_text`).
 * ``evidence_archives`` — every damaged-chain archive attested by a live
   recovery anchor, re-hashed against its pinned digest and byte count.
 * ``merkle_root`` / ``chain_head`` from an optional
@@ -81,6 +84,7 @@ Exit codes:
     9  — a write scope opened and never landed
     10 — corpus blocks exist that no write scope ever admitted
     11 — the ledgers are each intact and describe different histories
+    12 — a corpus record, or a sealed apply state, is not what its last admitted write left
 """
 
 from __future__ import annotations
@@ -137,6 +141,12 @@ EXIT_UNANCHORED: int = 10
 #: them, and the remedy is to find out which one was rewritten.
 EXIT_CROSS_LEDGER: int = 11
 
+#: A corpus record, or a sealed apply state, is not what its last admitted write left.
+#:
+#: The ledgers are intact; the content went another way. The remedy is to look at the
+#: record, then to put its text back or to admit it (``mm anchor --accept-changed``).
+EXIT_TEXT: int = 12
+
 #: Every ledger row :func:`verify_workspace` is required to produce. The
 #: gate in ``tests/test_ledger_hierarchy.py`` asserts the report carries
 #: exactly these, so adding a ledger without walking it fails the build
@@ -164,6 +174,7 @@ NON_LEDGER_CHECKS: tuple[str, ...] = (
     "evidence_archives",
     "open_scopes",
     "unanchored_blocks",
+    "landed_text",
     "chain_head_seal",
     "cross_ledger",
     "snapshot_anchor",
@@ -588,6 +599,51 @@ def check_unanchored_blocks(workspace: str, report: VerifyReport, *, strict: boo
     report.record("unanchored_blocks", True, detail, details=details)
 
 
+def check_landed_text(workspace: str, report: VerifyReport, *, strict: bool = False) -> None:
+    """Compare each corpus record with the text that its last admitted write left.
+
+    The corpus is Markdown that a person can edit, so this is where an edit
+    after the approval shows. The row carries counts and never an id, for the
+    reason that :func:`check_unanchored_blocks` gives; ``mm anchor`` lists the
+    records, and ``mm anchor --accept-changed`` admits them after a look.
+    """
+    from .anchoring import configured_backend
+    from .landed_text import in_markdown
+    from .landed_text import report as text_report
+
+    if not in_markdown(workspace):
+        backend = configured_backend(workspace)
+        report.record_absent(
+            "landed_text",
+            f"mind-mem.json:block_store.backend={config_value(backend)}",
+            f"the records of the {config_value(backend)!r} backend are not in Markdown files, so their text is not compared",
+            strict=strict,
+            details={"backend": config_value(backend)},
+        )
+        return
+    found = text_report(workspace)
+    details = {
+        "compared": found.compared,
+        "changed": len(found.changed),
+        "missing": len(found.missing),
+        "not_compared": found.not_compared,
+        "altered_states": len(found.altered_states),
+    }
+    if found.ok:
+        rest = f"; {found.not_compared} record(s) have no recorded text and were not compared" if found.not_compared else ""
+        report.record("landed_text", True, f"{found.compared} record(s) hold the text of their last admitted write{rest}", details=details)
+        return
+    report.record(
+        "landed_text",
+        False,
+        f"{len(found.changed)} record(s) changed and {len(found.missing)} gone since their last admitted write, "
+        f"{len(found.altered_states)} sealed apply state(s) altered — run `mm anchor` to list them",
+        details=details,
+    )
+    if report.exit_code == EXIT_OK:
+        report.exit_code = EXIT_TEXT
+
+
 def check_chain_head_seal(workspace: str, report: VerifyReport, *, strict: bool = False) -> None:
     """Compare the hash chain's tail against its head sidecar.
 
@@ -968,6 +1024,7 @@ def verify_workspace(
     check_served_ledger(workspace, report, strict=strict)
     check_cross_ledger(workspace, report, strict=strict)
     check_unanchored_blocks(workspace, report, strict=strict)
+    check_landed_text(workspace, report, strict=strict)
     check_snapshot(workspace, report, snapshot=snapshot)
 
     return report

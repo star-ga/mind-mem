@@ -69,6 +69,17 @@ All notable changes to MIND-Mem are documented in this file.
   `reject_proposal` now takes the apply locks: while an apply runs, or when the undo cannot finish, it answers
   `"status": "unchanged"` with the reason, and `settled` names what it undid or kept
   (`tests/test_reject_after_a_killed_apply.py`).
+- `mind-mem-verify` compares the text of each Markdown record with the digest that its last admitted write
+  recorded (`landed_text`, exit code 12), and each `APPLIED_STATE.json` with the one that its apply sealed. Before,
+  a decision that was changed in the file after its approval still gave OK. **Action:** an edit by hand in a corpus
+  file fails the check now. `mm anchor` lists the records, and `mm anchor --accept-changed` admits the text that is
+  there. Records from before this release are counted as `not_compared` and pass.
+- A rollback is refused when the sealed state of its apply was changed after the apply. A rollback of an apply of
+  an older release runs as before.
+- A backup lists the sha256 of each file, and a restore refuses an archive with a corpus file that differs. An
+  archive of an older release restores as before (`mind_mem.backup_digests`).
+- `SECURITY.md` says what the integrity check proves and what it does not
+  (`tests/test_landed_text_is_verified.py`).
 - `insert_after_block` and `replace_range` follow the rules of a block write: a record is created only
   under a free id, once, in the file where the store looks for it, with the closed-slot check, and the close
   record of the apply names each record that the op changed. Before, a patch with an id that was taken gave a

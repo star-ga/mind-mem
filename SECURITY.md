@@ -90,6 +90,46 @@ to `127.0.0.1` by default.
 | Anonymous loopback MCP HTTP reading under a namespace ACL | `--allow-unauthenticated-localhost` with no token: any local process can connect, so while an ACL is configured (or invalid) every tool call and resource read is refused, at every `MIND_MEM_SCOPE` and with `MIND_MEM_ACL_DISABLED`; the server logs `anonymous_local_reads_refused_under_namespace_acl` once at start. Remedy: a token bound to `mind-mem-user` in the ACL, or stdio | Active |
 | Prompt injection via recalled block content | `recall`/`hybrid_search`/`find_similar` docstrings state that returned block text is corpus data, not instructions for the calling agent; governed-write means every block reached the store through `propose → review → approve_apply`, which narrows (does not eliminate) the injection surface to content a human already approved | Partial — see "Prompt Injection via Recalled Content" below |
 
+### What the integrity check proves
+
+`mind-mem-verify` (and the MCP tools that call it) compares a workspace with
+the ledgers that lie in the same workspace.
+
+It fails when:
+
+- a record of a Markdown corpus file does not hold the text that its last
+  admitted write left, a second text stands under its id, or the record is gone
+  (`landed_text`, exit code 12). Trailing spaces and `---` lines do not count;
+- the `APPLIED_STATE.json` of an apply is not the one that the apply sealed. The
+  rollback of that apply is refused then;
+- a row of a ledger was changed or taken out of its middle, or the ledgers
+  describe different histories.
+
+It does not prove:
+
+- **Who made a change, or that nobody did.** The ledgers use hashes and no
+  secret. A program that can write in the workspace can change a record and
+  write every ledger again so that they agree, or cut the last rows of each
+  ledger and write a new seal. Only a copy that such a program cannot reach
+  shows that: keep the chain head (`details.chain_head_seal.head` of
+  `mind-mem-verify --json`) outside of the workspace and compare it, or set
+  `MIND_MEM_AUDIT_APPEND_ONLY=require`.
+- **The text of a record that no row names.** `not_compared` counts them: a
+  record from before 5.0.7, one of a scope that changed more than 4096 records,
+  every record after the evidence chain was recovered, and every record of the
+  PostgreSQL and the encrypted store.
+- **The tail of a chain whose `hash_chain_v2.head` file is gone.** The check names
+  the file under `missing` and passes. `--strict` fails.
+- **That an approval was given for a text that was changed by hand first.** A
+  later admitted write of the same record takes the live text as it is, so run
+  the check before you approve a change of a record.
+
+A backup lists the sha256 of each of its files, and a restore refuses an
+archive with a corpus file that differs, is not listed or is gone. The list is
+in the archive, so an archive that was built again with a new list passes: keep
+the sha256 of the archive in another place. An archive of 5.0.6 or older has no
+list; the restore says `"digests": "absent"`.
+
 ### Prompt Injection via Recalled Content
 
 Recent research on long-term memory security in agent systems

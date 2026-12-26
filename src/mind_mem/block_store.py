@@ -40,10 +40,12 @@ from .corpus_registry import (
     SNAPSHOT_DIRS,
     SNAPSHOT_EXCLUDE_DIRS,
     assert_ledger_free,
+    discover_corpus_files,
     is_ledger_path,
     is_ledger_target,
 )
 from .file_share import open_text, replace_file
+from .landed_text import note_texts, note_whole_file
 from .mind_filelock import FileLock
 from .observability import get_logger
 from .value_lines import VALUE_LINE
@@ -600,7 +602,7 @@ def _render_block(block: dict[str, Any]) -> str:
 def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
     """Write ``text`` to ``path`` via a same-directory temp file + :func:`replace_file` (atomic on POSIX and NTFS).
     Inside an apply the records this write changes are noted first (:mod:`mind_mem.apply_writes`)."""
-    note_file_write(path, text, stamp)  # every caller holds the file's lock: apply journal line (fsynced), then write ids
+    changes = note_file_write(path, text, stamp)  # every caller holds the file's lock: apply journal line (fsynced), then write ids
     dir_name = os.path.dirname(path) or "."
     os.makedirs(dir_name, exist_ok=True)
     fd, tmp_path = tempfile.mkstemp(dir=dir_name, suffix=".tmp")
@@ -608,6 +610,7 @@ def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
         replace_file(tmp_path, path)
+        note_texts(path, changes)  # the open admission names the text it left
         fire("after_replace")
     except Exception:
         try:
@@ -1346,6 +1349,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                     os.makedirs(os.path.dirname(dst), exist_ok=True)  # nosec — dst validated by _safe_child_path
                     with FileLock(dst):  # an explicit rewind (OPERATOR_REWIND): no door write lands in it unnamed
                         shutil.copy2(src, dst)  # nosec — both src and dst validated by _safe_child_path
+                    note_whole_file(dst)
                     restored += 1
                 else:
                     # The snapshot no longer holds this file: what the ops left
@@ -1368,6 +1372,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
             return
 
         # Legacy fallback: copytree-based restore for pre-manifest snapshots.
+        self._note_every_corpus_file(ws)  # before and after: a file that the restore removes is named too
         # SNAPSHOT_DIRS is a module constant (no user input) but we still
         # route via _safe_child_path so audits see one uniform guard.
         for d in SNAPSHOT_DIRS:
@@ -1431,7 +1436,13 @@ class MarkdownBlockStore(MarkdownCreateMixin):
             if os.path.isfile(src):
                 shutil.copy2(src, dst)
 
+        self._note_every_corpus_file(ws)
         _log.info("block_store_restore_legacy", snap_dir=snap_dir, admission=receipt.entry_id)
+
+    @staticmethod
+    def _note_every_corpus_file(ws: str) -> None:
+        for _label, rel in discover_corpus_files(ws):
+            note_whole_file(os.path.join(ws, *rel.split("/")))
 
     def diff(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> list[str]:
         """Return sorted list of relative POSIX paths that differ vs. snapshot.

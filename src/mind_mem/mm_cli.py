@@ -3372,9 +3372,14 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
     operator should see the id list before it lands.
     """
     from mind_mem.anchoring import restamp_unanchored, unanchored_report
+    from mind_mem.landed_text import accept_command, listing
+    from mind_mem.landed_text import report as text_report
 
     ws = args.workspace
+    if args.accept_changed:
+        return accept_command(ws, actor=args.actor, as_json=args.json)
     report = unanchored_report(ws)
+    texts = text_report(ws)
     limit = args.limit if args.limit and args.limit > 0 else None
 
     if not args.apply:
@@ -3388,6 +3393,9 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
             "files_scanned": report.files_scanned,
             "truncated_scopes": report.truncated_scopes,
             "would_anchor": list(planned.anchored),
+            "changed": [bid for _file, bid in texts.changed],
+            "missing": [bid for _file, bid in texts.missing],
+            "altered_states": list(texts.altered_states),
         }
         if args.json:
             print(json.dumps(payload, indent=2))
@@ -3403,6 +3411,8 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
             if len(planned.anchored) > 20:
                 print(f"  … and {len(planned.anchored) - 20} more")
             print("\nre-run with --apply to admit them under a restamp batch")
+            for line in listing(texts):
+                print(line)
         return 0
 
     result = restamp_unanchored(ws, actor=args.actor, limit=limit)
@@ -5482,6 +5492,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--apply",
         action="store_true",
         help="Open the governed batch and admit the blocks. Without it, nothing is written.",
+    )
+    p_anchor.add_argument(
+        "--accept-changed",
+        action="store_true",
+        help="Admit the text that the corpus holds now for each record that changed after its last admitted write. Look at them first.",
     )
     p_anchor.add_argument(
         "--limit",
