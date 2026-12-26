@@ -125,7 +125,6 @@ _INDEX_CALLERS = (
     "bench/eval_adapters.py:_build_vector_index",
     "fact_slots.py:_full_dates",
     "llm_extractor.py:validate_extraction_output",
-    "mic_map.py:validate",
     "mind_ffi.py:top_k_mask_py",
     "recall_vector.py:main",
     "recall_vector.py:rebuild_index",
