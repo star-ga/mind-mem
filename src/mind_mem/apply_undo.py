@@ -21,23 +21,26 @@ RESTORE admission scope with the plan's ids, execute, close.
   record the apply wrote changed since, also to the same content, it is
   refused, names the records and changes nothing. Its journal stays pending
   until :mod:`mind_mem.rollback_finish` has written the receipt and the proposal.
+
+``restore_snapshot`` retries a pending undo through :mod:`mind_mem.apply_restore`.
 """
 
 from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
 from . import undo_journal
-from .admission import GovernanceBypassError
+from .admission import GovernanceBypassError, current_admission
 from .journal_check import close_hint, why_refused
+from .landed_text import note_settled
 from .observability import get_logger
 from .path_redact import public_cause
 from .record_undo import BEST_EFFORT, UndoResult, UndoWindowBusy, undo_records
-from .undo_journal import COMMITTED, RUNNING, UNDO_PENDING, UNDONE, Journal
+from .undo_journal import COMMITTED, RUNNING, UNDO_PENDING, UNDONE, Journal, Record
 
 _log = get_logger("apply_undo")
 _MAX_NAMED = 20
@@ -112,13 +115,28 @@ def _scope(
 def _undo(
     ws: str, journal: Journal, snap_dir: str, mode: str, action: str, actor: str, metadata: dict[str, Any] | None = None
 ) -> UndoResult:
-    from .apply_writes import note_kept
+    from .apply_writes import digest_of, note_kept
 
     if refused := why_refused(ws, journal):
         raise UndoWindowBusy(f"{refused}; {close_hint(journal.path)}")
-    result = undo_records(ws, _with_rows(ws, journal), mode, target=_target(ws), scope=_scope(ws, snap_dir, action, actor, metadata))
+    full, base = _with_rows(ws, journal), _scope(ws, snap_dir, action, actor, metadata)
+
+    @contextmanager
+    def scope(plan: UndoResult) -> Iterator[None]:
+        with base(plan):
+            if journal.status == UNDO_PENDING:  # an undo that ran before and ended before its record: what it put back is named now
+                note_settled(ws, [(r.where, r.block_id, digest_of(r.block_id, r.before), None) for r in _records(full, plan.done)])
+            yield
+
+    result = undo_records(ws, full, mode, target=_target(ws), scope=scope)
     note_kept(result.kept)  # the failed apply's reply names them (apply_writes.with_kept_note)
     return result
+
+
+def _records(journal: Journal, ids: Iterable[str]) -> list[Record]:
+    """The Markdown records of *journal* under *ids*."""
+    wanted = set(ids)
+    return [rec for rec in journal.records.values() if rec.where and rec.block_id in wanted]
 
 
 def busy_reply(snap_dir: str, busy: Exception) -> str:
@@ -139,6 +157,8 @@ def _close(journal_path: str, snap_dir: str, status: str) -> None:
         set_status(target, os.path.basename(os.path.normpath(snap_dir)), status)
     if status in (UNDONE, COMMITTED) and os.path.isdir(snap_dir):
         undo_journal.seal(journal_path, snap_dir)
+        if status == UNDONE or current_admission() is None:  # a commit inside its scope is shelved when the scope has closed
+            undo_journal.shelve(journal_path, snap_dir)
 
 
 def _snap_dir(ws: str, snap_id: str) -> str:
@@ -180,35 +200,24 @@ class RestoreRefused(ValueError):
 
 def commit_apply(snap_dir: str) -> None:
     """At the commit point (the proposal's ``applied`` status line was written): journal ``committed``, sealed into the snapshot."""
-    from .rollback_rows import _APPLY
-
-    path = str((_APPLY.get() or {}).get("journal") or "")
-    if path and os.path.isfile(path):
+    if path := _running_journal():
         _close(path, snap_dir, COMMITTED)
 
 
-def restore_snapshot_journal(ws: str, snap_dir: str) -> None:
-    """``restore_snapshot``, under both apply locks: retry a pending undo of *snap_dir*; otherwise refuse and name the door."""
-    from .wal_resolve import _locked
+def _running_journal() -> str:
+    from .rollback_rows import _APPLY
 
-    ok, why = _locked(ws, lambda: _restore_snapshot_locked(ws, snap_dir))
-    if not ok:
-        raise RestoreRefused(str(why))
+    path = str((_APPLY.get() or {}).get("journal") or "")
+    return path if path and os.path.isfile(path) else ""
 
 
-def _restore_snapshot_locked(ws: str, snap_dir: str) -> None:
-    snap_id = os.path.basename(os.path.normpath(snap_dir))
-    if _journal_of(ws, snap_id) is not None:  # loaded after the locks are held: a second retry finds it closed
-        ok, message = retry_undo(ws, snap_id)
-        if not ok:
-            raise RestoreRefused(message)
-        return
-    journal, why = undo_journal.load_sealed(snap_dir)
-    if journal is not None and journal.status == COMMITTED:
-        raise RestoreRefused(f"the apply of {snap_id} is committed; undo it with rollback (all or nothing, per record)")
-    if _target(ws) is not None:  # the snapshot of an apply holds no row there, so a rewind undoes nothing
-        raise RestoreRefused(f"{why}; correct the records of {snap_id} with a new proposal, which keeps later writes")
-    raise RestoreRefused(f"{why}; an explicit rewind (apply_engine.rewind_snapshot) also undoes each later write in the files it covers")
+def shelve_committed(snap_dir: str) -> None:
+    """After the scope of the apply closed: the evidence names what it left, so its journal leaves the WAL folder."""
+    try:
+        if path := _running_journal():
+            undo_journal.shelve(path, snap_dir)
+    except OSError as exc:  # the apply stands: the next settling step takes the journal
+        _log.warning("journal_not_shelved", reason=public_cause(exc))
 
 
 def undo_failed_apply(
@@ -313,13 +322,14 @@ def _close_committed(ws: str, path: str, journal: Journal) -> str | None:
             target_file=_snapshot_target(ws, snap_dir),
             metadata={"door": "apply_undo.replay", "snapshot": journal.snap_id},
         ):
-            for rec in records:
-                receipt = require_admission(rec.block_id)
-                if rec.where:
-                    receipt.landings.texts[(os.path.realpath(os.path.join(ws, rec.where)), rec.block_id)] = (rec.wrote, rec.wrote_wid)
+            for bid in ids:
+                require_admission(bid)
+            note_settled(ws, [(rec.where, rec.block_id, rec.wrote, rec.wrote_wid) for rec in records if rec.where])
             _close(path, snap_dir, COMMITTED)
     except GovernanceBypassError as exc:  # the gate refuses now: the journal stays, and the next replay records it
         return f"its commit cannot be recorded ({public_cause(exc)})"
+    if os.path.isdir(snap_dir):
+        undo_journal.shelve(path, snap_dir)
     return None
 
 

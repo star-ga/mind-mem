@@ -70,6 +70,25 @@ def note_texts(path: str, changes: Mapping[str, tuple[str, str]]) -> None:
         receipt.landings.texts.update({(real, bid): value for bid, value in changes.items()})
 
 
+def note_settled(ws: str, records: Iterable[tuple[str, str, str, str | None]]) -> None:
+    """In the open admission: ``(file, id, digest, write id)`` of records that a process left and never recorded.
+
+    The write id ``None`` is the one that the record has now; a record that another writer changed since is left out later.
+    """
+    from . import write_ids
+    from .admission import current_admission
+
+    receipt = current_admission()
+    if receipt is None:
+        return
+    live: dict[str, dict[str, str]] = {}  # one read for each file
+    for where, bid, digest, wid in records:
+        path = os.path.realpath(os.path.join(ws, where))
+        if wid is None and path not in live:
+            live[path] = write_ids.read(path)
+        receipt.landings.texts[(path, bid)] = (digest, live[path].get(bid, "") if wid is None else wid)
+
+
 def note_whole_file(path: str) -> None:
     """A restore wrote or removed the corpus file *path* as a whole: its records are read when the scope closes."""
     from .admission import current_admission

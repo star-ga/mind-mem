@@ -113,6 +113,9 @@ All notable changes to MIND-Mem are documented in this file.
   file fails the check now. `mm anchor` lists the records, and `mm anchor --accept-changed` admits the text that is
   there. Records from before this release are counted as `not_compared` and pass. A write that changes more than
   4096 records at once names each one, in more than one evidence row (`tests/test_a_big_scope_keeps_every_digest.py`).
+  An apply or a rollback that is killed after its writes and before its last evidence row gets that row from the next
+  settling step: its undo journal stays in the WAL folder until the row is written
+  (`tests/test_a_kill_at_the_close_loses_no_digest.py`).
 - A rollback is refused when the sealed state of its apply was changed after the apply. A rollback of an apply of
   an older release runs as before.
 - A backup lists the sha256 of each file, and a restore refuses an archive with a corpus file that differs. An

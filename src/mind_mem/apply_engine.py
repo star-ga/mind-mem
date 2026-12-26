@@ -29,11 +29,12 @@ from . import proposal_fingerprint
 from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
 from .apply_gates import gate_refusal
+from .apply_restore import restore_snapshot_journal
 from .apply_rollback import rollback_applied
 from .apply_settle import hold_apply_locks, settle_before_apply
 from .apply_state import holding_apply_locks
 from .apply_text_ops import admitted_records, text_op_refusal
-from .apply_undo import commit_apply, restore_snapshot_journal, undo_failed_apply
+from .apply_undo import commit_apply, shelve_committed, undo_failed_apply
 from .apply_writes import with_kept_note, with_pending_note
 from .approval_identity import (
     RollbackRefused,
@@ -2055,13 +2056,15 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approve
                 _done, reply = undo_failed_apply(ws, snap_dir, receipt_path, ["ABORTED: proposal status could not be recorded"], delta, why)
                 raise ApplyAborted(None, reply, stage=STAGE_STATUS)
             fire("after_status")
-            commit_apply(snap_dir)  # the commit point passed: the journal is sealed into the snapshot, never undone by a replay
+            commit_apply(snap_dir)  # the commit point passed: a replay completes the record of this apply and never undoes it
     except ApplyAborted as aborted:
         # The rollback, the receipt, the proposal status and the WAL entry were
         # all handled inside the scope; the exception exists to end the scope
         # truthfully, not to signal unfinished cleanup. Nothing above this line
         # re-raises it, so ApplyAborted never reaches a caller of apply_proposal.
         return False, with_pending_note(ws, with_kept_note(aborted.message))  # kept records, then pending entries, named
+    fire("scope_closed")
+    shelve_committed(snap_dir)
 
     # 7. Generate DIFF text
     # Use actually_modified_files to ensure all touched files are included in diff

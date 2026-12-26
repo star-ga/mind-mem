@@ -269,9 +269,10 @@ def state_digest(sealed: dict[str, Any]) -> str:
 
 
 def seal(path: str, snap_dir: str) -> None:
-    """Move a finished journal into its snapshot folder as ``APPLIED_STATE.json`` (version 2): the record of the apply.
+    """Write a finished journal into its snapshot folder as ``APPLIED_STATE.json`` (version 2): the record of the apply.
 
-    Its digest goes into the open admission, so the record that closes the apply names it.
+    Its digest goes into the open admission, so the record that closes the apply names it. The journal itself stays in the
+    WAL folder until :func:`shelve`: a process that ends before that record is written leaves it for the settling step.
     """
     journal = load(path)
     if journal is None:
@@ -294,6 +295,10 @@ def seal(path: str, snap_dir: str) -> None:
     receipt = current_admission()
     if receipt is not None:
         receipt.landings.sealed_states[os.path.basename(os.path.normpath(snap_dir))] = state_digest(sealed)
+
+
+def shelve(path: str, snap_dir: str) -> None:
+    """Move a sealed journal out of the WAL folder: nothing is left to settle."""
     shutil.move(path, os.path.join(snap_dir, "UNDO_JOURNAL.jsonl"))  # kept, not deleted: the raw lines stay with the snapshot
 
 
