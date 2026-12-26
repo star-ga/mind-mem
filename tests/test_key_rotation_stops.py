@@ -16,7 +16,7 @@ from _sealed_ws import GOOD, KEYS, NEXT, SEALED, forget
 from _stops import stops_at
 from test_key_rotation import ALL, THIRD, _clean, _opens, needs_fork, ws  # noqa: F401 - the fixture
 
-from mind_mem import encryption, key_rotation
+from mind_mem import encryption, key_pending, key_rotation
 from mind_mem.encryption import EncryptionManager
 
 pytestmark = needs_fork
@@ -138,6 +138,29 @@ def test_a_pending_rotation_that_no_file_waits_for_blocks_no_other_one(ws: Path)
     assert EncryptionManager(str(ws), GOOD).rotate_key(THIRD) == len(ALL)
     assert _opens(ws, THIRD) == list(ALL) and _clean(ws)
     assert [p.read_bytes() for p in (ws / KEYS).glob("salt.next.*.aside")] == [kept], "a file outside of the workspace can need it"
+
+
+@pytest.mark.parametrize("there", [True, False], ids=["there", "on a disk that is not there"])
+def test_a_file_outside_that_waits_for_the_first_rotation_stops_another_one(ws: Path, tmp_path: Path, there: bool) -> None:  # noqa: F811
+    outside = ws.parent / "a.md"  # its path is before those of the workspace, so it is replaced first
+    shutil.copy2(ws / SEALED[0], outside)
+    manager = EncryptionManager(str(ws), GOOD)
+    pending = key_pending.Pending(bytes(32), encryption._derive_pair(NEXT, bytes(32)), manager._pair, (str(outside),))
+    (ws / KEYS / "salt.next").write_bytes(key_pending.bytes_of(pending))
+    outside.write_bytes(encryption._seal_with(pending.new, b"replaced by the first rotation"))
+    if not there:
+        outside.rename(tmp_path / "away")
+    with pytest.raises(RuntimeError, match="stopped part way.*a.md"):
+        EncryptionManager(str(ws), GOOD).rotate_key(THIRD)
+    if not there:
+        (tmp_path / "away").rename(outside)
+    assert EncryptionManager(str(ws), NEXT).decrypt_file(str(outside)) == b"replaced by the first rotation"
+    assert EncryptionManager(str(ws), NEXT).rotate_key(THIRD) and _opens(ws, THIRD) == list(ALL)
+
+
+@pytest.mark.parametrize("data", [b"", bytes(68), bytes(64) + b"\xff" * 90, bytes(64) + b"\0\0\0\x02{}" + bytes(9)])
+def test_a_damaged_pending_file_names_no_file(data: bytes) -> None:
+    assert key_pending.outside_of(data) == ()
 
 
 def test_what_stands_in_the_clear_makes_no_record() -> None:

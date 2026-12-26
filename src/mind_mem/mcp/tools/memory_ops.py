@@ -36,6 +36,7 @@ from mind_mem.mind_ffi import is_available as mind_kernel_available
 from mind_mem.mind_ffi import is_protected as mind_kernel_protected
 from mind_mem.mind_ffi import list_kernels as ffi_list_kernels
 from mind_mem.path_redact import config_value, public_cause, workspace_label
+from mind_mem.sealed_list_whole import health_of
 from mind_mem.sqlite_index import _db_path as fts_db_path
 from mind_mem.storage import _MARKDOWN_BACKENDS, _backend_name, get_block_store
 from mind_mem.storage.corpus_files import pass_refusal, start_reader
@@ -1487,6 +1488,9 @@ def memory_health() -> str:
             broken = sorted(name for name, st in v4_health.get("modules", {}).items() if st != "ok" and st != "disabled")
             if broken:
                 recommendations.append(f"v4 health {v4_health.get('status')}: {', '.join(broken)}.")
+
+    if unlisted := health_of(ws):
+        recommendations.append(unlisted)
 
     health["recommendations"] = recommendations
     health["score"] = "healthy" if not recommendations else "needs_attention"

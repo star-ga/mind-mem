@@ -7,7 +7,8 @@ The list itself, and what a read and a write ask of it, are in :mod:`mind_mem.se
 from __future__ import annotations
 
 import os
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
+from types import MappingProxyType
 
 from . import sealed_mark
 from .backup_keys import names_of
@@ -15,14 +16,16 @@ from .file_share import open_bytes
 from .mind_filelock import FileLock, LockTimeout
 from .observability import get_logger
 from .path_redact import public_cause
-from .sealed_file import Entries
+from .sealed_file import LIST, Entries
 from .sealed_list import LIST_GONE, SealedList, digest, path_in
-from .sealed_names import fold, is_linked, on_disk
+from .sealed_names import fold, is_linked, listable, on_disk
 from .sealed_walk import Unreadable, Walk, not_reached, walked
 
-__all__ = ["accept", "after_restore", "begin", "differences"]
+__all__ = ["accept", "after_restore", "begin", "differences", "health_of"]
 
 _log = get_logger("sealed_list")
+#: Why the last start in this process made no list, by workspace.
+_WHY_NOT: dict[str, str] = {}
 
 
 def _all_sealed(files_of: SealedList, listed: dict[str, str]) -> list[str]:
@@ -82,20 +85,30 @@ def begin(files_of: SealedList, *, new_workspace: bool) -> None:
 
 
 def _not_made(files_of: SealedList, why: str) -> None:
-    files_of.not_made = why
+    files_of.not_made = _WHY_NOT[files_of._root] = why
     _log.warning("sealed_list_not_made", reason=why)
+
+
+def health_of(workspace: str) -> str:
+    """For a health report, after a start of the store: why *workspace* has no list of its sealed files, or an empty text."""
+    root = os.path.realpath(workspace)
+    if root not in _WHY_NOT or os.path.exists(os.path.join(root, LIST)):
+        return ""
+    return f"there is no list of the sealed files, so no change of one is noticed: {_WHY_NOT[root]}"
 
 
 def _entries_of(found: dict[str, str]) -> Entries:
     return {rel: {"is": [value], "open": []} for rel, value in found.items()}
 
 
-def after_restore(files_of: SealedList, written: list[str], same: list[str]) -> None:
+def after_restore(files_of: SealedList, written: list[str], same: list[str], kept: Mapping[str, str] = MappingProxyType({})) -> None:
     """At the end of a restore: list the files *written*, and those of *same* that no list names.
 
     *same* are sealed files that were there with the bytes of the archive: a restore that stopped before its end wrote them.
-    Where no list is there, or an older one, the files of the archive are the ones that are known. Each other sealed file
-    joins them only when this account never saw a list here.
+    *kept* are the sealed files of the archive that the restore did not write, because another file is in their place: name
+    and digest. Where no list is there, or an older one, the files of the archive and those of the older list are the ones that
+    are known, so a file of *kept* with other bytes goes on refusing. Each other sealed file joins them only when this account
+    never saw a list here.
     """
     from .storage.corpus_files import has_seal
     from .storage.refusal import StoreRefused
@@ -113,14 +126,34 @@ def after_restore(files_of: SealedList, written: list[str], same: list[str]) -> 
         why = f"no key at hand opens {names_of(closed)}" if closed else ""
     except Unreadable as exc:
         found, bound, why = {}, [], exc.why
-    never = sealed_mark.highest(files_of._root) is None
+    never = sealed_mark.highest(files_of._root) is None and not files_of.exists()
+    known: Entries = {}
+    if not never:
+        known = {rel: entry for rel, entry in _older(files_of).items() if os.path.lexists(on_disk(files_of._root, rel))}
+        known |= _entries_of({rel: value for rel, value in kept.items() if listable(rel) is not None})
     if never:
         entries = {**{rel: value for rel, value in found.items() if rel not in bound}, **entries}
     if why and never and not set(bound) & set(entries):
         return _not_made(files_of, why)  # a part of the files is no list
     files_of._make_folder()
     with FileLock(files_of._path, timeout=30.0):
-        files_of._save(_entries_of(entries), 0)
+        files_of._save({**known, **_entries_of(entries)}, 0)
+    if not never:
+        _log.warning(
+            "sealed_list_made_from_a_backup",
+            files=len(known) + len(entries),
+            not_checked="whether a file that neither the backup nor an older list names was changed",
+        )
+
+
+def _older(files_of: SealedList) -> Entries:
+    """What the list says that is there, also when it is an older one. Nothing when it is gone, damaged or not ours."""
+    from .storage.refusal import StoreRefused
+
+    try:
+        return (files_of._load(on_the_word_of_the_owner=True) or ({}, 0))[0]
+    except StoreRefused:
+        return {}
 
 
 def _opened(files_of: SealedList, files: Iterable[str]) -> tuple[dict[str, str], list[str], list[str]]:

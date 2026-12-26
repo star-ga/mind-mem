@@ -120,6 +120,17 @@ def stage_file(target: str | os.PathLike[str], data: str | bytes, *, new_mode: i
     return path
 
 
+def as_open_as(path: str, like: str) -> None:
+    """Give the new entry *path* the group and the permission bits of *like*. Where that fails it stays for its owner only."""
+    if os.name != "posix":
+        return
+    with contextlib.suppress(OSError):
+        wanted = os.stat(like)
+        if os.stat(path).st_gid != wanted.st_gid:
+            os.chown(path, -1, wanted.st_gid)
+        os.chmod(path, wanted.st_mode & 0o777)
+
+
 def atomic_write(path: str | os.PathLike[str], data: str | bytes, *, new_mode: int | None = OWNER_ONLY, fsync: bool = False) -> None:
     """Replace *path* with a new file that holds *data*: a reader sees the old file or the new one, never a part.
 

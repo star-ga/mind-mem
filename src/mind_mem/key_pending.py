@@ -17,12 +17,26 @@ from dataclasses import dataclass
 from .durable import flush_folder
 from .file_share import open_bytes, replace_file
 from .observability import get_logger
+from .salt_file import SALT_SIZE
 
-__all__ = ["PENDING", "Keys", "Pending", "bytes_of", "check_value", "pending_bytes_of", "put_aside", "read_pending"]
+__all__ = [
+    "PENDING",
+    "Keys",
+    "Pending",
+    "bytes_of",
+    "check_value",
+    "outside_in_words",
+    "outside_of",
+    "pending_bytes_of",
+    "put_aside",
+    "read_pending",
+]
 
 _log = get_logger("key_rotation")
 
 PENDING = "salt.next"
+#: Where the names of the files outside of the workspace start: behind the salt and the check value.
+_NAMES_AT = SALT_SIZE + hashlib.sha256().digest_size
 _LABEL, _CHECK_LABEL = b"mind-mem pending rotation", b"key of the check value"
 
 Keys = tuple[bytes, bytes]  # the key of the MAC, the key of the stream
@@ -48,7 +62,31 @@ def bytes_of(pending: Pending) -> bytes:
     from .encryption import _seal_with
 
     held = json.dumps({"mac": pending.old[0].hex(), "stream": pending.old[1].hex(), "outside": list(pending.outside)})
-    return pending.salt + check_value(pending.new) + _seal_with(pending.new, held.encode("utf-8"))
+    names = json.dumps(list(pending.outside)).encode("ascii")  # in the clear: a rotation to a third passphrase asks for them
+    return pending.salt + check_value(pending.new) + len(names).to_bytes(4, "big") + names + _seal_with(pending.new, held.encode("utf-8"))
+
+
+def _names_in(data: bytes) -> tuple[bytes, bytes]:
+    """The names in the clear in *data*, and the sealed rest."""
+    start = _NAMES_AT + 4
+    end = start + int.from_bytes(data[_NAMES_AT:start], "big")
+    return data[start:end], data[end:]
+
+
+def outside_of(data: bytes) -> tuple[str, ...]:
+    """The files outside of the workspace that the rotation of *data* was given, read with no key. None when *data* is damaged."""
+    try:
+        names = json.loads(_names_in(data)[0])
+    except (ValueError, RecursionError):
+        return ()
+    return tuple(name for name in names if isinstance(name, str)) if isinstance(names, list) else ()
+
+
+def outside_in_words(data: bytes) -> str:
+    """The end of a refusal that has to name the files of :func:`outside_of`; empty when there are none."""
+    names = outside_of(data)
+    some = ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+    return f". It had these files outside of the workspace, and they count too: {some}" if names else ""
 
 
 def read_pending(data: bytes, passphrase: str) -> Pending | None:
@@ -61,7 +99,7 @@ def read_pending(data: bytes, passphrase: str) -> Pending | None:
     new = _derive_pair(passphrase, data[:_SALT_SIZE])
     if not hmac.compare_digest(data[_SALT_SIZE:size], check_value(new)):
         return None
-    held = _open_with(new, data[size:])
+    held = _open_with(new, _names_in(data)[1])
     if held is None:
         return None
     said = json.loads(held)

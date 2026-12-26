@@ -320,6 +320,22 @@ def test_a_key_folder_above_a_sealed_file_stops_the_rotation(ws: Path, salt: str
     assert _opens(ws, GOOD) == list(ALL)
 
 
+def test_the_salt_in_a_namespace_folder_makes_it_no_copy(ws: Path) -> None:
+    """With no list the salt is all that a look has: the store reads these files with the keys of the workspace."""
+    (ws / "shared" / "decisions").mkdir(parents=True)
+    shutil.copy2(ws / SEALED[0], ws / "shared" / "decisions" / "DECISIONS.md")
+    shutil.rmtree(ws / ".mind-mem-sealed", ignore_errors=True)
+    forget(ws)
+    (ws / "memory" / "bad.md").write_bytes(b"MMENC1" + bytes(80))  # no list is made for it
+    manager = EncryptionManager(str(ws), GOOD)
+    (ws / "memory" / "bad.md").unlink()
+    (ws / "shared" / KEYS).mkdir()
+    shutil.copy2(ws / KEYS / "salt", ws / "shared" / KEYS / "salt")
+    with pytest.raises(RuntimeError, match="move shared/.mind-mem-keys away"):
+        manager.rotate_key(NEXT)
+    assert _opens(ws, GOOD) == list(ALL)
+
+
 def test_a_copy_of_the_workspace_inside_it_keeps_its_keys_and_stops_nothing(ws: Path, tmp_path: Path) -> None:
     shutil.copytree(ws, tmp_path / "copy")
     inner = shutil.move(str(tmp_path / "copy"), str(ws / "memory" / "copy"))

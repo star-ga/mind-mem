@@ -37,15 +37,18 @@ def _file(root: str) -> str:
 
 
 def highest(root: str) -> int | None:
-    """The highest counter that this account saw in the list of *root*; ``None`` when it saw no list.
+    """The highest counter that this account saw in the list of *root*; ``None`` when it saw no list, or cannot know.
 
-    A record that cannot be read still says that there was a list: then it is 0.
+    A damaged record still says that there was a list: then it is 0. A home that this account cannot reach says nothing.
     """
     try:
         with open_bytes(_file(root)) as handle:
             counter = json.loads(handle.read())["counter"]
-        return counter if isinstance(counter, int) else 0
+        return counter if type(counter) is int and counter > 0 else 0
     except FileNotFoundError:
+        return None
+    except (PermissionError, NotADirectoryError) as exc:
+        _say_not_kept(root, exc)
         return None
     except (OSError, ValueError, KeyError, TypeError):
         return 0
@@ -59,17 +62,23 @@ def keep(root: str, counter: int) -> None:
         handle, fresh = tempfile.mkstemp(prefix=".sealed-", dir=os.path.dirname(path))  # 0600
         with os.fdopen(handle, "w", encoding="utf-8", errors="surrogateescape") as out:
             json.dump({"counter": counter, "workspace": root}, out, ensure_ascii=False)
+            out.flush()
+            os.fsync(out.fileno())  # an empty record after a power loss would take an older list
         replace_file(fresh, path)
     except OSError as exc:
         with suppress(OSError):
             os.unlink(fresh)
-        if root not in _not_kept:
-            _not_kept.add(root)
-            _log.warning(
-                "sealed_list_record_not_kept",
-                reason=f"{type(exc).__name__}: {exc}",
-                not_checked="whether the list of the sealed files is deleted, or an older one is put back",
-            )
+        _say_not_kept(root, exc)
+
+
+def _say_not_kept(root: str, exc: OSError) -> None:
+    if root not in _not_kept:
+        _not_kept.add(root)
+        _log.warning(
+            "sealed_list_record_not_kept",
+            reason=f"{type(exc).__name__}: {exc}",
+            not_checked="whether the list of the sealed files is deleted, or an older one is put back",
+        )
 
 
 @contextmanager

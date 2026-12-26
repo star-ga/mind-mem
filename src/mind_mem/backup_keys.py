@@ -226,14 +226,14 @@ def passphrase() -> str:
     return at_hand() or ""
 
 
-def list_restored(ws: str, written: list[str], same: list[str]) -> None:
+def list_restored(ws: str, written: list[str], same: list[str], kept: dict[str, str]) -> None:
     """At the end of a restore into *ws*: the list of its sealed files takes the files *written*, and those of *same* that it
     does not name: they were there with the bytes of the archive (:func:`mind_mem.sealed_list_whole.after_restore`)."""
     from .encryption import EncryptionManager
     from .sealed_list_whole import after_restore
 
     if (word := passphrase()) and os.path.isfile(os.path.join(ws, KEYS_DIR, "salt")):
-        after_restore(EncryptionManager(ws, word)._files, written, same)
+        after_restore(EncryptionManager(ws, word)._files, written, same, kept)
 
 
 def why_closed(why: str) -> str:

@@ -28,9 +28,10 @@ from .mind_filelock import FileLock, LockTimeout
 from .private_files import owner_only
 from .restore_plan import RestorePlan, key_folders
 from .sealed_file import LIST
+from .sealed_list import digest
 from .sealed_set import KEYS_DIR
 
-__all__ = ["RestoreStopped", "is_the_same", "restoring", "write_file"]
+__all__ = ["RestoreStopped", "digest_in", "is_the_same", "restoring", "write_file"]
 
 #: How long a restore waits for the lock of the list of the sealed files.
 LIST_WAIT = 30.0
@@ -93,6 +94,15 @@ def is_the_same(tar: tarfile.TarFile, member: tarfile.TarInfo, path: str) -> boo
         return False
     with source, open_bytes(path) as there:
         return source.read() == there.read()
+
+
+def digest_in(tar: tarfile.TarFile, member: tarfile.TarInfo) -> str:
+    """The name of the sealed bytes of *member* in the list of the sealed files."""
+    source = tar.extractfile(member)
+    if source is None:
+        raise ValueError(f"{member.name!r} is no file of the archive")
+    with source:
+        return digest(source.read())
 
 
 def write_file(tar: tarfile.TarFile, member: tarfile.TarInfo, plan: RestorePlan) -> None:

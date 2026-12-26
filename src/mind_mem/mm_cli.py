@@ -3051,6 +3051,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
     from .doctor_cache import aside_report, failed_checks, index_build_command, is_store_workspace, rebuild, store_health, store_parity
     from .key_lineage import reserved_name_report
+    from .sealed_list_whole import health_of
     from .store_modes import close_store
 
     ws = _workspace()
@@ -3064,6 +3065,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
         bs = get_block_store(ws)
         report["block_store_class"] = type(bs).__name__
+        if why := health_of(ws):
+            report["sealed_files"] = why
     except ModuleNotFoundError as exc:
         # Most common cause: backend=postgres but the optional psycopg is not installed (the ``[postgres]`` extra keeps
         # the default install lean). Emit a clear one-line hint so users don't have to read a bare ImportError trace.

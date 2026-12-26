@@ -52,7 +52,7 @@ import tempfile
 from typing import TYPE_CHECKING, Literal
 
 from .durable import flush_folder
-from .file_share import open_bytes, replace_file
+from .file_share import as_open_as, open_bytes, replace_file
 from .key_guard import exclusive, sealing
 from .key_rotation import PENDING, end_a_stopped_one
 from .key_service import MasterKeyUnusable, workspace_mode
@@ -112,7 +112,7 @@ def _reject_oversized_file(path: str, max_bytes: int) -> None:
         raise ValueError(f"file {path!r} ({size} bytes) exceeds {max_bytes} byte cap")
 
 
-def _write_key_material(path: str, data: bytes) -> None:
+def _write_key_material(path: str, data: bytes, *, like: str | None = None) -> None:
     """Write key material to ``path`` atomically and owner-only.
 
     The salt is the one piece of key material that cannot be recomputed from anything else, so it must never be
@@ -120,6 +120,7 @@ def _write_key_material(path: str, data: bytes) -> None:
     from deliberate corruption. Stage into a temp file in the same directory (``mkstemp`` creates it 0600), fsync
     it, then ``os.replace`` — atomic on POSIX and Windows — and fsync the directory so the rename itself survives a
     crash. Any failure removes the temp file and leaves the existing salt, if any, untouched.
+    With *like* the new file has the group and the mode of that file: users who share it go on sharing it.
     """
     directory = os.path.dirname(path) or "."
     fd, tmp_path = tempfile.mkstemp(prefix=".salt-", dir=directory)
@@ -133,6 +134,8 @@ def _write_key_material(path: str, data: bytes) -> None:
             os.fsync(fd)
         finally:
             os.close(fd)
+        if like is not None:
+            as_open_as(tmp_path, like)
         replace_file(tmp_path, path)
     except BaseException:
         try:
@@ -526,7 +529,7 @@ class EncryptionManager:
         if os.path.exists(os.path.join(self._keys_dir, PENDING)):
             raise ValueError(
                 "MAC verification failed: a passphrase rotation of this workspace runs or stopped part way. Open the "
-                "workspace with the new passphrase, which ends the rotation; no file is lost"
+                "workspace with the new passphrase, which ends the rotation. When that does not open it, the file was changed"
             )
         raise ValueError("MAC verification failed — data may be tampered")
 

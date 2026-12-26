@@ -275,6 +275,8 @@ class SealedList(ListFile):
         marks = list(dict.fromkeys(mark for held in (*there, text) for mark in self._plain_marks(held)))
 
         def add(entries: Entries) -> None:
+            if there and rel in entries and set(entries[rel]["open"]).isdisjoint(self._plain_marks(there[0])):
+                self._refuse(f"{rel!r} was changed by another program while mind-mem wrote it, and the write was stopped")
             entries[rel] = {"is": entries.get(rel, {"is": []})["is"], "open": marks}
 
         self.change(add)

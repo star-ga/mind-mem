@@ -41,20 +41,20 @@ def sealed_key(path: str) -> Any:
     except FileNotFoundError:
         head = b""
     if not has_magic(head):
-        if names_plain(path):
+        if (workspace := names_plain(path)) is not None:
             with contextlib.suppress(FileNotFoundError):  # gone with its list since the look: a restore moved both aside
-                _key_of(path).decrypt_file(path)  # refuses: a plain text stands in the place of a sealed file, or nothing does
+                _key_of(path, workspace).decrypt_file(path)  # refuses: a plain text stands in the place of a sealed file, or nothing does
         return None
     return _key_of(path)
 
 
-def _key_of(path: str) -> Any:
-    """The key of the workspace that holds the sealed file *path*. Refuses as :func:`sealed_key` says."""
+def _key_of(path: str, workspace: str | None = None) -> Any:
+    """The key of *workspace*, else of the one that holds the sealed file *path*. Refuses as :func:`sealed_key` says."""
     from .block_store_encrypted import EncryptedBlockStore
     from .storage import corpus_store
     from .storage.refusal import StoreRefused
 
-    root = _root_of(path)
+    root = workspace or _root_of(path)
     store = corpus_store(root)
     if not isinstance(store, EncryptedBlockStore):
         raise StoreRefused(

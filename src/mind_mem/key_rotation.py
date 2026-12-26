@@ -34,7 +34,7 @@ from .backup_keys import names_of
 from .durable import flush_folder
 from .file_share import open_bytes, replace_file
 from .key_guard import KeysBusy, exclusive, is_mine
-from .key_pending import PENDING, Pending, bytes_of, check_value, pending_bytes_of, put_aside, read_pending
+from .key_pending import PENDING, Pending, bytes_of, check_value, outside_in_words, outside_of, pending_bytes_of, put_aside, read_pending
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .sealed_walk import Unreadable, not_reached, walked
@@ -206,14 +206,17 @@ def _files_to_seal(manager: EncryptionManager, named: list[str] | None) -> tuple
     root = manager.workspace
     try:
         walk = walked(root)
+        listed = manager._files.listed()
+        missed = not_reached(manager, walk, listed)
     except Unreadable as exc:
         raise RuntimeError(f"key rotation refused: {exc}; nothing was written") from exc
-    listed = manager._files.listed()
-    if missed := not_reached(manager, walk, listed):
+    if missed:
         raise RuntimeError(
             "key rotation refused: these sealed files cannot be sealed again, and no passphrase would open them after it; nothing "
             f"was written: {names_of(missed)}"
         )
+    for folder in walk.inner:
+        _log.warning("key_rotation_left_a_folder_out", folder=os.path.relpath(folder, root), reason="its files have other keys")
     found, temps = walk.sealed, walk.temps
     if named is None:
         named = found
@@ -241,10 +244,10 @@ def _pending_for(manager: EncryptionManager, new_passphrase: str) -> tuple[Pendi
         if (pending := read_pending(there, new_passphrase)) is not None:
             manager._others = [pending.new]  # a file that the first run replaced opens with these
             return pending, False
-        if not _opens_all(manager):
+        if not _opens_all(manager, outside_of(there)):
             raise RuntimeError(
                 "key rotation refused: a rotation to another new passphrase stopped part way. Open the workspace with that "
-                "passphrase, or run the rotation to it again: both end it"
+                f"passphrase, or run the rotation to it again: both end it{outside_in_words(there)}"
             )
         put_aside(manager._keys_dir)
     salt = os.urandom(_SALT_SIZE)
@@ -297,11 +300,16 @@ def rotate(manager: EncryptionManager, new_passphrase: str, file_paths: list[str
     return len(staged)
 
 
-def _opens_all(manager: EncryptionManager) -> bool:
-    """True when the present passphrase alone opens every sealed file of the workspace: no file waits for ``salt.next``."""
-    from .encryption import _form_with
+def _opens_all(manager: EncryptionManager, outside: Iterable[str]) -> bool:
+    """True when the present passphrase alone opens every sealed file of the workspace and of *outside*: no file waits for
+    ``salt.next``. A plain file waits for nothing. One of *outside* that is not there can be on another disk, so it waits."""
+    from .encryption import _form_with, has_magic
 
     try:
+        for path in outside:
+            with open_bytes(path) as handle:
+                if has_magic(data := handle.read()) and _form_with(manager._pair[0], data) is None:
+                    return False
         for path in walked(manager.workspace).sealed:
             with open_bytes(path) as handle:
                 if _form_with(manager._pair[0], handle.read()) is None:

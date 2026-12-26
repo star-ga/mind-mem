@@ -26,7 +26,7 @@ def fold(name: str, ignores_case: bool = False) -> str:
     return same.casefold() if ignores_case else same
 
 
-def _listable(rel: str) -> str | None:
+def listable(rel: str) -> str | None:
     """*rel*, or ``None`` for a path that no list names: in a state folder of the root, or in a snapshot."""
     rel = rel.replace(os.sep, "/")
     return None if rel.startswith((".", _NOT_LISTED)) else rel
@@ -35,7 +35,7 @@ def _listable(rel: str) -> str | None:
 def path_in(root: str, path: str) -> str | None:
     """The name of the file that *path* leads to, below the workspace *root* (a real path). ``None`` when no list names it."""
     real = os.path.realpath(path)
-    return _listable(real[len(root) + 1 :]) if real.startswith(root + os.sep) else None
+    return listable(real[len(root) + 1 :]) if real.startswith(root + os.sep) else None
 
 
 def asked_in(root: str, path: str, above: set[str]) -> str | None:
@@ -46,14 +46,16 @@ def asked_in(root: str, path: str, above: set[str]) -> str | None:
     asked = os.path.abspath(path)
     for given in (root, *above):
         if asked.startswith(given + os.sep):
-            return _listable(asked[len(given) + 1 :])
-    folder = os.path.dirname(asked)
+            return listable(asked[len(given) + 1 :])
+    folder, outermost = os.path.dirname(asked), None
     while os.path.dirname(folder) != folder:
         if os.path.realpath(folder) == root:
-            above.add(folder)
-            return _listable(asked[len(folder) + 1 :])
+            outermost = folder  # an inner one is a link below the workspace that leads back to it
         folder = os.path.dirname(folder)
-    return None
+    if outermost is None:
+        return None
+    above.add(outermost)
+    return listable(asked[len(outermost) + 1 :])
 
 
 def on_disk(root: str, rel: str) -> str:

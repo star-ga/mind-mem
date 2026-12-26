@@ -27,6 +27,9 @@ if TYPE_CHECKING:  # pragma: no cover - typing only
 
 __all__ = ["Unreadable", "Walk", "not_reached", "sealed_files", "walked"]
 
+#: The folders that the store reads with the keys of the workspace: its corpus, and the namespaces.
+_READ_AS_OURS = (*CORPUS_DIRS, "shared", "agents")
+
 #: The temporary file of a rotation, and the one of a write that stopped before its replace: that write was not answered.
 _TEMP = re.compile(r".+\.[0-9a-f]{16}\.rotate\.tmp|\.enc-[a-z0-9_]{8}\.tmp")
 
@@ -135,10 +138,16 @@ def not_reached(manager: EncryptionManager, walk: Walk, listed: dict[str, str]) 
     root, out = manager.workspace, {}
     for folder in walk.inner:
         where = os.path.relpath(folder, root).replace(os.sep, "/")
-        for path in () if _is_a_copy(where, folder, manager) else _all_below(folder):
+        if _is_a_copy(where, folder, manager):
+            continue
+        try:
+            below = _all_below(folder)
+        except Unreadable as exc:
+            raise Unreadable(f"in the folder {where}, which has a key folder of its own: {exc}") from exc
+        for path in below:
             with open_bytes(path) as handle:
                 if manager.form_of(handle.read()) is not None:
-                    out[path] = f"{_name(root, path)} (the folder {where} has a key folder of its own: move {where}/{KEYS_DIR} away)"
+                    out[path] = f"{_name(root, path)} ({_own_keys(where)})"
     for name, path in listed.items():
         real = os.path.realpath(path)
         if os.path.lexists(path) and is_linked(root, path):
@@ -150,9 +159,16 @@ def not_reached(manager: EncryptionManager, walk: Walk, listed: dict[str, str]) 
         why = "it was not read"
         if above is not None:
             where = os.path.relpath(above, root).replace(os.sep, "/")
-            why = f"the folder {where} has a key folder of its own: move {where}/{KEYS_DIR} away"
+            why = _own_keys(where)
         out[real] = f"{name} ({why})"
     return sorted(out.values())
+
+
+def _own_keys(where: str) -> str:
+    return (
+        f"the folder {where} has a key folder of its own: when {where} is a copy of a workspace, move the whole folder out of this "
+        f"one, else move {where}/{KEYS_DIR} away"
+    )
 
 
 def _name(root: str, path: str) -> str:
@@ -168,9 +184,9 @@ def _all_below(folder: str) -> list[str]:
 def _is_a_copy(where: str, folder: str, manager: EncryptionManager) -> bool:
     """True when *folder* has the salt of *manager*: a copy of the workspace, whose files open with its own keys.
 
-    Not in a corpus folder: the store reads the files there as its own.
+    Not in a folder whose files the store reads as its own.
     """
-    if where.split("/")[0] in CORPUS_DIRS:
+    if where.split("/")[0] in _READ_AS_OURS:
         return False
     try:
         with open_bytes(os.path.join(folder, KEYS_DIR, "salt")) as handle:

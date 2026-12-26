@@ -75,7 +75,7 @@ BROKEN = {
 @pytest.mark.parametrize("stream", BROKEN.values(), ids=BROKEN)
 def test_a_stream_that_does_not_parse_to_its_end_is_not_a_pass(tmp_path: Path, stream: bytes) -> None:
     result = _check(tmp_path, stream)
-    assert not result.passed and "cannot be read to its end" in result.evidence[0]
+    assert not result.passed and "cannot be checked to its end" in result.evidence[0]
 
 
 @pytest.mark.parametrize("protocol", range(pickle.HIGHEST_PROTOCOL + 1))
@@ -133,6 +133,43 @@ def test_a_torch_file_of_the_old_form_is_read_through_its_five_streams(tmp_path:
     good = pickle.dumps({"rate": 0.001}, protocol=2)
     assert _check(tmp_path, b"".join([*head, good, pickle.dumps([], protocol=2), b"\x00\x01raw"])).passed
     assert not _check(tmp_path, b"".join([*head, b"\x80\x02" + CALL, pickle.dumps([], protocol=2)])).passed
+
+
+def test_a_frame_that_is_longer_than_its_stream_hides_no_other_stream(tmp_path: Path) -> None:
+    """A loader takes a whole frame from the file, so its next stream starts behind the frame and not behind STOP."""
+    first = b"\x8a\x0a" + (0x1950A86A20F9469CFC6C).to_bytes(10, "little") + b"."
+    many = 300_000
+    body = first + b"\x80\x02N." * 3 + b"\x80\x02B" + struct.pack("<I", many) + bytes(many) + b"."
+    ran = tmp_path / "ran"
+    evil = b"\x80\x02cos\nmkdir\nX" + struct.pack("<I", len(str(ran))) + str(ran).encode() + b"\x85R."
+    data = b"\x80\x04\x95" + struct.pack("<Q", len(body)) + body + evil
+    assert pickle_scan.imports_of(evil)[0] == [("os", "mkdir")]
+    result = _check(tmp_path, data)
+    assert not result.passed and "frame" in result.evidence[0]
+    reader = io.BytesIO(data)
+    pickle.load(reader), pickle.load(reader)
+    assert ran.is_dir(), "the loader reads what the frame hides"
+
+
+@pytest.mark.parametrize(
+    ("data", "passes"),
+    [
+        (b"\x80\x04\x95" + struct.pack("<Q", 2) + b"N.", True),
+        (b"\x80\x04\x95" + struct.pack("<Q", 1) + b"N.", True),  # STOP behind the frame: the loader reads on from the file
+        (b"\x80\x04\x95" + struct.pack("<Q", 3) + b"N." + b"N.", False),
+        (b"\x80\x04\x95" + struct.pack("<Q", 2) + b"K\x01\x01.", True),
+        (b"\x80\x04\x95" + struct.pack("<Q", 1) + b"K\x01.", False),  # an opcode across the end
+        (b"\x80\x04\x95" + struct.pack("<Q", 11) + b"\x95" + struct.pack("<Q", 2) + b"N.", False),  # a frame in a frame
+        (b"\x80\x04\x95" + struct.pack("<Q", 99) + b"N.", False),
+    ],
+)
+def test_a_frame_ends_where_an_opcode_ends(tmp_path: Path, data: bytes, passes: bool) -> None:
+    assert _check(tmp_path, data).passed is passes
+
+
+@pytest.mark.parametrize("protocol", [4, 5])
+def test_large_values_that_stand_outside_of_a_frame_pass(tmp_path: Path, protocol: int) -> None:
+    assert _check(tmp_path, pickle.dumps([bytes(200_000), "x" * 200_000, list(range(50_000))], protocol)).passed
 
 
 def test_the_ending_of_the_name_is_read_in_any_case(tmp_path: Path) -> None:

@@ -171,12 +171,17 @@ def imports_of(raw: Raw, at: int = 0, budget: _Budget | None = None) -> tuple[li
     stack: list[Any] = []
     memo: dict[int, Any] = {}
     budget = budget or _Budget()
+    frame_end = 0  # a reader takes a whole frame from the file, so the next stream starts behind it
     if raw[at : at + 1] != b"\x80":
-        raise UnreadablePickle("it does not start with the mark of a protocol from 2 on")
+        raise UnreadablePickle("it has no mark of a protocol from 2 on: write it again with protocol 2 or later")
     while at < len(raw):
         op = budget.take_opcode(raw[at])
-        name = op.name
+        name, start = op.name, at
         values, at = _argument(raw, at + 1, name, op.arg)
+        if start < frame_end and (at > frame_end or name == "FRAME" or (name == "STOP" and at != frame_end)):
+            raise UnreadablePickle(f"{name} does not fit the frame that it stands in")
+        if name == "FRAME":
+            frame_end = at + int.from_bytes(values[0], "little")
         if name in _GET:
             slot = _slot(name, values[0])
             if slot not in memo:
@@ -281,7 +286,7 @@ def problems_of(path: Path) -> list[str]:
         more = more_known()
         found = _imports_of_path(path)
     except UnreadablePickle as exc:
-        return [f"cannot be read to its end ({exc})"]
+        return [f"cannot be checked to its end ({exc})"]
     except Exception as exc:  # a file or an archive that cannot be read was not inspected
         return [f"failed to read ({public_cause(exc)})"]
     unknown = sorted({f"{module}.{name}" for module, name in found if not _is_known(module, name, more)})
