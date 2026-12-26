@@ -179,6 +179,12 @@ rule separates each transport principal from every other principal and from the
 operator door; a person or agent with a shell in the workspace can write the
 corpus files directly and is outside the rule.
 
+A rollback (`rollback_proposal`) needs admin scope and no second person: it
+withdraws what one approval added and puts back the text from before it, so it
+brings no text that nobody approved. A caller with no name, such as a stdio client with
+`MIND_MEM_SCOPE=admin`, may do it. The audit record holds the caller as
+`rolled_back_by`, `anonymous` for one with no name.
+
 ## L5 — Continuous
 
 - **CI** on main pushes and pull requests — full pytest matrix (15,834 test functions across the suite; counted from source, so the number is the tree's and not one machine's).

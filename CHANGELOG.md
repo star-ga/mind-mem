@@ -55,6 +55,26 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- The audit record of a rollback names its caller (`rolled_back_by`), `anonymous` for one with no name.
+  `docs/governance.md` says who may roll back: admin scope is enough, and an approval still needs a second,
+  named person (`tests/test_rollback_record_names_its_caller.py`).
+- One observation of a compiled truth page is one evidence entry. A line in it that looks like a heading of the page
+  is stored with a backslash and read back as it was. Before, it became a second entry with the source and the
+  confidence that the text gave. A `source` or `entity_type` with a line break is refused, and a page that would not
+  read back with the same entries is not written (`tests/test_truth_page_entries_are_not_forged.py`).
+- A proposal cannot carry text that a reviewer does not see. `propose_update` removes Unicode tag characters,
+  zero-width characters and bidi controls from the statement, the rationale, the tags and the purpose, and
+  `hidden_characters_removed` counts them. A captured signal is cleaned too. `mm review --show` marks each one, says
+  how many there are and where, and shows every field of each op. Before, the review left them out without a word and the
+  approval stored them. **Action:** an approval of a staged proposal that holds such a character is refused. That is also so
+  for a joined emoji or a zero-width joiner in a word. Propose the text again, or set
+  `ingest.sanitize_codepoints` to `false` (`tests/test_hidden_text_is_shown_and_refused.py`).
+- The fingerprint of a proposal covers every field of each op. Before, a changed `field`, `item`, `list`, `range` or
+  `history` kept it valid. New ones start with `v2-`. A proposal that 5.0.6 or an older release staged keeps its
+  fingerprint and can still be approved: `mm review --show` says that its fingerprint does not cover those fields.
+- `mm review -i` approves the text that it showed: when the proposal changed since, the approval is refused.
+  `mm review --show` prints a `Digest`, and `mm review --approve ID@DIGEST` does the same on the command line
+  (`tests/test_proposal_fingerprint_and_shown_digest.py`).
 - Every check that can refuse an apply (duplicate, backlog, cooldown, the 10 minute pause,
   contradiction, ACL, the fingerprint) runs after the apply lock is held, on the proposal that is read
   then. Before, two approvals that started together both passed the pause and the contradiction check, and

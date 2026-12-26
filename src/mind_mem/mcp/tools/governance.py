@@ -1459,6 +1459,10 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
     store it as written, ``redact`` stores ``[REDACTED:<detector>]``, and
     ``reject``, a malformed policy or a failing detector refuse with nothing
     changed and the refusal key in ``error``.
+
+    Admin scope is enough: a rollback withdraws what an approval added, so it
+    needs no second person. The audit record names the caller as
+    ``rolled_back_by``, ``anonymous`` for one with no name.
     """
     ws = _workspace()
 

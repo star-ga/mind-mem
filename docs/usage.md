@@ -24,7 +24,7 @@ provides. See [setup.md](setup.md) first.
 ### Writing / governance
 - `propose_update(type, statement, rationale, tags)` — draft a proposal
 - `approve_apply(proposal_id)` — admin scope
-- `rollback_proposal(proposal_id)` — admin scope
+- `rollback_proposal(receipt_ts, reason)` — admin scope
 - `delete_memory_item(block_id)` — admin scope
 - `reindex()` — rebuild FTS + vector indexes
 
