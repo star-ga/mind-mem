@@ -38,6 +38,7 @@ from mind_mem.apply_engine import (
     rollback,
     write_receipt,
 )
+from mind_mem.approval_identity import approving_as, local_operator
 
 # tzset() is POSIX-only; the Windows CI rows cannot rebind local time.
 requires_tzset = pytest.mark.skipif(
@@ -202,7 +203,8 @@ class TestRollbackReportsWhatItFound:
         )
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as ws:
             _snapshot_workspace(ws, "20260829-120000")
-            ok = rollback(ws, "20260829-120000")
+            with approving_as(local_operator()):  # the caller is the one that approved
+                ok = rollback(ws, "20260829-120000")
         out = capsys.readouterr()
         assert ok is True, "the restore itself succeeded, so the default contract still reports True"
         assert "post-rollback validation FAILED" in out.out
@@ -218,7 +220,8 @@ class TestRollbackReportsWhatItFound:
         )
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as ws:
             _snapshot_workspace(ws, "20260829-120001")
-            assert rollback(ws, "20260829-120001", strict=True) is False
+            with approving_as(local_operator()):  # the caller is the one that approved
+                assert rollback(ws, "20260829-120001", strict=True) is False
 
     def test_strict_still_succeeds_on_a_clean_postcheck(self, monkeypatch) -> None:
         monkeypatch.setattr(
@@ -228,7 +231,8 @@ class TestRollbackReportsWhatItFound:
         )
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as ws:
             _snapshot_workspace(ws, "20260829-120002")
-            assert rollback(ws, "20260829-120002", strict=True) is True
+            with approving_as(local_operator()):  # the caller is the one that approved
+                assert rollback(ws, "20260829-120002", strict=True) is True
 
     def test_receiptless_snapshot_is_refused_and_says_why(self, monkeypatch, capsys) -> None:
         """A snapshot with no receipt is reachable (apply aborts before writing one).

@@ -23,6 +23,7 @@ import pytest
 from test_apply_rollback_rows import _apply, _rows, _seed, _stage, folders  # noqa: F401  (a fixture: two folders on one schema)
 
 from mind_mem import apply_engine
+from mind_mem.approval_identity import approving_as, local_operator
 from mind_mem.storage import get_block_store
 from mind_mem.undo_journal import SEALED as STATE_FILE
 
@@ -172,7 +173,8 @@ def test_the_mcp_door_rolls_back_a_snapshot_id_with_a_suffix(folders, monkeypatc
     door = {tool.name: tool.fn for tool in asyncio.run(mcp.list_tools())}["rollback_proposal"]
     refused = json.loads(door("20261204-120000-100", "operator rollback through the MCP door"))
     assert "Invalid receipt timestamp" in refused.get("error", ""), refused
-    reply = json.loads(door(ts_b, "operator rollback through the MCP door"))
+    with approving_as(local_operator()):  # the caller is the one that approved
+        reply = json.loads(door(ts_b, "operator rollback through the MCP door"))
     assert reply.get("status") == "rolled_back", reply
     assert _status(path, second) is None and _status(path, OTHER) == "active"
     assert _status(path, first) == "active" and _status(path, TARGET) == "superseded"

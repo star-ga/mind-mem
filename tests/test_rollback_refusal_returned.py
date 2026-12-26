@@ -19,6 +19,7 @@ from _reason_screen_fixtures import CLEAN, REASON, applied, set_policy
 from test_undo_operator_steps import _status, ws  # noqa: F401  (ws is a fixture)
 
 from mind_mem import apply_engine
+from mind_mem.approval_identity import approving_as, local_operator
 
 MARKDOWN = pytest.mark.parametrize("ws", ["markdown"], indirect=True)
 
@@ -37,7 +38,8 @@ def test_the_reply_key_survives_a_change_of_the_printed_words(ws, mode, key, mon
     set_policy(ws, mode)
     monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
     monkeypatch.setattr(apply_engine, "print", lambda *_a, **_k: None, raising=False)
-    reply = json.loads(governance.rollback_proposal(snap, reason=REASON))
+    with approving_as(local_operator()):  # the caller is the one that approved
+        reply = json.loads(governance.rollback_proposal(snap, reason=REASON))
     assert reply["success"] is False
     assert reply.get("error") == key, reply
     assert _status(ws, pid) == "applied"

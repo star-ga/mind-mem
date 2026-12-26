@@ -42,6 +42,7 @@ from _reason_screen_fixtures import (
 )
 from test_undo_operator_steps import _receipt, _status, ws  # noqa: F401  (ws is a fixture)
 
+from mind_mem.approval_identity import approving_as, local_operator
 from mind_mem.compliance import audit, detectors, redaction
 
 CORPUS = os.path.join("decisions", "DECISIONS.md")
@@ -56,7 +57,8 @@ def _door(door: str, ws_path: str, snap: str, reason: str, monkeypatch) -> tuple
     from mind_mem.mcp.tools import governance
 
     monkeypatch.setenv("MIND_MEM_WORKSPACE", ws_path)
-    reply = json.loads(governance.rollback_proposal(snap, reason=reason))
+    with approving_as(local_operator()):  # the caller is the one that approved
+        reply = json.loads(governance.rollback_proposal(snap, reason=reason))
     return bool(reply.get("success")), json.dumps(reply), reply
 
 

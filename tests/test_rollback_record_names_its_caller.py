@@ -45,8 +45,7 @@ def _recorded(ws: str) -> list[str]:
 
 
 @MARKDOWN
-@pytest.mark.parametrize("name", ["reviewer-7"])
-def test_the_audit_record_of_a_rollback_names_the_caller(applied: tuple[str, str, str], name: str, recorded: str) -> None:
+def test_the_audit_record_of_a_rollback_names_the_caller(applied: tuple[str, str, str]) -> None:
     ws, receipt, new_id = applied
     with transport_call(), approving_as("reviewer-7"):
         assert _rollback(receipt)["status"] == "rolled_back"

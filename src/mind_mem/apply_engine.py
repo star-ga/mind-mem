@@ -2200,7 +2200,7 @@ def rollback(ws, receipt_ts, reason="", strict=False):
 
 
 def _rollback_outcome(ws, receipt_ts, reason="", strict=False):
-    """:func:`rollback` under the apply locks: ``(rolled back, the reason screen's refusal key, a `RollbackRefused` for the caller, or None)``."""
+    """:func:`rollback` under the apply locks: ``(done, None | the refusal key of the reason screen | a RollbackRefused)``."""
     with LateRefusal() as late:  # an exception at any step after the screen is a late refusal
         return _rollback_steps(ws, receipt_ts, reason, strict, late)
 

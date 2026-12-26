@@ -16,6 +16,8 @@ import pytest
 from _reason_screen_fixtures import CLEAN, GITHUB_CANARY, REASON, applied, files_holding, set_policy, text
 from test_undo_operator_steps import _receipt, _status, ws  # noqa: F401  (ws is a fixture)
 
+from mind_mem.approval_identity import approving_as, local_operator
+
 CORPUS = os.path.join("decisions", "DECISIONS.md")
 MARKDOWN = pytest.mark.parametrize("ws", ["markdown"], indirect=True)
 
@@ -60,7 +62,8 @@ def test_grpc_rollback_is_refused_under_reject(ws, monkeypatch) -> None:
     set_policy(ws, "reject")
     corpus_before = text(ws, CORPUS)
     monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
-    response = handle_governance(GovernanceRequest(operation="rollback", args={"receipt_ts": snap, "reason": REASON}))
+    with approving_as(local_operator()):  # the caller is the one that approved
+        response = handle_governance(GovernanceRequest(operation="rollback", args={"receipt_ts": snap, "reason": REASON}))
     assert response.ok is False, "a refused rollback must not read as ok"
     reply = json.loads(response.payload)
     assert reply["error"] == "redaction_refused", reply
@@ -75,6 +78,7 @@ def test_dispatcher_rollback_is_refused_under_reject(ws, monkeypatch) -> None:
     set_policy(ws, "reject")
     corpus_before = text(ws, CORPUS)
     monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
-    reply = json.loads(staged_change("rollback", receipt_ts=snap, rationale=REASON))
+    with approving_as(local_operator()):  # the caller is the one that approved
+        reply = json.loads(staged_change("rollback", receipt_ts=snap, rationale=REASON))
     assert reply["error"] == "redaction_refused", reply
     _refused(ws, pid, snap, corpus_before, reply)

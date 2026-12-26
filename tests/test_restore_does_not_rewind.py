@@ -66,6 +66,7 @@ from mind_mem.apply_engine import (
     rollback,
     write_receipt,
 )
+from mind_mem.approval_identity import approving_as, local_operator
 from mind_mem.backup_restore import LEDGER_ARCHIVE_PREFIX, backup_workspace, restore_workspace
 from mind_mem.block_store import _build_manifest
 from mind_mem.corpus_registry import (
@@ -553,7 +554,8 @@ class TestTheRestoreIsRecorded:
 
         assert restore_rows(workspace, ROLLBACK_VERB) == []
 
-        rollback(workspace, receipt_ts, reason="operator undo of a bad apply")
+        with approving_as(local_operator()):  # the caller is the one that approved
+            rollback(workspace, receipt_ts, reason="operator undo of a bad apply")
 
         rows = restore_rows(workspace, ROLLBACK_VERB)
         assert len(rows) == 1, f"expected exactly one ROLLBACK row, got {len(rows)}"
