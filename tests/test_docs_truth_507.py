@@ -147,3 +147,22 @@ def test_sizing_summary_drops_work_that_already_shipped() -> None:
     declined = read("ROADMAP.md")
     assert "~~**mTLS for service-to-service**" in declined
     assert "~~**Kubernetes operator" in declined
+
+
+def test_reachability_baseline_lists_six_unwired_modules() -> None:
+    lines = [line.split("#", 1)[0].strip() for line in read("scripts/reachability_baseline.txt").splitlines() if line.strip()]
+    assert lines == [
+        "api.grpc_server",
+        "governance_raft",
+        "memory_mesh",
+        "storage.sharded_pg",
+        "tenant_audit",
+        "turbo_quant",
+    ]
+    note = between(read("ROADMAP.md"), "5.0.0 / 5.0.1", "Two consequences")
+    assert "remaining 6 are deliberately unwired" in note
+    sweep = between(read("ROADMAP.md"), "## Reachability sweep", "Three deletions were WRONG")
+    assert "is now **empty**" not in sweep
+    assert "lists six modules" in sweep
+    for name in lines:
+        assert name in sweep

@@ -4731,8 +4731,12 @@ evidence.
   1 wired (`ledger_anchor` → `anchor_root` / `anchor_history` on the audit tool
   family), 4 kept because `benchmarks/locomo_judge.py` — the documented
   reproduce path for the published 73.8% — imports them.
-  `scripts/reachability_baseline.txt` is now **empty**: the debt register reads
-  zero for the first time.
+  The sweep's "zero" reading is not the file on this tree.
+  `scripts/reachability_baseline.txt` lists six modules, each with a waiting
+  trigger: `api.grpc_server`, `governance_raft`, `memory_mesh`,
+  `storage.sharded_pg`, `tenant_audit`, and `turbo_quant`. Those are the
+  six deliberately unwired modules named in the 5.0.0 / 5.0.1 note at the
+  top of this file.
 
   Three deletions were WRONG and were restored after CI caught them --
   `self_update`, `usage_meter`, `check_version`. Two more scan holes, found the
