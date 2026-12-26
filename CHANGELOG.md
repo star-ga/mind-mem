@@ -6,6 +6,15 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- `mm audit-model` reads each pickle file as an unpickler reads it: every opcode with
+  the length of its argument, the names on the stack and in the memo, and the stream
+  inside a file that `torch.save` wrote. The check passes only imports on a list of
+  known ones (plain values and the classes of a saved trainer configuration), and a
+  stream that does not parse to its end does not pass. Before, it looked for a list of
+  forbidden modules and could lose its place in the stream. **Action:** a
+  `training_args.bin` with classes of another library now fails with their names. Look
+  at the names, and delete the file from the checkpoint if you do not need it: no
+  model needs it to load.
 - `mm sign-model`, `mm verify-model`, `mm audit-pinned` and the model tools now
   sign the manifest with ML-DSA-87 and SLH-DSA-SHAKE-256s (opt-in), and a
   checkpoint is valid only when both signatures verify. Ed25519 is retired: a
