@@ -34,6 +34,7 @@ __all__ = [
     "closed_members",
     "holds_keys",
     "key_files",
+    "list_restored",
     "manifest_of",
     "names_of",
     "not_held",
@@ -144,6 +145,7 @@ class Opener:
     def __init__(self, keys: Keys, passphrase: str) -> None:
         self._keys, self._passphrase = keys, passphrase
         self._macs: dict[tuple[str, str], bytes | None] = {}
+        self._stopped: dict[str, tuple[bytes, ...]] = {}
         self._ciphers: dict[str, Any] = {}
         #: The folders whose keys opened something.
         self.used: set[str] = set()
@@ -170,18 +172,27 @@ class Opener:
             self.unusable.append(why)
 
     def _opens_in(self, folder: str, data: bytes) -> bool:
-        from .encryption import _MAC_SIZE, _MAGIC, _MAGIC_KMS, _NONCE_SIZE
+        from .encryption import _MAC_SIZE, _MAGIC, _MAGIC_KMS, _NONCE_SIZE, _form_with
 
         if data[: len(_MAGIC_KMS)] == _MAGIC_KMS:
             return self._service_opens(folder, data)
         if len(data) < len(_MAGIC) + _NONCE_SIZE + _MAC_SIZE:
             return False
-        body, mac = memoryview(data)[len(_MAGIC) : -_MAC_SIZE], data[-_MAC_SIZE:]
         for name in ("salt", "salt.previous"):  # the second one while a rotation stands between two files
             key = self._mac_key(folder, name)
-            if key is not None and hmac.compare_digest(mac, hmac.new(key, body, hashlib.sha256).digest()):
+            if key is not None and _form_with(key, data) is not None:
                 return True
-        return False
+        return any(_form_with(key, data) is not None for key in self._rotation_keys(folder))
+
+    def _rotation_keys(self, folder: str) -> tuple[bytes, ...]:
+        """The MAC keys of both sides of a rotation that stopped in *folder*, when the passphrase is its new one."""
+        from .key_rotation import PENDING, read_pending
+
+        if folder not in self._stopped:
+            data = self._keys[folder].get(PENDING)
+            pending = read_pending(data, self._passphrase) if data and len(self._passphrase) >= 8 else None
+            self._stopped[folder] = () if pending is None else (pending.new[0], pending.old[0])
+        return self._stopped[folder]
 
     def _service_opens(self, folder: str, data: bytes) -> bool:
         """A record of the key service mode: its own header says so, never the configuration of this process."""
@@ -213,6 +224,16 @@ def passphrase() -> str:
     from .block_store_encrypted import _passphrase as at_hand
 
     return at_hand() or ""
+
+
+def list_restored(ws: str, written: list[str], same: list[str]) -> None:
+    """At the end of a restore into *ws*: the list of its sealed files takes the files *written*, and those of *same* that it
+    does not name: they were there with the bytes of the archive (:func:`mind_mem.sealed_list_whole.after_restore`)."""
+    from .encryption import EncryptionManager
+    from .sealed_list_whole import after_restore
+
+    if (word := passphrase()) and os.path.isfile(os.path.join(ws, KEYS_DIR, "salt")):
+        after_restore(EncryptionManager(ws, word)._files, written, same)
 
 
 def why_closed(why: str) -> str:

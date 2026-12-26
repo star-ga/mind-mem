@@ -302,7 +302,8 @@ SHARED = {
     "category_distiller.py::CategoryDistiller._write_category_file",
     "category_distiller.py::CategoryDistiller.distill",
     "client_config_io.py::atomic_write_text",
-    "encryption.py::EncryptionManager._rotate_key",
+    "key_rotation.py::_replace_all",
+    "key_pending.py::put_aside",  # a start can read it
     "encryption.py::_replace_corpus_file",
     "encryption.py::_write_key_material",
     "evidence_recovery.py::recover_chain",
@@ -323,7 +324,9 @@ SHARED = {
     "recall_vector.py::save_local_index",
     "vector_sqlite_generation.py::_write_meta",
     "restore_files.py::write_file",
+    "restore_plan.py::RestorePlan._move_list",
     "restore_plan.py::RestorePlan.move_aside",  # the file that moves away can have a reader; its target is new
+    "sealed_mark.py::keep",
     "self_update.py::_write_state",
     "served_ledger.py::_write_head",
     "spec_binding.py::SpecBindingManager._persist",

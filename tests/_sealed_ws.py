@@ -25,10 +25,12 @@ __all__ = [
     "backup",
     "extra",
     "fewer_rounds",
+    "forget",
     "make",
     "other_keys",
     "read",
     "repack",
+    "sealed_again",
     "text",
     "tree",
 ]
@@ -45,6 +47,15 @@ def fewer_rounds(monkeypatch) -> None:
         return hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, 10, dklen=32)
 
     monkeypatch.setattr(encryption, "_pbkdf2", few)
+
+
+def forget(ws: Path) -> None:
+    """This account never saw a list of the workspace *ws*: a test puts another one at the path, or a list of another release."""
+    try:
+        from mind_mem.workspace_registry import state_file
+    except ImportError:  # a tree with no such record
+        return
+    Path(state_file(str(ws), "sealed")).unlink(missing_ok=True)
 
 
 def backup(ws: Path, name: str = "b.tar.gz") -> str:
@@ -71,6 +82,14 @@ def extra(archive: str, out: Path, *more: tuple[str, bytes]) -> str:
             info.size = len(data)
             dst.addfile(info, io.BytesIO(data))
     return str(out)
+
+
+def sealed_again(ws: Path, rel: str, data: bytes) -> None:
+    """Put *data* in the place of the sealed file *rel* as its owner does: open it, write it, seal it."""
+    manager = EncryptionManager(str(ws), GOOD)
+    manager.decrypt_file_in_place(str(ws / rel))
+    (ws / rel).write_bytes(data)
+    manager.encrypt_file(str(ws / rel))
 
 
 def other_keys(ws: Path) -> None:

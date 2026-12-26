@@ -54,6 +54,7 @@ from datetime import datetime, timezone
 
 from .admission import OP_WRITE, require_admission
 from .observability import get_logger, metrics
+from .sealed_text import write_text
 from .storage.corpus_files import cli_door
 
 _log = get_logger("compiled_truth")
@@ -449,8 +450,7 @@ def _write_compiled_page(file_path: str, page_id: str, content: str) -> None:
             open. Nothing is written.
     """
     require_admission(page_id, status=None, operation=OP_WRITE)
-    with open(file_path, "w", encoding="utf-8") as fh:
-        fh.write(content)
+    write_text(file_path, content)  # a sealed page stays sealed
 
 
 def _trail(page: CompiledTruthPage) -> list[tuple[str, str, str, bool]]:

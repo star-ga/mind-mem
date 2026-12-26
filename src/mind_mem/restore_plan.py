@@ -22,10 +22,12 @@ from .archive_members import ArchiveRefused, Keys, Members, fold, ignores_case
 from .aside import ASIDE_DIR
 from .backup_keys import Opener, closed_members, key_files, names_of, passphrase, why_closed
 from .corpus_registry import BACKUP_DIRS, is_ledger_target
+from .durable import flush_file, flush_folder, flush_move, make_folders
 from .file_share import open_bytes, replace_file
 from .key_guard import FILE_WAIT
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .sealed_list import LIST
 from .sealed_set import KEYS_DIR
 from .storage.corpus_files import has_seal
 
@@ -88,7 +90,16 @@ class RestorePlan:
             self._save_present_keys()
             written = {self._as_here(m.name) for m in self.members.write if m.isfile() and not self.skips(m.name)}
             self._move_files(written if force else set())
+            self._move_list()
         self._install()
+
+    def _move_list(self) -> None:
+        """The list of the sealed files goes aside with them: it opens with their keys, and the files of the archive get a new one."""
+        here, there = os.path.join(self.workspace, LIST), os.path.join(self.aside_folder(), LIST)
+        if os.path.isfile(here):
+            make_folders(os.path.dirname(there), 0o700)
+            replace_file(here, there)
+            flush_move(here, there)
 
     def _save_present_keys(self) -> None:
         from .encryption import _write_key_material
@@ -96,7 +107,7 @@ class RestorePlan:
         for folder, files in self.replaced.items():
             where = os.path.join(self.aside_folder(), folder, KEYS_DIR)
             if files:
-                os.makedirs(where, mode=0o700, exist_ok=True)
+                make_folders(where, 0o700)
             for name, data in files.items():
                 _write_key_material(os.path.join(where, name), data)
 
@@ -105,7 +116,7 @@ class RestorePlan:
 
         for folder, files in self.keys.items():
             where = os.path.join(self.workspace, folder, KEYS_DIR)
-            os.makedirs(where, mode=0o700, exist_ok=True)
+            make_folders(where, 0o700)
             for name in key_files(os.path.join(self.workspace, folder)).keys() - files.keys():
                 os.remove(os.path.join(where, name))  # an old previous salt: it is aside, and opens nothing here
             for name in sorted(files, key=lambda name: name == "salt"):  # the salt last: with it the folder counts
@@ -121,6 +132,8 @@ class RestorePlan:
             except FileExistsError:
                 continue
             self.aside = where
+            for folder in (os.path.dirname(where), self.workspace):  # its name, and the one of the folder above it
+                flush_folder(folder)
             _log.warning("restore_moves_present_files_aside", aside=where)
             break
         if self.aside is None:
@@ -130,12 +143,14 @@ class RestorePlan:
     def move_aside(self, rel: str) -> None:
         """Move the file *rel* into the folder of this restore, beside an earlier one of that name. The caller holds its lock."""
         there = os.path.join(self.aside_folder(), rel)
-        os.makedirs(os.path.dirname(there), exist_ok=True)
+        make_folders(os.path.dirname(there))
         free, number, (stem, ending) = there, 0, os.path.splitext(there)
         while os.path.lexists(free):  # a writer made the file again after the first one moved
             number += 1
             free = f"{stem}.{number}{ending}"
-        replace_file(os.path.join(self.workspace, rel), free)
+        here = os.path.join(self.workspace, rel)
+        replace_file(here, free)
+        flush_move(here, free)  # else a power loss after the next write of this name takes the moved text away
 
     def is_kept(self, rel: str) -> bool:
         """True when the file *rel*, which is here now, goes aside before a member is written over it."""
@@ -149,7 +164,8 @@ class RestorePlan:
                     self.move_aside(rel)
         acl = os.path.join(self.workspace, "mind-mem-acl.json")
         if "mind-mem-acl.json" in members and os.path.isfile(acl):  # copied: no moment without an access list
-            shutil.copy2(acl, self.aside_folder())
+            flush_file(shutil.copy2(acl, self.aside_folder()))
+            flush_folder(self.aside_folder())
 
 
 def _present(ws: str) -> list[str]:

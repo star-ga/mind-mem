@@ -45,10 +45,12 @@ from .corpus_registry import (
     is_ledger_path,
     is_ledger_target,
 )
+from .durable import flush_folder
 from .file_share import open_text, replace_file
 from .landed_text import note_texts, note_whole_file
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .sealed_window import note_write
 from .value_lines import VALUE_LINE
 
 
@@ -610,8 +612,12 @@ def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
+            f.flush()
+            os.fsync(f.fileno())  # else a power loss after the rename can leave an empty file
+        note_write(path, tmp_path)
         replace_file(tmp_path, path)
         note_texts(path, changes)  # the open admission names the text it left
+        flush_folder(dir_name)
         fire("after_replace")
     except Exception:
         try:

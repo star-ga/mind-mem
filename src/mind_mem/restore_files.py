@@ -16,16 +16,23 @@ import tarfile
 from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager, suppress
 
+from . import sealed_mark
 from .apply_state import ROLLBACK_LOCK_WAIT
 from .archive_members import Members
-from .file_share import replace_file
+from .durable import flush_folder, make_folders
+from .file_share import open_bytes, replace_file
 from .key_guard import FILE_WAIT, KeysBusy, exclusive
 from .landed_text import note_whole_file
+from .lock_owner import named
 from .mind_filelock import FileLock, LockTimeout
 from .restore_plan import RestorePlan, key_folders
+from .sealed_file import LIST
 from .sealed_set import KEYS_DIR
 
-__all__ = ["RestoreStopped", "restoring", "write_file"]
+__all__ = ["RestoreStopped", "is_the_same", "restoring", "write_file"]
+
+#: How long a restore waits for the lock of the list of the sealed files.
+LIST_WAIT = 30.0
 
 
 class RestoreStopped(OSError):
@@ -54,6 +61,8 @@ def restoring(ws: str, members: Members) -> Iterator[None]:
                 except LockTimeout:
                     raise KeysBusy("an apply or a rollback of this workspace is running; nothing was written") from None
             held.enter_context(exclusive(ws, [os.path.join(ws, folder, KEYS_DIR) for folder in folders]))
+            _wait_for_the_list(ws)
+            held.enter_context(sealed_mark.restoring())
             yield
     finally:
         for path in reversed(made):
@@ -61,10 +70,34 @@ def restoring(ws: str, members: Members) -> Iterator[None]:
                 os.rmdir(path)
 
 
+def _wait_for_the_list(ws: str) -> None:
+    """The end of the restore writes the list of the sealed files: a lock on it that stays is found before the first write."""
+    path = os.path.join(os.path.realpath(ws), LIST)
+    if not os.path.lexists(path + ".lock"):
+        return
+    try:
+        with FileLock(path, timeout=LIST_WAIT):
+            pass
+    except LockTimeout:
+        raise KeysBusy(
+            f"the list of the sealed files is locked ({named(path + '.lock')}): a lock that a stopped program left goes away by "
+            "itself after 5 minutes; nothing was written"
+        ) from None
+
+
+def is_the_same(tar: tarfile.TarFile, member: tarfile.TarInfo, path: str) -> bool:
+    """True when the file *path* has the bytes of *member*: a restore that did not end wrote it, or it never changed."""
+    source = tar.extractfile(member)
+    if source is None or not os.path.isfile(path):
+        return False
+    with source, open_bytes(path) as there:
+        return source.read() == there.read()
+
+
 def write_file(tar: tarfile.TarFile, member: tarfile.TarInfo, plan: RestorePlan) -> None:
     """Write the file *member* to its place in the workspace of *plan*, whole or not at all."""
     dest = os.path.realpath(os.path.join(plan.workspace, member.name))
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    make_folders(os.path.dirname(dest))
     source = tar.extractfile(member)
     if source is None:
         return
@@ -72,6 +105,8 @@ def write_file(tar: tarfile.TarFile, member: tarfile.TarInfo, plan: RestorePlan)
     try:
         with source, open(fresh, "xb") as handle:
             shutil.copyfileobj(source, handle)
+            handle.flush()
+            os.fsync(handle.fileno())  # else a power loss after the rename can leave an empty file
         with FileLock(dest, timeout=FILE_WAIT):
             if os.path.lexists(dest):
                 with suppress(OSError):
@@ -81,6 +116,7 @@ def write_file(tar: tarfile.TarFile, member: tarfile.TarInfo, plan: RestorePlan)
                     plan.move_aside(rel)
             replace_file(fresh, dest)
             note_whole_file(dest)
+            flush_folder(os.path.dirname(dest))
     except BaseException:
         with suppress(OSError):
             os.unlink(fresh)

@@ -44,7 +44,7 @@ RUNS: dict[str, list[str]] = {
     "mm self-update": ["self-update", "--check"],
 }
 #: Verbs that the door leaves alone and that start the store themselves before they write: the sweep of the refusals runs them.
-OWN_START = {"mm trust"}
+OWN_START = {"mm trust", "mm seal"}
 _DEAD_PROXY = "http://127.0.0.1:1"
 
 

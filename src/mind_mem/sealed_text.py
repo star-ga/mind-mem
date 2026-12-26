@@ -13,10 +13,11 @@ the cause, and the file is left as it is.
 
 from __future__ import annotations
 
+import contextlib
 import os
 from typing import Any
 
-__all__ = ["append_text", "blocks_reader", "open_sealed", "rewrite_text", "sealed_key", "text_of"]
+__all__ = ["append_text", "blocks_reader", "open_sealed", "removed", "rewrite_text", "sealed_key", "text_of", "write_text"]
 
 
 def sealed_key(path: str) -> Any:
@@ -25,18 +26,28 @@ def sealed_key(path: str) -> Any:
     The key is the one of the store of the workspace that holds *path*.
 
     Raises:
-        StoreRefused: *path* is sealed and that store has no key (no passphrase), or it cannot start.
+        StoreRefused: *path* is sealed and that store has no key (no passphrase), or it cannot start; or *path* is plain and
+            the list of the sealed files names it.
     """
     from .encryption import _MAGIC, has_magic
     from .file_share import open_bytes
+    from .sealed_list import names_plain
 
     try:
         with open_bytes(path) as handle:
             head = handle.read(len(_MAGIC))
     except FileNotFoundError:
-        return None
+        head = b""
     if not has_magic(head):
+        if names_plain(path):
+            with contextlib.suppress(FileNotFoundError):  # gone with its list since the look: a restore moved both aside
+                _key_of(path).decrypt_file(path)  # refuses: a plain text stands in the place of a sealed file, or nothing does
         return None
+    return _key_of(path)
+
+
+def _key_of(path: str) -> Any:
+    """The key of the workspace that holds the sealed file *path*. Refuses as :func:`sealed_key` says."""
     from .block_store_encrypted import EncryptedBlockStore
     from .storage import corpus_store
     from .storage.refusal import StoreRefused
@@ -126,15 +137,22 @@ def rewrite_text(path: str, text: str, key: Any) -> None:
     Raises:
         StoreRefused: a restore or a rotation changes the keys now, or did after *key* was made; nothing is written.
     """
-    from .encryption import _replace_corpus_file
+    from .file_share import open_bytes
     from .key_guard import check
 
     check(key)  # the caller holds the lock of the file: no restore and no rotation changes the keys before the replace
-    data = key.encrypt(text.encode("utf-8"))
+    data = key.record_for(path, text.encode("utf-8"))
     if bytes(key.decrypt(data)) != text.encode("utf-8"):  # before the replace: a failed check leaves the file as it is
         raise ValueError(f"the sealed bytes for {os.path.basename(path)!r} do not open to the text: nothing was written")
-    _replace_corpus_file(path, data)
-    if open_sealed(path, key) != text:
+    try:
+        with open_bytes(path) as handle:
+            now = handle.read()
+    except FileNotFoundError:
+        now = b""
+    key.put(path, data, now)
+    with open_bytes(path) as handle:
+        there = handle.read()
+    if there != data:
         raise ValueError(f"the sealed write of {os.path.basename(path)!r} did not read back as written")
 
 
@@ -158,3 +176,21 @@ def append_text(path: str, text: str, *, seal_with: Any = None) -> None:
         rewrite_text(path, old + text, seal_with)
         return
     rewrite_text(path, open_sealed(path, key) + text, key)
+
+
+def write_text(path: str, text: str) -> None:
+    """Write *text* over *path* as the file is now: sealed when it is sealed, else in text mode, as before."""
+    from .mind_filelock import FileLock
+
+    if sealed_key(path) is None:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
+        return
+    with FileLock(path):
+        rewrite_text(path, text, _key_of(path))
+
+
+def removed(path: str, key: Any) -> None:
+    """The caller removed the file *path*, which was sealed with *key* (``None``: it was plain): the list drops its name."""
+    if key is not None:
+        key._files.forget(path)

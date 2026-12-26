@@ -125,8 +125,11 @@ import os, sys
 sys.path[:0] = [{src!r}]
 os.environ["MIND_MEM_ENCRYPTION_PASSPHRASE"] = {good!r}
 import mind_mem.encryption as encryption
-def killed(*a, **k):
-    os._exit(9)  # the process ends between the temp file and the replace
+real = encryption.replace_file
+def killed(source, target):
+    if os.path.realpath(target) == os.path.realpath({path!r}):
+        os._exit(9)  # the process ends between the temp file and the replace
+    real(source, target)
 encryption.replace_file = killed
 from mind_mem.proposal_sink import stage_proposal_block
 stage_proposal_block({path!r}, {new!r})
@@ -306,7 +309,7 @@ def test_a_cipher_that_does_not_open_its_own_output_leaves_the_file_byte_equal(s
 
     before = Path(sealed[1]).read_bytes()
     real = Manager.encrypt
-    monkeypatch.setattr(Manager, "encrypt", lambda self, data: real(self, data + b"changed on the way"))
+    monkeypatch.setattr(Manager, "encrypt", lambda self, data, *path: real(self, data + b"changed on the way", *path))
     with pytest.raises(ValueError, match="nothing was written"):
         stage_proposal_block(sealed[1], NEW)
     assert Path(sealed[1]).read_bytes() == before

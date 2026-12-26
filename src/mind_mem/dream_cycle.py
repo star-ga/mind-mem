@@ -31,6 +31,7 @@ from .enums import INITIAL_STATUS, IngestTier
 from .observability import get_logger, metrics, timed
 from .path_redact import public_cause
 from .recompaction import RecompactionConfig
+from .sealed_text import write_text
 from .storage import corpus_store
 
 _log = get_logger("dream_cycle")
@@ -997,8 +998,7 @@ def pass_integrity_summary(
         os.makedirs(memory_dir, exist_ok=True)
         today = datetime.now().strftime("%Y-%m-%d")
         report_path = os.path.join(memory_dir, f"dream-cycle-{today}.md")
-        with open(report_path, "w", encoding="utf-8") as f:
-            f.write(content)
+        write_text(report_path, content)  # a sealed report stays sealed
         _log.info("integrity_summary_written", path=report_path)
 
     return content

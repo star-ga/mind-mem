@@ -17,6 +17,7 @@ from mind_mem import block_cas, governance_gate, storage
 from mind_mem.block_store import CorpusEncodingError
 from mind_mem.derivation_closure import ERASE, ErasePlan
 from mind_mem.mcp.tools import memory_ops
+from mind_mem.storage import get_block_store
 from mind_mem.storage.refusal import StoreRefused, refusal_body
 
 KEY = "erase_incomplete"
@@ -91,6 +92,7 @@ def test_a_partial_erase_and_an_unfinished_one_derive_no_other_key(sealed_ws: st
 def test_a_file_made_after_the_read_of_the_door_is_in_the_plan(sealed_ws: str, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
     tasks, real = Path(sealed_ws, "tasks", "TASKS.md"), block_cas.door_read
     tasks.unlink()
+    get_block_store(sealed_ws)._em.accept_files()  # the owner removed a sealed file by hand and says so
 
     def read_then_made(store: Any, block_id: str) -> Any:
         seen = real(store, block_id)

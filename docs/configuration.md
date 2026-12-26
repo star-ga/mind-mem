@@ -747,6 +747,56 @@ Known limits of release 5.0.6:
   - A key folder that this user cannot write (mode 0500, a mount that is read-only) opens for a read. Its mode stays.
   - Of several first starts at once one makes the salt. The others wait for it.
 
+#### A sealed file that somebody else changed
+
+`.mind-mem-sealed/list` names each sealed file of the workspace with the SHA-256 of its sealed bytes and has a counter that goes up with each change. A MAC with a key of the passphrase covers the list, and each file that this version seals carries its own path under its MAC. Your home folder keeps, beside the list of your workspaces (`~/.mind-mem/workspaces`, one small file with mode 0600), that this workspace has a list and the highest counter that this user account saw.
+
+This is what is noticed when somebody can write into the folder (a sync folder, a file share) and does not have the passphrase. A read refuses with the cause `sealed_files_changed`, or `decrypt_failed` for a list or a file that does not open. No write builds on such a file, and no seal run and no change of the passphrase seals it again.
+
+| Change without the passphrase | Noticed |
+|---|---|
+| A plain text, an older sealed copy, another sealed file or nothing in the place of a sealed file | yes |
+| A link in the place of a sealed file or of its folder, also a link to a sealed file | yes |
+| One changed bit in a sealed file or in the list, an entry taken off the list | yes |
+| A sealed file that is not on the list, or one under another name | yes |
+| The list deleted | yes, on a machine and user account that saw the list before. On another one only when a file is left that this version sealed |
+| An older list put back, alone, with one older file or with the whole workspace | yes, on a machine and user account that saw a later list. On another one: no |
+| A list that was copied during a write put back with another plain text | yes. The list takes only the text of that write |
+| A plain text in the place of a file that a stopped write left open | yes, when it is not a text of that write |
+| After a write that was cut off: the bytes from before that write, until the next write of that file | no |
+| A new plain file. A workspace can hold both kinds, so a plain file that was never sealed is read as before | no |
+| The snapshots and receipts below `intelligence/applied/` | no |
+| Files that were changed before the first start of this version, or before the first look of a user account. They are taken as they are | no |
+| Plain files, and files sealed by 5.0.6 or older, that were changed inside a backup archive before its restore | no |
+| Any change, for a program that reads the workspace with the `markdown` backend and no passphrase | no |
+
+- `mm seal check` names each difference and changes nothing. It exits 1 when there is one, and when the workspace has no list yet.
+- `mm seal accept` takes the files as they are now. It is the way out of each of these refusals. Run it when the change is yours: you put a copy back, renamed, linked or deleted a sealed file, copied the whole workspace back with another program, or made a new workspace in the place of an old one. When it is not yours, restore a backup. A path that cannot be read, and a sealed file below a key folder that is not the one of the workspace, are refusals of `accept` too, with their names: nothing is said of a file that was not read.
+- A restore with `mind-mem-backup restore`, a rollback, a change of the passphrase and each write of mind-mem keep the list and the record in your home by themselves.
+- The first start of this version on a workspace of 5.0.6 or older makes the list from the sealed files that are there, and logs `sealed_files_listed_for_the_first_time`. No other file is written for it. A file takes the new form at its next write.
+- While a sealed file or a folder cannot be read, or a sealed file does not open with the keys at hand, no list is made: a list of a part of the files would lock the others. The workspace reads and writes as with 5.0.6, no change is noticed, and the log (`sealed_list_not_made`) and `mm seal check` name the path. The first start after the repair makes the list. For a file that no key opens any more, `mm seal accept` makes the list without it.
+- File names are compared in the Unicode form NFC, so a sync program that changes the form of a name changes nothing.
+
+**Two user accounts or two machines on one workspace.** Each one has its own record. The first look of an account takes the list as it is, one time, and logs `sealed_list_seen_for_the_first_time` with what it could not check. After that each account refuses a deleted and an older list by itself. The counter goes on from the highest one, also after `mm seal accept` and after a restore, so what one account does by these ways never makes the other one refuse. When one of them copies an older workspace back with another program, each account that saw a later list refuses, and one `mm seal accept` ends it for both. With a home that cannot be written the workspace works, and the log says what is not checked (`sealed_list_record_not_kept`).
+
+**5.0.6 and this version on one workspace.** Update all programs together. 5.0.6 cannot open a file that this version wrote, and this version refuses a file that 5.0.6 wrote after the list was made. When both wrote, neither version opens the whole workspace. Nothing is lost: stop every program of 5.0.6, then run `mm seal accept` with this version. It opens everything, with the changes of both. 5.0.6 stays locked out of the files that this version wrote. The way back to 5.0.6 is a restore of a backup that 5.0.6 made.
+
+#### Change the passphrase
+
+No command changes the passphrase. The library call does, with every other program of the workspace stopped:
+
+```python
+from mind_mem.encryption import EncryptionManager
+
+EncryptionManager(workspace, old_passphrase).rotate_key(new_passphrase)
+```
+
+- It finds every sealed file of the workspace, snapshots included, and seals each one again under the new passphrase and a new salt. A list of files as the second argument must name them all, and can add files outside of the workspace. A sealed file that the list misses, a file that does not open, a path that cannot be read, a file that the list of the sealed files names and that was not reached, and a sealed file below a key folder that is not the one of the workspace are refusals with the name of the file, and nothing is written.
+- A stop at any point (a kill, a power failure, a full disk) loses no file. When the call raises `RotationStopped`, or its process ended, set the new passphrase and start any program: the start ends the rotation. The same call with the same new passphrase ends it too. Until then the key folder holds `salt.next`: do not delete it.
+- When the start cannot end it (a folder that is read-only, a file outside of the workspace that is not there), it reads and writes with both keys, logs `stopped_key_rotation_not_ended` with the reason, and the next start tries again.
+- When nothing was changed yet, the old passphrase still opens every file, and the rotation can run again, also to another passphrase. The `salt.next` of the first one is kept in the key folder as `salt.next.<8 characters>.aside`.
+- A backup keeps the passphrase of its own time.
+
 #### Backup of a sealed workspace
 
 A backup that holds a sealed file also holds `.mind-mem-keys/` and a `backup-manifest.json` that says so. The key folder opens nothing without the passphrase. The passphrase is not in the archive, so keep it somewhere else.
@@ -808,7 +858,8 @@ Environment variables take precedence over config file values where applicable.
 | Variable | Description |
 | --- | --- |
 | `MIND_MEM_WORKSPACE` | Workspace path. Used by the MCP server, hooks, and scripts to locate the workspace. This is the ONLY way to set it in config-space — `workspace_path` was removed in 5.0.2 because nothing read it. Use an absolute path. Falls back to the current directory; a workspace there (or at a relative path) is served only when you took it as yours with `mind-mem-init` or `mm trust` ([details](cli-reference.md)). |
-| `MIND_MEM_WORKSPACE_REGISTRY` | Absolute path of the folder that lists the workspaces you took as yours. Default: `~/.mind-mem/workspaces`. |
+| `MIND_MEM_WORKSPACE_REGISTRY` | Absolute path of the folder that lists the workspaces you took as yours, and keeps for each sealed workspace the highest counter of its list that you saw. Default: `~/.mind-mem/workspaces`. |
+| `MIND_MEM_KNOWN_PICKLE_IMPORTS` | Imports that the pickle check of `mm audit-model` passes beside the known ones: exact names as `module.name`, with commas between them. An import can be a call, so add only names whose code you know. Default: none. |
 | `MIND_MEM_TOKEN` | User bearer token of every server door (`mm http-serve`, REST, MCP HTTP, gRPC, `mm ingest-serve`). When set, protected requests must authenticate. Not required for stdio transport. Not read while `MIND_MEM_TOKENS` is set. HTTP/REST authentication fails closed without configured credentials or an explicit loopback opt-in validated by the official launcher. Other configured credential mechanisms retain their own verification requirements; the opt-in never bypasses them. |
 | `MIND_MEM_TOKENS` | Comma-separated user tokens of every server door, in place of `MIND_MEM_TOKEN`; an entry may end in `\|exp=<epoch>`. `mm token rotate` writes it. |
 | `MIND_MEM_HTTP_WHOLE_CORPUS` | `0` bounds a token of `mm http-serve` to the blocks of `shared`, as on REST and MCP HTTP without an ACL file. Default: `1`, the whole workspace; from 5.2.0 on `0`. |

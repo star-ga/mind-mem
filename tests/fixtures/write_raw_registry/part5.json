@@ -38,5 +38,70 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "puts a folder on the user's list of workspaces, a file in the home of the user"
+ },
+ "src/mind_mem/key_rotation.py::_stage::os.fdopen": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "passphrase rotation of whole files: each new seal is written beside its file and takes its place under the lock of the file"
+ },
+ "src/mind_mem/key_rotation.py::_stage::os.open": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "passphrase rotation of whole files: each new seal is written beside its file and takes its place under the lock of the file"
+ },
+ "src/mind_mem/key_rotation.py::_drop::os.remove": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "passphrase rotation: a temporary copy of a file that is there, or the pending salt of a rotation that changed nothing"
+ },
+ "src/mind_mem/key_rotation.py::_replace_all::replace_file": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "passphrase rotation of whole files: each new seal is written beside its file and takes its place under the lock of the file"
+ },
+ "src/mind_mem/restore_plan.py::RestorePlan._move_list::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "restore with --force: the list of the sealed files goes aside with the files and their keys"
+ },
+ "src/mind_mem/sealed_text.py::write_text::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a compiled page (its caller holds the admission) or a dream-cycle report, over a file that is plain; a sealed one is sealed again"
+ },
+ "src/mind_mem/durable.py::flush_folder::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens a folder for reading to flush its names; no file is opened"
+ },
+ "src/mind_mem/key_rotation.py::_clean_up::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "passphrase rotation: the second salts of the key folder, after the new salt is on the disk"
+ },
+ "src/mind_mem/key_pending.py::put_aside::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "passphrase rotation: a pending salt that no file of the workspace waits for gets another name in the key folder"
+ },
+ "src/mind_mem/durable.py::flush_file::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens a copy that the caller made to flush it to the disk; no byte is written"
+ },
+ "src/mind_mem/sealed_mark.py::keep::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "what this user account knows of the list of a workspace: a small file in the home of the user"
+ },
+ "src/mind_mem/sealed_mark.py::keep::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "what this user account knows of the list of a workspace: a small file in the home of the user"
+ },
+ "src/mind_mem/sealed_mark.py::keep::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the temporary file of the same call, when the write did not end"
  }
 }

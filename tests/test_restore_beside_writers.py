@@ -149,6 +149,7 @@ def test_a_restore_waits_for_a_writer_that_has_its_file(ws: Path, monkeypatch) -
 
 def test_a_restore_waits_while_a_block_is_written(ws: Path) -> None:
     """The store holds a sealed file open as plain text for one write: no key changes between that and the seal."""
+    from mind_mem.block_store import _atomic_write
     from mind_mem.block_store_encrypted import EncryptedBlockStore
 
     archive = backup(ws)
@@ -159,7 +160,7 @@ def test_a_restore_waits_while_a_block_is_written(ws: Path) -> None:
         with EncryptedBlockStore(str(ws), passphrase=GOOD)._decrypted_target("D-20260101-001"):
             is_open.set()
             time.sleep(0.4)
-            path.write_bytes(b"the last word\n")
+            _atomic_write(str(path), "the last word\n")  # the write of the store: the list takes no other text in the window
             order.append("writer")
 
     thread = threading.Thread(target=writer)

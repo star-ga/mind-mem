@@ -24,6 +24,7 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm resume-on-start` | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no query and always exits 0. |
 | `mm dead-ends` | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | `mm review` | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
+| `mm seal` | Check the sealed files of a workspace against their list, or accept them as they are. |
 | `mm record-integrity` | Read-only survey of days and ids where a stored record shows signs of having been replaced. |
 | `mm wal-replay` | Settle pending WAL entries and undo journals (under the apply locks) |
 | `mm wal-status` | Show pending entries |

@@ -24,7 +24,8 @@ def sealed(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[str, str]:
 def test_a_sealed_file_that_is_not_utf8_has_its_own_words(sealed) -> None:
     from mind_mem.proposal_sink import stage_proposal_block
 
-    Path(sealed[1]).write_bytes(EncryptionManager(sealed[0], GOOD).encrypt(b"\xff\xfe not text"))
+    manager = EncryptionManager(sealed[0], GOOD)
+    manager.put(sealed[1], manager.record_for(sealed[1], b"\xff\xfe not text"), Path(sealed[1]).read_bytes())
     with pytest.raises(StoreRefused, match="not UTF-8 text") as info:
         stage_proposal_block(sealed[1], NEW)
     assert "may be wrong" not in str(info.value) and info.value.cause == "decrypt_failed"

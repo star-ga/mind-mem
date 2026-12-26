@@ -174,7 +174,9 @@ def encrypt_file(file_path: str) -> str:
     database, a lock, a ledger or any other file is refused by name, and nothing is written.
 
     Requires ``MIND_MEM_ENCRYPTION_PASSPHRASE`` to be set in the
-    server environment. Files already encrypted are no-ops.
+    server environment. A file that is sealed and opens stays as it is; one
+    that only starts as a sealed file is an error, and an empty file answers
+    ``encrypted: false``.
     Admin-scope tool — never exposed to user tokens.
 
     Args:
@@ -202,14 +204,15 @@ def encrypt_file(file_path: str) -> str:
     try:
         from mind_mem.encryption import EncryptionManager
 
-        EncryptionManager(ws, passphrase).encrypt_file(safe_path)
+        state = EncryptionManager(ws, passphrase).encrypt_file(safe_path)
     except Exception as exc:
         return json.dumps({"error": f"encrypt failed: {caller_text('encrypt_file_failed', exc)}"})
     return json.dumps(
         {
             "_schema_version": MCP_SCHEMA_VERSION,
-            "encrypted": True,
+            "encrypted": state != "empty",
             "path": safe_path,
+            **({"note": "the file is empty: there is nothing to seal, and it stays as it is"} if state == "empty" else {}),
         }
     )
 

@@ -27,10 +27,11 @@ from typing import Any
 from .apply_restore_record import file_lock
 from .corpus_registry import BACKUP_DIRS, is_ledger_target
 from .file_share import open_bytes
+from .key_service import is_lost
 from .lock_owner import named
 from .mind_filelock import FileLock, LockTimeout
 
-__all__ = ["FILE_WAIT", "ROTATION_LOCK", "KeysBusy", "check", "exclusive", "sealing", "wait_for_the_keys", "window"]
+__all__ = ["FILE_WAIT", "ROTATION_LOCK", "KeysBusy", "check", "exclusive", "is_mine", "sealing", "wait_for_the_keys", "window"]
 
 ROTATION_LOCK = "rotation"
 #: How long a writer waits for a restore or a rotation: with no lock in its hand, and with the lock of its file.
@@ -51,6 +52,11 @@ class KeysBusy(RuntimeError):
     """A writer or an apply did not end in time: the keys were not changed, and nothing was written."""
 
 
+def is_mine(keys_dir: str) -> bool:
+    """True when this context holds the keys in *keys_dir* itself: a restore, a rotation or a write window runs in it."""
+    return os.path.realpath(keys_dir) in _MINE.get()
+
+
 def _lock_of(keys_dir: str) -> str:
     return os.path.join(os.path.realpath(keys_dir), ROTATION_LOCK)
 
@@ -64,10 +70,10 @@ def _as_mine(keys_dirs: Iterable[str]) -> Iterator[None]:
         _MINE.reset(token)
 
 
-def _refused(keys_dir: str, why: str) -> Exception:
+def _refused(keys_dir: str, why: str, *, cause: str = "keys_changed") -> Exception:
     from .storage.refusal import StoreRefused
 
-    return StoreRefused(f"{why}; nothing was written", cause="keys_changed", workspace=os.path.dirname(os.path.realpath(keys_dir)))
+    return StoreRefused(f"{why}; nothing was written", cause=cause, workspace=os.path.dirname(os.path.realpath(keys_dir)))
 
 
 def wait_for_the_keys(keys_dir: str, seconds: float = WRITER_WAIT) -> None:
@@ -87,7 +93,8 @@ def check(manager: Any) -> None:
     """Refuse when *manager* may not seal now. The caller holds the lock of the file that it writes next.
 
     Raises:
-        StoreRefused: the keys are being changed, or they were changed after *manager* was made (cause ``keys_changed``).
+        StoreRefused: the keys are being changed, or they were changed after *manager* was made (cause ``keys_changed``), or the
+            workspace seals with a data key that *manager* does not have (``data_key_unusable``).
     """
     keys_dir = manager._keys_dir
     if os.path.realpath(keys_dir) in _MINE.get():
@@ -100,6 +107,9 @@ def check(manager: Any) -> None:
         raise _refused(keys_dir, f"the salt of the workspace cannot be read ({type(exc).__name__})") from exc
     if now != manager._salt:
         raise _refused(keys_dir, "a restore or a passphrase rotation changed the keys of the workspace after it was opened: open it again")
+    if manager._kms is None and is_lost(keys_dir):
+        why = "this workspace seals with the data key of the key service, and the master key or the package 'cryptography' is not there"
+        raise _refused(keys_dir, why, cause="data_key_unusable")
 
 
 @contextmanager
@@ -146,14 +156,14 @@ def _writers_done(workspace: str, wait: float) -> str | None:
 
 
 @contextmanager
-def exclusive(workspace: str, keys_dirs: Iterable[str]) -> Iterator[None]:
+def exclusive(workspace: str, keys_dirs: Iterable[str], *, wait: float | None = None) -> Iterator[None]:
     """Hold the keys in *keys_dirs* of *workspace*: no rotation, no restore and no seal runs beside the body.
 
     Raises:
-        KeysBusy: another change runs, or a writer did not end in :data:`CHANGE_WAIT` seconds.
+        KeysBusy: another change runs, or a writer did not end in *wait* seconds (:data:`CHANGE_WAIT`).
     """
     folders = sorted({os.path.realpath(folder) for folder in keys_dirs} - _MINE.get())
-    end = time.monotonic() + CHANGE_WAIT
+    end = time.monotonic() + (CHANGE_WAIT if wait is None else wait)
     for number in itertools.count():
         with ExitStack() as held:
             try:

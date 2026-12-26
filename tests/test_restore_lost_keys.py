@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from _sealed_ws import FILES, GOOD, KEYS, NEXT, SEALED, backup, make, other_keys, read, text, tree
+from _sealed_ws import FILES, GOOD, KEYS, NEXT, SEALED, backup, make, other_keys, read, sealed_again, text, tree
 
 from mind_mem import backup_restore, block_store_encrypted
 from mind_mem.archive_members import ArchiveRefused
@@ -41,9 +41,7 @@ def _command(monkeypatch, *argv: str) -> int:
 
 
 def _newer(ws: Path) -> None:
-    (ws / SEALED[1]).unlink()
-    (ws / SEALED[1]).write_bytes(text(SEALED[1], "newer"))
-    EncryptionManager(str(ws), GOOD).encrypt_file(str(ws / SEALED[1]))
+    sealed_again(ws, SEALED[1], text(SEALED[1], "newer"))
 
 
 @pytest.mark.parametrize("force", [False, True])
@@ -187,8 +185,7 @@ def test_a_lost_salt_comes_back_beside_another_key_record(ws: Path, monkeypatch,
         monkeypatch.setenv(_KMS_MASTER_ENV, base64.b64encode(b"K" * 32).decode())
         (ws / "mind-mem.json").write_text(json.dumps({"v4": {"tenant_kms": {"enabled": True}}}), encoding="utf-8")
         for rel in SEALED:
-            (ws / rel).write_bytes(text(rel, "first"))
-            EncryptionManager(str(ws), GOOD).encrypt_file(str(ws / rel))
+            sealed_again(ws, rel, text(rel, "first"))
     archive, salt = backup(ws), (ws / KEYS / "salt").read_bytes()
     _newer(ws)
     if beside != "the data key":

@@ -37,6 +37,7 @@ __all__ = [
     "require_argument",
     "selected_path",
     "selected_workspace",
+    "state_file",
 ]
 
 #: Another folder for the list, an absolute path.
@@ -65,6 +66,11 @@ def _folder() -> str:
 def _entry(path: str) -> str:
     real = os.path.normcase(os.path.realpath(path))
     return os.path.join(_folder(), hashlib.sha256(os.fsencode(real)).hexdigest())
+
+
+def state_file(path: str, kind: str) -> str:
+    """The file in the folder of the list that holds what this user account knows of the workspace *path*, by *kind*."""
+    return f"{_entry(path)}.{kind}"
 
 
 def is_registered(path: str) -> bool:

@@ -533,6 +533,17 @@ class TestScanEIsHonest:
         found = [(rel, qual) for rel, qual, _line in hits]
         assert found == [("synthetic.py", "Rogue.go")], f"a rogue compiled-store writer was invisible: {hits}"
 
+    @pytest.mark.parametrize(
+        "call",
+        ["write_text(p, 'mine')", "sealed_text.write_text(p, 'mine')", "write_text(path=p, text='mine')", "_atomic_write(p, 'mine')"],
+    )
+    def test_the_matcher_detects_a_bypass_through_a_write_primitive(self, call: str) -> None:
+        rogue = f"import os\n\ndef go(ws):\n    p = os.path.join(ws, 'entities', 'compiled', 'x.md')\n    {call}\n"
+        hits = _write_path_scan.find_artifact_writes(ast.parse(rogue), "synthetic.py", ARTIFACT_DIRS)
+        assert [(rel, qual) for rel, qual, _line in hits] == [("synthetic.py", "go")]
+        elsewhere = rogue.replace("'entities', 'compiled'", "'reports'")
+        assert not _write_path_scan.find_artifact_writes(ast.parse(elsewhere), "synthetic.py", ARTIFACT_DIRS)
+
     def test_the_matcher_does_not_claim_a_sibling_store(self) -> None:
         """A scanner that cries wolf is one an allowlist grows to silence."""
         assert artifact_store_hit("\x00/entities/compiled/x.md", ARTIFACT_DIRS) == "entities/compiled"
