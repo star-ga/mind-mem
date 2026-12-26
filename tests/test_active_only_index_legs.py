@@ -96,3 +96,5 @@ def test_the_graph_boost_adds_no_neighbour_that_is_not_served(tmp_path) -> None:
     root = _workspace(tmp_path, blocks, {"backend": "sqlite"})
     assert _ids(recall(root, QUERY, limit=20, graph_boost=True)) == set(blocks)
     assert _ids(recall(root, QUERY, limit=20, graph_boost=True, active_only=True)) == {_id(1), _id(3)}
+    # The index query itself: no later check of its rows stands behind it here.
+    assert _ids(sqlite_index.query_index(root, QUERY, limit=20, graph_boost=True, active_only=True)) == {_id(1), _id(3)}

@@ -2535,7 +2535,7 @@ def _query_index_impl(
 
     # Graph boost
     if graph_boost and results:
-        _apply_graph_boost(conn, results, query_type, workspace, view=view, conditions=conditions)
+        _apply_graph_boost(conn, results, query_type, workspace, view=view, conditions=conditions, active_only=active_only)
 
     # Note: read connection is managed by ConnectionManager — not closed here (#466)
 
@@ -2867,6 +2867,7 @@ def _apply_graph_boost(
     *,
     view: _CallerView | None = None,
     conditions: RecallConditions | None = None,
+    active_only: bool = False,
 ) -> None:
     """Apply cross-reference graph boost to results using xref_edges table.
 
@@ -2891,7 +2892,7 @@ def _apply_graph_boost(
 
     neighbor_scores: dict[str, float] = {}
     # A neighbour that does not meet the conditions takes none of the places per hop.
-    cond_sql, cond_params = _condition_sql(conn, conditions, False) if conditions is not None else ("", ())
+    cond_sql, cond_params = _condition_sql(conn, conditions or RecallConditions(), active_only)
 
     for hop, decay in enumerate(hop_decays):
         seed_ids = list(result_ids) if hop == 0 else [nid for nid in neighbor_scores if nid not in result_ids]

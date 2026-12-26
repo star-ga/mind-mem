@@ -124,6 +124,8 @@ All notable changes to MIND-Mem are documented in this file.
 - Under `active_only` the SQLite text index and the local vector indexes read a Status only in exact
   case, and a fact card was served when its block was not
   (`tests/test_active_only_index_legs.py`).
+- Under `active_only` the graph boost of the SQLite index added neighbours that the search does not
+  serve (`tests/test_active_only_index_legs.py`).
 
 ## [5.0.6] - 2026-12-25
 
