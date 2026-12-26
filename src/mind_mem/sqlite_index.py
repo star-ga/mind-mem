@@ -47,6 +47,7 @@ from .corpus_registry import corpus_label_for, discover_corpus_files
 from .derivation_closure import is_tombstoned
 from .enums import TaskStatus
 from .extractor import extract_facts
+from .index_day_heal import heal_undated_rows
 from .observability import get_logger, metrics
 from .preimage import checked_join
 from .recall import (
@@ -547,6 +548,7 @@ def _init_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_blocks_file ON blocks(file)")
 
     _init_namespace_schema(conn)
+    heal_undated_rows(conn)
     conn.commit()
 
 

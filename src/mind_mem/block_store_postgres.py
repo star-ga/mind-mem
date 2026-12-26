@@ -27,6 +27,7 @@ if TYPE_CHECKING:
 from .admissibility import is_admissible_status
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .block_create import undo_landing_on_error
+from .block_parser import DAY_SQL_PATTERN
 from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
 from .deleted_journal_pg import JOURNAL_INSERT, MIGRATION_JOURNAL_KEY, deleted_blocks_ddl, migrate_deleted_journal
@@ -1433,11 +1434,11 @@ class PostgresBlockStore(PostgresCreateMixin):
         bound: list[Any] = []
         if conditions.since is not None or conditions.until is not None:
             parts.append(" AND jsonb_typeof(metadata->'Date') = 'string' AND substring(metadata->>'Date' from %s) IS NOT NULL")
-            bound.append(_DAY_PATTERN)
+            bound.append(DAY_SQL_PATTERN)
             for bound_day, operator in ((conditions.since, ">="), (conditions.until, "<=")):
                 if bound_day:
                     parts.append(" AND replace(substring(metadata->>'Date' from %s), '/', '-') COLLATE \"C\" " + operator + " %s")
-                    bound += [_DAY_PATTERN, bound_day]
+                    bound += [DAY_SQL_PATTERN, bound_day]
         if conditions.lifecycle is not None:
             parts.append(" AND lower(btrim(COALESCE(NULLIF(NULLIF(metadata->>'Lifecycle', ''), '[]'), 'durable'), %s)) = %s")
             bound += [_STATUS_TRIM_CHARS, conditions.lifecycle.strip().lower()]

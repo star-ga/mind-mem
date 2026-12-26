@@ -104,6 +104,9 @@ All notable changes to MIND-Mem are documented in this file.
   `active`, `todo`, `doing` and `open`, as the SQLite index does, and applies this before its limit.
   A slot with one replaced and one active block is no longer refused as doubly occupied
   (`tests/test_active_only_across_stores.py`).
+- A `Date` with a time behind it (`2026-03-15T10:00`, also with seconds, `Z` or an offset) counted as
+  undated, so every date filter left the block out. It counts as that day, on all stores. An index
+  learns the day of its old rows at its next build (`tests/test_record_day_with_time.py`).
 
 ## [5.0.6] - 2026-12-25
 
