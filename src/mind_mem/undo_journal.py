@@ -189,12 +189,20 @@ def set_status(path: str, status: str, **extra: Any) -> None:
 
 
 def load(path: str) -> Journal | None:
-    """Read a journal file (the Markdown part); ``None`` when it has no readable header. A torn last line is ignored."""
+    """Read a journal file (the Markdown part); ``None`` when it has no readable header, or is a link. A torn last line is ignored.
+
+    What it says is data from disk: a reader that writes asks :func:`mind_mem.journal_check.why_refused` first.
+    """
+    if os.path.islink(path):  # a status line would go into the file behind it
+        return None
     try:
         with open(path, encoding="utf-8") as handle:
-            lines = handle.read().split("\n")
-    except OSError:
+            return _parsed(path, handle.read().split("\n"))
+    except (OSError, ValueError, TypeError, KeyError):  # also a line with a field missing or of another type
         return None
+
+
+def _parsed(path: str, lines: list[str]) -> Journal | None:
     header: dict[str, Any] = {}
     records: dict[tuple[str, str], Record] = {}
     created: set[str] = set()
@@ -300,10 +308,16 @@ def load_sealed(snap_dir: str) -> tuple[Journal | None, str]:
         return None, f"{SEALED} is unreadable: {public_cause(exc)}"
     if not isinstance(data, dict) or data.get("version") != SEALED_VERSION or not isinstance(data.get("records"), list):
         return None, f"{SEALED} is not a version {SEALED_VERSION} apply journal"
-    records = {(str(r["where"]), str(r["block_id"])): Record(**r) for r in data["records"]}
-    header = dict(data.get("header") or {})
-    trails = {str(k): int(v) for k, v in (data.get("trails") or {}).items()}
-    return Journal(path, header, records, frozenset(data.get("created_files") or ()), str(data.get("status")), trails), ""
+    try:
+        records = {(str(r["where"]), str(r["block_id"])): Record(**r) for r in data["records"]}
+        header = dict(data.get("header") or {})
+        trails = {str(k): int(v) for k, v in (data.get("trails") or {}).items()}
+        created = frozenset(str(name) for name in data.get("created_files") or ())
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None, f"{SEALED} is damaged"
+    if header.get("snap_id") != os.path.basename(os.path.normpath(snap_dir)):  # it names the copies and the journal of a rollback
+        return None, f"{SEALED} names another snapshot than the folder it is in"
+    return Journal(path, header, records, created, str(data.get("status")), trails), ""
 
 
 def altered_state(snap_dir: str, recorded: str) -> str:
@@ -327,6 +341,12 @@ def mark_sealed(snap_dir: str, status: str) -> None:
     replace_file(tmp, path)
 
 
+def _source_here(ws: str, header: dict[str, Any]) -> str:
+    """The proposal file of *header* in the folder *ws*, also when the workspace was moved or copied since; empty when it had none."""
+    old, source = str(header.get("ws") or ""), str(header.get("source_file") or "")
+    return os.path.join(os.path.realpath(ws), os.path.relpath(source, old)) if old and source.startswith(old + os.sep) else ""
+
+
 def reopen(ws: str, journal: Journal, door: str) -> str:
     """Before an operator rollback's first write: its journal goes back into the WAL folder, ``undo_pending``, fsynced.
 
@@ -338,7 +358,8 @@ def reopen(ws: str, journal: Journal, door: str) -> str:
     ensure_wal_dir(folder)
     token = f"{door}-{os.getpid()}-{journal.snap_id}"
     path = journal_path(ws, token)
-    lines: list[dict[str, Any]] = [{**journal.header, "k": "head", "token": token, "ws": os.path.realpath(ws), "door": door}]
+    head = {**journal.header, "k": "head", "token": token, "ws": os.path.realpath(ws), "door": door}
+    lines: list[dict[str, Any]] = [{**head, "source_file": _source_here(ws, journal.header)}]
     for where in sorted(set(journal.trails) | set(journal.created_files)):
         lines.append({"k": "file", "where": where, "created": where in journal.created_files, "trail": journal.trails.get(where, 0)})
     for rec in journal.records.values():

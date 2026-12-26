@@ -37,11 +37,14 @@ AFTER_CRASH = "operator rollback completed after a crash"
 def pending_rollbacks(ws: str, snap_id: str) -> list[str]:
     """The rollback journals of *snap_id* still in the WAL folder (their undo ran or crashed, their close did not)."""
     from . import undo_journal
+    from .journal_check import why_refused
 
     out = []
     for path in undo_journal.pending(ws):
         journal = undo_journal.load(path)
-        if journal is not None and journal.snap_id == snap_id and journal.header.get("door") == "rollback":
+        if journal is None or journal.snap_id != snap_id or journal.header.get("door") != "rollback":
+            continue
+        if not why_refused(ws, journal):  # a refused one is not of this rollback: it stays, and wal-status names it
             out.append(path)
     return out
 

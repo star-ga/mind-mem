@@ -15,6 +15,7 @@ from typing import Any
 
 from . import undo_journal
 from .apply_undo import _named, _scope, _target, _with_rows
+from .journal_check import names_outside
 from .record_undo import ALL_OR_NONE, UndoResult, UndoWindowBusy, undo_records
 from .undo_journal import COMMITTED, UNDONE
 
@@ -43,6 +44,8 @@ def rollback_applied(ws: str, snap_dir: str, metadata: dict[str, Any]) -> str | 
         )
     if journal.status != COMMITTED:
         return f"the apply of this snapshot is {journal.status}, not committed; nothing to roll back"
+    if outside := names_outside(ws, journal):
+        return f"{outside}; nothing was changed"
     full = _with_rows(ws, journal)
     if not full.records:
         return "the apply changed no record, so a rollback would change nothing"

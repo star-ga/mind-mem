@@ -33,6 +33,7 @@ from typing import Any
 
 from . import undo_journal
 from .admission import GovernanceBypassError
+from .journal_check import close_hint, why_refused
 from .observability import get_logger
 from .path_redact import public_cause
 from .record_undo import BEST_EFFORT, UndoResult, UndoWindowBusy, undo_records
@@ -113,6 +114,8 @@ def _undo(
 ) -> UndoResult:
     from .apply_writes import note_kept
 
+    if refused := why_refused(ws, journal):
+        raise UndoWindowBusy(f"{refused}; {close_hint(journal.path)}")
     result = undo_records(ws, _with_rows(ws, journal), mode, target=_target(ws), scope=_scope(ws, snap_dir, action, actor, metadata))
     note_kept(result.kept)  # the failed apply's reply names them (apply_writes.with_kept_note)
     return result
@@ -236,21 +239,24 @@ def undo_failed_apply(
     return True, message
 
 
-def _journal_of(ws: str, snap_id: str) -> str | None:
-    for path in undo_journal.pending(ws):
-        journal = undo_journal.load(path)
-        if journal is not None and journal.snap_id == snap_id:
-            return path
-    return None
+def _journal_of(ws: str, snap_id: str) -> tuple[str, Journal, str] | None:
+    """``(path, journal, why it is refused)`` of the pending journal of *snap_id*; one that is not refused comes first."""
+    found = [(path, journal) for path in undo_journal.pending(ws) if (journal := undo_journal.load(path)) and journal.snap_id == snap_id]
+    named = sorted(((path, journal, why_refused(ws, journal)) for path, journal in found), key=lambda row: bool(row[2]))
+    return named[0] if named else None
 
 
 def retry_undo(ws: str, snap_id: str) -> tuple[bool, str]:
     """``mm apply-undo <snap_id>``: retry the pending undo of a failed apply or a crashed rollback (the caller holds the apply locks)."""
-    path = _journal_of(ws, snap_id)
-    journal = undo_journal.load(path) if path else None
-    if path is not None and journal is not None and journal.header.get("door") == "rollback" and journal.status == UNDONE:
+    found = _journal_of(ws, snap_id)
+    if found is None:
+        return False, f"no pending undo for snapshot {snap_id}"
+    path, journal, refused = found
+    if refused:
+        return False, f"{refused}; {close_hint(path)}"
+    if journal.header.get("door") == "rollback" and journal.status == UNDONE:
         return True, _finish(ws, path, journal, None)  # the rollback's undo ran, its receipt or proposal did not
-    if path is None or journal is None or journal.status != UNDO_PENDING:
+    if journal.status != UNDO_PENDING:
         return False, f"no pending undo for snapshot {snap_id}"
     action, actor = ("ROLLBACK", "rollback") if journal.header.get("door") == "rollback" else ("RESTORE", "apply_undo.retry")
     try:
@@ -325,8 +331,6 @@ def _snapshot_target(ws: str, snap_dir: str) -> str:
 
 def _replay_one(ws: str, path: str, journal: Journal, notes: list[str]) -> str | None:
     """Settle one journal of a dead apply or a crashed rollback; ``None`` when settled, else why it stays pending."""
-    if journal.header.get("ws") and os.path.realpath(str(journal.header["ws"])) != os.path.realpath(ws):
-        return "journal of another workspace folder"
     if journal.header.get("door") == "rollback" and journal.status == UNDONE:  # crashed after its undo, before its close
         notes.append(_finish(ws, path, journal, None))
         return None
@@ -365,6 +369,9 @@ def replay_pending(ws: str, notes: list[str] | None = None) -> tuple[int, list[s
         journal = undo_journal.load(path)
         if journal is None:
             pending.append(f"{os.path.basename(path)}: unreadable header")
+            continue
+        if refused := why_refused(ws, journal):  # data from disk: nothing is written on its word, not even its own status
+            pending.append(f"{os.path.basename(path)}: {refused}")
             continue
         why = _replay_one(ws, path, journal, notes)
         if why is None:

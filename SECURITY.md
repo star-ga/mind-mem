@@ -72,6 +72,7 @@ to `127.0.0.1` by default.
 |--------|-----------|--------|
 | Path traversal via block IDs or file paths | `_safe_resolve()` rejects `..` components and symlink escapes | Active |
 | Tar archive extraction (zip-slip) | `_is_safe_tar_member()` rejects absolute paths, `..`, symlinks, hardlinks, device files | Active |
+| Undo journal in the workspace that names another place | `journal_check.why_refused()` refuses a journal of another workspace, a path outside of it and a snapshot id that is not a plain folder name, before a settle writes | Active (v5.0.7+) |
 | SQL injection via FTS5 queries | All SQLite queries use parameterized bindings (`?` placeholders); zero string interpolation in SQL with user data | Active |
 | Query length bomb (DoS) | `_MAX_QUERY_LEN = 8192` cap in `_recall_impl()` and `intent_classify()` | Active (v3.2.0+) |
 | Arbitrary code execution via LLM extraction | Extraction output treated as plain text; never evaluated as code | Active |

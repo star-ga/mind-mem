@@ -100,6 +100,13 @@ All notable changes to MIND-Mem are documented in this file.
   (`tests/test_reject_after_a_killed_apply.py`).
   When the text of the proposal is still active, for example because the journal is gone or damaged, the
   rejection is refused and names the record. `mm review` prints what the undo kept.
+- An undo journal is checked before anything settles it: it must name this workspace, its proposal file and each of its
+  files must lie inside of it, and its snapshot id must be the plain name of a folder. Before, a server start followed a
+  journal that named another workspace and wrote there. A journal that fails changes nothing and stays: `mm wal-status`
+  gives the reason under `refused`. The same is so for a per-op entry of 5.0.3 that names a copy or an entry elsewhere.
+  **Action:** a workspace folder that was moved or copied while an apply was unfinished keeps such a journal. Look at its
+  records and close it with `mm wal-resolve <workspace> <journal> --keep-live`
+  (`tests/test_a_journal_from_disk_is_checked.py`).
 - `mind-mem-verify` compares the text of each Markdown record with the digest that its last admitted write
   recorded (`landed_text`, exit code 12), and each `APPLIED_STATE.json` with the one that its apply sealed. Before,
   a decision that was changed in the file after its approval still gave OK. **Action:** an edit by hand in a corpus

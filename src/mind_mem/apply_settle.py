@@ -22,6 +22,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import undo_journal
+from .journal_check import why_refused
 from .mind_filelock import FileLock, LockTimeout
 from .observability import get_logger
 from .path_redact import public_cause
@@ -40,11 +41,12 @@ class Settled:
 
 
 def _still_pending(ws: str, proposal_id: str) -> str:
-    """The snapshot id of a journal of *proposal_id* that no settle could close, or an empty text."""
+    """The journal of *proposal_id* that no settle could close, by its snapshot or with why it is refused, or an empty text."""
     for path in undo_journal.pending(ws):
         journal = undo_journal.load(path)
         if journal is not None and proposal_id and journal.header.get("proposal_id") == proposal_id:
-            return journal.snap_id
+            refused = why_refused(ws, journal)
+            return f"journal {os.path.basename(path)}: {refused}" if refused else f"snapshot {journal.snap_id}"
     return ""
 
 
@@ -70,7 +72,7 @@ def settle_before_apply(ws: str, proposal_id: str) -> str | None:
     if settled.count:
         print(f"\n  WAL: Replayed {settled.count} pending entry(ies) from prior crash")
     if settled.pending:
-        return f"An earlier apply of {proposal_id} (snapshot {settled.pending}) is not settled; {WAL_HINT}"
+        return f"An earlier apply of {proposal_id} ({settled.pending}) is not settled; {WAL_HINT}"
     return None
 
 
@@ -146,7 +148,7 @@ def _reject_locked(ws: str, proposal_id: str, reason: str) -> Rejection:
     settled = _settle(ws, proposal_id)
     if settled.pending:
         return Rejection(
-            error=f"rejection refused: an earlier apply of this proposal (snapshot {settled.pending}) is not settled, so its text can"
+            error=f"rejection refused: an earlier apply of this proposal ({settled.pending}) is not settled, so its text can"
             f" still be active; {WAL_HINT}. The proposal is unchanged.",
             settled=settled.notes,
         )
