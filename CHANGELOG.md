@@ -4,6 +4,9 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## Unreleased
 
+- Release preflight accepts a public card for an earlier package when only the package fields and scope date differ
+  (`test_previous_package_card_passes_preflight`, `test_package_lag_does_not_mask_card_drift`, `test_identical_stale_package_cards_fail_preflight`).
+
 - Recall and vector search now share one list of valid settings. Both warn only about unknown keys
   (`test_all_recall_reads_are_known`, `test_recall_warnings_only_name_unknown_keys`).
 

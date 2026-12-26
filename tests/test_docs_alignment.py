@@ -998,6 +998,46 @@ class TestPublishedModelCard:
         self._stub_fetch(monkeypatch, self.CARD.replace("84 MCP tools", "83 MCP tools"), tmp_path)
         assert cda.check_live_hf_card(make_authorities()) == []
 
+    RELEASE = (
+        "> **Runtime and checkpoint scope (2026-12-26).**\n"
+        "> Published package **mind-mem 5.0.10** exposes **102 registered MCP tools**.\n"
+        "> Trained at revision `v4.1.1` on 2026-01-01.\n"
+        "> Package: https://pypi.org/project/mind-mem/5.0.10/\n"
+        "> Source: `abcdef`.\n"
+    )
+
+    @pytest.mark.parametrize("date", ["2026-12-25", "2026-12-26"])
+    def test_previous_package_card_passes_preflight(self, monkeypatch, tmp_path, date):
+        live = self.RELEASE.replace("5.0.10", "5.0.6").replace("2026-12-26", date)
+        self._stub_fetch(monkeypatch, live, tmp_path, canonical_text=self.RELEASE)
+        assert cda.check_live_hf_card(make_authorities(version="5.0.10")) == []
+
+    @pytest.mark.parametrize(
+        ("before", "after"),
+        [
+            ("5.0.6", "5.0.11"),
+            ("5.0.6", "5.0.10"),
+            ("5.0.6", "5.0.6rc1"),
+            ("/5.0.6/", "/5.0.5/"),
+            ("2026-12-25", "2026-02-30"),
+            ("2026-01-01", "2026-01-02"),
+            ("v4.1.1", "v4.1.2"),
+            ("102", "101"),
+            ("abcdef", "abcde0"),
+            ("exposes", "offers"),
+        ],
+    )
+    def test_package_lag_does_not_mask_card_drift(self, monkeypatch, tmp_path, before, after):
+        previous = self.RELEASE.replace("5.0.10", "5.0.6").replace("2026-12-26", "2026-12-25")
+        self._stub_fetch(monkeypatch, previous.replace(before, after), tmp_path, canonical_text=self.RELEASE)
+        with pytest.raises(cda.AuthorityError, match="differs from the canonical"):
+            cda.check_live_hf_card(make_authorities(version="5.0.10"))
+
+    def test_identical_stale_package_cards_fail_preflight(self, monkeypatch, tmp_path):
+        self._stub_fetch(monkeypatch, self.RELEASE, tmp_path)
+        with pytest.raises(cda.AuthorityError, match="release version"):
+            cda.check_live_hf_card(make_authorities(version="5.0.11"))
+
     def test_matching_counts_but_card_prose_drift_is_rejected(self, monkeypatch, tmp_path):
         canonical = self.CARD.replace("84 MCP tools", "83 MCP tools")
         live = canonical.replace("following v4 surfaces", "available v4 surfaces")
