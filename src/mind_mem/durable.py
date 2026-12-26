@@ -10,7 +10,7 @@ from __future__ import annotations
 import errno
 import os
 
-__all__ = ["flush_folder", "flush_move", "make_folders"]
+__all__ = ["flush_file", "flush_folder", "flush_move", "make_folders"]
 
 #: What a file system answers that has no flush for a folder. Each other error is a failure of the disk.
 _NO_FLUSH = {errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EBADF, errno.ENOSYS}
@@ -33,6 +33,15 @@ def flush_folder(folder: str, *, strict: bool = False) -> None:
     except OSError as exc:
         if strict and exc.errno not in _NO_FLUSH:
             raise
+
+
+def flush_file(path: str) -> None:
+    """Flush the bytes of the file *path*, which another call wrote."""
+    handle = os.open(path, os.O_RDWR | getattr(os, "O_BINARY", 0))
+    try:
+        os.fsync(handle)
+    finally:
+        os.close(handle)
 
 
 def make_folders(path: str, mode: int = 0o777) -> None:

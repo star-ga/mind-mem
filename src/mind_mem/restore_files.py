@@ -19,6 +19,7 @@ from contextlib import ExitStack, contextmanager, suppress
 from . import sealed_mark
 from .apply_state import ROLLBACK_LOCK_WAIT
 from .archive_members import Members
+from .durable import flush_folder, make_folders
 from .file_share import open_bytes, replace_file
 from .key_guard import FILE_WAIT, KeysBusy, exclusive
 from .lock_owner import named
@@ -95,7 +96,7 @@ def is_the_same(tar: tarfile.TarFile, member: tarfile.TarInfo, path: str) -> boo
 def write_file(tar: tarfile.TarFile, member: tarfile.TarInfo, plan: RestorePlan) -> None:
     """Write the file *member* to its place in the workspace of *plan*, whole or not at all."""
     dest = os.path.realpath(os.path.join(plan.workspace, member.name))
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    make_folders(os.path.dirname(dest))
     source = tar.extractfile(member)
     if source is None:
         return
@@ -103,6 +104,8 @@ def write_file(tar: tarfile.TarFile, member: tarfile.TarInfo, plan: RestorePlan)
     try:
         with source, open(fresh, "xb") as handle:
             shutil.copyfileobj(source, handle)
+            handle.flush()
+            os.fsync(handle.fileno())  # else a power loss after the rename can leave an empty file
         with FileLock(dest, timeout=FILE_WAIT):
             if os.path.lexists(dest):
                 with suppress(OSError):
@@ -111,6 +114,7 @@ def write_file(tar: tarfile.TarFile, member: tarfile.TarInfo, plan: RestorePlan)
                 if plan.is_kept(rel):
                     plan.move_aside(rel)
             replace_file(fresh, dest)
+            flush_folder(os.path.dirname(dest))
     except BaseException:
         with suppress(OSError):
             os.unlink(fresh)
