@@ -1930,7 +1930,7 @@ def find_similar(block_id: str, limit: int = 5, kind: str = "") -> str:
         if kind_payload is not None:
             return json.dumps(kind_payload, indent=2)
     try:
-        from mind_mem.block_metadata import BlockMetadataManager, block_meta_db_path
+        from mind_mem.block_metadata import MAX_CONNECTIONS, BlockMetadataManager, block_meta_db_path
 
         # The canonical store -- same file the recall writer records
         # co-occurrence into. This used to read ``memory/block_meta.db``,
@@ -1952,7 +1952,7 @@ def find_similar(block_id: str, limit: int = 5, kind: str = "") -> str:
             item
             for item in mgr.get_co_occurring_blocks(block_id, limit=MAX_CONNECTIONS)
             if isinstance(item, str) and (servable is None or item in servable)
-        ]
+        ][:limit]
         metrics.inc("mcp_find_similar_queries")
         return json.dumps(
             {

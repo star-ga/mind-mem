@@ -1536,7 +1536,7 @@ def memory_evolution(block_id: str, action: str = "get") -> str:
         return denied
 
     try:
-        from mind_mem.block_metadata import BlockMetadataManager, block_meta_db_path
+        from mind_mem.block_metadata import MAX_CONNECTIONS, BlockMetadataManager, block_meta_db_path
 
         # The canonical store. This tool used to read ``memory/block_meta.db``,
         # a third location no writer in the tree ever touches, so it reported
@@ -1571,7 +1571,7 @@ def memory_evolution(block_id: str, action: str = "get") -> str:
             )
         else:
             importance = mgr.get_importance_boost(block_id)
-            co_blocks = scope.keep(mgr.get_co_occurring_blocks(block_id))
+            co_blocks = scope.keep(mgr.get_co_occurring_blocks(block_id, limit=MAX_CONNECTIONS))[:5]
             metrics.inc("mcp_evolution_reads")
             payload: dict[str, Any] = {
                 "_schema_version": MCP_SCHEMA_VERSION,

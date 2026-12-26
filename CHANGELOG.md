@@ -130,6 +130,8 @@ All notable changes to MIND-Mem are documented in this file.
   (`tests/test_anticipation_cache_limit.py`).
 - The cap of 50 co-occurrence partners kept an arbitrary set. It keeps the partners seen last, newest
   first (`tests/test_cooccurrence_partner_order.py`).
+- `find_similar` and `memory_evolution` cut the co-occurrence partners before they left out the ones
+  that the caller cannot be given (`tests/test_find_similar_filters_before_limit.py`).
 
 ## [5.0.6] - 2026-12-25
 
