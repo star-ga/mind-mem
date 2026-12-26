@@ -89,8 +89,12 @@ All notable changes to MIND-Mem are documented in this file.
 - A contradiction check that cannot run refuses the apply and names the cause. **Action:** `contradiction` in
   `mind-mem.json` must be an object, and only `"block_on_detect": false` switches the block off;
   `null`, `0` or another type does not.
+- A restore refuses an archive in which a link stands for a corpus file, and a file that the restore leaves out no
+  longer stops the rest (`tests/test_checks_read_what_an_op_writes.py`).
 - The checks of a proposal read the text that each op writes. A harmless `new_block` beside the `patch` of an
-  `append_block` or `insert_after_block` op hid the text from the contradiction check
+  `append_block` or `insert_after_block` op hid the text from the contradiction check. Each new record and each new
+  value of a changed field is compared on its own, so a long record beside it or a `Statement` line of the proposal
+  hides nothing. `mm review --show` prints every other field of the proposal
   (`tests/test_checks_read_what_an_op_writes.py`).
 - An apply that was killed is undone before the next step reads its proposal: at the next approval, before a
   rejection, and when a server starts (`mind-mem-mcp`, `mm serve`, `mm http-serve`). Before, a second approval
@@ -99,7 +103,8 @@ All notable changes to MIND-Mem are documented in this file.
   `"status": "unchanged"` with the reason, and `settled` names what it undid or kept
   (`tests/test_reject_after_a_killed_apply.py`).
   When the text of the proposal is still active, for example because the journal is gone or damaged, the
-  rejection is refused and names the record. `mm review` prints what the undo kept.
+  rejection is refused and names the record. That is also so for a field, a status, a list item or a range that the
+  apply changed. `mm review` prints what the undo kept.
 - `mind-mem-verify` compares the text of each Markdown record with the digest that its last admitted write
   recorded (`landed_text`, exit code 12), and each `APPLIED_STATE.json` with the one that its apply sealed. Before,
   a decision that was changed in the file after its approval still gave OK. **Action:** an edit by hand in a corpus
@@ -125,9 +130,11 @@ All notable changes to MIND-Mem are documented in this file.
   snapshot never finished. A row that did not change keeps its embedding and its times. The
   rewind waits for a running apply or write, and its audit entry names the rows. A sharded
   store asks each shard before it rewinds the first one. **Action for a deployment that keeps
-  its own whole-store snapshots:** a snapshot that 5.0.6 or an older release took has no scope.
-  The refusal says how many rows a rewind would remove, and names the one statement that marks
-  the snapshot (`tests/test_snapshot_names_its_scope.py`, `docs/storage-backends.md`).
+  its own snapshots:** one of the whole store that 5.0.6 or an older release took has no scope,
+  and one of some files has no number of rows. The refusal says which rows a rewind would
+  remove, and names the one statement that marks the snapshot. A rewind of some files is refused
+  when a record that names no file was written after the snapshot. A row that gets another text
+  back loses the embedding of the later text (`tests/test_snapshot_names_its_scope.py`, `docs/storage-backends.md`).
 - Markdown: a rewind of a snapshot that never finished is refused, and so is one whose
   `MANIFEST.json` comes from a PostgreSQL store, which has no copy of the records. A snapshot
   of an old release with no manifest puts its files back and removes no other file. Before,

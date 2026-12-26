@@ -74,6 +74,8 @@ class ReviewItem:
     validation_errors: tuple[str, ...] = ()
     digest: str = ""
     hidden: Mapping[str, int] = field(default_factory=dict)
+    #: The fields of the proposal that no other field of this item shows.
+    extra: Mapping[str, Any] = field(default_factory=dict)
 
     @property
     def applicable(self) -> bool:
@@ -113,6 +115,7 @@ class ReviewItem:
             "op_summary": list(self.op_summary),
             "validation_errors": list(self.validation_errors),
             "applicable": self.applicable,
+            "other_fields": dict(self.extra),
         }
 
 
@@ -271,7 +274,14 @@ def _build(block: Mapping[str, Any], source_file: str) -> ReviewItem:
         validation_errors=tuple(validate_proposal(dict(block))),
         digest=proposal_digest(block),
         hidden=places(block),
+        extra=MappingProxyType({name: value for name, value in block.items() if not name.startswith("_") and name not in _SHOWN}),
     )
+
+
+#: The fields of a proposal that the review shows by themselves, or that say who and when.
+_SHOWN = frozenset(
+    "ProposalId Type TargetBlock Risk Status Created Rollback Fingerprint Evidence FilesTouched Sources Ops ProposedBy".split()
+)
 
 
 def _summarise(op: Mapping[str, Any]) -> str:

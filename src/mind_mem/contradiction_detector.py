@@ -122,28 +122,39 @@ def _payload_blocks(proposal: dict) -> list[dict]:
     return blocks
 
 
-def _proposal_claim(proposal: dict) -> str:
-    """The Statement a proposal would commit, or ``""`` when it carries none.
+#: The fields of a record that state something: a new value of one of them is a claim of its own.
+_CLAIM_FIELDS = ("Statement", "Title", "Summary", "Description", "Rationale", "Decision", "Content", "Action", "Details")
+
+
+def _proposal_claims(proposal: dict) -> list[str]:
+    """Each text that the proposal would commit, on its own; empty when it carries none.
 
     A proposal from ``propose_update`` states it directly; a staged proposal
     carries it inside the op patch, beside field labels (``Date:``,
     ``Status:``, ``Sources:``) that are not part of the claim. Reading the
     patch's ``Statement`` is what makes propose time and apply time compare
-    the same text and reach the same verdict.
+    the same text and reach the same verdict. No text stands for another: a
+    long record beside a short one, or a field of the proposal that no op
+    writes, does not hide what lands.
     """
-    direct = proposal.get("Statement")
-    if isinstance(direct, str) and direct.strip():
-        return direct.strip()[:_MAX_TEXT_LENGTH]
-    claims = [b["Statement"].strip() for b in _payload_blocks(proposal) if isinstance(b.get("Statement"), str) and b["Statement"].strip()]
-    return " ".join(claims)[:_MAX_TEXT_LENGTH]
+    said = [proposal.get("Statement"), *(block.get("Statement") for block in _payload_blocks(proposal))]
+    ops = proposal.get("Ops", [])
+    for op in ops if isinstance(ops, list) else []:
+        if isinstance(op, dict) and op.get("op") == "update_field" and op.get("field") in _CLAIM_FIELDS:
+            said.append(op.get("value"))
+        elif isinstance(op, dict) and op.get("op") == "replace_range":
+            said.append(op.get("patch"))
+    claims = [text.strip()[:_MAX_TEXT_LENGTH] for text in said if isinstance(text, str) and text.strip()]
+    return list(dict.fromkeys(claims))
 
 
 def _superseded_targets(proposal: dict) -> frozenset[str]:
-    """Block ids this proposal retires: a conflict with them is the one it resolves."""
+    """Block ids whose text this proposal retires or replaces: a conflict with them is the one it resolves."""
     ops = proposal.get("Ops", [])
     if not isinstance(ops, list):
         return frozenset()
-    return frozenset(str(op["target"]) for op in ops if isinstance(op, dict) and op.get("op") == "supersede_decision" and op.get("target"))
+    replacing = ("supersede_decision", "update_field", "replace_range")
+    return frozenset(str(op["target"]) for op in ops if isinstance(op, dict) and op.get("op") in replacing and op.get("target"))
 
 
 def _resolve_supersede(entry: dict, resolved: frozenset[str]) -> dict:
@@ -478,23 +489,53 @@ def detect_contradictions(
         }]
     """
     ws = os.path.abspath(workspace)
-    # Compare the claim when the proposal carries one, wherever it carries it.
-    claim = _proposal_claim(proposal)
-    proposal_text = claim or _extract_proposal_text(proposal)
-    proposal_claim = claim or _statement(proposal, proposal_text)
+    # Compare each claim when the proposal carries one, wherever it carries it.
+    whole = _extract_proposal_text(proposal)
+    texts = [(claim, claim) for claim in _proposal_claims(proposal)] or [(whole, _statement(proposal, whole))]
     resolved = _superseded_targets(proposal)
 
-    if not proposal_text.strip():
+    if not any(text.strip() for text, _claim in texts):
         _log.info("empty_proposal_text", proposal_id=proposal.get("ProposalId"))
         return []
 
-    # Try BM25 recall first for better ranking
-    bm25_results = []
-    if use_bm25:
-        bm25_results = _bm25_recall(ws, proposal_text, top_k * 3)
-
-    # Load committed blocks for direct comparison
     committed_blocks = _load_committed_blocks(ws)
+    worst: dict[str, dict] = {}
+    checked: set[str] = set()
+    for text, claim in texts:
+        ranked = _bm25_recall(ws, text, top_k * 3) if use_bm25 else []
+        found, seen = _conflicts_of(ws, text, claim, ranked[: top_k * 2], committed_blocks, threshold)
+        checked |= seen
+        for entry in (_resolve_supersede(c, resolved) for c in found):
+            known = worst.get(str(entry["block_id"]))
+            if known is None or _weight(entry) > _weight(known):
+                worst[str(entry["block_id"])] = entry
+
+    # A contradiction is never cut away by a more similar entry that is none.
+    conflicts = sorted(worst.values(), key=_weight, reverse=True)[:top_k]
+    conflicts.sort(key=lambda c: c["similarity"], reverse=True)
+
+    metrics.inc("contradiction_checks")
+    metrics.inc("contradictions_found", sum(1 for c in conflicts if c["conflict_type"] == "contradiction"))
+
+    _log.info(
+        "contradiction_check",
+        proposal_id=proposal.get("ProposalId", "?"),
+        candidates_checked=len(checked),
+        conflicts_found=len(conflicts),
+        contradictions=sum(1 for c in conflicts if c["conflict_type"] == "contradiction"),
+    )
+
+    return conflicts
+
+
+def _weight(entry: dict) -> tuple[bool, float]:
+    return entry["conflict_type"] == "contradiction", entry["similarity"]
+
+
+def _conflicts_of(
+    ws: str, proposal_text: str, proposal_claim: str, bm25_results: list[dict], committed_blocks: list[dict], threshold: float
+) -> tuple[list[dict], set[str]]:
+    """The conflicts of one text of a proposal with the committed blocks, and the ids it was compared with."""
     corpus_status = {b.get("_id", ""): b.get("Status", "") for b in committed_blocks}
     # A block named in another block's Supersedes field is history even when
     # its own Status was never updated: it is not a live fact to contradict.
@@ -504,11 +545,11 @@ def detect_contradictions(
 
     # Build results: compare proposal against each candidate
     conflicts = []
-    seen_ids = set()
+    seen_ids: set[str] = set()
 
     # If BM25 returned results, use those as candidates (already ranked by relevance)
     if bm25_results:
-        for result in bm25_results[: top_k * 2]:
+        for result in bm25_results:
             block_id = result.get("_id", result.get("id", ""))
             if block_id in seen_ids:
                 continue
@@ -590,24 +631,7 @@ def detect_contradictions(
             }
         )
 
-    conflicts = [_resolve_supersede(c, resolved) for c in conflicts]
-
-    # Sort by similarity (highest first), limit to top_k
-    conflicts.sort(key=lambda c: c["similarity"], reverse=True)
-    conflicts = conflicts[:top_k]
-
-    metrics.inc("contradiction_checks")
-    metrics.inc("contradictions_found", sum(1 for c in conflicts if c["conflict_type"] == "contradiction"))
-
-    _log.info(
-        "contradiction_check",
-        proposal_id=proposal.get("ProposalId", "?"),
-        candidates_checked=len(seen_ids),
-        conflicts_found=len(conflicts),
-        contradictions=sum(1 for c in conflicts if c["conflict_type"] == "contradiction"),
-    )
-
-    return conflicts
+    return conflicts, seen_ids
 
 
 def _bm25_recall(workspace: str, query: str, limit: int) -> list[dict]:

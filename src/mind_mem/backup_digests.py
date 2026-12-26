@@ -82,8 +82,10 @@ def check_digests(tar: tarfile.TarFile, members: Members, closed: Collection[str
     written = [info for info in members.write if info.isfile() and info.name not in closed]
     wrong = {info.name for info in written if files.get(info.name) != _sha256(tar, info)}
     there = {info.name for info in members.write}
-    there |= {normal_name(name) or name for name in members.blocked}  # in the archive, and the restore reports it
-    wrong |= {name for name in files if name.endswith(".md") and name not in there and name.split("/")[0] in BACKUP_DIRS}
+    corpus = {name for name in files if name.endswith(".md") and name.split("/")[0] in BACKUP_DIRS}
+    # A file that the restore reports and does not write counts as there, with the text that the backup wrote.
+    there |= {info.name for info in members.not_written if info.name in corpus and files[info.name] == _sha256(tar, info)}
+    wrong |= corpus - there
     if wrong:
         names = sorted(wrong)
         named = ", ".join(names[:_MAX_NAMED]) + (f" and {len(names) - _MAX_NAMED} more" if len(names) > _MAX_NAMED else "")

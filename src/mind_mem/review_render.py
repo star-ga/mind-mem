@@ -83,6 +83,9 @@ def render_detail(item: ReviewItem, preview: PreviewResult, panel: EvidencePanel
     lines.append("Evidence:")
     lines.extend(f"  - {_line(entry)}" for entry in item.evidence or ("(none)",))
     lines.append(f"Rollback: {_line(item.rollback) or '(none)'}")
+    if item.extra:
+        lines.append("Other fields of the proposal:")
+        lines.extend(_op_fields(item.extra))
     lines.append(f"Digest: {_line(item.digest)}   (approve this text only: --approve {_line(item.proposal_id)}@{_line(item.digest)})")
     if is_legacy(item.fingerprint):
         lines.append(f"  note: {LEGACY_NOTE}")

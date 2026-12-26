@@ -148,19 +148,22 @@ an unchanged row as it is. It is refused, and changes nothing, when:
 
 - the snapshot never finished, or it does not hold the number of rows that it
   was taken with;
-- the manifest names no scope. That is the case for each snapshot of 5.0.6 or
-  an older release: one of the whole store and one of a few files (each apply
-  of 5.0.3 took such a one) look the same. The error counts and names the rows
-  that a rewind of the whole store would remove. If you know that the snapshot
-  covers the whole store, mark it with the `UPDATE` statement of the error, and
-  restore again;
+- the manifest names no scope. That is the case for a snapshot of the whole
+  store by 5.0.6 or an older release, and for each snapshot of 5.0.3 and older,
+  also one of a few files: they look the same. 5.0.4 to 5.0.6 wrote the files
+  of a snapshot of some files, but not its number of rows. The error counts and
+  names the rows that a rewind would remove. If you know that the snapshot is
+  complete, mark it with the `UPDATE` statement of the error, and restore again;
 - a saved record is now in a file outside of the scope;
+- the snapshot is of some files, and a record that names no file was written
+  after it: such a record can be the successor of one that would come back;
 - a snapshot of files holds no row. The snapshot of an apply can be like this:
   undo an apply with `rollback_proposal`.
 
 A rewind undoes every later write in its scope, also those of other sessions
 and of other workspaces on the same schema. A row that comes back after it was
-deleted has no embedding and a new `created_at`: run the vector backfill.
+deleted has no embedding and a new `created_at`, and one that gets another text
+back has no embedding: run the vector backfill.
 
 A Markdown snapshot that never finished is refused too. One of an old release
 that has no `MANIFEST.json`, or only a list of files, puts its files back and

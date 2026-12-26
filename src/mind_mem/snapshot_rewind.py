@@ -102,8 +102,29 @@ def checked_plan(conn: Any, schema: str, snap_id: str) -> RewindPlan:
                 f"snapshot {snap_id!r} covers {_named(scope)}, and these records of it are in another place now: {_named(moved)}."
                 f" A rewind would replace their later text; {_UNCHANGED}"
             )
+        _refuse_unplaced(conn, schema, snap_id, scope)
         gone = [bid for bid, path in live.items() if path in scope and bid not in held]
     return RewindPlan(scope, tuple(sorted(held)), tuple(sorted(gone)))
+
+
+def _refuse_unplaced(conn: Any, schema: str, snap_id: str, scope: tuple[str, ...]) -> None:
+    """Refuse when a record that names no file was written after the snapshot: it can replace one that the rewind makes active again."""
+    from .block_store_postgres import _sql
+
+    later = conn.execute(
+        _sql(
+            schema,
+            "SELECT b.id FROM {s}.blocks b JOIN {s}.snapshots s ON s.snap_id = %s"
+            " WHERE b.file_path = '' AND b.updated_at > s.created_at ORDER BY b.id",
+        ),
+        (snap_id,),
+    ).fetchall()
+    if later:
+        raise _refused(
+            f"snapshot {snap_id!r} covers {_named(scope)}, and these records that name no file were written after it:"
+            f" {_named([str(row[0]) for row in later])}. A rewind could leave an old and a new decision active; {_UNCHANGED}."
+            " Undo an apply with rollback_proposal, or correct the records with a new proposal"
+        )
 
 
 def _proven_scope(manifest: Any, schema: str, snap_id: str, saved: list[str], live: dict[str, str]) -> tuple[str, ...] | None:
@@ -113,31 +134,41 @@ def _proven_scope(manifest: Any, schema: str, snap_id: str, saved: list[str], li
     version = manifest.get("version")
     if version != _VERSION or isinstance(version, bool):
         raise _refused(f"snapshot {snap_id!r} has the unknown version {version!r}; {_UNCHANGED}")
-    scope, rows = manifest.get("scope"), manifest.get("rows")
-    files = isinstance(scope, list) and bool(scope) and all(isinstance(path, str) and path for path in scope)
-    if not (files or scope == WHOLE_STORE) or not isinstance(rows, int) or isinstance(rows, bool):
-        raise _refused(_unmarked(schema, snap_id, saved, live))
+    said, rows = manifest.get("scope"), manifest.get("rows")
+    named = tuple(path for path in said if isinstance(path, str) and path) if isinstance(said, list) else ()
+    files = named if isinstance(said, list) and len(named) == len(said) else ()
+    if not (files or said == WHOLE_STORE) or not isinstance(rows, int) or isinstance(rows, bool):
+        raise _refused(_unmarked(schema, snap_id, saved, live, files))
     if rows != len(saved):
         raise _refused(f"snapshot {snap_id!r} was taken with {rows} rows and holds {len(saved)} now, so it is not complete; {_UNCHANGED}")
     if not files:
         return None
     if not saved:
         raise _refused(
-            f"snapshot {snap_id!r} of {_named(scope)} holds no row, so there is nothing to put back; {_UNCHANGED}. The snapshot of an"
+            f"snapshot {snap_id!r} of {_named(files)} holds no row, so there is nothing to put back; {_UNCHANGED}. The snapshot of an"
             " apply is like this when its records name no file: undo an apply with rollback_proposal"
         )
-    return tuple(scope)
+    return files
 
 
-def _unmarked(schema: str, snap_id: str, saved: list[str], live: dict[str, str]) -> str:
-    """The refusal for a snapshot of an older release: it counts what a whole-store rewind would remove."""
-    text = f"snapshot {snap_id!r} does not say what it covers; {_UNCHANGED}"
+def _unmarked(schema: str, snap_id: str, saved: list[str], live: dict[str, str], files: tuple[str, ...]) -> str:
+    """The refusal for a snapshot of an older release: it counts what a rewind of its scope would remove.
+
+    5.0.4 to 5.0.6 wrote the scope of a snapshot of some *files* and no number of rows: the step adds that number only.
+    """
+    text = f"snapshot {snap_id!r} does not say {'how many rows it was taken with' if files else 'what it covers'}; {_UNCHANGED}"
     if not saved:
         return f"{text}. It holds no row, so it cannot be put back"
-    gone = sorted(set(live) - set(saved))
+    gone = sorted(bid for bid in set(live) - set(saved) if not files or live[bid] in files)
     # snap_id is a checked path component, but a quote is legal in one: doubled, as SQL wants it
-    mark = f"""UPDATE "{schema}".snapshots SET manifest = manifest || '{{"scope":"*","rows":{len(saved)}}}'"""
-    mark += f""" WHERE snap_id = '{snap_id.replace("'", "''")}'"""
+    fields = f'{{"rows":{len(saved)}}}' if files else f'{{"scope":"*","rows":{len(saved)}}}'
+    mark = f"""UPDATE "{schema}".snapshots SET manifest = manifest || '{fields}' WHERE snap_id = '{snap_id.replace("'", "''")}'"""
+    if files:
+        lost = f"would REMOVE {len(gone)} later rows of these files: {_named(gone)}" if gone else "would remove no row"
+        return (
+            f"{text}. It holds {len(saved)} rows of {_named(files)}, and a rewind of these files {lost}. Only if you know that it is"
+            f" complete, mark it with `{mark}` and run the rewind again"
+        )
     lost = f"would REMOVE {len(gone)} of them that it does not hold: {_named(gone)}" if gone else "would remove none of them"
     return (
         f"{text}. It holds {len(saved)} rows and the store has {len(live)}: a rewind of the whole store {lost}. A snapshot of a few"
@@ -182,6 +213,12 @@ def restore_rows_in_tx(conn: Any, schema: str, snap_id: str) -> None:
     plan = checked_plan(conn, schema, snap_id)
     if plan.withdrawn:
         conn.execute(_sql(schema, "DELETE FROM {s}.blocks WHERE id = ANY(%s)"), (list(plan.withdrawn),))
+    has_vectors = conn.execute(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = %s AND table_name = 'blocks' AND column_name = 'embedding'",
+        (schema,),
+    ).fetchone()
+    # An embedding belongs to the text it was made from: with another text it would find the row for the wrong words.
+    keep = ", embedding = CASE WHEN b.content = EXCLUDED.content THEN b.embedding ELSE NULL END" if has_vectors else ""
     upsert = _sql(
         schema,
         "INSERT INTO {s}.blocks AS b (id, file_path, content, metadata, active)"
@@ -191,7 +228,8 @@ def restore_rows_in_tx(conn: Any, schema: str, snap_id: str) -> None:
         " FROM {s}.snapshot_blocks sb WHERE sb.snap_id = %s"
         " ON CONFLICT (id) DO UPDATE SET file_path = EXCLUDED.file_path, content = EXCLUDED.content,"
         "     metadata = EXCLUDED.metadata, active = EXCLUDED.active, updated_at = NOW()"
-        " WHERE (b.file_path, b.content, b.metadata, b.active)"
+        + keep
+        + " WHERE (b.file_path, b.content, b.metadata, b.active)"
         "     IS DISTINCT FROM (EXCLUDED.file_path, EXCLUDED.content, EXCLUDED.metadata, EXCLUDED.active)",
         expr=_active_from_status_sql(table="sb"),
     )

@@ -198,17 +198,96 @@ def test_an_unreadable_journal_refuses_the_rejection(ws: str) -> None:
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
-def test_the_command_line_names_what_the_undo_kept(ws: str, capsys: pytest.CaptureFixture[str]) -> None:
-    from write_class.harness import door
-
+def test_the_command_line_names_what_stays(ws: str, capsys: pytest.CaptureFixture[str]) -> None:
     from mind_mem.mm_cli import main
 
-    pid, new_id = _killed_apply(ws, "between_ops")
-    assert door((ws, "cas", new_id, "later-write"))["ack"]
+    pid, new_id = _stage(ws, OLD, "alpha")
+    with open(os.path.join(ws, "decisions", "DECISIONS.md"), "a", encoding="utf-8") as handle:
+        handle.write(f"\n[{new_id}]\nDate: 2026-12-26\nStatus: active\nStatement: a record of another session\n")
     capsys.readouterr()
     main(["review", "--reject", pid, "--reason", REASON])
-    said = capsys.readouterr()
-    assert new_id in said.out + said.err, said
+    said = capsys.readouterr().out
+    assert _proposal_status(ws, pid) == "rejected" and f"{new_id} stays active" in said, said
+
+
+VALUE = "the text of a changed field"
+
+
+def _staged_change(ws: str) -> str:
+    """Stage a change of the Statement of :data:`OLD` in place; returns the proposal id."""
+    pid, _new_id = _stage(ws, OLD, "alpha")
+    path = find_proposal(ws, pid)[1]
+    assert path
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    head, _ops, tail = text.partition("Ops:\n")
+    rest = tail[tail.index("\nRollback:") :]
+    op = f"- op: update_field\n  file: decisions/DECISIONS.md\n  target: {OLD}\n  field: Statement\n  value: {VALUE}\n"
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(head + "Ops:\n" + op + rest.lstrip("\n"))
+    return pid
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_changed_field_that_stays_is_never_called_rejected(ws: str) -> None:
+    from mind_mem.live_changes import applied_and_not_undone, landed_changes
+
+    pid = _staged_change(ws)
+    proposal = find_proposal(ws, pid)[0] or {}
+    store = get_block_store(ws)
+    assert proposal["Ops"][0]["op"] == "update_field" and landed_changes(ws, store, proposal) == []
+    child = subprocess.run(
+        [sys.executable, CHILD, ws, "between_ops", pid, "apply"], env=_env(), capture_output=True, encoding="utf-8", timeout=120
+    )
+    assert child.returncode == 17, child.stderr[-2000:]
+    import shutil
+
+    shutil.rmtree(os.path.join(ws, ".mind-mem-wal"))
+    assert landed_changes(ws, store, proposal) == [f"{OLD} (Statement)"] and applied_and_not_undone(ws, pid)
+    reply = _reject(pid)
+    assert reply.get("status") == "unchanged" and OLD in reply["error"] and "new proposal" in reply["error"], reply
+    assert _proposal_status(ws, pid) == "staged"
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_value_that_was_there_before_does_not_lock_the_proposal(ws: str) -> None:
+    pid = _staged_change(ws)  # staged only: no apply of it ran
+    path = os.path.join(ws, "decisions", "DECISIONS.md")
+    with open(path, encoding="utf-8") as handle:
+        lines = handle.read().split("\n")
+    at = lines.index(f"[{OLD}]")
+    statement = next(i for i in range(at, len(lines)) if lines[i].startswith("Statement:"))
+    lines[statement] = f"Statement: {VALUE}"
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write("\n".join(lines))
+    reply = _reject(pid)
+    assert reply.get("status") == "rejected" and "no apply of it is on record" in str(reply.get("settled")), reply
+
+
+@pytest.mark.parametrize(
+    ("op", "there"),
+    [
+        ({"op": "set_status", "status": "Superseded"}, True),
+        ({"op": "set_status", "status": "active"}, False),
+        ({"op": "append_list_item", "list": "Tags", "item": '"two"'}, True),
+        ({"op": "append_list_item", "list": "Tags", "item": "three"}, False),
+        ({"op": "update_field", "field": "Missing", "value": "None"}, False),
+        ({"op": "replace_range", "file": "decisions/D.md", "patch": "Rationale: new\n  words"}, True),
+        ({"op": "replace_range", "file": "decisions/D.md", "patch": "Rationale: other"}, False),
+        ({"op": "replace_range", "file": "../outside.md", "patch": "Rationale: other"}, True),
+    ],
+)
+def test_each_change_in_place_is_compared_with_the_record(tmp_path: Any, op: dict[str, Any], there: bool) -> None:
+    from mind_mem.live_changes import landed_changes
+
+    (tmp_path / "decisions").mkdir()
+    (tmp_path / "decisions" / "D.md").write_text("[D-1]\nStatus: superseded\nRationale: new words\n", encoding="utf-8")
+
+    class Store:
+        def get_by_id(self, _bid: str) -> dict[str, Any]:
+            return {"_id": "D-1", "Status": "superseded", "Tags": ["one", "two"]}
+
+    assert bool(landed_changes(str(tmp_path), Store(), {"Ops": [{**op, "target": "D-1"}]})) is there
 
 
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)

@@ -62,6 +62,8 @@ class Members:
     ledger_archive: int = 0
     #: The list of the digests of the archive (:mod:`mind_mem.backup_digests`); ``None`` when an older release wrote it.
     digest_list: tarfile.TarInfo | None = None
+    #: The files of the archive that a restore does not write (blocked or left out), under their normal name.
+    not_written: list[tarfile.TarInfo] = field(default_factory=list)
 
 
 def normal_name(name: str) -> str | None:
@@ -179,6 +181,8 @@ def read_members(tar: tarfile.TarFile, ws: str | None) -> Members:
         member.name = name or info.name
         if name is None or not (info.isfile() or info.isdir()) or (key is None and ws is not None and not is_safe_tar_member(member, ws)):
             out.blocked.append(info.name)
+            if name is not None and info.isfile():
+                out.not_written.append(member)
             continue
         _once(seen, info.name, fold(name) if one_case else name, info.isfile())
         if info.isdir() and os.path.basename(name) == KEYS_DIR:
@@ -186,6 +190,8 @@ def read_members(tar: tarfile.TarFile, ws: str | None) -> Members:
         if key is None and (left := _kept_out(name, ws, info.isfile())) is not None:
             if left not in out.left_out:
                 out.left_out.append(left)
+            if info.isfile():
+                out.not_written.append(member)
             continue
         if not _in_a_backup(name, one_case):
             out.blocked.append(info.name)

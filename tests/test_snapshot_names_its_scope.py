@@ -39,6 +39,7 @@ _NOT_PROVEN: list[tuple[Any, str]] = [
     ({**_V2, "scope": [_FILE, 7], "rows": 1}, "does not say what it covers"),
     ({**_V2, "scope": True, "rows": 1}, "does not say what it covers"),
     ({**_V2, "scope": "*"}, "does not say what it covers"),
+    ({**_V2, "scope": [_FILE]}, "does not say how many rows"),
     ({**_V2, "scope": "*", "rows": True}, "does not say what it covers"),
     ({**_V2, "scope": "*", "rows": 4}, "taken with 4 rows and holds 1"),
     ({**_V2, "scope": "*", "rows": 1, "version": 99}, "unknown version 99"),
@@ -67,6 +68,8 @@ def test_a_statement_is_offered_only_with_what_it_would_remove() -> None:
     assert "UPDATE" not in said({}, []) and "UPDATE" not in said(_V2, [])
     text = said(_V2, ["D-1"])
     assert "UPDATE" in text and "would REMOVE 1 of them that it does not hold: D-2" in text
+    text = said({**_V2, "scope": [_FILE]}, ["D-1"])  # the form of 5.0.4 to 5.0.6 for a few files
+    assert '{"rows":1}' in text and '"scope"' not in text and "would remove no row" in text
 
 
 @pytest.fixture
@@ -231,6 +234,52 @@ def test_the_step_that_the_refusal_names_makes_an_older_whole_store_snapshot_usa
     with restoring(str(tmp_path)):
         store.restore(snap_id="nightly")
     assert _ids(store) == before
+
+
+def test_the_step_for_an_older_snapshot_of_one_file_keeps_the_rows_of_the_other_files(store: Any, tmp_path: Any) -> None:
+    before = _ids(store)
+    manifest = store.snapshot(snap_id="one", files_touched=[_FILE])
+    _set_manifest(store, "one", {k: v for k, v in manifest.items() if k != "rows"})
+    _sql(store, "INSERT INTO {s}.blocks (id, file_path, content) VALUES ('D-20261226-008', %s, 'later')", (_FILE,))
+    refusal = _rewind(store, tmp_path, "one")
+    assert "would REMOVE 1 later rows of these files: D-20261226-008" in refusal
+    _sql(store, refusal.split("`")[1])
+    assert _rewind(store, tmp_path, "one") == "" and _ids(store) == before
+
+
+def test_a_later_record_with_no_file_refuses_a_rewind_of_some_files(store: Any, tmp_path: Any) -> None:
+    """The successor of a supersede names no file: put back beside it, the old decision would be active too."""
+    store.snapshot(snap_id="one", files_touched=[_FILE])
+    _sql(store, "INSERT INTO {s}.blocks (id, file_path, content) VALUES ('D-20261226-009', '', 'the successor')")
+    before = _ids(store)
+    refusal = _rewind(store, tmp_path, "one")
+    assert "D-20261226-009" in refusal and "rollback_proposal" in refusal and _ids(store) == before
+
+
+def test_a_row_with_another_text_loses_the_embedding_of_that_text(store: Any, tmp_path: Any) -> None:
+    if not _sql(store, "SELECT 1 FROM information_schema.columns WHERE table_schema = '{s}' AND column_name = 'embedding'"):
+        pytest.skip("this server has no vector type")
+    store.snapshot(snap_id="whole")
+    vector = "[" + ",".join(["0.5"] * store._embedding_dim) + "]"
+    _sql(store, "UPDATE {s}.blocks SET embedding = %s", (vector,))
+    _sql(store, "UPDATE {s}.blocks SET content = 'later' WHERE id = 'D-20261226-002'")
+    assert _rewind(store, tmp_path, "whole") == ""
+    empty = _sql(store, "SELECT id FROM {s}.blocks WHERE embedding IS NULL")
+    assert empty == [("D-20261226-002",)]
+
+
+def test_the_retry_of_an_undo_does_not_name_the_rewind_on_postgres(store: Any, tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import apply_undo
+
+    snap_dir = tmp_path / "intelligence" / "applied" / "20261226-030303"
+    snap_dir.mkdir(parents=True)
+    said = {}
+    for name, target in (("postgres", store), ("files", None)):
+        monkeypatch.setattr(apply_undo, "_target", lambda _ws, target=target: target)
+        with pytest.raises(apply_undo.RestoreRefused) as refused:
+            apply_undo._restore_snapshot_locked(str(tmp_path), str(snap_dir))
+        said[name] = str(refused.value)
+    assert "rewind" not in said["postgres"] and "new proposal" in said["postgres"] and "rewind_snapshot" in said["files"]
 
 
 def test_a_new_whole_store_snapshot_is_marked_and_restores(store: Any, tmp_path: Any) -> None:
