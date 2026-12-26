@@ -91,6 +91,9 @@ All notable changes to MIND-Mem are documented in this file.
   then. Before, two approvals that started together both passed the pause and the contradiction check, and
   two decisions that contradict each other became active
   (`tests/test_gate_checks_run_under_the_lock.py`).
+  The contradiction check, the long one, runs before the lock on a Markdown workspace. Under the lock its verdict
+  counts only when the proposal, the settings and every corpus file are byte for byte the same; else it runs again
+  (`tests/test_the_long_check_runs_before_the_lock.py`).
 - A contradiction check that cannot run refuses the apply and names the cause. **Action:** `contradiction` in
   `mind-mem.json` must be an object, and only `"block_on_detect": false` switches the block off;
   `null`, `0` or another type does not.

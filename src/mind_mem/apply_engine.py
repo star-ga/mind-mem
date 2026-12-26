@@ -25,7 +25,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Final, Optional
 
-from . import proposal_fingerprint
+from . import contradiction_verdict, proposal_fingerprint
 from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
 from .apply_gates import gate_refusal
@@ -1875,7 +1875,13 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
         print("\nDry run complete. No changes made.")
         return True, "Dry run OK"
 
-    # Acquire workspace-wide lock to prevent concurrent applies
+    with contradiction_verdict.remembering():
+        contradiction_verdict.prepare(ws, proposal)  # the long check runs before the lock; the one under it reads the texts again
+        return _apply_under_lock(ws, proposal, proposal_id, source_file, who, agent_id)
+
+
+def _apply_under_lock(ws, proposal, proposal_id, source_file, who, agent_id):
+    """Take the workspace-wide lock, which prevents concurrent applies, and run the apply inside it."""
     lock_path = _get_workspace_lock_path(ws)
     lock = FileLock(lock_path, timeout=30.0)
     try:

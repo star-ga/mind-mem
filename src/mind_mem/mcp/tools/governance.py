@@ -21,6 +21,7 @@ import re as _re_mod
 import sqlite3
 from typing import Any
 
+from mind_mem import contradiction_verdict
 from mind_mem.approval_identity import RollbackRefused, approval_refusal, bound_identity, declared_actor
 from mind_mem.block_parser import get_active, parse_blocks
 from mind_mem.contradiction_summary import contradiction_scan_summary, incomplete_contradiction_summary
@@ -1289,7 +1290,7 @@ def approve_apply(proposal_id: str, dry_run: bool = True, proposal_digest: str |
         shown = checked_digest(proposal_digest)
     except ValueError as exc:  # our own words and the value that the caller gave
         return json.dumps({"error": caller_text("invalid_proposal_digest", exc), "proposal_id": proposal_id, "success": False})
-    with expecting(proposal_id, shown):
+    with expecting(proposal_id, shown), contradiction_verdict.remembering():
         return _approve_and_report(ws, proposal_id, dry_run)
 
 
@@ -1300,7 +1301,6 @@ def _approve_and_report(ws: str, proposal_id: str, dry_run: bool) -> str:
     from mind_mem.apply_create import verified_records
     from mind_mem.apply_engine import _store_for, apply_proposal, find_proposal
     from mind_mem.compliance.provenance_policy import ProvenanceRequired
-    from mind_mem.contradiction_detector import check_proposal_contradictions
 
     _store_for(ws)  # a store that cannot start raises here, before the contradiction check reads the corpus
     contra_report = proposal = None
@@ -1308,7 +1308,7 @@ def _approve_and_report(ws: str, proposal_id: str, dry_run: bool) -> str:
         proposal, _source = find_proposal(ws, proposal_id)
         # A self-approval is refused below, before this check can touch any sidecar.
         if proposal and not approval_refusal(proposal, bound_identity()) and not moved_since_shown(proposal_id, proposal):
-            contra_report = check_proposal_contradictions(ws, proposal)
+            contra_report = contradiction_verdict.check(ws, proposal)
     except Exception as e:
         _log.warning("contradiction_check_failed", error=str(e))
 
