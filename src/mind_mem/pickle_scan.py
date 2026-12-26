@@ -95,10 +95,13 @@ class _Budget:
     def __init__(self) -> None:
         self.opcodes, self.size = MAX_OPCODES, MAX_STREAM_BYTES
 
-    def take_opcode(self) -> None:
+    def take_opcode(self, code: int) -> pickletools.OpcodeInfo:
         self.opcodes -= 1
         if self.opcodes < 0:
             raise UnreadablePickle(f"it has more than {MAX_OPCODES} opcodes")
+        if (op := _OPCODES.get(code)) is None:
+            raise UnreadablePickle(f"there is no opcode {code:#04x}")
+        return op
 
     def take_bytes(self, size: int) -> None:
         self.size -= size
@@ -171,10 +174,7 @@ def imports_of(raw: Raw, at: int = 0, budget: _Budget | None = None) -> tuple[li
     if raw[at : at + 1] != b"\x80":
         raise UnreadablePickle("it does not start with the mark of a protocol from 2 on")
     while at < len(raw):
-        budget.take_opcode()
-        op = _OPCODES.get(raw[at])
-        if op is None:
-            raise UnreadablePickle(f"there is no opcode {raw[at]:#04x}")
+        op = budget.take_opcode(raw[at])
         name = op.name
         values, at = _argument(raw, at + 1, name, op.arg)
         if name in _GET:

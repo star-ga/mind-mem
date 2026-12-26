@@ -228,6 +228,29 @@ def _files_to_seal(manager: EncryptionManager, named: list[str] | None) -> tuple
     return named, [path for path in named if not path.startswith(root + os.sep)]
 
 
+def _pending_for(manager: EncryptionManager, new_passphrase: str) -> tuple[Pending, bool]:
+    """The rotation to *new_passphrase*: the one that stopped part way, or a new one (``True``).
+
+    Raises:
+        RuntimeError: one to another passphrase stopped part way, and a file waits for its end.
+    """
+    from .encryption import _SALT_SIZE, _derive_pair
+
+    there = pending_bytes_of(manager._keys_dir)
+    if there is not None and there[:_SALT_SIZE] != manager._salt:
+        if (pending := read_pending(there, new_passphrase)) is not None:
+            manager._others = [pending.new]  # a file that the first run replaced opens with these
+            return pending, False
+        if not _opens_all(manager):
+            raise RuntimeError(
+                "key rotation refused: a rotation to another new passphrase stopped part way. Open the workspace with that "
+                "passphrase, or run the rotation to it again: both end it"
+            )
+        put_aside(manager._keys_dir)
+    salt = os.urandom(_SALT_SIZE)
+    return Pending(salt, _derive_pair(new_passphrase, salt), manager._pair), True
+
+
 def rotate(manager: EncryptionManager, new_passphrase: str, file_paths: list[str] | None) -> int:
     """Seal every sealed file of the workspace of *manager* with *new_passphrase*; returns the number of files sealed again.
 
@@ -238,41 +261,27 @@ def rotate(manager: EncryptionManager, new_passphrase: str, file_paths: list[str
         RuntimeError: refused, and nothing was changed.
         RotationStopped: it stopped part way. Open the workspace with the new passphrase: that ends it.
     """
-    from .encryption import _SALT_SIZE, _derive_pair, _write_key_material
+    from .encryption import _write_key_material
 
     keys_dir = manager._keys_dir
     named = None if file_paths is None else _unique(file_paths)
     with exclusive(manager.workspace, [keys_dir]):
-        there, pending = pending_bytes_of(keys_dir), None
-        if there is not None and there[:_SALT_SIZE] != manager._salt:
-            pending = read_pending(there, new_passphrase)
-            if pending is None and not _opens_all(manager):
-                raise RuntimeError(
-                    "key rotation refused: a rotation to another new passphrase stopped part way. Open the workspace with that "
-                    "passphrase, or run the rotation to it again: both end it"
-                )
-            if pending is None:
-                put_aside(keys_dir)
-        if pending is not None:
-            manager._others = [pending.new]  # a file that the first run replaced opens with these
-        else:
-            salt = os.urandom(_SALT_SIZE)
-            pending, there = Pending(salt, _derive_pair(new_passphrase, salt), manager._pair), None
+        pending, is_new = _pending_for(manager, new_passphrase)
         named, outside = _files_to_seal(manager, named)
-        if there is None:
+        if is_new:
             pending = Pending(pending.salt, pending.new, pending.old, tuple(outside))
         else:
             named += [path for path in pending.outside if path not in named and _is_there(path)]
         staged = _stage_all(manager, named, pending)
         next_path = os.path.join(keys_dir, PENDING)
         try:
-            if there is None:
+            if is_new:
                 _write_key_material(next_path, bytes_of(pending))
                 flush_folder(keys_dir, strict=True)  # without it on the disk no file may get the new seal
             _finish(manager, new_passphrase, pending, staged, named)
         except BaseException as exc:
             _drop(fresh for _data, fresh in staged.values())
-            if there is None and _all_old(staged, pending) and _salt_of(keys_dir) not in (pending.salt, None):
+            if is_new and _all_old(staged, pending) and _salt_of(keys_dir) not in (pending.salt, None):
                 _drop([next_path])  # nothing was changed: the workspace is as it was
                 manager._others = []
                 raise
