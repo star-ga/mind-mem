@@ -32,7 +32,7 @@ from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
 from .deleted_journal_pg import JOURNAL_INSERT, MIGRATION_JOURNAL_KEY, deleted_blocks_ddl, migrate_deleted_journal
 from .operator_text import redact_pool_log
-from .recall_conditions import ACTIVE_ONLY_STATUSES, READ_ON_CAP, RecallConditions
+from .recall_conditions import ACTIVE_ONLY_STATUSES, VECTOR_CANDIDATE_CAP, RecallConditions
 from .rollback_rows import before_row_delete, restore_rows_in_tx, snapshot_manifest, write_row
 from .schema_state_pg import is_lock_failure, migration_key, read_schema_state, run_schema_step
 from .schema_step import schema_step_is_off
@@ -776,17 +776,19 @@ def _row_to_block(row: dict[str, Any]) -> dict[str, Any]:
     return block
 
 
-#: The day at the start of a ``Date`` field, as ``block_parser.canonical_day`` finds it.
-_DAY_PATTERN: Final = r"\m([0-9]{4}[-/][0-9]{2}[-/][0-9]{2})\M"
+#: The rows that one read of the vector index hands on with the server's default settings.
+_INDEX_ROWS: Final = 40
 
 
-def _nearest_sql(conditions: RecallConditions | None) -> str:
-    """The order of a vector query. A conditioned one compares every row that meets the conditions.
+def _nearest_sql(conditions: RecallConditions | None, asked: int) -> str:
+    """The order of a vector query. One with conditions, or for many rows, compares every row.
 
     The vector index gives its nearest few rows and the server applies the WHERE clause to those, so
-    it loses each match behind them. The ``+ 0`` keeps the query away from that index.
+    it loses each match behind them and each row past its own bound. The ``+ 0`` keeps the query away
+    from that index.
     """
-    return "embedding <=> %s::vector" if conditions is None else "(embedding <=> %s::vector) + 0"
+    by_index = conditions is None and asked <= _INDEX_ROWS
+    return "embedding <=> %s::vector" if by_index else "(embedding <=> %s::vector) + 0"
 
 
 def _embedding_to_pg(embedding: list[float]) -> str:
@@ -1276,10 +1278,10 @@ class PostgresBlockStore(PostgresCreateMixin):
         psycopg, _ = _require_psycopg()
 
         # Bound caller-controlled values so a runaway agent can't trigger
-        # an OOM via huge candidate_pool / limit values. The caps are
-        # generous (5x default) but finite. Enforced before SQL.
-        limit = min(int(limit), 200 if conditions is None else READ_ON_CAP)
-        candidate_pool = min(int(candidate_pool), 500 if conditions is None else READ_ON_CAP)
+        # an OOM via huge candidate_pool / limit values. Enforced before SQL.
+        # Each half reads at least as many candidates as the caller asks for.
+        limit = min(int(limit), VECTOR_CANDIDATE_CAP)
+        candidate_pool = min(max(int(candidate_pool), limit), VECTOR_CANDIDATE_CAP)
 
         # Treat None and empty list distinctly: empty-list is a caller bug
         # (likely an embedder regression) and should fail loudly rather
@@ -1338,7 +1340,7 @@ class PostgresBlockStore(PostgresCreateMixin):
                     if do_vector:
                         if emb_lit is None:
                             raise BlockStoreError("vector execution requires a validated embedding literal")
-                        nearest = _nearest_sql(conditions)
+                        nearest = _nearest_sql(conditions, limit)
                         cur.execute(
                             _sql(self._schema, cos_sql.replace("{where}", where).replace("{nearest}", nearest)),
                             (emb_lit, *bound, emb_lit, candidate_pool),
@@ -1489,7 +1491,7 @@ class PostgresBlockStore(PostgresCreateMixin):
             return []
         if len(query_embedding) != self._embedding_dim:
             raise BlockStoreError(f"query_embedding dim mismatch: got {len(query_embedding)}, schema expects {self._embedding_dim}")
-        limit = min(int(limit), 200 if conditions is None else READ_ON_CAP)
+        limit = min(int(limit), VECTOR_CANDIDATE_CAP)
         cos_sql = (
             "SELECT id, file_path, content, metadata, created_at, updated_at, active,"
             "       (embedding <=> %s::vector) AS dist"
@@ -1505,7 +1507,7 @@ class PostgresBlockStore(PostgresCreateMixin):
                 with conn.cursor() as plain:
                     where, bound = self._conditions_sql(plain, conditions)
                 with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
-                    nearest = _nearest_sql(conditions)
+                    nearest = _nearest_sql(conditions, limit)
                     cur.execute(
                         _sql(self._schema, cos_sql.replace("{where}", where).replace("{nearest}", nearest)),
                         (emb_lit, *bound, emb_lit, limit),

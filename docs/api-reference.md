@@ -10,7 +10,7 @@ Search blocks using BM25F scoring with graph boost, fact card aggregation, and k
 **Parameters:**
 - `workspace` — Path to the MIND-Mem workspace
 - `query` — Search query (supports stemming and domain-aware expansion)
-- `limit` — Maximum results (default: 10)
+- `limit` — Maximum results (default: 10). A vector search reads as many candidates as `limit` asks for, at most 10,000
 - `active_only` — Only return active blocks (default: False). A list of a store holds `Status: active`; a search also serves `todo`, `doing` and `open`
 - `include_pending` — Include pending signals in results (default: False)
 

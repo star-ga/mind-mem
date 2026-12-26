@@ -19,7 +19,16 @@ from typing import Any
 from .enums import TaskStatus
 from .observability import get_logger, metrics
 
-__all__ = ["ACTIVE_ONLY_STATUSES", "FILTER_NAMES", "READ_ON_CAP", "RecallConditions", "next_width", "read_bound_marker", "read_on"]
+__all__ = [
+    "ACTIVE_ONLY_STATUSES",
+    "FILTER_NAMES",
+    "READ_ON_CAP",
+    "VECTOR_CANDIDATE_CAP",
+    "RecallConditions",
+    "next_width",
+    "read_bound_marker",
+    "read_on",
+]
 
 _log = get_logger("recall_conditions")
 
@@ -31,6 +40,9 @@ ACTIVE_ONLY_STATUSES: tuple[str, ...] = ("active", TaskStatus.TODO.value, TaskSt
 
 #: The most rows that one leg reads for one answer.
 READ_ON_CAP = 10_000
+
+#: The most candidates that a vector search reads for one caller, whatever limit it asks for.
+VECTOR_CANDIDATE_CAP = READ_ON_CAP
 
 _FIRST_STEP = 200
 _GROWTH = 4

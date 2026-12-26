@@ -110,6 +110,10 @@ All notable changes to MIND-Mem are documented in this file.
 - The per-type and per-source caps removed matches of a recall that has a filter (`since`, `until`,
   `lifecycle`, `event_id`, `min_maturity`). Such a recall applies neither cap
   (`tests/test_filtered_search_has_no_caps.py`).
+- A vector search gave about 40 nearest rows of a PostgreSQL store, and the fusion asked each leg for at
+  most 200, whatever limit the caller gave. The candidates follow the limit, at most 10,000. A PostgreSQL
+  read of more than 40 nearest rows compares each vector and does not use the vector index
+  (`tests/test_vector_candidates_follow_limit.py`).
 
 ## [5.0.6] - 2026-12-25
 

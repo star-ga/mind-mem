@@ -64,7 +64,7 @@ from .recall import (
     get_block_type,
     get_excerpt,
 )
-from .recall_conditions import READ_ON_CAP, RecallConditions, next_width, read_bound_marker
+from .recall_conditions import READ_ON_CAP, VECTOR_CANDIDATE_CAP, RecallConditions, next_width, read_bound_marker
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 
 # Import helpers from recall.py
@@ -1351,7 +1351,8 @@ class VectorBackend(RecallBackend):
             if conditions is not None:
                 results = self._search_conditions(workspace, query, limit, active_only, conditions, scoring_instant)
             else:
-                results = self._search_provider(workspace, query, limit, active_only, scoring_instant)
+                asked = min(limit, VECTOR_CANDIDATE_CAP)
+                results = self._search_provider(workspace, query, asked, active_only, scoring_instant)
 
             metrics.inc("vector_searches")
             metrics.inc("vector_results", len(results))

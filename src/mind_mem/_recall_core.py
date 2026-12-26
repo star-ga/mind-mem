@@ -521,8 +521,7 @@ class PostgresRecallBackend(RecallBackend):
             if score is None:
                 score = 1.0 / (len(hits) + 1)
             hits.append(_pg_block_to_hit(block, score))
-        # One leg reads at most ``_POOL`` rows of an unconditioned query, whatever the limit is.
-        more = len(hits) >= (limit if conditions is not None else min(limit, self._POOL))
+        more = len(hits) >= limit
         marker = getattr(blocks, "degraded", None)
         if marker is None:
             return _marked_more(hits) if more else hits
