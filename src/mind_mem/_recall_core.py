@@ -3054,7 +3054,8 @@ def recall(
 
             dc = DedupConfig(dedup_cfg)
             pre_dedup = len(deduped)
-            deduped = deduplicate_results(deduped, config=dc)
+            unfiltered = not RecallConditions(since, until, lifecycle, event_id, min_maturity).filtered
+            deduped = deduplicate_results(deduped, config=dc, capped=unfiltered)
             _stage_counts["dedup_filter"] = pre_dedup - len(deduped)
         except Exception as e:
             _log.warning("dedup_filter_failed", error=str(e))

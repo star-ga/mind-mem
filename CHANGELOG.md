@@ -107,6 +107,9 @@ All notable changes to MIND-Mem are documented in this file.
 - A `Date` with a time behind it (`2026-03-15T10:00`, also with seconds, `Z` or an offset) counted as
   undated, so every date filter left the block out. It counts as that day, on all stores. An index
   learns the day of its old rows at its next build (`tests/test_record_day_with_time.py`).
+- The per-type and per-source caps removed matches of a recall that has a filter (`since`, `until`,
+  `lifecycle`, `event_id`, `min_maturity`). Such a recall applies neither cap
+  (`tests/test_filtered_search_has_no_caps.py`).
 
 ## [5.0.6] - 2026-12-25
 

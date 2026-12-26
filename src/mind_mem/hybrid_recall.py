@@ -1347,7 +1347,7 @@ class HybridBackend:
                     from .dedup import DedupConfig, deduplicate_results
 
                     dc = DedupConfig(dedup_cfg if isinstance(dedup_cfg, dict) else None)
-                    result = deduplicate_results(result, config=dc)
+                    result = deduplicate_results(result, config=dc, capped=conditions is None or not conditions.filtered)
                 except Exception as e:
                     _log.warning("hybrid_dedup_failed", error=str(e))
 
