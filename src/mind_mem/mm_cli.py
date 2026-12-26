@@ -535,6 +535,7 @@ def _cmd_tool_run(args: argparse.Namespace) -> int:
     """Run a command; keep its large output OUT of context, print only a
     deterministic summary + handle. Recall the full text later with
     ``mm tool-recall <handle>``. (mind-mem tool-output offload, §5.)"""
+    from mind_mem.compliance.text_screen import TextRefused
     from mind_mem.tool_output import ToolOutputStore
 
     cmd = list(args.command or [])
@@ -548,7 +549,11 @@ def _cmd_tool_run(args: argparse.Namespace) -> int:
     # The command is intentionally caller-supplied (that is the feature); argv list, shell=False, so there is no shell-injection surface.
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")  # nosec B603 — no shell, argv list
     combined = (proc.stdout or "") + (proc.stderr or "")
-    r = ToolOutputStore().store_and_summarize(combined, source=" ".join(cmd), exit_code=proc.returncode)
+    try:
+        r = ToolOutputStore().store_and_summarize(combined, source=" ".join(cmd), exit_code=proc.returncode)
+    except TextRefused as exc:
+        print(f"[mm tool-run] the command ran, its output is not stored: {exc}. Without `mm tool-run` it prints here.", file=sys.stderr)
+        return proc.returncode
     print(r.summary)
     print(
         f"[mm tool-run] handle={r.handle}  ({r.line_count} lines, "

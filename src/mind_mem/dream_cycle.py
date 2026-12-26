@@ -1088,6 +1088,7 @@ def _create_entity_block(workspace: str, proposal: EntityProposal) -> str | None
     right default for text a pattern-matcher scraped out of a log.
     """
     from .block_create import create_or_none
+    from .compliance.text_screen import TextRefused, TextScreen
     from .governance_gate import get_gate
     from .storage import get_block_store
 
@@ -1110,6 +1111,11 @@ def _create_entity_block(workspace: str, proposal: EntityProposal) -> str | None
         **derived_from_field(proposal.source_ids),  # an erase of a source block reaches this stub
     }
 
+    try:
+        block = TextScreen(workspace).block(block, target=f"dream_cycle.{entity_id}")
+    except TextRefused as exc:
+        _log.warning("entity_text_refused", entity_id=entity_id, reason=str(exc))
+        return None
     if not proposal.source_ids:  # text outside every block: no erase of a block can reach this stub
         _log.warning("entity_without_source_block", entity=entity_id, source=proposal.source_file)
     # Admit BEFORE the bytes land, and let a refusal propagate. There is no "gate unreachable -> write anyway"
@@ -1175,6 +1181,8 @@ def _promote_to_compiled_truth(
 
     Returns the entity_id if promoted, None if skipped.
     """
+    from .compliance.text_screen import TextRefused, TextScreen
+
     try:
         from .compiled_truth import (
             CompiledTruthPage,
@@ -1187,8 +1195,14 @@ def _promote_to_compiled_truth(
     except ImportError:
         return None
 
+    try:
+        fact_text = TextScreen(workspace).texts({"fact": candidate.fact_text}, target="dream_cycle.promotion")["fact"]
+    except TextRefused as exc:
+        _log.warning("promotion_text_refused", reason=str(exc))
+        return None
+
     # Derive entity_id from the fact text (first 3 significant words)
-    words = re.findall(r"[a-z0-9]+", candidate.fact_text.lower())
+    words = re.findall(r"[a-z0-9]+", fact_text.lower())
     significant = [w for w in words if len(w) > 2][:3]
     if not significant:
         return None
@@ -1201,7 +1215,7 @@ def _promote_to_compiled_truth(
         page = CompiledTruthPage(
             entity_id=entity_id,
             entity_type="topic",
-            compiled_section=candidate.fact_text,
+            compiled_section=fact_text,
             evidence_entries=[],
             last_compiled=now_iso,
             version=1,
@@ -1212,7 +1226,7 @@ def _promote_to_compiled_truth(
     entry = EvidenceEntry(
         timestamp=now_iso,
         source=", ".join(candidate.source_files[:5]),
-        observation=f"Repeated {candidate.occurrences}x: {candidate.fact_text}",
+        observation=f"Repeated {candidate.occurrences}x: {fact_text}",
         confidence="high" if candidate.occurrences >= 5 else "medium",
         superseded=False,
     )

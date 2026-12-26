@@ -50,7 +50,10 @@ KEPT: dict[str, tuple[int, str]] = {
     "tools/graph.py::approve_edge": (1, GRAPH),
     "tools/graph.py::reject_edge": (2, GRAPH),
     "tools/graph.py::propose_entity_merge": (1, GRAPH),
-    "tools/graph.py::entity_add_observation": (2, f"{GRAPH}; a feature that is off names the flag and the file name of the config"),
+    "tools/graph.py::entity_add_observation": (
+        3,
+        f"{GRAPH}; {POLICY}; a feature that is off names the flag and the file name of the config",
+    ),
     "tools/graph.py::entity_observations": (
         2,
         "a feature that is off: names the flag, and a config that does not parse by its file name only",
@@ -58,6 +61,7 @@ KEPT: dict[str, tuple[int, str]] = {
     "tools/graph.py::graph_query": (2, GRAPH),
     "tools/guardrails.py::check_guardrails": (1, ARGUMENT),
     "tools/guardrails.py::recall_with_guardrails": (1, ARGUMENT),
+    "tools/kernels.py::compiled_truth_add_evidence": (1, POLICY),
     "tools/mic_map.py::_decode_input": (1, ARGUMENT),
     "tools/mic_map.py::mic_convert_tool": (1, ARGUMENT),
     "tools/mic_map.py::mic_inspect_tool": (1, ARGUMENT),
@@ -77,7 +81,6 @@ COMMAND_LINE = "read by a command line of the operator only, no tool calls it"
 OWN_WORDS = "the text of UndoWindowBusy is written by record_undo.py from fixed words, a block id and a public cause"
 LOCAL_FILE = "names the config or the binding file and a parser position; the reply holds it below messages, where the edge acts"
 
-ANOTHER_DOOR = "a handler of the HTTP server or its start; reached only by the import of its credential check, no tool calls it"
 DATABASE = "written to the log, or raised as SchemaBusyError with fixed words, the schema name and the limits"
 
 #: The same for each module below the tools: ``file::function`` -> (uses, reason).
@@ -101,20 +104,13 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
     "block_store_postgres.py::_try_create_extension_vector": (1, DATABASE),
     "block_store_postgres.py::ping": (4, "the MCP workspace check logs the status text and answers with a fixed one; mm doctor prints it"),
     "compliance/reason_screen.py::screen_reason": (6, f"the result object, and {POLICY}"),
+    "compliance/text_screen.py::texts": (1, "the result object, for its entry in the ledger"),
     "cross_ledger.py::_archive_matches": (1, "the name of the error type"),
     "evidence_objects.py::_read_disk_tail_hash": (2, "raised as the frozen-store error, judged where it is caught"),
     "evidence_objects.py::_refresh_from_store": (2, "raised as the frozen-store error, judged where it is caught"),
     "extraction_feedback.py::_load": (2, "the reason of a moved file, written to the log only"),
-    "http_transport.py::_handle_clear": (5, ANOTHER_DOOR),
-    "http_transport.py::_handle_delete_memory": (4, ANOTHER_DOOR),
-    "http_transport.py::_handle_fed_conflicts": (1, ANOTHER_DOOR),
-    "http_transport.py::_handle_fed_resolve": (2, ANOTHER_DOOR),
-    "http_transport.py::_handle_fed_vclock": (1, ANOTHER_DOOR),
-    "http_transport.py::_handle_fed_write": (1, ANOTHER_DOOR),
-    "http_transport.py::_handle_query": (2, ANOTHER_DOOR),
-    "http_transport.py::_wait_until_accepting": (1, ANOTHER_DOOR),
     "hybrid_recall.py::_search": (1, "VectorLegError.reason is a fixed word"),
-    "ingest_webhook.py::do_POST": (1, "the name of the error type, written to the log"),
+    "ingest_webhook.py::do_POST": (4, f"the status of the refusal that the door made itself, and its reason: {POLICY}"),
     "init_workspace.py::_ensure_postgres_schema": (2, COMMAND_LINE),
     "ledger_anchor.py::_scan": (1, "JSONDecodeError.msg, the fixed words of the parser"),
     "rollback_window.py::restore_window": (1, OWN_WORDS),

@@ -171,16 +171,19 @@ def send_message(
     Postgres the write is itself the index, so ``reindex`` is a no-op cost.
 
     Raises:
-        ValueError: *text* is empty (from :func:`build_message_block`).
+        ValueError: *text* is empty (from :func:`build_message_block`), or the
+            redaction policy of the workspace refuses it.
     """
     # Lazy imports — storage/index factories are heavy; keep module import
     # cheap so test collection that only touches block-building stays fast.
     from .block_create import create_block
+    from .compliance.text_screen import TextScreen
     from .governance_gate import get_gate
     from .pipeline_hash import stamp_transform_hash
     from .storage import get_block_store
 
     block = build_message_block(text, to=to, sender=sender, subject=subject)
+    block = TextScreen(workspace).block(block, target="message", fixed=("To", "From"))
     store = get_block_store(workspace)
     stamped = stamp_transform_hash(workspace, block)
     block_id = str(stamped["_id"])
@@ -192,10 +195,10 @@ def send_message(
     with get_gate(workspace).admit_block(
         action="MESSAGE",
         block_id=block_id,
-        content=text,
+        content=str(block["Statement"]),
         tier=MESSAGE_TIER,
         actor=f"agent:{sender}" if sender else "agent",
-        metadata={"to": to, "subject": subject or ""},
+        metadata={"to": to, "subject": str(block.get("Subject", ""))},
     ):
         create_block(store, stamped)  # create-only: a message never replaces a record under its id
         written_id = block_id

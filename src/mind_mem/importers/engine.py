@@ -435,6 +435,7 @@ def _write_batch(
     set this batch may write. ``store.write_block`` refuses any id the
     entry did not name.
     """
+    from ..compliance.text_screen import TextRefused, TextScreen
     from ..governance_gate import get_gate
 
     planned_ids = [block_id for block_id, _record in plan]
@@ -442,6 +443,14 @@ def _write_batch(
     metadata: dict[str, Any] = {"system": system, "batch": batch, "blocks": len(planned_ids)}
     if anchor_metadata:
         metadata.update(anchor_metadata)
+    try:  # every record passes before the first one lands: a refusal leaves no half of an import
+        screen = TextScreen(workspace)
+        blocks = [
+            screen.block(build_import_block(record, batch=batch), target=f"import.record {number} of {len(plan)}")
+            for number, (_block_id, record) in enumerate(plan, 1)
+        ]
+    except TextRefused as exc:
+        raise ImporterError(str(exc)) from exc
     with get_gate(workspace).admit_batch(
         action="INGEST",
         batch_id=batch,
@@ -452,8 +461,7 @@ def _write_batch(
         target_file=IMPORTED_CORPUS_FILE,
         metadata=metadata,
     ):
-        for _block_id, record in plan:
-            block = build_import_block(record, batch=batch)
+        for block in blocks:
             if transform_hash:
                 block = {**block, "TransformHash": transform_hash}
             if create_or_none(store, block) is not None:  # an id another record holds is kept, never replaced
