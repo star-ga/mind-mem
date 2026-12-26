@@ -150,6 +150,10 @@ COMPUTED_LOOKUPS = {
     ): "routes the block store reads its own methods name; no store read stages or approves",
     ("compliance/detectors.py", "load_external_detector"): "loads an operator-configured detector class, which only classifies text",
     ("event_fanout.py", "publish"): "picks the log level method of the logger",
+    (
+        "mcp/infra/__init__.py",
+        "__getattr__",
+    ): "gives a helper of its own fixed table on first use; the REST module has a function of the same name; no door is in the table",
     ("served_ledger.py", "_hashed_values"): "reads the dataclass fields of a ledger row",
     ("served_ledger.py", "to_row"): "reads the dataclass fields of a ledger row",
     ("skill_opt/fleet_bridge.py", "_ensure_init"): "picks a provider class from its configured vendor table",

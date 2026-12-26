@@ -19,10 +19,11 @@ Measured, not theorised: reloading here failed
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 
 from mind_mem.skill_opt.config import (
     DEFAULT_ORCHESTRATOR_PATH,
-    ORCHESTRATOR_PATH,
     ORCHESTRATOR_PATH_ENV,
     resolve_orchestrator_path,
 )
@@ -57,8 +58,14 @@ def test_the_module_constant_is_what_the_resolver_returns() -> None:
     A resolver nothing calls is the same dead weight as the constant this
     replaced, so assert the published constant is its output for the ambient
     environment — otherwise these tests would pass over an unused function.
+    A new process reads it: here the module was imported before the test got
+    its own home folder.
     """
-    assert ORCHESTRATOR_PATH == resolve_orchestrator_path(dict(os.environ))
+    code = "from mind_mem.skill_opt.config import ORCHESTRATOR_PATH as p; print(p)"
+    for value in ("/opt/fleet/orchestrator", ""):
+        env = {**os.environ, ORCHESTRATOR_PATH_ENV: value}
+        done = subprocess.run([sys.executable, "-c", code], env=env, capture_output=True, encoding="utf-8", timeout=60, check=True)
+        assert done.stdout.strip() == resolve_orchestrator_path(env)
 
 
 def test_dead_env_path_constant_is_gone() -> None:
