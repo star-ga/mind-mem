@@ -64,7 +64,9 @@ def highest(root: str) -> int | None:
 
 
 def keep(root: str, counter: int, files: int) -> None:
-    """Record *counter* and the number of the *files* that the list names, after the list that has it is on the disk. A home that cannot be written is said, and no failure."""
+    """Record *counter* and the number of the *files* that the list names, after the list that has it is on the disk.
+
+    A home that cannot be written is said, and no failure."""
     path, fresh = _file(root), ""
     try:
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
