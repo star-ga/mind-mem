@@ -230,7 +230,7 @@ def sign_model_tool(
     except KeyFileError as exc:
         if exc.kind == "missing_file":  # the caller's own spelling, never a resolved form
             return _model_json({"ok": False, "error_kind": exc.kind, "error": f"key_file not found: {key_file}"})
-        return _model_json({"ok": False, "error_kind": exc.kind, "error": _echo(f"{exc} ({key_file})", key_file)})
+        return _model_json({"ok": False, "error_kind": exc.kind, "error": f"{_echo(str(exc), key_file)} ({key_file})"})
     except OSError as exc:
         return _model_json({"ok": False, "error": failed("sign_model_key_failed", "could not read or write the private key", exc)})
     try:
@@ -290,7 +290,7 @@ def verify_model_tool(path: str, pubkey_path: str = "") -> str:
         except KeyFileError as exc:
             if exc.kind == "missing_file":  # the caller's own spelling, never a resolved form
                 return _model_json({"ok": False, "error_kind": exc.kind, "error": f"pubkey_path not found: {pubkey_path}"})
-            return _model_json({"ok": False, "error_kind": exc.kind, "error": _echo(f"{exc} ({pubkey_path})", pubkey_path)})
+            return _model_json({"ok": False, "error_kind": exc.kind, "error": f"{_echo(str(exc), pubkey_path)} ({pubkey_path})"})
 
     if masked and not _model_path_allowed(path):
         # Same result an absent checkpoint produces, with the caller's own path.

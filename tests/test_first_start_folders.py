@@ -60,7 +60,7 @@ def _nobody_reads(folder: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     real = os.scandir
 
     def scandir(path="."):  # type: ignore[no-untyped-def]
-        if os.fspath(path) == str(folder):
+        if not isinstance(path, int) and os.fspath(path) == str(folder):  # shutil.rmtree scans open handles
             raise PermissionError(13, "Permission denied", str(path))
         return real(path)
 
