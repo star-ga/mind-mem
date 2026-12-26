@@ -256,6 +256,8 @@ def signal_door_worker(args: tuple[str, str, str, bool]) -> str:
             get_block_store(workspace).write_block({**block, "Source": "test", "Sources": ["test"]})
     except Exception as exc:  # the caller asserts on the text
         return repr(exc)
+    finally:
+        block_store._atomic_write = real  # the pool gives this process to the next test too
     return "ok"
 
 
