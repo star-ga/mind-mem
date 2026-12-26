@@ -143,6 +143,16 @@ def test_uninstall_gives_back_the_text_that_an_earlier_forced_install_replaced(w
     assert path.read_text(encoding="utf-8") == f"{MINE}\n"
 
 
+def test_uninstall_does_not_give_back_a_text_that_the_user_removed(ws: str) -> None:
+    path = Path(AGENT_REGISTRY["opencode"].expand_path(ws))
+    _write(path, f"{MINE}\n")
+    install_config("opencode", ws)
+    path.write_text(path.read_text(encoding="utf-8").replace(f"{MINE}\n", "").lstrip("\n"), encoding="utf-8")
+    uninstall_all(ws, agents=["opencode"])
+    assert not path.exists()
+    assert [backup.read_text(encoding="utf-8") for backup in path.parent.glob(f"{path.name}.bak-mind-mem-install-*")] == [f"{MINE}\n"]
+
+
 @pytest.mark.parametrize("name", ["README.md", "docs/install-guide.md", "install-bootstrap.sh", "install.sh"])
 def test_no_guide_or_script_installs_with_force(name: str) -> None:
     text = (ROOT / name).read_text(encoding="utf-8")

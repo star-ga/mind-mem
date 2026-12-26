@@ -230,8 +230,8 @@ finished removed every row, and on a Markdown store it removed the files that th
 
 - The rule for a folder that nobody named (`mm trust`) reads a corpus file with the
   parser that serves it, so a byte order mark no longer hides a block from the
-  rule. It also counts a compiled page, a `.mmcore` bundle, a search index and a
-  database with rows, a file whose suffix has another case, and what a link under
+  rule. It also counts a compiled page, a category page, a kernel in `mind/`, a
+  `.mmcore` bundle, a search index and a database of mind-mem with rows, a file whose suffix has another case, and what a link under
   the memory folders leads to. Files that a search leaves in an empty folder do not
   count.
 - A running server asks this rule again on each call, when it serves the current
@@ -431,8 +431,14 @@ finished removed every row, and on a Markdown store it removed the files that th
   what an earlier version left open, in the workspace and in `~/.mind-mem`, and
   names it under `actions` in its report. It changes only what mind-mem keeps, not
   your folder or your other files. To share a store with a group, give the group
-  the rights and others none (`chmod -R g+rwX,o= <entries>`): `mm doctor` leaves
-  such an entry as it is.
+  the rights and others none (`chmod -R g+rwX,o= <entries>`, `mind-mem.json` with
+  them): `mm doctor` leaves such an entry as it is, and a new entry of that store is
+  open to the group too. On a file system that sets no modes a write goes on.
+- A report, a page or another whole text that a command writes takes the place of a
+  link that leads out of the workspace; the file behind the link stays as it is.
+  **Action** if a log or a ledger of your store is such a link: move the file into the
+  workspace, or make the folder the link. Text is not added behind the link any more.
+  `mind-mem-init` refuses a link to a file that does not exist.
 - `mm tool-run` masks keys, tokens and passwords of a known shape as `[REDACTED]`
   before it stores or prints the output and the command line. **Action** if you
   need such a value from the output: run the command without `mm tool-run`.

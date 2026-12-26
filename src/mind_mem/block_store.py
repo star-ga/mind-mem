@@ -12,7 +12,6 @@ import json
 import os
 import re as _re
 import shutil
-import tempfile
 import warnings
 from datetime import datetime, timezone
 from typing import Any, Optional, Protocol, runtime_checkable
@@ -46,7 +45,7 @@ from .corpus_registry import (
     is_ledger_target,
 )
 from .durable import flush_folder
-from .file_share import open_text, replace_file
+from .file_share import create_beside, open_text, replace_file
 from .landed_text import note_texts, note_whole_file
 from .mind_filelock import FileLock
 from .observability import get_logger
@@ -609,7 +608,7 @@ def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
     changes = note_file_write(path, text, stamp)  # every caller holds the file's lock: apply journal line (fsynced), then write ids
     dir_name = os.path.dirname(path) or "."
     make_dirs(dir_name)
-    fd, tmp_path = tempfile.mkstemp(dir=dir_name, suffix=".tmp")
+    fd, tmp_path = create_beside(path, closes=True)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)

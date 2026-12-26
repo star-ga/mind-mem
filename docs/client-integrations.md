@@ -119,7 +119,7 @@ stay. `mm uninstall-all` takes out what the install wrote and keeps the rest.
 `mm install-all` writes format-specific MCP entries for 41 MCP-aware clients.
 Every write merges only the `mind-mem` entry: other servers, settings and (in
 TOML and YAML files) comments are kept, a changed file is backed up first
-(`<file>.bak-mind-mem-<timestamp>`) and replaced atomically, and a second run
+(`<file>.bak-mind-mem-<timestamp>`, for an instruction file `<file>.bak-mind-mem-install-<timestamp>`) and replaced atomically, and a second run
 leaves the file byte-identical. A file that cannot be merged safely (JSONC
 with comments, invalid JSON, YAML flow style) is left untouched and the
 snippet to paste is printed instead.

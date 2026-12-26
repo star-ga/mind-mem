@@ -20,6 +20,8 @@ import re
 from functools import partial
 from typing import Any, Callable
 
+import tomllib
+
 from mind_mem.client_registry_schema import UnsafeConfigError
 
 SERVER = "mind-mem"
@@ -190,6 +192,34 @@ def _without_spans(text: str, spans: list[tuple[int, int]]) -> str:
     return text if text.strip() else ""
 
 
+def _toml(text: str) -> dict[str, Any]:
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        raise UnsafeConfigError(f"the file is not valid TOML ({exc}); left untouched, add the entry in `content` by hand") from exc
+
+
+def _checked_codex(before: str, after: str, own: dict[str, Any] | None) -> str:
+    """*after*, when it says what *before* says with *own* as the entry of mind-mem (``None``: without it), else a refusal."""
+    was, now = _toml(before), _toml_or_none(after)
+    servers = {name: entry for name, entry in (was.get("mcp_servers") or {}).items() if name != "mind-mem"}
+    if own is not None:
+        servers["mind-mem"] = own
+    wanted = {**{key: value for key, value in was.items() if key != "mcp_servers"}, **({"mcp_servers": servers} if servers else {})}
+    if now is None or {**now, **({} if now.get("mcp_servers") else {"mcp_servers": {}})} != {"mcp_servers": {}, **wanted}:
+        raise UnsafeConfigError(
+            "the servers of this file are written in a form that cannot be edited safely; left untouched, edit it by hand"
+        )
+    return after
+
+
+def _toml_or_none(text: str) -> dict[str, Any] | None:
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError:
+        return None
+
+
 def merge_codex_toml(existing_text: str, ws: str, srv: dict[str, Any]) -> tuple[str, bool]:
     """``[mcp_servers.mind-mem]`` section (Codex, Grok Build, Open Interpreter).
 
@@ -205,22 +235,25 @@ def merge_codex_toml(existing_text: str, ws: str, srv: dict[str, Any]) -> tuple[
     text = existing_text or ""
     if new_section.strip() in text:
         return text, False
-    text, _ = remove_codex_toml(text)
+    text = _without_codex(text)
     if text and not text.endswith("\n"):
         text += "\n"
     text += ("\n" + new_section) if text.strip() else new_section
-    return text, True
+    return _checked_codex(existing_text or "", text, _toml(new_section)["mcp_servers"]["mind-mem"]), True
 
 
 def remove_codex_toml(existing_text: str) -> tuple[str, bool]:
     text = existing_text or ""
+    new = _without_codex(text)
+    return (text, False) if new == text else (_checked_codex(text, new, None), True)
+
+
+def _without_codex(text: str) -> str:
     spans: list[tuple[int, int]] = []
     for found in _CODEX_OWN.finditer(text):
         if not spans or found.start() >= spans[-1][1]:
             spans.append((found.start(), found.start() + _table_size(text[found.start() :])))
-    if not spans:
-        return text, False
-    return _without_spans(text, spans), True
+    return _without_spans(text, spans) if spans else text
 
 
 _VIBE_INLINE = re.compile(r"^mcp_servers[ \t]*=[ \t]*\[", re.MULTILINE)

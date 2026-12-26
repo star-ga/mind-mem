@@ -52,7 +52,7 @@ import tempfile
 from typing import TYPE_CHECKING, Literal
 
 from .durable import flush_folder
-from .file_share import as_open_as, open_bytes, replace_file
+from .file_share import as_open_as, create_beside, open_bytes, replace_file
 from .key_guard import exclusive, sealing
 from .key_rotation import PENDING, end_a_stopped_one
 from .key_service import MasterKeyUnusable, workspace_mode
@@ -148,7 +148,7 @@ def _write_key_material(path: str, data: bytes, *, like: str | None = None) -> N
 
 def _replace_corpus_file(path: str, data: bytes) -> None:
     """Replace the corpus file *path* with *data* through a same-folder temp file and ``os.replace`` (caller holds its lock)."""
-    fd, tmp_path = tempfile.mkstemp(prefix=".enc-", suffix=".tmp", dir=os.path.dirname(path) or ".")
+    fd, tmp_path = create_beside(path, closes=True)
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)

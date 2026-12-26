@@ -328,5 +328,10 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
+ },
+ "src/mind_mem/encryption.py::_replace_corpus_file::create_beside": {
+  "class": "CORPUS_PRIMITIVE",
+  "count": 1,
+  "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
  }
 }

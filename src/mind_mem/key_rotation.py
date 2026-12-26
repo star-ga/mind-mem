@@ -38,6 +38,7 @@ from .key_pending import PENDING, Pending, bytes_of, check_value, outside_in_wor
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .sealed_walk import Unreadable, not_reached, walked
+from .shared_store import set_mode
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .encryption import EncryptionManager
@@ -78,8 +79,7 @@ def _stage(manager: EncryptionManager, path: str, pending: Pending, *, any_text:
     try:
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
         with os.fdopen(os.open(fresh, flags, mode), "wb") as handle:
-            if hasattr(os, "fchmod"):
-                os.fchmod(handle.fileno(), mode)  # the mode of the file that it replaces, whatever the umask is
+            set_mode(handle.fileno(), mode)  # the mode of the file that it replaces, whatever the umask is
             handle.write(_seal_with(pending.new, plain, name))
             handle.flush()
             os.fsync(handle.fileno())

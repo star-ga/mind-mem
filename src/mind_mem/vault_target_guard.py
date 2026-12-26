@@ -52,6 +52,7 @@ from typing import Any, Optional
 
 from .corpus_registry import BACKUP_DIRS, CORPUS_DIRS, SERVED_DIRS, SNAPSHOT_DIRS, is_ledger_target
 from .file_share import read_text, replace_file
+from .shared_store import set_mode
 
 CONFIG_FILE = "mind-mem.json"
 STATE_PREFIX = ".mind-mem"
@@ -242,7 +243,7 @@ def write_note(target: str, text: str) -> str:
     try:
         with fh:
             if mode is not None and hasattr(os, "fchmod"):
-                os.fchmod(fh.fileno(), mode)
+                set_mode(fh.fileno(), mode)
             elif mode is not None:
                 os.chmod(tmp, mode)
             fh.write(text)

@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from .block_create import BlockStoreError
-from .corpus_registry import BACKUP_DIRS, BACKUP_FILES
+from .corpus_registry import BACKUP_DIRS, BACKUP_FILES, DATABASE_NAMES, SERVED_DIRS
 from .operator_text import command_hint
 from .private_files import owner_only
 
@@ -52,8 +52,8 @@ REGISTRY_ENV = "MIND_MEM_WORKSPACE_REGISTRY"
 #: More names than this under the memory folders and the folder counts without a read: a link can lead to any tree.
 _WALK_LIMIT = 100_000
 
-#: Where the compiled pages lie (:mod:`mind_mem.compiled_truth`), as :func:`mind_mem.archive_members.fold` writes it.
-_PAGES = "entities/compiled/"
+#: Where the compiled pages and the category pages lie, which have no block header, as :func:`mind_mem.archive_members.fold` writes it.
+_PAGES = ("entities/compiled/", "categories/")
 
 #: The tables of ``recall.db`` that a search fills in a folder with no memory in it.
 _STATISTICS = frozenset({"retrieval_log", "calibration_feedback", "recall_outcome", "co_retrieval", "hard_negatives"})
@@ -111,6 +111,10 @@ def forget(path: str) -> None:
         os.unlink(_entry(path))
 
 
+#: What :func:`_holds_block` said of a file, with the state of the file that it read.
+_parsed: dict[str, tuple[tuple[object, ...], bool]] = {}
+
+
 def _holds_block(path: str) -> bool:
     """True when the parser gives a block of the Markdown file *path*, or when it is sealed or does not parse.
 
@@ -120,9 +124,16 @@ def _holds_block(path: str) -> bool:
     from .storage.corpus_files import holds_record
 
     try:
-        return not stat.S_ISREG(os.stat(path).st_mode) or holds_record(path)
+        now = os.stat(path)
+        key = (path, now.st_ino, now.st_size, now.st_mtime_ns, now.st_ctime_ns)
+        if (known := _parsed.get(path)) is not None and known[0] == key:
+            return known[1]
+        held = not stat.S_ISREG(now.st_mode) or holds_record(path)
     except (OSError, ValueError):
         return True
+    if len(_parsed) < _WALK_LIMIT:
+        _parsed[path] = (key, held)  # a running server asks at each call, and a parse costs more than a look
+    return held
 
 
 def _files_under(folder: str, tops: tuple[str, ...]) -> Iterator[str]:
@@ -172,7 +183,9 @@ def _is_served(folder: str, path: str) -> bool:
     name = fold(os.path.relpath(path, folder))
     if name.endswith(".md"):
         return name.startswith(_PAGES) or _holds_block(path)  # a compiled page has no block header
-    return name.endswith(".mmcore") or (name.endswith(".db") and _holds_rows(path))
+    if name.startswith("mind/"):
+        return name.endswith(".mind")  # a kernel: its source is served, and its settings rank the hits
+    return name.endswith(".mmcore") or (name.rpartition("/")[2] in DATABASE_NAMES and _holds_rows(path))
 
 
 def _holds_index(folder: str) -> bool:
@@ -189,13 +202,13 @@ def _holds_index(folder: str) -> bool:
 def holds_memory(folder: str) -> bool:
     """True when a command could serve something of *folder*: its settings, a record in one of its memory folders, or an index.
 
-    A record is a block, a compiled page, a bundle or a row of a database. A project with a ``tasks/`` folder of plain
-    notes holds none. A folder that cannot be listed counts.
+    A record is a block, a compiled or a category page, a kernel, a bundle or a row of a database of mind-mem. A project
+    with a ``tasks/`` folder of plain notes holds none. A folder that cannot be listed counts.
     """
     if any(os.path.lexists(os.path.join(folder, name)) for name in BACKUP_FILES):
         return True
     try:
-        return any(_is_served(folder, path) for path in _files_under(folder, BACKUP_DIRS)) or _holds_index(folder)
+        return any(_is_served(folder, path) for path in _files_under(folder, BACKUP_DIRS + SERVED_DIRS)) or _holds_index(folder)
     except OSError:
         return True
 

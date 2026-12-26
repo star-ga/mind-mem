@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import stat
@@ -118,6 +119,23 @@ def test_new_state_files_are_owner_only_and_a_new_note_is_not(tmp_path: Path) ->
     note = VaultBridge(vault_root=str(tmp_path)).write(VaultBlock("new.md", "D-1", "note", "t", "body"))
     assert [_mode(p) for p in (str(tmp_path / ".spec_binding.json"), *records)] == [0o600] * 3
     assert _mode(note) == 0o644
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX modes")
+@pytest.mark.parametrize("answer", [errno.EPERM, errno.ENOTSUP])
+@pytest.mark.parametrize("before", [None, 0o600, 0o644])
+def test_a_file_system_that_sets_no_mode_takes_the_write(answer, before, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    target = tmp_path / "state.json"
+    if before is not None:
+        target.write_text("old", encoding="utf-8")
+        target.chmod(before)
+
+    def refuses(*_args: object) -> None:
+        raise OSError(answer, "no modes here")
+
+    monkeypatch.setattr(os, "fchmod", refuses)
+    file_share.atomic_write(target, "new")
+    assert target.read_text(encoding="utf-8") == "new" and _mode(target) == 0o600
 
 
 def test_the_sweep_of_old_vector_metadata_removes_what_an_interrupted_write_left(tmp_path: Path) -> None:

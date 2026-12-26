@@ -350,6 +350,14 @@ def load_config(ws: str) -> dict:
     return dict(DEFAULT_CONFIG)
 
 
+def _refuse_dead_links(ws: str) -> None:
+    """Refuse when a file that init makes is a link to nothing: it would be made in the place that the link names."""
+    for rel in ("mind-mem.json", *TEMPLATE_MAP, *(f"maintenance/{script}" for script in MAINTENANCE_SCRIPTS)):
+        path = os.path.join(ws, rel)
+        if os.path.islink(path) and not os.path.exists(path):
+            raise ValueError(f"{rel} is a link to a file that does not exist: remove the link, then run mind-mem-init again")
+
+
 def init(
     ws: str,
     *,
@@ -393,6 +401,7 @@ def init(
     skipped = []
 
     # Create directories
+    _refuse_dead_links(ws)
     for d in DIRS:
         path = os.path.join(ws, d)
         if not os.path.isdir(path):
@@ -517,7 +526,7 @@ def init(
 
     # Create empty weekly summary placeholder
     placeholder = os.path.join(ws, "summaries/weekly/.gitkeep")
-    if not os.path.exists(placeholder):
+    if not os.path.lexists(placeholder):
         with open(placeholder, "w", encoding="utf-8", opener=owner_only) as f:
             pass
 

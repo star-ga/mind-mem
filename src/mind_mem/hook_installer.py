@@ -551,7 +551,7 @@ def _install_client_config(spec: AgentSpec, workspace: str, *, dry_run: bool, fo
             "merged": False,
             "skipped": True,
         }
-    return {**_write_result(agent, path, serialised, merged), "entry": own}
+    return {**_write_result(agent, path, serialised, merged, step="install"), "entry": own}
 
 
 def install_all(

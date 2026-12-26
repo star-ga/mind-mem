@@ -57,6 +57,26 @@ SNAPSHOT_EXCLUDE_DIRS: tuple[str, ...] = (
 )
 SERVED_DIRS: tuple[str, ...] = ("categories", "frames", "guardrails", "mind")  # folders the product reads back into an agent
 
+#: The databases that the product opens in the folders of a workspace, by file name. Another ``.db`` file is the user's own.
+DATABASE_NAMES: frozenset[str] = frozenset(
+    {
+        "beliefs.db",
+        "block_meta.db",
+        "causal.db",
+        "drift.db",
+        "field_audit.db",
+        "graph.db",
+        "hash_chain_v2.db",
+        "index.db",
+        "knowledge_graph.db",
+        "recall.db",
+        "resolver.db",
+        "retrieval_graph.db",
+        "tiers.db",
+        "tool_outputs.db",
+    }
+)
+
 # Directories used for cross-reference validation
 VALIDATE_DIRS: tuple[str, ...] = (
     "decisions",

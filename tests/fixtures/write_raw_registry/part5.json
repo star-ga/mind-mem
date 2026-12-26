@@ -84,6 +84,11 @@
   "count": 1,
   "reason": "the opener that gives a new file mode 0600; each open that takes it is listed with its own class"
  },
+ "src/mind_mem/private_files.py::owner_only::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "removes a link that leads out of the workspace before a whole new text takes its place; the file behind it stays"
+ },
  "src/mind_mem/recall_cache_mac.py::_create::os.fdopen": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -123,6 +128,11 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "a compiled page (its caller holds the admission) or a dream-cycle report, over a file that is plain; a sealed one is sealed again"
+ },
+ "src/mind_mem/shared_store.py::follow_folder::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens a new entry for reading to set its mode and group; no byte is written"
  },
  "src/mind_mem/snapshot_rewind.py::carry_unlisted::shutil.copy2": {
   "class": "OPERATOR_REWIND",

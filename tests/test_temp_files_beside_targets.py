@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import sqlite3
 import stat
 import subprocess
 import sys
@@ -277,6 +278,74 @@ def test_init_and_config_set_in_a_folder_that_holds_links(tmp_path: Path, monkey
         _assert_regular(str(clone / name))
     assert json.loads(_text(clone / "mind-mem.json"))["auto_recall"] is False
     assert spec_binding.SpecBindingManager(str(clone / "mind-mem.json")).verify()[0]
+
+
+def test_a_link_at_a_final_name_is_not_written_through(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    clone = tmp_path / "clone"
+    clone.mkdir()
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", str(clone))
+    assert init_workspace.main([str(clone)]) in (0, None)
+    today = time.strftime("%Y-%m-%d")
+    reports = ("maintenance/intel-report.txt", "maintenance/validation-report.txt", f"intelligence/state/snapshots/S-{today}.json")
+    for name in reports:
+        (clone / name).parent.mkdir(parents=True, exist_ok=True)
+        (clone / name).unlink(missing_ok=True)
+    canaries = _plant(tmp_path, [str(clone / name) for name in reports])
+    for module in ("intel_scan", "validate_py"):
+        done = subprocess.run([sys.executable, "-m", f"mind_mem.{module}", str(clone)], capture_output=True, text=True, timeout=120)
+        assert "Traceback" not in done.stderr, done.stderr
+    _assert_untouched(canaries)
+    for name in reports[:2]:
+        _assert_regular(str(clone / name))
+
+
+@pytest.mark.parametrize("name", ["mind-mem.json", "MEMORY.md", "decisions/DECISIONS.md", "maintenance/validate.sh"])
+def test_init_makes_no_file_behind_a_link_to_nothing(name: str, tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    clone, outside = tmp_path / "clone", tmp_path / "outside"
+    (clone / name).parent.mkdir(parents=True)
+    outside.mkdir()
+    (clone / name).symlink_to(outside / "made")
+    with pytest.raises(SystemExit):
+        init_workspace.main([str(clone)])
+    assert name in capsys.readouterr().err and list(outside.iterdir()) == []
+
+
+def test_text_is_not_added_to_a_file_outside_of_the_workspace(tmp_path: Path) -> None:
+    from mind_mem.private_files import connect_private, owner_only
+
+    ws, outside = tmp_path / "ws", tmp_path / "outside.txt"
+    ws.mkdir()
+    _put(ws / "mind-mem.json", {})
+    outside.write_text(CANARY, encoding="utf-8")
+    for name in ("log", "text", "nothing"):
+        (ws / name).symlink_to(outside if name != "nothing" else tmp_path / "absent")
+    with pytest.raises(OSError, match="leads out of the workspace"):
+        open(ws / "log", "a", encoding="utf-8", opener=owner_only)
+    with open(ws / "text", "w", encoding="utf-8", opener=owner_only) as handle:
+        handle.write("new")
+    assert _text(ws / "text") == "new" and not (ws / "text").is_symlink() and _text(outside) == CANARY
+    with pytest.raises(sqlite3.OperationalError):
+        connect_private(ws / "nothing")
+    assert not (tmp_path / "absent").exists()
+
+
+def test_a_link_of_the_owner_is_followed(tmp_path: Path) -> None:
+    """Inside of the workspace, below a folder that is a link, and for an output that the user names."""
+    from mind_mem.private_files import owner_only
+
+    ws, disk = tmp_path / "ws", tmp_path / "disk"
+    (ws / "memory").mkdir(parents=True)
+    disk.mkdir()
+    _put(ws / "mind-mem.json", {})
+    (ws / "memory" / "a").symlink_to(ws / "real")
+    (ws / "moved").symlink_to(disk)
+    (disk / "b").symlink_to(disk / "real")
+    (tmp_path / "out").symlink_to(disk / "named")
+    for path, goal in ((ws / "memory" / "a", ws / "real"), (ws / "moved" / "b", disk / "real"), (tmp_path / "out", disk / "named")):
+        for mode in ("w", "a"):
+            with open(path, mode, encoding="utf-8", opener=owner_only) as handle:
+                handle.write(mode)
+        assert _text(goal) == "wa" and path.is_symlink()
 
 
 # --- backup names are built from the clock ------------------------------------

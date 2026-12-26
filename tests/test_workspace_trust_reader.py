@@ -166,12 +166,52 @@ def _damaged_index(folder: pathlib.Path) -> None:
     _put(folder, ".mind-mem-index/recall.db", b"no database at all, but a name that a search opens" * 20)
 
 
-@pytest.mark.parametrize("plant", [_page, _bundle, _graph, _index, _vectors, _damaged_index], ids=lambda f: f.__name__[1:])
+def _kernel(folder: pathlib.Path) -> None:
+    _put(folder, "mind/recall.mind", b"// harmless marker of a kernel\n")
+
+
+def _category(folder: pathlib.Path) -> None:
+    _put(folder, "categories/architecture.md", b"harmless marker of a page\n")
+
+
+@pytest.mark.parametrize(
+    "plant", [_page, _bundle, _graph, _index, _vectors, _damaged_index, _kernel, _category], ids=lambda f: f.__name__[1:]
+)
 def test_a_folder_with_only_one_served_store_counts(folder: pathlib.Path, plant) -> None:
     assert not workspace_registry.holds_memory(str(folder))
     plant(folder)
     with pytest.raises(workspace_registry.WorkspaceNotRegistered):
         workspace_registry.require(str(folder))
+
+
+def test_a_database_and_a_folder_of_the_project_are_no_memory(folder: pathlib.Path) -> None:
+    _rows(folder / "shared" / "app.db", "customers")
+    _put(folder, "memory/bad.db", b"no database at all")
+    _put(folder, "mind/README.md", b"# our own notes\n")
+    assert not workspace_registry.holds_memory(str(folder))
+
+
+def test_a_file_is_parsed_again_only_when_it_changed(folder: pathlib.Path, monkeypatch) -> None:
+    from mind_mem.storage import corpus_files
+
+    asked: list[str] = []
+    real = corpus_files.holds_record
+    monkeypatch.setattr(corpus_files, "holds_record", lambda path: asked.append(path) or real(path))
+    _put(folder, "shared/notes.md", b"prose\n")
+    assert not workspace_registry.holds_memory(str(folder)) and not workspace_registry.holds_memory(str(folder))
+    assert len(asked) == 1
+    _put(folder, "shared/notes.md", BLOCK.encode())
+    assert workspace_registry.holds_memory(str(folder)) and len(asked) == 2
+
+
+def test_the_list_of_databases_names_each_one_that_the_package_opens() -> None:
+    import re
+
+    from mind_mem.corpus_registry import DATABASE_NAMES
+
+    source = pathlib.Path(workspace_registry.__file__).parent
+    named = {name for path in source.rglob("*.py") for name in re.findall(r'"(?:[\w./-]*/)?(\w+\.db)"', path.read_text(encoding="utf-8"))}
+    assert named - DATABASE_NAMES == {"history.db", "new.db", "chain.db"}, "a store of the skill tool, and two examples in a text"
 
 
 def test_the_tables_of_a_search_alone_are_no_memory(folder: pathlib.Path) -> None:

@@ -23,6 +23,10 @@ __all__ = ["ModeReport", "close_store"]
 _ENTRIES = frozenset(BACKUP_DIRS + SNAPSHOT_DIRS + BACKUP_FILES) | {
     "maintenance",
     "MEMORY.md",
+    "categories",
+    "index.db",
+    "index.db-wal",
+    "index.db-shm",
     ".spec_binding.json",
     ".spec_armed.json",
     "tool_outputs.db",
@@ -41,6 +45,7 @@ class ModeReport:
 
     closed: list[str] = field(default_factory=list)
     failed: list[str] = field(default_factory=list)
+    links: list[str] = field(default_factory=list)
     group_only: int = 0
 
     def as_dict(self) -> dict[str, Any]:
@@ -55,16 +60,20 @@ class ModeReport:
             shown["not_closed"] = len(self.failed)
             shown["not_closed_examples"] = self.failed[:_SHOWN]
             shown["advice"] = "another account owns these entries, or the file system refuses a mode: let the owner run chmod go= on them"
+        if self.links:
+            shown["links_not_followed"] = self.links[:_SHOWN]
+            shown["links_advice"] = "these entries of the store are links: check who can open the place that each one leads to"
         if shown and self.group_only:
             shown["open_to_their_group"] = self.group_only
         return shown
 
 
-def _entries(root: str, names: Iterator[str]) -> Iterator[str]:
-    """Each of *names* in *root* and everything below it. A link is neither given nor followed."""
+def _entries(root: str, names: Iterator[str], links: list[str]) -> Iterator[str]:
+    """Each of *names* in *root* and everything below it. A link is not followed: one of *names* goes into *links*."""
     for name in names:
         top = os.path.join(root, name)
         if os.path.islink(top):
+            links.append(name)
             continue
         yield top
         for folder, subfolders, files in os.walk(top):
@@ -88,7 +97,7 @@ def _close(path: str) -> None:
 
 
 def _repair(root: str, names: Iterator[str], report: ModeReport) -> None:
-    for path in _entries(root, names):
+    for path in _entries(root, names, report.links):
         try:
             mode = os.lstat(path).st_mode
             if not (stat.S_ISREG(mode) or stat.S_ISDIR(mode)) or not mode & _NOT_OWNER:

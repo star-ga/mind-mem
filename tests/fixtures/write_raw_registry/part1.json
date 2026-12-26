@@ -179,6 +179,11 @@
   "count": 4,
   "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
  },
+ "src/mind_mem/block_store.py::_atomic_write::create_beside": {
+  "class": "CORPUS_PRIMITIVE",
+  "count": 1,
+  "reason": "the store's atomic write of a corpus file: capture hook, write ids, temp file and replace under the caller's file lock"
+ },
  "src/mind_mem/block_store.py::_atomic_write::os.fdopen": {
   "class": "CORPUS_PRIMITIVE",
   "count": 1,

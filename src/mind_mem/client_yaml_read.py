@@ -22,7 +22,7 @@ _BLOCK = re.compile(rf'^{_MM_MARKER} auto-config\nread: \["(?:(?!"\s*,)[^\n])*CL
 #: An item on its own line in a block list of the user.
 _ITEM = re.compile(rf"^[ \t]*- {_QUOTED}  {_MM_MARKER}$\n?", re.MULTILINE)
 #: A flow list of the user with an item of mind-mem: the mark names the item.
-_FLOW = re.compile(rf"^(?P<list>read[ \t]*:[ \t]*\[.*?)  {_MM_MARKER} (?P<item>{_QUOTED})$", re.MULTILINE)
+_FLOW = re.compile(rf"^(?P<list>(?:read|\"read\"|'read')[ \t]*:[ \t]*\[.*?)  {_MM_MARKER} (?P<item>{_QUOTED})$", re.MULTILINE)
 _LEFT = "left untouched; add the file in `content` to `read` by hand"
 
 

@@ -17,6 +17,7 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 from mind_mem.client_config_io import (
+    BEFORE_MERGE,
     UnsafeConfigError,
     atomic_write_text,
     backup_file,
@@ -171,7 +172,7 @@ def _without_note(doc: dict, keys: tuple[str, ...], path: str) -> dict:
         return doc
     if own := _NOTE.sub("", value):
         return _put(doc, keys, own)
-    earlier = (_get(_json(text), keys) for _backup, text in _backups(path))
+    earlier = (_get(_json(text), keys) for backup, text in _backups(path) if BEFORE_MERGE not in os.path.basename(backup))
     return _put(doc, keys, next((found for found in earlier if not (isinstance(found, str) and _NOTE.search(found))), None))
 
 
@@ -276,6 +277,8 @@ def uninstall_config(agent: str, workspace: str, *, dry_run: bool = False) -> di
     if not text.strip():  # nothing but what the install wrote
         if spec.config_fmt in ("text-block", "yaml-block"):  # an earlier ``--force`` put the block in the place of the user's text
             for backup, original in _backups(path):
+                if BEFORE_MERGE in os.path.basename(backup):  # that install kept the text: the user took it out later
+                    continue
                 if original.strip() and not _holds_ours(spec, original):
                     atomic_write_text(os.path.realpath(path), original)
                     os.unlink(backup)

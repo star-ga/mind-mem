@@ -35,6 +35,8 @@ from mind_mem.client_registry_schema import UnsafeConfigError
 from mind_mem.file_share import replace_file
 
 BACKUP_INFIX = ".bak-mind-mem-"
+#: In the name of a backup of an instruction file: this install kept the text of the user beside its own part.
+BEFORE_MERGE = f"{BACKUP_INFIX}install-"
 
 
 def check_workspace_target(template: str, path: str, workspace: str) -> None:
@@ -165,6 +167,7 @@ def printable_result(result: dict) -> dict:
 
 __all__ = [
     "BACKUP_INFIX",
+    "BEFORE_MERGE",
     "UnsafeConfigError",
     "atomic_write_text",
     "backup_file",

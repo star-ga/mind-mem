@@ -8,6 +8,7 @@ import shlex
 from pathlib import Path
 
 import pytest
+import tomllib
 import yaml  # type: ignore[import-untyped]
 
 from mind_mem.hook_installer import AGENT_REGISTRY, install_all, install_config, uninstall_all
@@ -44,6 +45,7 @@ READS = {
     "null": "read:\nmodel: x\n",
     "scalar": "read: CONVENTIONS.md  # style\nmodel: x\n",
     "absent": "model: x  # mine\n",
+    "quoted-key": '"read": ["CONVENTIONS.md", other.md]\nmodel: x\n',
 }
 
 
@@ -121,6 +123,29 @@ def test_the_comment_above_the_next_codex_section_stays(ws: str, tmp_path: Path)
     assert NOTE in path.read_text(encoding="utf-8")
     uninstall_all(ws, agents=["codex"])
     assert path.read_text(encoding="utf-8").strip() == CODEX.strip()
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        'mcp_servers = { other = { command = "x" } }\n',
+        'mcp_servers.other.command = "x"\n',
+        '[mcp_servers]\nother = { command = "x" }\n',
+        'note = """\n[mcp_servers.mind-mem]\ncommand = "mine"\n"""\n',
+        "not toml [\n",
+    ],
+    ids=["inline", "dotted", "table", "text", "invalid"],
+)
+def test_a_codex_file_stays_valid_or_stays_as_it_is(before: str, ws: str) -> None:
+    path = _write(_codex(ws), before)
+    install_all(ws, agents=["codex"])
+    after = path.read_text(encoding="utf-8")
+    if after != before:
+        doc = tomllib.loads(after)
+        assert "command" in doc["mcp_servers"].pop("mind-mem")
+        assert {k: v for k, v in doc.items() if v} == tomllib.loads(before)
+    uninstall_all(ws, agents=["codex"])
+    assert path.read_text(encoding="utf-8").strip() == before.strip()
 
 
 def test_a_comment_after_the_codex_section_keeps_the_file(ws: str) -> None:

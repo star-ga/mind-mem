@@ -23,9 +23,12 @@ from contextlib import contextmanager
 from dataclasses import dataclass
 
 from ..file_share import OWNER_ONLY
+from ..observability import get_logger
 from ..private_files import connect_private, make_dirs
 from ..secret_text import privacy_filter
 from .summarize import make_handle, summarize
+
+_log = get_logger("tool_output")
 
 _SQLITE_DDL = """
 CREATE TABLE IF NOT EXISTS tool_outputs (
@@ -141,7 +144,10 @@ class ToolOutputStore:
 
     def _init_sqlite(self) -> None:
         if os.name != "nt" and os.path.isfile(self._sqlite_path) and os.stat(self._sqlite_path).st_mode & stat.S_IRWXO:
-            os.chmod(self._sqlite_path, OWNER_ONLY)  # an earlier version made it for everybody
+            try:
+                os.chmod(self._sqlite_path, OWNER_ONLY)  # an earlier version made it for everybody
+            except OSError as exc:  # another account owns it, or the disk is read-only: it can be read all the same
+                _log.warning("tool_outputs_stay_open_to_others", error_type=type(exc).__name__)
         with self._sqlite() as con:
             con.execute(_SQLITE_DDL)
 
