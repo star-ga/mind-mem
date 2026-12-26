@@ -303,6 +303,7 @@ SHARED = {
     "category_distiller.py::CategoryDistiller.distill",
     "client_config_io.py::atomic_write_text",
     "key_rotation.py::_replace_all",
+    "key_pending.py::put_aside",  # a start can read it
     "encryption.py::_replace_corpus_file",
     "encryption.py::_write_key_material",
     "evidence_recovery.py::recover_chain",

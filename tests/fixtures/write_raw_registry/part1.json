@@ -319,11 +319,6 @@
   "count": 3,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/encryption.py::_fsync_dir::os.open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "key material, salt and directory fsync of the key folder"
- },
  "src/mind_mem/restore_files.py::restoring::os.rmdir": {
   "class": "NON_CORPUS",
   "count": 1,

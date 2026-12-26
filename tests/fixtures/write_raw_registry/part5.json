@@ -29,11 +29,6 @@
   "count": 1,
   "reason": "passphrase rotation of whole files: each new seal is written beside its file and takes its place under the lock of the file"
  },
- "src/mind_mem/key_rotation.py::_finish::os.remove": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "passphrase rotation: the second salts of the key folder, after the new salt is on the disk"
- },
  "src/mind_mem/restore_plan.py::RestorePlan._move_list::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -43,5 +38,20 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "a compiled page (its caller holds the admission) or a dream-cycle report, over a file that is plain; a sealed one is sealed again"
+ },
+ "src/mind_mem/durable.py::flush_folder::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens a folder for reading to flush its names; no file is opened"
+ },
+ "src/mind_mem/key_rotation.py::_clean_up::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "passphrase rotation: the second salts of the key folder, after the new salt is on the disk"
+ },
+ "src/mind_mem/key_pending.py::put_aside::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "passphrase rotation: a pending salt that no file of the workspace waits for gets another name in the key folder"
  }
 }

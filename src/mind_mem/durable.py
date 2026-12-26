@@ -10,9 +10,7 @@ from __future__ import annotations
 import errno
 import os
 
-from .file_share import replace_file
-
-__all__ = ["flush_folder", "make_folders", "replace_flushed"]
+__all__ = ["flush_folder", "flush_move", "make_folders"]
 
 #: What a file system answers that has no flush for a folder. Each other error is a failure of the disk.
 _NO_FLUSH = {errno.EINVAL, errno.ENOTSUP, errno.EOPNOTSUPP, errno.EBADF, errno.ENOSYS}
@@ -48,12 +46,8 @@ def make_folders(path: str, mode: int = 0o777) -> None:
         flush_folder(os.path.dirname(folder))
 
 
-def replace_flushed(src: str, dst: str) -> None:
-    """:func:`~mind_mem.file_share.replace_file`, then the flush of both folders, the one of *dst* first.
-
-    The bytes of *src* are flushed by who wrote them.
-    """
-    replace_file(src, dst)
+def flush_move(src: str, dst: str) -> None:
+    """After *src* took the place of *dst*: flush both folders, the one of *dst* first. Who wrote the bytes flushed them."""
     there, here = os.path.dirname(os.path.abspath(dst)), os.path.dirname(os.path.abspath(src))
     flush_folder(there)
     if here != there:

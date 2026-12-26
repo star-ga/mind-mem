@@ -51,6 +51,7 @@ import os
 import tempfile
 from typing import TYPE_CHECKING, Literal
 
+from .durable import flush_folder
 from .file_share import open_bytes, replace_file
 from .key_guard import exclusive, sealing
 from .key_rotation import PENDING, end_a_stopped_one
@@ -110,25 +111,6 @@ def _reject_oversized_file(path: str, max_bytes: int) -> None:
         raise ValueError(f"file {path!r} ({size} bytes) exceeds {max_bytes} byte cap")
 
 
-def _fsync_dir(directory: str) -> None:
-    """Best-effort fsync of a directory so a rename inside it is durable.
-
-    Not supported everywhere (Windows refuses to open a directory), hence
-    best-effort: durability is an improvement on the rename, never a
-    precondition for it.
-    """
-    try:
-        dir_fd = os.open(directory, os.O_RDONLY)
-    except OSError:  # nosec B110 — directories are not openable on all platforms
-        return
-    try:
-        os.fsync(dir_fd)
-    except OSError:  # nosec B110 — best-effort durability
-        pass
-    finally:
-        os.close(dir_fd)
-
-
 def _write_key_material(path: str, data: bytes) -> None:
     """Write key material to ``path`` atomically and owner-only.
 
@@ -157,7 +139,7 @@ def _write_key_material(path: str, data: bytes) -> None:
         except OSError:  # nosec B110 — temp file already gone
             pass
         raise
-    _fsync_dir(directory)
+    flush_folder(directory)
 
 
 def _replace_corpus_file(path: str, data: bytes) -> None:
@@ -173,7 +155,7 @@ def _replace_corpus_file(path: str, data: bytes) -> None:
         if os.path.exists(tmp_path):
             os.unlink(tmp_path)
         raise
-    _fsync_dir(os.path.dirname(path) or ".")
+    flush_folder(os.path.dirname(path) or ".")
 
 
 # ---------------------------------------------------------------------------
@@ -429,11 +411,11 @@ class EncryptionManager:
         #: The keys of the other side of a rotation that stopped: each file opens with these or with the keys above.
         self._others: list[tuple[bytes, bytes]] = []
         self._files = SealedList(self)
-        end_a_stopped_one(self)
-
         # Opt-in KMS envelope provider. ``None`` — the default, and the only value a stock install ever sees — leaves
-        # every byte of the path below untouched.
-        self._kms: _KmsEnvelopeCipher | None = _kms_envelope_cipher(self._keys_dir)
+        # every byte of the path below untouched. The end of a stopped rotation comes first, and needs the passphrase only.
+        self._kms: _KmsEnvelopeCipher | None = None
+        end_a_stopped_one(self, accept=accept)
+        self._kms = _kms_envelope_cipher(self._keys_dir)
         if not self._files.exists() and not accept:
             begin(self._files, new_workspace=self._minted)
 
