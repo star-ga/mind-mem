@@ -8,14 +8,15 @@ the open admission, the digest of every record it changed
 (:func:`note_texts`), and the record that closes the scope carries them as
 ``texts``: ``{file: {id: digest}}``, an empty digest for a record that the
 scope removed. A restore writes whole files: ``texts_whole`` names them, and
-what was known of them before is replaced.
+what was known of them before is replaced. One row lists at most
+:data:`MAX_TEXTS` records: a scope that changed more writes the first ones in
+rows of their own (``texts_part``) before its close record, so every one is named.
 
 :func:`compare` reads those rows in order and looks at each record of the
 corpus: ``changed`` is a record whose text no admission left there, ``missing``
 one that no file holds any more, ``altered_states`` an ``APPLIED_STATE.json``
 that is not the one its apply recorded. A record that no row names is ``not_compared``
-and is counted: it was written before this release, or by a scope that changed more
-than :data:`MAX_TEXTS` records.
+and is counted: it was written before this release.
 
 The digest leaves out trailing spaces and separator lines
 (:func:`mind_mem.apply_writes.digest_of`). The rows are as trustworthy as the
@@ -34,7 +35,7 @@ from .block_parser import BLOCK_HEADER_RE
 from .observability import get_logger
 
 _log = get_logger("landed_text")
-#: Records that one close record lists. A scope that changed more says ``texts_truncated``, and the rest is not compared.
+#: Records that one evidence row lists; :func:`write_parts` gives a scope that changed more a row for each such part.
 MAX_TEXTS: Final = 4096
 
 
@@ -116,10 +117,7 @@ def text_metadata(landings: Any, ws: str) -> dict[str, Any]:
         out[_rel(path, root)] = _still_ours(path, noted)
     meta: dict[str, Any] = {}
     if any(out.values()) or whole:
-        kept, truncated = _bounded(out)
-        meta["texts"] = kept
-        if truncated:
-            meta["texts_truncated"] = True
+        meta["texts"] = out
     if whole:
         meta["texts_whole"] = [_rel(path, root) for path in whole]
     if landings.sealed_states:
@@ -131,13 +129,37 @@ def _rel(path: str, root: str) -> str:
     return path[len(root) :].replace(os.sep, "/")
 
 
-def _bounded(texts: dict[str, dict[str, str]]) -> tuple[dict[str, dict[str, str]], bool]:
-    """*texts* with at most :data:`MAX_TEXTS` records; every file is still named, so a reader knows which ones are cut."""
-    left, out = MAX_TEXTS, {}
-    for name in sorted(texts):
-        out[name] = dict(list(texts[name].items())[:left])
-        left -= len(out[name])
-    return out, sum(map(len, texts.values())) > MAX_TEXTS
+def _parts(texts: Mapping[str, Mapping[str, str]], whole: Iterable[str]) -> list[dict[str, Any]]:
+    """*texts* in rows of at most :data:`MAX_TEXTS` records; the first row that names a whole file has it in ``texts_whole``."""
+    entries = [(name, bid, digest) for name in sorted(texts) for bid, digest in texts[name].items()]
+    fresh, rows = set(whole), []
+    for at in range(0, len(entries), MAX_TEXTS):
+        part: dict[str, dict[str, str]] = {} if at else {name: {} for name in sorted(fresh) if not texts[name]}
+        for name, bid, digest in entries[at : at + MAX_TEXTS]:
+            part.setdefault(name, {})[bid] = digest
+        begun = sorted(fresh & part.keys())
+        fresh -= set(begun)
+        rows.append({"texts": part, **({"texts_whole": begun} if begun else {})})
+    return rows
+
+
+def write_parts(gate: Any, receipt: Any, subject_id: str, target_file: str, meta: dict[str, Any]) -> dict[str, Any]:
+    """The keys of the row that closes a scope, from *meta*. What that row has no room for is written before it, in rows
+    with ``texts_part``, so the close record is still the last row of the scope."""
+    texts = meta.get("texts") or {}
+    if sum(map(len, texts.values())) <= MAX_TEXTS:
+        return meta
+    *before, last = _parts(texts, meta.get("texts_whole") or ())
+    for number, part in enumerate(before, 1):
+        gate.admit(
+            action="CLOSE",
+            block_id=subject_id,
+            content=json.dumps(part, sort_keys=True),
+            actor=receipt.actor,
+            target_file=target_file,
+            metadata={"texts_part": number, "admission_evidence_id": receipt.evidence_id, **part},
+        )
+    return {**{key: value for key, value in meta.items() if key not in ("texts", "texts_whole")}, **last}
 
 
 # --------------------------------------------------------------------------- The reader side
@@ -163,7 +185,9 @@ def _closing_rows(evidence: Any) -> Iterator[Mapping[str, Any]]:
 
     for row in evidence.get_latest(n=len(evidence)):
         meta = getattr(row, "metadata", None)
-        if isinstance(meta, Mapping) and (meta.get("write_phase") == PHASE_CLOSED or meta.get("delete_phase") == PHASE_REMOVED):
+        if not isinstance(meta, Mapping):
+            continue
+        if "texts_part" in meta or meta.get("write_phase") == PHASE_CLOSED or meta.get("delete_phase") == PHASE_REMOVED:
             yield meta
 
 
@@ -174,7 +198,8 @@ def known_texts(evidence: Any) -> dict[str, dict[str, str]]:
         texts = meta.get("texts")
         if not isinstance(texts, Mapping):
             continue
-        replaced = set(meta.get("texts_whole") or ()) | (set(texts) if meta.get("texts_truncated") else set())
+        cut = set(texts) if meta.get("texts_truncated") else set()  # a row that names not all: what it left out is not known
+        replaced = set(meta.get("texts_whole") or ()) | cut
         for name, noted in texts.items():
             before = {} if name in replaced else known.get(str(name), {})
             known[str(name)] = {**before, **{str(bid): str(digest) for bid, digest in noted.items()}}

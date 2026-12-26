@@ -115,9 +115,8 @@ It does not prove:
   `mind-mem-verify --json`) outside of the workspace and compare it, or set
   `MIND_MEM_AUDIT_APPEND_ONLY=require`.
 - **The text of a record that no row names.** `not_compared` counts them: a
-  record from before 5.0.7, one of a scope that changed more than 4096 records,
-  every record after the evidence chain was recovered, and every record of the
-  PostgreSQL and the encrypted store.
+  record from before 5.0.7, every record after the evidence chain was recovered,
+  and every record of the PostgreSQL and the encrypted store.
 - **The tail of a chain whose `hash_chain_v2.head` file is gone.** The check names
   the file under `missing` and passes. `--strict` fails.
 - **That an approval was given for a text that was changed by hand first.** A
