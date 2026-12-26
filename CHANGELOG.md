@@ -53,6 +53,9 @@ All notable changes to MIND-Mem are documented in this file.
   the SLH-DSA code is plain Python, so sign on a machine that you control.
   The training corpus and the evaluation prompts for the two model tools now
   name the two signatures.
+- A number setting with a wrong value is an error that names the setting, never its value. A password or a
+  DSN in the wrong field came back in the error text of a search
+  (`tests/test_config_number.py`).
 
 ### Added
 

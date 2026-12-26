@@ -29,6 +29,8 @@ import re
 from datetime import date, datetime
 from typing import Any, Mapping
 
+from .path_redact import config_number
+
 # Trajectory block ID pattern: TRAJ-YYYYMMDD-NNN
 _TRAJ_ID_RE = re.compile(r"^TRAJ-(\d{8})-(\d{3,})$")
 
@@ -554,7 +556,7 @@ def _recorded_date(stamp: Any) -> date | None:
 
 def _reward_for(outcome: str, config: Mapping[str, Any]) -> float:
     """Kernel-configured reward for a trajectory outcome."""
-    return float(config.get(f"default_reward_{outcome.lower()}", 0.0))
+    return config_number(config, f"default_reward_{outcome.lower()}", 0.0)
 
 
 # ---------------------------------------------------------------------------

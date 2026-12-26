@@ -30,7 +30,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any
 
 from mind_mem.error_codes import ErrorCode
-from mind_mem.path_redact import public_cause
+from mind_mem.path_redact import config_number, public_cause
 from mind_mem.recall import _CONFIG_HASH_UNRESOLVED as _RECALL_CONFIG_HASH_UNRESOLVED
 from mind_mem.recall import recall as recall_engine
 from mind_mem.recall_abstention import abstention_requested, assess, resolve_policy, validate_intended_use
@@ -650,7 +650,7 @@ def _recall_impl_ranked(
                 backend=backend,
                 active_only=active_only,
                 config=_raw_config,
-                ttl_seconds=int(_cache_cfg.get("ttl_seconds", 3600)),
+                ttl_seconds=config_number(_cache_cfg, "ttl_seconds", 3600, int),
                 scoring_instant=instant_iso,
                 index_anchor=_index_anchor,
                 workspace=ws,

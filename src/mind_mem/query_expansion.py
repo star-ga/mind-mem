@@ -32,6 +32,7 @@ import re
 from typing import Any, Protocol, runtime_checkable
 
 from .observability import get_logger
+from .path_redact import config_number
 
 _log = get_logger("query_expansion")
 
@@ -600,6 +601,6 @@ def expand_queries(
         List of query strings, starting with the original.
     """
     cfg = config or {}
-    max_exp = int(cfg.get("max_expansions", max_expansions))
+    max_exp = config_number(cfg, "max_expansions", max_expansions, int)
     expander = create_expander(cfg, workspace=workspace)
     return expander.expand(query, max_expansions=max_exp)

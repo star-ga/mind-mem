@@ -72,7 +72,7 @@ from .frame_fields import (
 from .guardrail_patterns import GuardrailSpecError, coerce_patterns
 from .guardrails import GuardrailContext, guardrail_provenance_refusal
 from .observability import get_logger
-from .path_redact import public_cause
+from .path_redact import config_number, public_cause
 
 __all__ = [
     "DEFAULT_DEAD_END_FILES",
@@ -210,7 +210,7 @@ class FramePolicy:
             _log.warning("frame_config_ignored", reason="recall.frames is not an object")
             return cls()
         try:
-            bounded = max(0, min(int(section.get("max_warnings", DEFAULT_MAX_WARNINGS)), cls.HARD_CAP))
+            bounded = max(0, min(config_number(section, "max_warnings", DEFAULT_MAX_WARNINGS, int), cls.HARD_CAP))
         except (TypeError, ValueError):
             _log.warning("frame_config_ignored", reason="max_warnings is not an integer")
             bounded = DEFAULT_MAX_WARNINGS

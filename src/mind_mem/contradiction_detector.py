@@ -30,6 +30,7 @@ from .fact_slots import changed_fact
 from .file_share import read_text
 from .granularity_align import _marked_superseded
 from .observability import get_logger, metrics
+from .path_redact import config_number
 from .storage.corpus_files import pass_refusal, start_reader
 
 _log = get_logger("contradiction_detector")
@@ -699,7 +700,7 @@ def _get_config_threshold(workspace: str) -> float:
     config_path = os.path.join(workspace, "mind-mem.json")
     try:
         config = json.loads(read_text(config_path))
-        threshold = float(config.get("contradiction", {}).get("threshold", DEFAULT_SIMILARITY_THRESHOLD))
+        threshold = config_number(config.get("contradiction", {}), "threshold", DEFAULT_SIMILARITY_THRESHOLD)
         if not (0.0 <= threshold <= 1.0):
             return DEFAULT_SIMILARITY_THRESHOLD
         return threshold

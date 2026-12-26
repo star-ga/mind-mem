@@ -53,6 +53,7 @@ from typing import Any, Protocol, runtime_checkable
 
 from .cross_encoder_reranker import normalize_scores
 from .observability import get_logger
+from .path_redact import config_number
 
 _log = get_logger("rerank_ensemble")
 
@@ -333,7 +334,7 @@ def _build_llm(llm_cfg: dict[str, Any]) -> Reranker | None:
         _validate_base_url(base_url, allow_external=allow_external)
 
         model = str(llm_cfg["model"])
-        timeout = float(llm_cfg.get("timeout", 30.0))
+        timeout = config_number(llm_cfg, "timeout", 30.0)
 
         class LLMRerankerAdapter:
             def rerank(

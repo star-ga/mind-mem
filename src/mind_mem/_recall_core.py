@@ -74,6 +74,7 @@ from .guardrail_surface import apply_guardrail_surfacing
 from .guardrails import GuardrailContext, GuardrailPolicy
 from .namespace_retrieval import declared_custom_namespaces, filter_search_hits, namespace_search_allowed
 from .observability import get_logger, metrics
+from .path_redact import config_number
 from .recall_conditions import RecallConditions, read_on
 from .recall_smart_chunk import chunk_statement, resolve_smart_chunking_config
 from .recall_supersede import edges_from_blocks, order_by_supersession, reapply_supersession, resolve_heads
@@ -561,7 +562,7 @@ class PostgresRecallBackend(RecallBackend):
                 emb, stale = None, exc.leg_reason
             if emb:
                 try:
-                    rrf_k = int(recall_cfg.get("rrf_k", 60) or 60)
+                    rrf_k = config_number(recall_cfg, "rrf_k", 60, int) or 60
                 except (TypeError, ValueError):
                     rrf_k = 60
                 try:
@@ -2273,8 +2274,8 @@ def recall(
     _chunk_overlap = 0
     _chunk_max_tokens = 400
     try:
-        _chunk_overlap = int(_chunk_recall_cfg.get("chunk_overlap", 0))
-        _chunk_max_tokens = int(_chunk_recall_cfg.get("max_chunk_tokens", 400))
+        _chunk_overlap = config_number(_chunk_recall_cfg, "chunk_overlap", 0, int)
+        _chunk_max_tokens = config_number(_chunk_recall_cfg, "max_chunk_tokens", 400, int)
     except (ValueError, AttributeError):
         pass
     if _chunk_overlap > 0:
@@ -2991,7 +2992,7 @@ def recall(
 
         llm_url = recall_cfg.get("llm_rerank_url") or (ollama_base_url(recall_cfg) + "/api/generate")
         llm_model = recall_cfg.get("llm_rerank_model", "qwen3-coder:30b")
-        llm_weight = float(recall_cfg.get("llm_rerank_weight", 0.3))
+        llm_weight = config_number(recall_cfg, "llm_rerank_weight", 0.3)
         llm_cap = min(len(deduped), limit * 2)
         try:
             deduped[:llm_cap] = llm_rerank(
@@ -3026,7 +3027,7 @@ def recall(
 
     # Stage 2.9: Knee score cutoff — adaptive truncation before context packing
     if recall_cfg.get("knee_cutoff", True) and deduped:
-        min_sc = float(recall_cfg.get("min_score", 0.0))
+        min_sc = config_number(recall_cfg, "min_score", 0.0)
         deduped = _knee_cutoff_live_aware(deduped, min_results=min(3, limit), min_score=min_sc)
 
     # Superseded/revoked hits are re-scored below every live hit BEFORE the

@@ -23,7 +23,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Callable, Mapping
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, overload
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .compliance.detectors import Detector
@@ -90,6 +90,21 @@ def config_value(value: object) -> str:
     """
     text = str(value)
     return text if _PLAIN_NAME.fullmatch(text) and not withholds(text) else VALUE_NOT_SHOWN
+
+
+@overload
+def config_number(config: Mapping[str, Any], key: str, default: float) -> float: ...
+@overload
+def config_number(config: Mapping[str, Any], key: str, default: int, kind: type[int]) -> int: ...
+
+
+def config_number(config: Mapping[str, Any], key: str, default: float, kind: type[float] | type[int] = float) -> float:
+    """The number at *key* of a settings block. A wrong value is an error that names the key, by the rule of :func:`config_value`."""
+    value = config.get(key, default)
+    try:
+        return kind(value)
+    except (TypeError, ValueError, OverflowError):
+        raise ValueError(f"the setting {key!r} must be a number, not {config_value(value)}") from None
 
 
 def root_label(path: str) -> str:

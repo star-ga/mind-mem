@@ -64,6 +64,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Final, Iterator, Mapping
 
 from .observability import get_logger
+from .path_redact import config_number
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .ingestion_pipeline import IngestionQueue
@@ -291,8 +292,8 @@ def _parse_rate_limit(streaming: Mapping[str, Any]) -> tuple[_TokenBucket | None
     if isinstance(rl_cfg, Mapping) and rl_cfg:
         try:
             bucket = _TokenBucket(
-                tokens_per_second=float(rl_cfg.get("tokens_per_second", 20)),
-                burst=float(rl_cfg.get("burst", 40)),
+                tokens_per_second=config_number(rl_cfg, "tokens_per_second", 20),
+                burst=config_number(rl_cfg, "burst", 40),
             )
         except (TypeError, ValueError) as exc:
             _log.warning("streaming_rate_limit_disabled", error=str(exc))
@@ -300,7 +301,7 @@ def _parse_rate_limit(streaming: Mapping[str, Any]) -> tuple[_TokenBucket | None
         # a reason to fall back to the default cap, never a reason to drop
         # the rate limit that a valid bucket above just established.
         try:
-            max_clients = int(rl_cfg.get("max_clients", DEFAULT_MAX_TRACKED_CLIENTS))
+            max_clients = config_number(rl_cfg, "max_clients", DEFAULT_MAX_TRACKED_CLIENTS, int)
         except (TypeError, ValueError) as exc:
             _log.warning("streaming_max_clients_defaulted", error=str(exc))
             max_clients = DEFAULT_MAX_TRACKED_CLIENTS

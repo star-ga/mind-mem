@@ -52,6 +52,7 @@ from typing import Any, Callable, Protocol, runtime_checkable
 
 from .file_share import read_text
 from .observability import get_logger
+from .path_redact import config_number
 
 _log = get_logger("event_fanout")
 
@@ -294,7 +295,7 @@ class RedisStreamPublisher:
 
         cfg = config or {}
         self._stream = cfg.get("stream", "mind-mem:events")
-        self._maxlen = int(cfg.get("maxlen", 10000))
+        self._maxlen = config_number(cfg, "maxlen", 10000, int)
         url = cfg.get("url", "redis://localhost:6379/0")
         self._client = redis.from_url(url, decode_responses=True, socket_timeout=1.0)
 

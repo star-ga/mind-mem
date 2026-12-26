@@ -42,7 +42,7 @@ from .enums import Leg
 from .error_codes import DailyTokenCapExceeded
 from .observability import get_logger, metrics, timed
 from .operator_text import index_build_hint
-from .path_redact import config_value
+from .path_redact import config_number, config_value
 from .recall_conditions import RecallConditions, read_on
 from .request_context import bind_current
 from .retrieval_trace import current_trace, is_trace_enabled
@@ -603,9 +603,9 @@ class HybridBackend:
                 if any(key in e for e in errors):
                     cfg.pop(key, None)
 
-        self.rrf_k: int = int(cfg.get("rrf_k", 60))
-        self.bm25_weight: float = float(cfg.get("bm25_weight", 1.0))
-        self.vector_weight: float = float(cfg.get("vector_weight", 1.0))
+        self.rrf_k: int = config_number(cfg, "rrf_k", 60, int)
+        self.bm25_weight: float = config_number(cfg, "bm25_weight", 1.0)
+        self.vector_weight: float = config_number(cfg, "vector_weight", 1.0)
         self.vector_enabled: bool = bool(cfg.get("vector_enabled", False))
         self.vector_model: str = cfg.get("vector_model", "all-MiniLM-L6-v2")
         self._config = cfg
@@ -1037,7 +1037,7 @@ class HybridBackend:
                 decomposed = decompose_query(
                     query,
                     config=self._config,
-                    max_subqueries=int(decomp_cfg.get("max_subqueries", 4)),
+                    max_subqueries=config_number(decomp_cfg, "max_subqueries", 4, int),
                 )
                 if len(decomposed) > 1:
                     _log.info(

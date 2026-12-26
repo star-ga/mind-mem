@@ -27,6 +27,7 @@ import re
 from typing import Any, Protocol, runtime_checkable
 
 from .observability import get_logger
+from .path_redact import config_number
 
 _log = get_logger("query_planner")
 
@@ -162,7 +163,7 @@ class LLMQueryDecomposer:
             self.base_url = ""
         self.model: str = cfg.get("model", "claude-proxy/claude-opus-4-8")
         self.api_key_env: str = cfg.get("api_key_env", "")
-        self.timeout: float = float(cfg.get("timeout", 20.0))
+        self.timeout: float = config_number(cfg, "timeout", 20.0)
         self._fallback = NLPQueryDecomposer()
 
     def decompose(self, query: str, max_subqueries: int = 4) -> list[str]:

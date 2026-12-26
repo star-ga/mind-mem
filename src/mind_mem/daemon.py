@@ -41,6 +41,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from .file_share import read_text
+from .path_redact import config_number
 from .storage.corpus_files import start_reader
 from .storage.refusal import StoreRefused
 from .v4.backpressure import any_overloaded as _bp_any_overloaded
@@ -124,7 +125,7 @@ def load_daemon_config(workspace: str) -> tuple[bool, list[TaskConfig]]:
         if not isinstance(task_cfg, dict):
             task_cfg = {}
         try:
-            interval = int(task_cfg.get("auto_interval_seconds", default_interval))
+            interval = config_number(task_cfg, "auto_interval_seconds", default_interval, int)
         except (TypeError, ValueError):
             interval = default_interval
         if interval < 0:
