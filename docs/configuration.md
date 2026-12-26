@@ -13,7 +13,7 @@ separately with their required fields.
 
 ```json
 {
-  "version": "5.0.6",
+  "version": "5.0.7",
   "auto_capture": true,
   "auto_recall": true,
   "governance_mode": "detect_only",
@@ -264,7 +264,7 @@ See `docs/storage-backends.md` for a full setup guide including Docker Compose a
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `version` | string | `"5.0.6"` | Config file version. `init_workspace.py` writes the package version. |
+| `version` | string | `"5.0.7"` | Config file version. `init_workspace.py` writes the package version. |
 | `schema_version` | string | absent | Not written by `init_workspace.py`. `schema_version.py` reads this key, then `version`, then `"1.0.0"`. The migration target `CURRENT_SCHEMA_VERSION` is `"2.1.0"`. A new file's `version` is the package version, which is already past that target, so those steps do not run. |
 | `auto_capture` | bool | `true` | Run the capture engine automatically on session-end hooks. When `false`, `hooks/session-end.sh` exits without capturing signals. |
 | `auto_recall` | bool | `true` | Show the health/recall context automatically on session start. When `false`, `hooks/session-start.sh` prints nothing. |
@@ -735,7 +735,7 @@ The factory raises `BlockStoreError` if `backend` is `"encrypted"` and the envir
 
 #### Known limits of the encrypted backend
 
-Known limits of release 5.0.6:
+Known limits of release 5.0.7:
 
 - No command seals the files of an existing workspace, and the backend leaves a plaintext file in plaintext when it writes it. With the setup above, the corpus files of a new workspace are plaintext. The backend seals a new file only when the corpus already holds a sealed one.
 - Two ways seal a file: the library call `mind_mem.block_store_encrypted.encrypt_workspace(workspace)` and the admin tool `encrypt_file` (one named file). After either one, recall finds nothing in the sealed files and `propose_update` refuses with an error. An index built before the seal still answers a recall, from its own plaintext copy, until the next build.
@@ -920,7 +920,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "5.0.6",
+  "version": "5.0.7",
   "governance_mode": "detect_only",
   "recall": {
     "backend": "bm25"
@@ -932,7 +932,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "5.0.6",
+  "version": "5.0.7",
   "governance_mode": "propose",
   "recall": {
     "backend": "hybrid",
@@ -952,7 +952,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "5.0.6",
+  "version": "5.0.7",
   "governance_mode": "enforce",
   "recall": {
     "backend": "hybrid",
@@ -974,7 +974,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "5.0.6",
+  "version": "5.0.7",
   "recall": {
     "backend": "vector",
     "provider": "qdrant",
@@ -989,7 +989,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "5.0.6",
+  "version": "5.0.7",
   "auto_capture": true,
   "auto_ingest": {
     "enabled": true,
@@ -1004,7 +1004,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "5.0.6",
+  "version": "5.0.7",
   "governance_mode": "propose",
   "categories": {
     "enabled": true,

@@ -1,6 +1,6 @@
 # MIND-Mem — implementation status (alignment companion)
 
-Three-column ledger of the current source checkout, experimental work and roadmap items. The source version is 5.0.6; its changelog entry does not establish publication, the [PyPI history](https://pypi.org/project/mind-mem/#history) does. Companion to `docs/audit_response.md`, `docs/governance.md`, and `ROADMAP.md` / `CHANGELOG.md` (which remain product-authoritative).
+Three-column ledger of the current source checkout, experimental work and roadmap items. The source version is 5.0.7; its changelog entry does not establish publication, the [PyPI history](https://pypi.org/project/mind-mem/#history) does. Companion to `docs/audit_response.md`, `docs/governance.md`, and `ROADMAP.md` / `CHANGELOG.md` (which remain product-authoritative).
 
 ## Implemented now (operational, tested)
 
@@ -71,9 +71,9 @@ Kernel sources live in `mind/` (repo root), not `kernels/`.
 
 ## Release and roadmap status
 
-The source version is 5.0.6. The published versions are listed on
+The source version is 5.0.7. The published versions are listed on
 [PyPI](https://pypi.org/project/mind-mem/#history). The version before it is
-[MIND-Mem 5.0.5](https://pypi.org/project/mind-mem/5.0.5/). The 5.0.6 changes require
+[MIND-Mem 5.0.6](https://pypi.org/project/mind-mem/5.0.6/). The 5.0.7 changes require
 their own release checks against the exact commit. The historical 5.1.0 release remains yanked;
 its published tag and archives are not rewritten.
 Statuses below are implementation and evidence states, not a checkbox-derived
@@ -82,7 +82,7 @@ completion percentage. The full roadmap and release history remain in
 
 | Area | Current status | Evidence and boundary |
 |---|---|---|
-| Current release work | Source version 5.0.6 | Published archives and later source changes have separate identities. The current source exposes 107 MCP tools; see the 5.0.6 changelog for the repairs of search, filters and entry points. |
+| Current release work | Source version 5.0.7 | Published archives and later source changes have separate identities. The current source exposes 107 MCP tools; see the 5.0.7 changelog for the repairs of approvals, sealed files, files and servers. |
 | Pure-MIND core port | Planned; not started | `ROADMAP.md` describes the compiler and Rust-independence gate, missing `std.tensor`, and unresolved reductions before migration. Existing Python/native prototypes are not a completed Pure-MIND port. |
 | 4B retraining | In preparation | Published weights remain trained on 83 tools and report 133/133 evaluation; the current server exposes 107. A source-only MCP contract inventory supports preparation but is not independent evaluation or training approval. A newer base, including Qwen3.8-4B, is not asserted as available. The next full fine-tune starts when its corpus and its screens are ready. It requires a reviewed corpus, independent evaluation, rented GPU approval/funding, and new receipts. |
 | Ground-truth evaluation | Open and blocked | `docs/design/eval-set-ground-truth.md` requires 60+ labelled cases against a hash-pinned snapshot. The current 36-query pool is an unlabelled development pool, not an independent evaluation or a basis for tuning and release claims. |

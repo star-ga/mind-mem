@@ -32,7 +32,7 @@
 </p>
 
 <p align="center"><sub>
-  <strong>Current source version:</strong> <code>v5.0.6</code> &mdash; returns the text of each hit, applies a filter before the best candidates are cut, and keeps one reader from stopping another &mdash;
+  <strong>Current source version:</strong> <code>v5.0.7</code> &mdash; refuses a sealed file that somebody else changed, applies a proposal only as it was reviewed, and checks each door against one set of tokens &mdash;
   <a href="CHANGELOG.md">see CHANGELOG</a>
   (single source of truth; per-version detail tables below may lag the changelog)
 </sub></p>
@@ -68,7 +68,7 @@ Output:
         decisions/DECISIONS.md:20
 ```
 
-<sub>Current source version: **v5.0.6** — returns the text of each hit, applies a filter before the best candidates are cut, and keeps one reader from stopping another. See [CHANGELOG.md](CHANGELOG.md) for the changes of each version and [PyPI](https://pypi.org/project/mind-mem/#history) for the published versions.</sub>
+<sub>Current source version: **v5.0.7** — refuses a sealed file that somebody else changed, applies a proposal only as it was reviewed, and checks each door against one set of tokens. See [CHANGELOG.md](CHANGELOG.md) for the changes of each version and [PyPI](https://pypi.org/project/mind-mem/#history) for the published versions.</sub>
 
 ### Substrate Properties
 
@@ -1532,7 +1532,7 @@ All settings in `mind-mem.json` (created by `init_workspace.py`):
 
 ```json
 {
-  "version": "5.0.6",
+  "version": "5.0.7",
   "auto_capture": true,
   "auto_recall": true,
   "governance_mode": "detect_only",

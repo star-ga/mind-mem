@@ -2,7 +2,13 @@
 
 All notable changes to MIND-Mem are documented in this file.
 
-## Unreleased
+## [5.0.7] - 2026-12-26
+
+This release repairs approvals, sealed files, file handling, the servers and the search filters. Read the
+entries with **Action** before you update. The short list is in [To 5.0.7](docs/setup.md#to-507).
+
+Do not rewind or restore a snapshot with 5.0.6 or older. On a PostgreSQL store the rewind of a snapshot that never
+finished removed every row, and on a Markdown store it removed the files that the snapshot did not hold.
 
 ### Security
 

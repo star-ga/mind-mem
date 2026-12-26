@@ -89,7 +89,7 @@ Minimal config:
 
 ```json
 {
-  "version": "5.0.6",
+  "version": "5.0.7",
   "auto_capture": true,
   "auto_recall": true,
   "governance_mode": "detect_only"
@@ -100,7 +100,7 @@ Minimal config:
 
 ```json
 {
-  "version": "5.0.6",
+  "version": "5.0.7",
   "governance_mode": "detect_only",
   "recall": {
     "backend": "hybrid",
@@ -282,6 +282,27 @@ The verifier opens ledgers read-only (`mode=ro`) so running it on a
 production workspace is safe.
 
 ## 10. Upgrading
+
+### To 5.0.7
+
+Coming from 5.0.5 or older, read [To 5.0.6](#to-506) first. The changelog names each step with its reason.
+
+- **Do not rewind a snapshot or restore one with 5.0.6 or older.** On a PostgreSQL store the rewind of a snapshot that
+  never finished removed every row. Update first.
+- **Update every program of a workspace together.** 5.0.6 cannot open a sealed file that 5.0.7 wrote.
+- **Run `mm doctor` once in each workspace.** It closes files that other accounts of the machine can open, and lists API
+  keys that no server accepts any more.
+- **Run `mm install-all` once** when you use the openclaw hook: an update of the package does not change its copy.
+- **After `mm token rotate`:** clients of REST and MCP HTTP send the new token. While `MIND_MEM_TOKENS` is set,
+  `MIND_MEM_TOKEN` opens nothing.
+- **`mm http-serve` with a token:** set `MIND_MEM_HTTP_WHOLE_CORPUS=0` to give a token the blocks of `shared` only. That is
+  the default from 5.2.0 on.
+- **A proxy on the same machine in front of REST or MCP HTTP:** set `FORWARDED_ALLOW_IPS` to its address.
+- **An endpoint that answers with a redirect** is refused: set its final URL.
+- **A corpus file that you edit by hand:** `mind-mem-verify` reports it (exit code 12). `mm anchor --accept-changed` takes
+  the text that is there.
+- **A sealed file that you change, link, rename or remove by hand:** run `mm seal accept` after it.
+- **`audit_pinned_models`:** `verify` needs `pubkey`, the public key file of the signer.
 
 ### To 5.0.6
 
