@@ -5,11 +5,16 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import tomllib
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def read(rel: str) -> str:
     return (ROOT / rel).read_text(encoding="utf-8")
+
+
+VERSION = tomllib.loads(read("pyproject.toml"))["project"]["version"]
 
 
 def test_configuration_defaults_match_init_and_the_model_pin() -> None:
@@ -26,9 +31,9 @@ def test_configuration_defaults_match_init_and_the_model_pin() -> None:
     assert '["ollama", "mindllm", "vllm", "openai-compatible", "llama-cpp", "transformers"]' in extractor
     doc = read("docs/configuration.md")
     assert '"version": "4.4.0"' not in doc
-    assert '"version": "5.0.6"' in doc
+    assert f'"version": "{VERSION}"' in doc
     assert '"backend": "scan"' not in doc
-    assert '| `version` | string | `"5.0.6"` |' in doc
+    assert f'| `version` | string | `"{VERSION}"` |' in doc
     assert "| `schema_version` | string | absent |" in doc
     assert "| `extraction.enabled` | bool | `false` |" in doc
     assert '| `extraction.model` | string | `"qwen3.5:9b"` |' in doc
@@ -44,7 +49,7 @@ def test_configuration_defaults_match_init_and_the_model_pin() -> None:
     assert "~2.7 GB" in reference
     setup = read("docs/setup.md")
     assert "workspace_path" not in setup
-    assert '"version": "5.0.6"' in setup
+    assert f'"version": "{VERSION}"' in setup
     assert "missing-key default is `auto`" in setup
 
 
