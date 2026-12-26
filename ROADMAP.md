@@ -12,10 +12,11 @@
 
 ## Current source and publication
 
-**Source: v5.0.5.** The published versions are listed on
-[PyPI](https://pypi.org/project/mind-mem/#history). The version before it is
-[v5.0.4](https://pypi.org/project/mind-mem/5.0.4/) (2026-12-23). Published tags
-and archives remain immutable. See `CHANGELOG.md` for the per-version record.
+**Source: v5.0.6.** Published versions are listed on
+[PyPI](https://pypi.org/project/mind-mem/#history). The version before this
+source is v5.0.5 (2026-12-24, `CHANGELOG.md`). Publication of this source is a
+separate release check (`docs/status.md`). Published tags and archives remain
+immutable. See `CHANGELOG.md` for the per-version record.
 
 The source includes, since 5.0.4, Qdrant collection import, admitted graph
 context for chat, native top-k boundary checks, configuration-bound training
@@ -240,7 +241,7 @@ the original reproduction re-run against the fixed tree.
 ### Group D — Network hardening (3 items; +1 shipped in v4.0.14)
 
 - *(tracked below — see “TLS 1.3 minimum + cert pinning” in the status section; listed twice, counted once)*
-- [x] **Audit headers** (`X-MindMem-Request-Id`, `X-MindMem-Actor`, `X-MindMem-Purpose`) — **shipped v4.0.14** (REST middleware; gRPC parity TODO when gRPC surface gets the same treatment)
+- [x] **Audit headers** (`X-MindMem-Request-Id`, `X-MindMem-Actor`, `X-MindMem-Purpose`) — **shipped v4.0.14** on REST (`api/rest.py`), gRPC (`api/grpc_server.py`: `audit_context_from_metadata`, and `bind_call_context` around each handler), the stdlib transport (`http_transport.py`), and outbound peers (`v4/federation_client.py` sends `audit_context.outbound_audit_headers()`).
 
 ### Group B — Knowledge graph (2 items)
 
@@ -292,10 +293,15 @@ witnessing and the broader transport/backend acceptance remain separate work.
 ### Group G — Ecosystem (9 items, mostly SDK fan-out)
 
 - *(tracked below — see “JavaScript / TypeScript SDK” in the status section; listed twice, counted once)*
-- [~] **Client SDKs stay in-tree, unpublished** — `sdk/js/` and `sdk/go/` remain in
-      the repository as reference clients and are not published to npm or as a Go
-      module. The product direction is pure MIND with one binary per platform;
-      the generated specs in `sdk/spec/` stay the public contract. Not a deletion.
+- [~] **Client SDKs stay in-tree, unpublished** — `sdk/js/` is the private
+      package `@star-ga/mind-mem-client` (`"private": true` in
+      `sdk/js/package.json`). `sdk/go` is a Go module (`sdk/go/go.mod`, major
+      suffix v5). `sdk/release/README.md` records that the npm package and a
+      tagged Go SDK release remain pending: the 2026-09-15 check found no npm
+      package and no tagged Go versions. Go `@latest` may resolve to a source
+      pseudo-version, which is source retrieval, not a tagged SDK release.
+      The product direction is pure MIND with one binary per platform; the
+      generated specs in `sdk/spec/` stay the public contract. Not a deletion.
 - *(tracked below — see “OpenAPI + AsyncAPI specs” in the status section; listed twice, counted once)*
 - [ ] **Migration importers** — `mm import --from {chroma|mem0|letta} <dump.json>` **ships** (file-based subset: `src/mind_mem/importers/`, `IMP-` blocks in `memory/IMPORTED.md`, `imported:<system>` provenance, idempotent re-import). Qdrant now has an explicit bounded, read-only endpoint/collection scroll adapter that still lands quarantined; Pinecone and Weaviate remain deferred. The broader migration item stays open for those systems and complete endpoint acceptance.
 - [x] **Model-call token metering** — per-day token counter plus optional daily cap behind `mm usage`.
@@ -577,10 +583,12 @@ is adopted below, no code.)
       Observation, not a new claim: all six committed LongMemEval scorecards
       recompute exactly from their own rows.
 - [ ] **Publish artifact-backed headline numbers** — the machinery above is
-      landed; the runs are not. Outstanding: (a) a full 250-cell NIAH package
-      committed and verifying, so `250/250` stops being a test-suite result and
-      becomes an artifact-backed one (`benchmarks/STATUS.md` records that gap;
-      `EVIDENCE.md` rows 1-3 no longer cite artifacts that never existed);
+      landed. (a) A 250-cell NIAH package is committed at
+      `benchmarks/repro/niah/`. `manifest.json` records `headline.as_text`
+      `250/250` and `headline_claim` true; `raw.ndjson` has 250 rows and
+      `metrics.json` records the same 250/250. The manifest pins
+      `repo_commit` `acb5a8ba6574b70ce92f8b5c344f5ec6c928db95`, which is
+      not this source version. This tree did not re-run the verifier.
       (b) a LoCoMo repro package — **not covered**: LoCoMo scores through an
       external judge LLM, so it needs a judge-response artifact and a
       judge-pinning story of its own before its rows can be recomputed offline;
@@ -654,7 +662,7 @@ ships as a versioned config, like any other governed change.
 ### Group J — Client-side anticipation cache + tool-output offload (2026-07-03)
 
 Two client-side
-patterns are missing here, both aimed at the same goal — **keep bytes out of the
+patterns were the gap here, both aimed at the same goal — **keep bytes out of the
 round-trip / out of the context window**. (1) An *anticipation cache*: a
 local TTL-scoped bundle store fronted by a cheap BM25 lookup, so likely-
 relevant context is served locally at sub-round-trip latency instead of
@@ -683,7 +691,7 @@ thresholds ship as versioned config, not autonomous reweighting. Fail
 safe: the offload summarizer must never silently drop a failure line;
 dropped-line counts are logged.
 
-- [x] **Anticipation-cache consumer** *(SHIPPED — `prefetch.py`, 39 call sites on the MCP recall path; ticked 2026-09-06)* — wire the existing idle
+- [x] **Anticipation-cache consumer** *(SHIPPED — `prefetch.py`, imported by `mcp/tools/recall.py` and `_recall_core.py`; ticked 2026-09-06)* — wire the existing idle
       `prefetch` / `speculative_prefetch` tools into a local TTL bundle
       cache fronted by BM25, so a recall checks the local bundle before a
       round-trip. Reuses the co-retrieval graph as the "what to prefetch"
@@ -703,9 +711,9 @@ dropped-line counts are logged.
       clock, no randomness, no I/O, stdlib only; thresholds arrive as a
       validated frozen config, so the verdict is reproducible from the
       log. The cheap local-vs-source confidence signal the prefetch
-      layer lacks, shipped **first** as specified — the
-      anticipation-cache consumer above is still open, so nothing
-      imports it yet (`tests/test_novel_term_gate.py`).
+      layer lacks, shipped **first** as specified. `prefetch.py` imports
+      `evaluate_stems` from `novel_term_gate` and calls it on the serve
+      decision (`tests/test_novel_term_gate.py`).
 - [x] **Tool-output offload store** (v4.2.0, `mind_mem.tool_output`) — a new
       Postgres-backed block kind + `store_and_summarize(text, source,
       exit_code)` path returning `{handle, summary, line_count}` only,
@@ -761,7 +769,7 @@ Group H recompaction).
       LLM only arbitrates *within* a block. Keeps resolution sublinear
       and keeps the expensive model call off the easy cases (typos,
       casing) that deterministic logic already handles.
-- [~] **Edge-grounded recall / answer-with-citations** *(core SHIPPED — `edge_grounded_answer.py` (557 lines), surfaced as `mm graph-answer`, emitting a `GAP_SINGLE_SOURCE_CLAIM` marker. Partial rather than done because the closing clause below, feeding the Group B `chat_with_memory` citation item, is not wired. Marked 2026-09-06)* — an answer mode
+- [~] **Edge-grounded recall / answer-with-citations** *(core SHIPPED — `edge_grounded_answer.py` (625 lines), surfaced as `mm graph-answer`, emitting a `GAP_SINGLE_SOURCE_CLAIM` marker. `chat_with_memory` accepts `graph_seed` and calls `build_context`. With that seed the chat path still keeps non-graph recall hits, and the prompt tells the generator to cite the supporting document id. An answer drawn only from extracted edges remains `mm graph-answer`. Marked 2026-09-06)* — an answer mode
       constrained to extracted edges: serialize the k-hop subgraph (k=2
       default) of the seed entity as triples, answer only from those
       edges, cite the supporting edge + provenance document per claim,
@@ -863,7 +871,9 @@ a completed live-corpus run or approval of extracted edges.
       2026-09-07.** The four named relation classes now have predicates:
       `member_of` (person ↔ organization), `justified_by` (decision ↔
       rationale), `owned_by` (commitment ↔ owner), `evidenced_by` (claim ↔
-      evidence). Vocabulary 10 → 14.
+      evidence). Vocabulary 10 → 14. The live enum also includes
+      `same_as` (governed entity equivalence). The comment in
+      `knowledge_graph.py` records the later stamp `gs1-9c14774a8026`.
 
       The item's own precondition — "version the vocabulary *before* scaling
       ingestion, so pre-widening blocks stay distinguishable" — was checked
@@ -894,8 +904,12 @@ its refresh loop is autonomous by design, which is exactly the property our
 HITL gate deliberately refuses.
 
 - **Status:** Wiring landed 2026-07-27 (ingestion, fusion, read-path gate,
-  ACL). Open: the live-corpus backfill run + predicate-vocabulary widening,
-  both gated on the yield numbers the backfill prints.
+  ACL). Predicate widening shipped: `Predicate` in `knowledge_graph.py`
+  holds the ten topology names plus `member_of`, `justified_by`,
+  `owned_by`, `evidenced_by`, and `same_as`. The widening item records
+  the historical stamp `gs1-e62938f0b27e`; the enum comment records the
+  later stamp `gs1-9c14774a8026` after `same_as`. Open: the live-corpus
+  backfill (`mm graph-backfill`, then `retrieval.kg_fusion`).
 
 ### v3.2.x trailing fixes (4 items, deliberately deferred)
 
@@ -910,7 +924,7 @@ HITL gate deliberately refuses.
 - *(tracked below — see “Per-peer identity beyond bearer token” in the status section; listed twice, counted once)*
 - [x] **Operator-side peer allowlist** (`MIND_MEM_FED_PEERS=10.0.0.5,…`) — **shipped v4.0.14**
 - [x] **Token rotation primitive** (N-of-K active tokens, `mm token rotate`)
-  - Residual: the grace window is ADVISORY. `grace_seconds` is printed and the operator must run the emitted `shell_final` export; the server never timestamps or auto-expires an old token, so the "then expires" half of the original line is not implemented.
+  - The grace window is an absolute epoch on each retiring entry (`<token>|exp=<epoch>`). `mm token rotate` stamps that deadline (`token_expiry.py`, `mm_cli._cmd_token_rotate`). The HTTP transport drops an expired entry on each request (`http_transport.py` calls `active_token_values`). The operator still applies the emitted shell export to the server process; a child process cannot change a running server's environment. `shell_final` remains the export that drops old tokens immediately.
 
 ### Cross-cutting (deferred infrastructure)
 
@@ -944,12 +958,11 @@ milestone in the MIND compiler roadmap.
 
 ---
 
-**Sizing summary** (genuine remaining work):
+**Sizing summary** (what that old remaining-work list still owes):
 
-- **Small (1–3 day items, ship-this-month):** audit headers, public/private workspaces, peer allowlist, token rotation, time-bounded recall, time-travel/as_of, OpenAPI specs, vocabulary-bound fields, Group J `mind-mem connect`
-- **Medium (1–3 weeks):** TLS 1.3 + cert pinning, mTLS service-to-service, lint with auto-fix, audit attribution ContextVar fix, FastAPI request.state, migration importers, plugin SDK, cost metering, Group I per-hit feedback-quality credit + recall-sufficiency score, Group J tool-output offload store + anticipation-cache consumer
-- **Large (multi-month):** local visual viewer (`mm view` web UI), conversational chat layer, Kubernetes operator, managed-service console, Byzantine consensus, Pure-MIND port (gated on `mindc` C-ABI maturity)
-- **Long-horizon / research (post-v4):** Pure-MIND port completion, [CAUSAL]/[SKILL]/[VISUAL] block types, ActivityPub interop, edge deployment, Group I validity-gated fusion + feedback-quality→success bench
+- **Still open from that list:** Pinecone and Weaviate migration, and complete endpoint acceptance for importers. `mm import` already ships the file-based chroma, mem0, and letta dumps, and Qdrant has a bounded read-only scroll. The Pure-MIND port stays planned (`docs/status.md`).
+- **Shipped since the list was written:** audit headers, the peer allowlist, token rotation, time-bounded recall, time-travel/`as_of`, OpenAPI and AsyncAPI specs, vocabulary-bound fields, `mind-mem connect`, the TLS 1.3 floor, lint with auto-fix, FastAPI audit attribution, token metering (`mm usage`), Group I (feedback-quality credit, recall-sufficiency, the validity gate, the feedback-quality bench), tool-output offload, the anticipation cache, `mm view`, and conversational chat.
+- **Declined, recorded under "Deliberately not pursued":** public/private workspaces, mTLS, ActivityPub, the plugin SDK, a Kubernetes operator, Byzantine PBFT, edge deployment, a managed-service console, and the `[CAUSAL]` / `[SKILL]` / `[VISUAL]` block types.
 
 ---
 
@@ -1426,14 +1439,12 @@ _Rationale: when a block is invalidated, every block that depends on it inherits
 - [x] **Staleness audit log** — every propagation event recorded with source block, affected blocks, reason
 
 ### 4-Tier Memory Consolidation
-_Rationale: not every memory deserves equal recall priority — working/episodic/semantic/procedural tiers with biologically-motivated decay match how agents actually use memory across a session._
+_Rationale: `memory_tiers.MemoryTier` is the lifecycle ladder. `default_policies()` sets the promotion thresholds and the idle decay below. Recall ranking does not read the tier._
 
-MIND-Mem currently has append-only logs → manual promotion to MEMORY.md. This formalizes the pipeline:
-
-- [x] **Tier 0 (Working)** — raw daily log entries (`memory/YYYY-MM-DD.md`), TTL 30 days before decay review
-- [x] **Tier 1 (Episodic)** — compressed session summaries (`summaries/weekly/`), auto-generated from Tier 0
-- [x] **Tier 2 (Semantic)** — verified facts and entity knowledge (`entities/`, `MEMORY.md`), promoted from Tier 1 after N repetitions or explicit confirmation
-- [x] **Tier 3 (Procedural)** — learned patterns and strategies (`decisions/`), highest durability, governance-gated
+- [x] **Working** (`MemoryTier.WORKING` = 1) — entry tier. `ttl_hours` is `24 * 7` (7 days). This is the only default tier with a TTL.
+- [x] **Shared** (`MemoryTier.SHARED` = 2) — `min_access_count` 3, `min_age_hours` 1, `max_idle_hours` `24 * 14`.
+- [x] **Long-term** (`MemoryTier.LONG_TERM` = 3) — `min_access_count` 10, `min_age_hours` 24, `min_confirmations` 2, `max_idle_hours` `24 * 60`.
+- [x] **Verified** (`MemoryTier.VERIFIED` = 4) — `min_confirmations` 5, `min_confidence` 0.9, `max_idle_hours` `24 * 180`. The default policy sets no TTL on this tier.
 - [ ] **Ebbinghaus strength decay** — not shipped: the current tier implementation uses TTL/max-idle demotion and eviction. A per-block `strength` field, exponential half-life, and access reset remain open.
 - [ ] **Auto-promotion triggers** — repeated dated observations produce consolidation candidates, but that candidate path is not wired to a governed automatic next-tier trigger. `memory_tiers.run_promotion_cycle` is a separate policy-driven direct API; proposal/approval semantics remain to be reconciled.
 - [ ] **Tier-aware retrieval** — the historical boosts were removed during the RA.0 tier-axis collapse; no tier currently changes recall ranking. Any future boost needs an explicit governed policy and end-to-end evidence, not just connecting the stores.
@@ -1494,7 +1505,9 @@ _Rationale: model endpoints + retrieval backends are infrastructure — they nee
 
 ---
 
-## v2.7.0 — Universal Agent Bridge + Vault Sync ✅ Released 2026-04-13 — all boxes checked in v2.8.0
+## v2.7.0 — Universal Agent Bridge + Vault Sync — released 2026-04-13
+
+The agent-bridge verbs below are the ones `mm_cli.py` registers. The vault rows are open: `mm vault` registers `scan` and `write`.
 
 > Theme: MIND-Mem becomes the shared memory layer for **every** coding agent — not just MCP-capable ones.
 > Any CLI agent (Claude Code, codex, gemini, Cursor, Windsurf, Aider) reads and writes
@@ -1507,15 +1520,15 @@ _Rationale: model endpoints + retrieval backends are infrastructure — they nee
 
 **Problem:** MCP-capable agents (Claude Code, other MCP-native runtimes) already have MIND-Mem access. Non-MCP agents (codex, gemini CLI, Cursor, Windsurf, Aider) have zero memory — every session starts blank. The `mm` CLI bridges this gap.
 
-- [x] **`mm` unified CLI** — single binary (`~/.local/bin/mm`) wrapping all MIND-Mem operations:
+- [x] **`mm` unified CLI** — single binary (`~/.local/bin/mm`). Registered examples:
   ```
-  mm recall "query"                    # search memory (BM25F+vector hybrid)
-  mm capture "text" --type decision    # store new block
-  mm context "topic"                   # generate token-budgeted context blob for prompt injection
-  mm scan                              # reindex workspace
-  mm status                            # index stats, last scan, health
-  mm inject --agent codex              # output context formatted for specific agent's system prompt
-  mm hook install --agent <name>       # install agent-specific hooks/config
+  mm recall "query"
+  mm context "topic"
+  mm status
+  mm inject --agent codex "query"
+  mm install claude-code
+  mm vault scan /path/to/vault
+  mm vault write /path/to/vault note.md
   ```
 - [x] **Agent-specific formatters** — `mm inject` outputs context in the format each agent expects:
   - Claude Code: `CLAUDE.md` snippet injection
@@ -1531,20 +1544,22 @@ _Rationale: model endpoints + retrieval backends are infrastructure — they nee
   3. Recall open tasks
   4. Pack within configurable token budget (default 2000 tokens)
   5. Output as structured markdown ready for system prompt
-- [x] **Post-session capture** — `mm capture --stdin` reads session transcript from stdin, extracts:
+- [ ] **Post-session capture** — `mm capture --stdin` reads session transcript from stdin, extracts:
   - New decisions, corrections, preferences
   - Entity mentions (projects, people, tools)
   - Task state changes
   - Runs entity extraction + dedup before storage
+  **Missing:** `mm_cli.py` registers no `capture` verb. `hooks/session-end.sh` runs `python3 -m mind_mem.capture` when `auto_capture` is true. That module is a different door from this stdin subcommand.
 - [x] **Shell integration** — optional shell hooks for automatic context injection:
   ```bash
   # .bashrc / .zshrc
   export MIND_MEM_WORKSPACE=~/.mind-mem/workspace
-  alias codex='mm inject --agent codex --quiet && codex'
-  alias gemini='mm inject --agent gemini --quiet && gemini'
+  # mm inject needs a query. Session start uses mm status and mm resume-on-start.
+  mm status
+  mm resume-on-start
   ```
-- [x] **Agent config installer** — `mm hook install --agent claude-code` writes:
-  - Claude Code: `~/.claude/settings.json` hooks (SessionStart + PostToolUse + Stop)
+- [x] **Agent config installer** — `mm install claude-code` writes:
+  - Claude Code: `~/.claude/settings.json` hooks (SessionStart runs `mm status` and `mm resume-on-start`; Stop runs `mm status`)
   - codex: `AGENTS.md` with memory recall instructions
   - gemini: `.gemini/settings.json` system instruction with recall context
   - Cursor: `.cursorrules` with memory-aware preamble
@@ -1555,22 +1570,26 @@ _Rationale: model endpoints + retrieval backends are infrastructure — they nee
 
 **Problem:** Obsidian (and similar PKM tools) provide visual graph navigation, backlinks, and manual curation that MIND-Mem doesn't. MIND-Mem provides hybrid retrieval, governance, and agent-accessible MCP that Obsidian doesn't. Users shouldn't have to choose.
 
-- [x] **Vault scanner** — `mm vault sync /path/to/obsidian/vault`:
+- [ ] **Vault scanner** — `mm vault sync /path/to/obsidian/vault`:
   - Reads all `.md` files in vault
   - Detects block types from frontmatter/headers (decisions, entities, tasks, notes)
   - Indexes into MIND-Mem with `source: vault` provenance tag
   - Respects `.obsidian/` and `.trash/` exclusions
   - Incremental: only re-indexes files modified since last sync (mtime-based)
-- [x] **Reverse sync** — MIND-Mem → vault:
+  **Missing:** there is no `mm vault sync` verb. `mm vault scan` (`_cmd_vault_scan`) walks markdown and prints JSON. It does not index, and it stores no mtime cursor. `VaultBridge` skips `.obsidian`, `.trash`, and `templates` as hardcoded excludes.
+- [~] **Reverse sync** — MIND-Mem → vault:
   - New decisions/entities created via `mm capture` or MCP get written back to vault as `.md` files
   - Maintains Obsidian-compatible frontmatter (tags, aliases, created, modified)
   - Creates `[[wikilinks]]` for entity cross-references
   - Respects vault folder structure (configurable mapping: decisions/ → vault/decisions/, etc.)
-- [x] **Conflict resolution** — when both sides modify the same block:
+  **Present:** `mm vault write` and MCP `vault_sync` each write one block. `include_links` can append a `## Links` section of wikilinks.
+  **Missing:** automatic write-back, folder mapping, and a conflict policy. `mm capture` is the open item above.
+- [ ] **Conflict resolution** — when both sides modify the same block:
   - Vault wins for manual edits (human curation > agent writes)
   - MIND-Mem wins for governance decisions (contradictions, drift alerts)
   - Conflicts logged with both versions preserved
-- [x] **Vault config** — in `mind-mem.json`:
+  **Missing:** `src/` has no reader of `conflict_policy`, `vault_wins`, or a vault conflict log.
+- [ ] **Vault config** — in `mind-mem.json`:
   ```json
   {
     "vault": {
@@ -1583,10 +1602,16 @@ _Rationale: model endpoints + retrieval backends are infrastructure — they nee
     }
   }
   ```
-- [x] **`mm vault status`** — last sync time, files indexed, pending reverse writes, conflicts
-- [x] **`mm vault watch`** — filesystem watcher (inotify/fsevents) for real-time sync
-- [x] **`vault_sync` MCP tool** — trigger sync from any MCP-connected agent
-- [x] **Obsidian plugin (future)** — native Obsidian plugin that calls `mm` directly for in-editor recall
+  **Missing:** `init_workspace` does not write a `vault` section, and `src/` does not read `path`, `sync_dirs`, `exclude`, `reverse_sync`, `conflict_policy`, or `sync_interval_minutes` from `mind-mem.json`.
+- [ ] **`mm vault status`** — last sync time, files indexed, pending reverse writes, conflicts.
+  **Missing:** the `vault` subcommands are `scan` and `write`.
+- [ ] **`mm vault watch`** — filesystem watcher (inotify/fsevents) for real-time sync.
+  **Missing:** there is no `watch` subcommand.
+- [~] **`vault_sync` MCP tool** — trigger sync from any MCP-connected agent.
+  **Present:** `vault_sync(vault_root, block_id, relative_path, body, ...)` writes one block. `vault_scan` returns parsed notes.
+  **Missing:** neither tool walks the vault into the block store or runs the scanner row above.
+- [ ] **Obsidian plugin (future)** — native Obsidian plugin that calls `mm` directly for in-editor recall.
+  **Missing:** this tree has no Obsidian plugin.
 
 **Estimated:** ~1200 lines (mm CLI + formatters) + ~800 lines (vault sync). New dependency: `watchdog` (optional, for `vault watch`). No breaking changes.
 
@@ -1616,7 +1641,7 @@ _Rationale: model endpoints + retrieval backends are infrastructure — they nee
   - `_query_transformers(prompt, model)` — in-process HF fallback with model cache
   - Env-driven URL overrides: `MIND_MEM_VLLM_URL`, `MIND_MEM_LLM_BASE_URL`, `MIND_MEM_LLM_API_KEY`
   - `auto` mode dispatches ollama → vllm → openai-compat → llama-cpp → transformers
-- [x] **mind-mem:4b model via Ollama** — fully trained on STARGA-curated MIND-Mem corpus; Q4_K_M @ 2.6 GB; default `extraction.model`; empirical on RTX 3080: 104 tok/s generation, 1585 tok/s prefill
+- [x] **mind-mem:4b model via Ollama** — fully trained on STARGA-curated MIND-Mem corpus; pinned Q4_K_M file is 2,708,803,840 bytes (~2.7 GB) in `model_pin.py`; empirical on RTX 3080: 104 tok/s generation, 1585 tok/s prefill
 - [x] **`mind-mem.json` defaults** — `extraction.model` updated from `mind-mem:7b` → `mind-mem:4b`, `backend` from `auto` → `ollama` (explicit)
 - [x] **Docs alignment** — 11 audit issues fixed: tool count 54 → 57 in nine locations, "Mind-Mem:7B" → "mind-mem:4b" heading, new §Extraction (LLM Backend) in `docs/configuration.md`, `--no-mcp` flag documented, `install_mcp_config()` public API documented, env vars section updated
 
@@ -2574,7 +2599,7 @@ multi-tenancy thread is also tracked as issue [#505].
 ### A. Cognition / model layer ✅ shipped in v4.0.0
 
 - [x] **Surprise-weighted retrieval** — `src/mind_mem/v4/surprise_retrieval.py`, `compute_surprise` + `FallbackPolicy`; opt-in via `retrieval.surprise_weight`.
-- [x] **Block-tier tags** — `src/mind_mem/v4/tier_memory.py` + `tier_recall.py` + `tiered_memory.py` + `memory_tiers.py` (hot/warm/cold with per-tier decay).
+- [x] **Block-tier tags** — `memory_tiers.MemoryTier` is the lifecycle ladder: `WORKING` = 1, `SHARED` = 2, `LONG_TERM` = 3, `VERIFIED` = 4. RA.0 deleted `tiered_memory.py`, `tier_recall.py`, and `v4/tier_memory.py`.
 - [x] **Cognitive Mind Kernel** — `src/mind_mem/v4/cognitive_kernel.py`, `KernelKind` enum + `mind_recall`.
 - [x] **Multi-modal blocks** — `block_kinds.py` + multi-label `block_kind_tags` table; embeddings only (raw bytes external).
 - [x] **Graph-aware retrieval** — typed-edge graph (`block_lineage`) wired into recall; lineage-walk query expansion ships.
@@ -2645,7 +2670,7 @@ default story is two laptops talking to each other.
 - [x] **Contraindication / mutex edges** — `contraindicates` + `supersedes` edges ship as extra `block_lineage` kinds.
 - [x] **Time-bounded and event-bounded recall** — `since` / `until` / `event_id` filters ship on `recall(...)` (v4.0.15) and are applied through `_apply_post_filters` in `_recall_core.py`, the single funnel every backend dispatch goes through, so the contract cannot diverge per backend. Was filed under **Open** while already shipped; moved up 2026-09-01.
 - [x] **Vocabulary-bound fields** — per-workspace controlled vocabularies ship in `src/mind_mem/v4/vocabulary.py` and are enforced by `v4/block_metadata.validate_block(..., workspace=...)`, which `propose_update` calls on every proposal (`mcp/tools/governance.py`); reject-mode violations refuse the write, flag-mode violations warn and pass. Opt-in behind **two** flags — `v4.block_metadata` owns the door probe and `v4.vocabulary` owns the check, so the surface is inert unless both are on. `tests/test_v4_vocabulary.py` + `tests/test_vocabulary_wiring.py` collect 49 tests and `tests/test_block_metadata_wiring.py` adds 15 that pin the door itself. Was filed under **Open** with a sentence that denied its own wiring; settled 2026-09-01 by refusal rather than by grep — a proposal whose `confidence` value is outside a reject-mode workspace vocabulary comes back `error: schema_validation_rejection` and SIGNALS.md is byte-for-byte unchanged, against two controls (same proposal with both flags off is accepted, and an in-vocabulary value with both flags on is accepted).
-- [x] **Provenance-rich blocks** — the five fields and the off/recommended/required policy both ship. **SHIPPED — write/apply binding verified in `2f2f351c` (2026-09-14).** This line said the policy has "zero occurrences in `src/`"; that is no longer true. `src/mind_mem/compliance/provenance_policy.py` (193 lines) ships `POLICY_OFF`/`POLICY_RECOMMENDED`/`POLICY_REQUIRED` over the five fields, and a configured field outside the known five is a refusal rather than a quiet no-op.
+- [~] **Provenance-rich blocks** — the five fields (`ActorId`, `ActorRole`, `SessionId`, `ToolId`, `Purpose`) and the off/recommended/required policy both ship in `compliance/provenance_policy.py` (`POLICY_OFF`, `POLICY_RECOMMENDED`, `POLICY_REQUIRED`). Write/apply binding was verified in `2f2f351c` (2026-09-14): `GovernanceGate._check_provenance` refuses a required-policy write that misses a field. This line once said the policy has zero occurrences in `src/`; that claim is false. Complete transport/backend acceptance remains open, the same residual as the Group E entry. These controls do not authenticate arbitrary caller identity claims. Legacy reads keep their original attribution.
 - [x] **Pluggable redaction layer** — **CORRECTED 2026-09-06; accepted 2026-09-14:** the in-tree chain, governed pre-write screening, explicit external detector loading, and CLI refusal boundary are implemented and covered by source-bound positive and failure controls. The original 2026-09-01 false shipped tick (“zero consumers”) is preserved in this line's history rather than erased. Eight built-ins remain the default; external modules are loaded only when explicitly configured and are not sandboxed or independently proven deterministic. RE3 signing and independent observation are outside this item.
 - [x] **Compliance export pipeline** — **CORRECTED 2026-09-06; accepted 2026-09-14:** the opt-in CLI/API export surface is implemented over admitted records, with `full`, `redacted`, and `metadata-only`, both JSONL/Markdown formats, date filtering, withheld/undated counts, output integrity digest, and stable detector-failure refusal. The original 2026-09-01 false shipped tick (“no export verb/policy”) is preserved in this line's history rather than erased. `content_sha256` is not a signature or independent observation; RE3 remains open.
 
@@ -2663,10 +2688,15 @@ default story is two laptops talking to each other.
 
 **Open:**
 
-- [~] **Client SDKs stay in-tree, unpublished** — `sdk/js/` and `sdk/go/` remain in
-      the repository as reference clients and are not published to npm or as a Go
-      module. The product direction is pure MIND with one binary per platform;
-      the generated specs in `sdk/spec/` stay the public contract. Not a deletion.
+- [~] **Client SDKs stay in-tree, unpublished** — `sdk/js/` is the private
+      package `@star-ga/mind-mem-client` (`"private": true` in
+      `sdk/js/package.json`). `sdk/go` is a Go module (`sdk/go/go.mod`, major
+      suffix v5). `sdk/release/README.md` records that the npm package and a
+      tagged Go SDK release remain pending: the 2026-09-15 check found no npm
+      package and no tagged Go versions. Go `@latest` may resolve to a source
+      pseudo-version, which is source retrieval, not a tagged SDK release.
+      The product direction is pure MIND with one binary per platform; the
+      generated specs in `sdk/spec/` stay the public contract. Not a deletion.
 - [ ] **Migration importers from competing systems** — file-based subset implemented: `mm import --from {chroma|mem0|letta} <dump.json>`. Qdrant has a bounded explicit endpoint/collection scroll adapter; Pinecone and Weaviate remain deferred, and the complete endpoint-backed migration scope remains open.
 
 ### F. Anti-patterns explicitly forbidden
@@ -4716,8 +4746,12 @@ evidence.
   1 wired (`ledger_anchor` → `anchor_root` / `anchor_history` on the audit tool
   family), 4 kept because `benchmarks/locomo_judge.py` — the documented
   reproduce path for the published 73.8% — imports them.
-  `scripts/reachability_baseline.txt` is now **empty**: the debt register reads
-  zero for the first time.
+  The sweep's "zero" reading is not the file on this tree.
+  `scripts/reachability_baseline.txt` lists six modules, each with a waiting
+  trigger: `api.grpc_server`, `governance_raft`, `memory_mesh`,
+  `storage.sharded_pg`, `tenant_audit`, and `turbo_quant`. Those are the
+  six deliberately unwired modules named in the 5.0.0 / 5.0.1 note at the
+  top of this file.
 
   Three deletions were WRONG and were restored after CI caught them --
   `self_update`, `usage_meter`, `check_version`. Two more scan holes, found the

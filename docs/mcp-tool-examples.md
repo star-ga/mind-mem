@@ -16,18 +16,7 @@ Search memory using BM25 with graph boost and knee cutoff.
 }
 ```
 
-**Response:**
-```json
-{
-  "results": [
-    {
-      "block_id": "DEC-20260215-001",
-      "score": 8.42,
-      "text": "Decision: Migrate from SQLite to PostgreSQL for production..."
-    }
-  ]
-}
-```
+**Response.** A JSON object with `_schema_version`, `backend`, `query`, `query_id`, `count`, `scoring_instant`, and `results`. Each hit carries `_id`, `type`, `score`, `excerpt`, `file`, `line`, and `status`. The identity field is `_id`.
 
 ## propose_update
 
@@ -37,10 +26,10 @@ Propose a memory update (requires human approval).
 {
   "tool": "propose_update",
   "arguments": {
-    "operation": "add",
-    "block_type": "Decision",
-    "content": "[DEC-NEW]\nType: Decision\nStatement: Use Redis for session caching\nRationale: Lower latency than database queries",
-    "reason": "Decided during architecture review"
+    "block_type": "decision",
+    "statement": "Use Redis for session caching",
+    "rationale": "Lower latency than database queries for session reads",
+    "tags": "caching,redis"
   }
 }
 ```
@@ -54,8 +43,7 @@ Combined BM25 + vector + RRF fusion search.
   "tool": "hybrid_search",
   "arguments": {
     "query": "authentication flow design",
-    "limit": 10,
-    "alpha": 0.6
+    "limit": 10
   }
 }
 ```
@@ -87,11 +75,20 @@ Classify a query's intent type.
 }
 ```
 
-**Response:**
+**Response.** One WHEN pattern matches (`when`) out of eight, so with no adaptation weight the confidence is 0.25:
+
 ```json
 {
+  "_schema_version": "1.0",
+  "query": "When did we decide to use PostgreSQL?",
   "intent": "WHEN",
-  "confidence": 0.92
+  "confidence": 0.25,
+  "sub_intents": [],
+  "params": {
+    "expansion": "date",
+    "graph_depth": 1,
+    "rerank": "temporal"
+  }
 }
 ```
 
@@ -128,16 +125,7 @@ Show memory index statistics.
 }
 ```
 
-**Response:**
-```json
-{
-  "total_blocks": 142,
-  "categories": {"Decision": 45, "Task": 38, "Entity": 59},
-  "fts_indexed": 142,
-  "vector_indexed": 0,
-  "last_reindex": "2026-02-25T08:00:00Z"
-}
-```
+**Response keys** when an FTS index file exists: `_schema_version`, `fts_index_exists`, `total_blocks`, `last_build`, `stale_files`, `db_size_bytes`, `mind_kernels`, `mind_kernel_compiled`, `mind_kernel_protected`. Counts come from that workspace. A markdown workspace with no FTS file reports per-kind `*_blocks` counts instead of `total_blocks`.
 
 ## category_summary
 
@@ -147,7 +135,8 @@ Get category-based topic summaries.
 {
   "tool": "category_summary",
   "arguments": {
-    "category": "Decision"
+    "topic": "decision",
+    "limit": 3
   }
 }
 ```
@@ -181,13 +170,13 @@ Rebuild FTS5 and optional vector index.
 
 ## approve_apply
 
-Apply a staged proposal.
+Apply a staged proposal. `dry_run` defaults to true. This call sets it false, which applies the proposal. The id must match `P-YYYYMMDD-NNN`.
 
 ```json
 {
   "tool": "approve_apply",
   "arguments": {
-    "proposal_id": "prop-abc123",
+    "proposal_id": "P-20260215-001",
     "dry_run": false
   }
 }
@@ -201,7 +190,8 @@ Roll back a previously applied proposal.
 {
   "tool": "rollback_proposal",
   "arguments": {
-    "proposal_id": "prop-abc123"
+    "receipt_ts": "20260215-143000",
+    "reason": "The applied statement named the wrong cache"
   }
 }
 ```
@@ -240,7 +230,7 @@ holds a block of that id: a delete removes the block of the workspace store only
 
 ## export_memory
 
-Export memory as JSONL.
+Export memory as JSONL. `include_metadata` defaults to false. This call sets it true.
 
 ```json
 {
@@ -267,7 +257,7 @@ List and read MIND scoring kernels.
 {
   "tool": "get_mind_kernel",
   "arguments": {
-    "kernel_name": "bm25f_score"
+    "name": "bm25"
   }
 }
 ```

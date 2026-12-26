@@ -19,12 +19,12 @@ provides. See [setup.md](setup.md) first.
 - `recall_with_axis(query, axes, weights, …)` — Observer-Dependent Cognition
 - `hybrid_search(query)` — deprecated; use `recall(backend="hybrid")`
 - `find_similar(block_id)` — nearest neighbours
-- `prefetch(query)` — warm blocks for a likely next hop
+- `prefetch(signals, limit)` — warm blocks from signals. `limit` defaults to 5.
 
 ### Writing / governance
-- `propose_update(type, statement, rationale, tags)` — draft a proposal
-- `approve_apply(proposal_id)` — admin scope
-- `rollback_proposal(proposal_id)` — admin scope
+- `propose_update(block_type, statement, rationale, tags)` — draft a proposal. `block_type` is `decision` or `task`. `rationale` needs at least 8 non-whitespace characters.
+- `approve_apply(proposal_id)` — admin scope. `dry_run` defaults to true. The id matches `P-YYYYMMDD-NNN`.
+- `rollback_proposal(receipt_ts, reason)` — admin scope. `receipt_ts` is `YYYYMMDD-HHMMSS`. `reason` needs at least 8 non-whitespace characters.
 - `delete_memory_item(block_id)` — admin scope
 - `reindex()` — rebuild FTS + vector indexes
 
@@ -35,10 +35,10 @@ provides. See [setup.md](setup.md) first.
 - `mind_mem_verify(snapshot)` — run the standalone verifier
 
 ### Observability
-- `index_stats()` — block counts + cache stats + prefetch stats + MRS
+- `index_stats()` — FTS presence, block counts, staleness, and MIND kernel status
 - `memory_health()` — workspace health
-- `retrieval_diagnostics(query)` — per-axis score breakdown
-- `category_summary(category)` — per-category digest
+- `retrieval_diagnostics(last_n, max_age_days)` — recent retrieval-log diagnostics. Defaults are `last_n` 50 and `max_age_days` 7.
+- `category_summary(topic, limit)` — topic summaries. `limit` defaults to 3.
 
 ### Knowledge graph (v2.2)
 - `graph_add_edge(subject, predicate, object, source_block_id)`
@@ -156,7 +156,7 @@ export MIND_MEM_WORKSPACE="$HOME/.openclaw/workspace"
 
 # Alias example: inject memory before invoking codex
 codex-mem() {
-  mm inject --agent codex --quiet "$*" > /tmp/codex-ctx.md
+  mm inject --agent codex "$*" > /tmp/codex-ctx.md
   codex --context /tmp/codex-ctx.md "$@"
 }
 ```
@@ -170,8 +170,8 @@ mm context "the feature I'm about to work on" > /tmp/ctx.md
 # During a session: your agent posts tool outputs back into mind-mem
 # via the hook auto-capture (see §Hook installer below)
 
-# After a session: summarise and store
-cat session-transcript.txt | mm capture --stdin
+# After a session: hooks/session-end.sh runs python3 -m mind_mem.capture
+# when auto_capture is true in mind-mem.json.
 ```
 
 ## `mind-mem-verify` CLI

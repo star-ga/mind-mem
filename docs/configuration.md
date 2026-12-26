@@ -13,13 +13,12 @@ separately with their required fields.
 
 ```json
 {
-  "version": "4.4.0",
-  "schema_version": "2.1.0",
+  "version": "5.0.6",
   "auto_capture": true,
   "auto_recall": true,
   "governance_mode": "detect_only",
   "recall": {
-    "backend": "scan",
+    "backend": "bm25",
     "rrf_k": 60,
     "bm25_weight": 1.0,
     "vector_weight": 1.0,
@@ -52,9 +51,9 @@ separately with their required fields.
     "extra_categories": {}
   },
   "extraction": {
-    "enabled": true,
-    "model": "mind-mem:4b",
-    "backend": "ollama"
+    "enabled": false,
+    "model": "qwen3.5:9b",
+    "backend": "auto"
   },
   "prompts": {
     "observation_compress": "",
@@ -266,8 +265,8 @@ See `docs/storage-backends.md` for a full setup guide including Docker Compose a
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `version` | string | `"4.4.0"` | Config file version. Set automatically by `init_workspace.py`. |
-| `schema_version` | string | `"2.1.0"` | Workspace schema version. Used by `schema_version.py` for migrations. Falls back to `version` if absent. |
+| `version` | string | `"5.0.6"` | Config file version. `init_workspace.py` writes the package version. |
+| `schema_version` | string | absent | Not written by `init_workspace.py`. `schema_version.py` reads this key, then `version`, then `"1.0.0"`. The migration target `CURRENT_SCHEMA_VERSION` is `"2.1.0"`. A new file's `version` is the package version, which is already past that target, so those steps do not run. |
 | `auto_capture` | bool | `true` | Run the capture engine automatically on session-end hooks. When `false`, `hooks/session-end.sh` exits without capturing signals. |
 | `auto_recall` | bool | `true` | Show the health/recall context automatically on session start. When `false`, `hooks/session-start.sh` prints nothing. |
 | `governance_mode` | string | `"detect_only"` | Controls how the intelligence scan handles findings. See Governance Modes below. |
@@ -489,9 +488,9 @@ Controls the LLM used for memory extraction from transcripts and text. Added mul
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `extraction.enabled` | bool | `true` | Enable LLM-based extraction. When `false`, only deterministic rule-based capture runs. |
-| `extraction.model` | string | `"mind-mem:4b"` | Model identifier. For Ollama: the model tag (e.g., `mind-mem:4b`, `qwen3:4b`). For vLLM / OpenAI-compat: the served model name. For llama-cpp: absolute path to the GGUF file. |
-| `extraction.backend` | string | `"ollama"` | LLM backend. See Backend Values below. |
+| `extraction.enabled` | bool | `false` | Enable LLM-based extraction. When `false`, only deterministic rule-based capture runs. `llm_extractor._DEFAULT_CONFIG` is the missing-key default. |
+| `extraction.model` | string | `"qwen3.5:9b"` | Model identifier. For Ollama: the model tag (for example `mind-mem:4b` or `qwen3.5:9b`). For vLLM / OpenAI-compat: the served model name. For llama-cpp: absolute path to the GGUF file. |
+| `extraction.backend` | string | `"auto"` | LLM backend. See Backend Values below. |
 | `extraction.ollama_url` | string | `""` | Ollama endpoint for extraction (v4.3.1). Accepts `host:port` or a full `http[s]://` URL. Precedence: this key > `OLLAMA_HOST` env var > `http://localhost:11434`. |
 
 Recall enrichment additionally requires `extraction.enrich_on_recall: true`
@@ -517,11 +516,11 @@ authorize writes or certify semantic correctness.
 | `"openai-compatible"` | Any OpenAI-compatible endpoint (LM Studio, llama-server, TGI, OpenAI itself, Anthropic via proxy, etc.) | Set `MIND_MEM_LLM_BASE_URL` and optional `MIND_MEM_LLM_API_KEY` |
 | `"llama-cpp"` | In-process `llama-cpp-python` | `pip install llama-cpp-python`; set `extraction.model` to GGUF path |
 | `"transformers"` | In-process HuggingFace transformers | `pip install transformers torch`; slowest, no daemon required |
-| `"auto"` | Try each in order (ollama → vllm → openai-compat → llama-cpp → transformers) until one returns a non-empty response | Zero-config fallback |
+| `"auto"` | Try each in order (ollama → mindllm → vllm → openai-compatible → llama-cpp → transformers) until one returns a non-empty response | Missing-key default |
 
 ### mind-mem:4b (Recommended)
 
-Full fine-tune of Qwen3.5-4B on STARGA-curated MIND-Mem corpus. Available as Q4_K_M GGUF (2.6GB) from [star-ga/mind-mem-4b](https://huggingface.co/star-ga/mind-mem-4b). Empirical on RTX 3080: 104 tok/s generation, 1585 tok/s prefill.
+Full fine-tune of Qwen3.5-4B on STARGA-curated MIND-Mem corpus. The pinned Q4_K_M file `mind-mem-4b-Q4_K_M.gguf` is 2,708,803,840 bytes (~2.7 GB) in `model_pin.py`. It is published from [star-ga/mind-mem-4b](https://huggingface.co/star-ga/mind-mem-4b). Point `extraction.model` at `mind-mem:4b` and `extraction.backend` at `ollama` when that local tag is the one you want. Empirical on RTX 3080: 104 tok/s generation, 1585 tok/s prefill.
 
 ---
 
@@ -841,10 +840,10 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "4.4.0",
+  "version": "5.0.6",
   "governance_mode": "detect_only",
   "recall": {
-    "backend": "scan"
+    "backend": "bm25"
   }
 }
 ```
@@ -853,7 +852,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "4.4.0",
+  "version": "5.0.6",
   "governance_mode": "propose",
   "recall": {
     "backend": "hybrid",
@@ -873,7 +872,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "4.4.0",
+  "version": "5.0.6",
   "governance_mode": "enforce",
   "recall": {
     "backend": "hybrid",
@@ -895,7 +894,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "4.4.0",
+  "version": "5.0.6",
   "recall": {
     "backend": "vector",
     "provider": "qdrant",
@@ -910,7 +909,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "4.4.0",
+  "version": "5.0.6",
   "auto_capture": true,
   "auto_ingest": {
     "enabled": true,
@@ -925,7 +924,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "4.4.0",
+  "version": "5.0.6",
   "governance_mode": "propose",
   "categories": {
     "enabled": true,

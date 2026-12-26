@@ -89,20 +89,18 @@ Minimal config:
 
 ```json
 {
-  "version": "4.4.0",
-  "workspace_path": ".",
+  "version": "5.0.6",
   "auto_capture": true,
   "auto_recall": true,
   "governance_mode": "detect_only"
 }
 ```
 
-### Full config with every knob
+### Example config
 
 ```json
 {
-  "version": "4.4.0",
-  "workspace_path": ".",
+  "version": "5.0.6",
   "governance_mode": "detect_only",
   "recall": {
     "backend": "hybrid",
@@ -121,31 +119,27 @@ Minimal config:
   "context_core": {
     "cores_dir": "memory/cores"
   },
-  "vault": {
-    "path": "/path/to/obsidian/vault",
-    "sync_dirs": ["decisions", "entities", "projects", "daily"],
-    "exclude": [".obsidian", ".trash", "templates"],
-    "reverse_sync": true,
-    "conflict_policy": "vault_wins",
-    "sync_interval_minutes": 5
-  },
   "memory_mesh": {
     "enabled": false,
     "peers": []
   },
   "extraction": {
-    "enabled": true,
-    "model": "mind-mem:4b",
-    "backend": "ollama"
+    "enabled": false,
+    "model": "qwen3.5:9b",
+    "backend": "auto"
   }
 }
 ```
 
+`mm vault scan <vault_root>` prints parsed notes. `mm vault write` writes one note. A `vault` object in `mind-mem.json` is not read.
+
 ### LLM backend selection (v3.1.0)
 
-`extraction.backend` accepts `ollama` (default), `vllm`,
-`openai-compatible`, `llama-cpp`, `transformers`, or `auto`. The
-`auto` mode probes each in order until one responds.
+`extraction.backend` missing-key default is `auto`. The probe order is
+`ollama`, `mindllm`, `vllm`, `openai-compatible`, `llama-cpp`, then
+`transformers`. `extraction.model` missing-key default is `qwen3.5:9b`.
+`mind-mem:4b` with `backend` `ollama` is the recommended local tag, and
+`extraction.enabled` stays `false` until you turn it on.
 
 For vLLM or any OpenAI-compatible endpoint, set environment overrides:
 

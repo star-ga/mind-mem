@@ -197,12 +197,15 @@ Full-set numbers stand (see `benchmarks/REPORT.md`, `EVIDENCE.md` row 7):
 self-published, harness + raw outputs checked in, independent rerun wanted.
 Latest full-corpus scorecard: [`docs/benchmarks/2026-07-31-locomo-baseline-mind_mem.md`](../docs/benchmarks/2026-07-31-locomo-baseline-mind_mem.md).
 
-## NIAH — not held, but the 250/250 has no committed artifact
+## NIAH — 250-cell package committed, pinned to an older source
 
-The claim is `250/250` (5 sizes x 5 depths x 10 needles, top-5). What backs it
-today is the parametrized test suite, not a checked-in run: no full-matrix repro
-package has ever been committed, and `EVIDENCE.md` rows 1-3 used to cite
-`benchmarks/repro/niah/` files that did not exist. Those rows now say so.
+The claim is `250/250` (5 sizes x 5 depths x 10 needles, top-5). A full-matrix
+package is committed at `benchmarks/repro/niah/`. `manifest.json` records
+`headline.as_text` `250/250`, `headline_claim` true, and metric
+`top_k_hit_rate`. `raw.ndjson` has 250 rows. `metrics.json` records the same
+250/250, `integrity.rows` 250, and `killed_or_crashed` 0. The manifest pins
+`repo_commit` `acb5a8ba6574b70ce92f8b5c344f5ec6c928db95`. That commit is not
+the v5.0.6 source. The verifier was not re-run on this tree.
 
 What *is* committed is the machinery and the check:
 
@@ -220,7 +223,7 @@ What *is* committed is the machinery and the check:
   depth, marked `headline_claim: false`. It exercises the package end to end.
   **It is not the 250/250 figure and may not be cited as one.**
 
-Publishing the full matrix is a separate, deliberate run. Until it lands and
-verifies, `250/250` is a test-suite result, not an artifact-backed one.
+The committed package is the artifact for the pinned commit. It is not a new
+hold measured on this source version.
 
 See `benchmarks/NIAH.md` and `EVIDENCE.md` rows 1-3, 9.
