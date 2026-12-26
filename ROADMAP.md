@@ -86,6 +86,8 @@ benchmark registry or model-training path.
   re-gated, not re-planned. Record the code, weight and dataset licences of the
   upstream method and any model used, and review patent exposure, as separate
   checks.
+**Memory-constrained heterogeneous inference qualification (2026-12-21) — BACKLOG / NOT_RUN; review proposal only. Extend existing approved ownership, compiler-first and independent gates; no implementation, new seat, live run, model download, paid compute, deployment, release or claims authorized.** Optional local-provider consumer under NM0 only: use qualified shared inference/runtime resource and telemetry paths for derived retrieval state on resource-constrained hosts. No GPU/model/remote dependency in default install; no new storage tier, model-cache or scheduler. Preserve durable source identity, permissions, revocation and deletion separate from ephemeral weights/KV; on resource refusal fall back to authorized existing retrieval or explicit refusal, never partial cache as truth. Test flag-off unchanged, bounded pressure, stale/corrupt derived cache and deletion; no private model/workload disclosure.
+
 - [ ] **NM1 — Independent reference reproduction.** On one supported local model,
   reproduce a reference method's fixed compression and shared top-K routing with on-demand
   reconstruction, against the reference baseline named in the rights record. When the 2026-11-26
