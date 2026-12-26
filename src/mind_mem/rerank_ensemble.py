@@ -409,10 +409,10 @@ def _build_llm(llm_cfg: dict[str, Any]) -> Reranker | None:
                 orig_norm = normalize_scores([c.get("score", 0.0) or 0.0 for c in candidates])
                 blended = []
                 for i, c in enumerate(candidates):
-                    item: dict[str, Any] = dict(c)
-                    item["_llm_rerank_score"] = llm_raw[i]
-                    item["score"] = blend_weight * llm_norm[i] + (1 - blend_weight) * orig_norm[i]
-                    blended.append(item)
+                    scored: dict[str, Any] = dict(c)
+                    scored["_llm_rerank_score"] = llm_raw[i]
+                    scored["score"] = blend_weight * llm_norm[i] + (1 - blend_weight) * orig_norm[i]
+                    blended.append(scored)
                 blended.sort(key=lambda x: x["score"], reverse=True)
                 return blended[:top_k]
 
