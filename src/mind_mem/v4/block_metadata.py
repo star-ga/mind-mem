@@ -57,6 +57,7 @@ from typing import Any
 
 from ..observability import get_logger
 from ..path_redact import public_cause
+from ..private_files import connect_private, make_dirs
 from . import vocabulary as _vocabulary
 from .feature_flags import is_enabled_for_workspace, require_enabled, require_enabled_for_workspace
 
@@ -176,8 +177,8 @@ def ensure_metadata_schema(workspace: str | Path) -> None:
     require_enabled(FLAG)
     db = Path(workspace) / "index.db"
     if not db.parent.is_dir():
-        db.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+        make_dirs(db.parent)
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             conn.executescript(_SCHEMA_SQL)
             try:
@@ -224,7 +225,7 @@ def set_block_metadata(
         _log.warning("vocabulary_flagged", block_id=block_id, field=v.field, value=v.value)
     now = _dt.datetime.now(_dt.timezone.utc).isoformat()
     db = Path(workspace) / "index.db"
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             conn.execute(
                 "INSERT INTO block_metadata "
@@ -259,7 +260,7 @@ def get_block_metadata(workspace: str | Path, block_id: str) -> BlockMetadata | 
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return None
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             if not _table_exists(conn, "block_metadata"):
                 return None
@@ -294,7 +295,7 @@ def delete_block_metadata(workspace: str | Path, block_id: str) -> bool:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return False
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             if not _table_exists(conn, "block_metadata"):
                 return False
@@ -327,7 +328,7 @@ def list_blocks_by_tag(
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return []
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             if not _table_exists(conn, "block_metadata"):
                 return []

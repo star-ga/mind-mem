@@ -34,6 +34,7 @@ from typing import Any, Final, Mapping, Optional, Sequence, cast
 from mind_mem.file_share import atomic_write, read_text
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
 from mind_mem.operator_text import redact_dsn, redact_one_dsn
+from mind_mem.private_files import make_dirs, owner_only
 
 # --------------------------------------------------------------------------- Workspace resolution (mirrors mcp_server._workspace)
 # ---------------------------------------------------------------------------
@@ -811,9 +812,9 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         receipt["embeddings"]["error_sample"] = embed_errors[:10]
 
     rec_dir = os.path.join(ws, "memory", "migrations")
-    os.makedirs(rec_dir, exist_ok=True)
+    make_dirs(rec_dir)
     rec_path = os.path.join(rec_dir, f"{ts}-{args.from_backend}-to-{args.to_backend}.json")
-    with open(rec_path, "w", encoding="utf-8") as fh:
+    with open(rec_path, "w", encoding="utf-8", opener=owner_only) as fh:
         json.dump(receipt, fh, indent=2)
     receipt["receipt_path"] = rec_path
     print(json.dumps(receipt, indent=2))
@@ -3016,7 +3017,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
     `mm doctor` (no flag) → reports drift and repairs none of it: no DDL
     and no write go to Postgres (no schema step), and no row of the cache
-    changes. Add a flag to actually repair.
+    changes. Add a flag to actually repair. One repair needs no flag: a
+    folder or file of the store that other accounts of the machine can open
+    is closed to them, and `actions` in the report names it.
 
     --rebuild-cache: on a block-store (Postgres) workspace, rebuild the
     SQLite recall cache from the store with the index builder reindex runs.
@@ -3040,9 +3043,12 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     import sqlite3 as _sqlite3
 
     from .doctor_cache import aside_report, failed_checks, index_build_command, is_store_workspace, rebuild, store_health, store_parity
+    from .store_modes import close_store
 
     ws = _workspace()
     report: dict[str, Any] = {"workspace": ws, "actions": [], **aside_report(ws)}
+    if modes := close_store(ws).as_dict():
+        report["actions"].append({"file_modes": modes})
     sq_path = _os.path.join(ws, ".mind-mem-index", "recall.db")
     # Always: count PG vs SQLite blocks if both backends are wired.
     try:

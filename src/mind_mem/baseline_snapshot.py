@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 from .file_share import read_text
+from .private_files import make_dirs, owner_only
 
 __all__ = [
     "freeze_baseline",
@@ -239,9 +240,9 @@ def freeze_baseline(
 
     # Write to disk
     out_dir = _baselines_path(workspace)
-    out_dir.mkdir(parents=True, exist_ok=True)
+    make_dirs(out_dir)
     out_path = out_dir / f"{_BASELINE_PREFIX}{version}.json"
-    with open(out_path, "w", encoding="utf-8") as fh:
+    with open(out_path, "w", encoding="utf-8", opener=owner_only) as fh:
         json.dump(artifact, fh, indent=2)
 
     return artifact

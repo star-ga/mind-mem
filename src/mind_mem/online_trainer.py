@@ -70,6 +70,7 @@ from .model_gate import (
     rollback_weights,
     set_active_weights,
 )
+from .private_files import make_dirs, owner_only
 from .storage.corpus_files import cli_door
 
 _DEFAULT_BUFFER_CAP: int = 100_000
@@ -277,7 +278,7 @@ def _write_cursor(workspace: str, cursor: Mapping[str, Any]) -> None:
     next pass; both are silent corruption of the training set.
     """
     path = cursor_path(workspace)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    make_dirs(os.path.dirname(path))
     fd, tmp = tempfile.mkstemp(prefix=".cursor.", dir=os.path.dirname(path))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
@@ -354,8 +355,8 @@ def run_harvest_job(
 
     if tuples:
         path = queue_path(ws)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "a", encoding="utf-8") as fh:
+        make_dirs(os.path.dirname(path))
+        with open(path, "a", encoding="utf-8", opener=owner_only) as fh:
             for t in tuples:
                 fh.write(json.dumps({**t.as_dict(), "harvested_at": stamp}, separators=(",", ":")) + "\n")
             fh.flush()

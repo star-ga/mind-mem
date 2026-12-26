@@ -44,6 +44,7 @@ import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
 
+from ..private_files import connect_private
 from .feature_flags import require_enabled
 from .self_editing import EditStatus
 
@@ -158,7 +159,7 @@ def versioned_block_ids(workspace: str | Path, *, limit: int = 1000) -> list[str
     # refcounts it away. These are read-only queries with no transaction to
     # commit, so closing is the whole job. See ``HashChainV2._session`` for the
     # write-side form (``with conn:`` inside, close in ``finally``).
-    with contextlib.closing(sqlite3.connect(db, timeout=30)) as conn:
+    with contextlib.closing(connect_private(db, timeout=30)) as conn:
         if not _table_exists(conn, "block_edits"):
             return []
         rows = conn.execute(
@@ -178,7 +179,7 @@ def _applied_edits(workspace: str | Path, block_id: str) -> list[tuple]:
     # Read-only; closed rather than merely committed — see versioned_block_ids.
     # ``fetchall`` runs inside the block, so the rows are materialised before
     # the connection goes away.
-    with contextlib.closing(sqlite3.connect(db, timeout=30)) as conn:
+    with contextlib.closing(connect_private(db, timeout=30)) as conn:
         if not _table_exists(conn, "block_edits"):
             return []
         return conn.execute(

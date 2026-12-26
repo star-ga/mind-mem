@@ -36,6 +36,7 @@ from typing import Any, Callable, Optional
 
 from .file_share import atomic_write, read_text
 from .module_spawn import module_command
+from .private_files import make_dirs
 
 PACKAGE = "mind-mem"
 PYPI_JSON_URL = f"https://pypi.org/pypi/{PACKAGE}/json"
@@ -433,7 +434,7 @@ def _read_state() -> dict[str, Any]:
 
 
 def _write_state(state: dict[str, Any]) -> None:
-    STATE_DIR.mkdir(parents=True, exist_ok=True)
+    make_dirs(STATE_DIR)
     atomic_write(STATE_FILE, json.dumps(state))
 
 

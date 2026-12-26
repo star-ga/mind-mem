@@ -26,6 +26,7 @@ import os
 import re
 from typing import Any
 
+from ...private_files import make_dirs, owner_only
 from ..infra.observability import mcp_tool_observe
 from ..infra.replies import caller_text, failed
 from ..infra.workspace import _check_workspace, _workspace
@@ -303,10 +304,10 @@ def export_core(name: str, format: str = "okf") -> str:  # noqa: A002 - MCP-faci
         if fmt == "okf":
             write_okf_bundle(core, out_dir)
         else:
-            os.makedirs(out_dir, exist_ok=True)
+            make_dirs(out_dir)
             filename = "core.jsonld" if fmt == "jsonld" else "core.md"
             body = json.dumps(export_to_jsonld(core), indent=2) if fmt == "jsonld" else export_to_markdown(core)
-            with open(os.path.join(out_dir, filename), "w", encoding="utf-8") as handle:
+            with open(os.path.join(out_dir, filename), "w", encoding="utf-8", opener=owner_only) as handle:
                 handle.write(body)
     except OSError as exc:
         where = f"{EXPORT_SUBDIR}/{os.path.basename(out_dir)}"

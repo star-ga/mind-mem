@@ -139,6 +139,7 @@ from .hash_chain_v2 import HashChainV2, HashEntry
 from .merkle_tree import MerkleTree
 from .observability import get_logger
 from .path_redact import config_value
+from .private_files import make_dirs
 from .spec_binding import SpecBindingManager, armed_on_record, record_arming
 
 __all__ = [
@@ -505,7 +506,7 @@ class GovernanceGate:
         self._config_path = config_path or config_path_for(self._ws)
 
         memory_dir = os.path.join(self._ws, "memory")
-        os.makedirs(memory_dir, exist_ok=True)
+        make_dirs(memory_dir)
 
         self._chain = HashChainV2(os.path.join(memory_dir, "hash_chain_v2.db"))
         self._evidence = EvidenceChain(store_path=os.path.join(memory_dir, "evidence_chain.jsonl"))

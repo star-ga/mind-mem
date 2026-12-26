@@ -21,6 +21,7 @@ from contextlib import closing
 from typing import Any, Optional
 
 from .approval_identity import ADMIN_PRINCIPAL, identity_of
+from .private_files import connect_private
 
 
 def recorded_issuers(stored: str | None) -> frozenset[str]:
@@ -45,7 +46,7 @@ def same_party_refusal(proposer: str, approver: str, proposal_id: Any) -> Option
     if not db_path or not proposer or not os.path.exists(db_path):
         return None
     try:
-        with closing(sqlite3.connect(db_path)) as conn:
+        with closing(connect_private(db_path)) as conn:
             shared = ({proposer} | issuers_of(conn, proposer)) & ({approver} | issuers_of(conn, approver))
     except (OSError, sqlite3.Error, ValueError):
         return f"Approval refused: the API key store that names the issuer of each key can not be read ({proposal_id or '?'})"

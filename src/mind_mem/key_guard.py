@@ -29,6 +29,7 @@ from .corpus_registry import BACKUP_DIRS, is_ledger_target
 from .file_share import open_bytes
 from .lock_owner import named
 from .mind_filelock import FileLock, LockTimeout
+from .private_files import make_dirs
 
 __all__ = ["FILE_WAIT", "ROTATION_LOCK", "KeysBusy", "check", "exclusive", "sealing", "wait_for_the_keys", "window"]
 
@@ -115,7 +116,7 @@ def sealing(manager: Any, path: str) -> Iterator[None]:
 def window(manager: Any, path: str) -> Iterator[None]:
     """Keep a restore and a rotation out while the file *path* is opened, written and sealed again by *manager*."""
     wait_for_the_keys(manager._keys_dir)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    make_dirs(os.path.dirname(path))
     with FileLock(path + ".window"):
         check(manager)
         with _as_mine([manager._keys_dir]):

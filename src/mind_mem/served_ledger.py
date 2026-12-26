@@ -112,6 +112,7 @@ from .file_share import atomic_write, read_text
 from .mind_filelock import FileLock
 from .path_redact import public_cause
 from .preimage import preimage
+from .private_files import make_dirs, owner_only
 
 # ``RUN_TAG`` and ``run_id`` are re-exported, not defined here. This module
 # *stores* the run identity; since RA.1's residual closed it no longer
@@ -719,7 +720,7 @@ def append_served_run(
     # before the lock can be taken rather than at the first write. Reaching
     # here means the ledger is enabled, so this creates nothing a disabled
     # workspace would not already have refused above.
-    Path(ledger_path(workspace)).parent.mkdir(parents=True, exist_ok=True)
+    make_dirs(Path(ledger_path(workspace)).parent)
     with _append_lock(workspace):
         seq, prev = _next_link(workspace)
         _rid = run_id(query_hash=query_hash, served_digest=served_digest, pipeline_hash=pipeline_hash)
@@ -903,9 +904,9 @@ def attach_served_run(
 def _write_row(workspace: str | Path, row: ServedRun | ServedRunV2) -> None:
     """Append the row, then re-anchor the head sidecar. Caller holds the lock."""
     path = Path(ledger_path(workspace))
-    path.parent.mkdir(parents=True, exist_ok=True)
+    make_dirs(path.parent)
     line = json.dumps(row.to_row(), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
-    with open(path, "a", encoding="utf-8") as handle:
+    with open(path, "a", encoding="utf-8", opener=owner_only) as handle:
         handle.write(("" if _ends_with_newline(path) else "\n") + line + "\n")
     _write_head(workspace, row_hash(row))
 

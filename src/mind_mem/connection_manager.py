@@ -27,6 +27,7 @@ import threading
 from typing import Iterator, Optional
 
 from .observability import get_logger
+from .private_files import connect_private
 
 _log = get_logger("connection_manager")
 
@@ -130,7 +131,7 @@ class ConnectionManager:
                 self._read_conns.pop(me.ident or id(me), None)
         with self._read_lock:
             self._reap_dead_owners_locked()
-            conn = sqlite3.connect(self._db_path, check_same_thread=False)
+            conn = connect_private(self._db_path, check_same_thread=False)
             self._apply_pragmas(conn, readonly=True)
             conn.execute("PRAGMA query_only=ON")
             me = threading.current_thread()
@@ -177,7 +178,7 @@ class ConnectionManager:
         and before executing any writes on the returned connection.
         """
         if self._write_conn is None:
-            self._write_conn = sqlite3.connect(self._db_path, check_same_thread=False)
+            self._write_conn = connect_private(self._db_path, check_same_thread=False)
             self._apply_pragmas(self._write_conn)
             _log.debug("write_connection_created")
         return self._write_conn

@@ -37,6 +37,8 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 
+from .private_files import connect_private
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -403,7 +405,7 @@ class BeliefStore:
         does so *before* the close. ``close()`` on its own never
         commits, so the ordering cannot turn a rollback into a commit.
         """
-        conn = sqlite3.connect(db_path)
+        conn = connect_private(db_path)
         try:
             with conn:
                 yield conn

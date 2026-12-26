@@ -30,6 +30,7 @@ from datetime import datetime
 
 # Same-directory imports. No fallback reader: an empty one would report the corpus as empty.
 from .file_share import atomic_write, read_text
+from .private_files import make_dirs
 from .storage.corpus_files import start_reader
 
 try:
@@ -530,7 +531,7 @@ class CategoryDistiller:
 
         # Ensure output directory exists
         cat_dir = os.path.join(workspace, "categories")
-        os.makedirs(cat_dir, exist_ok=True)
+        make_dirs(cat_dir)
 
         # Write a Markdown file per category
         written: list[str] = []
@@ -545,7 +546,7 @@ class CategoryDistiller:
             "categories": {cat: len(blks) for cat, blks in sorted(category_map.items())},
         }
         manifest_path = os.path.join(cat_dir, "_manifest.json")
-        atomic_write(manifest_path, json.dumps(manifest, indent=2), new_mode=None)  # a document a user reads
+        atomic_write(manifest_path, json.dumps(manifest, indent=2))
         written.append(manifest_path)
 
         _log.info(
@@ -559,7 +560,7 @@ class CategoryDistiller:
     def _write_category_file(self, category: str, blocks: list[dict], workspace: str) -> str:
         """Write ``categories/{category}.md`` with block summaries and source refs."""
         cat_dir = os.path.join(workspace, "categories")
-        os.makedirs(cat_dir, exist_ok=True)
+        make_dirs(cat_dir)
         path = os.path.join(cat_dir, f"{category}.md")
 
         now_str = datetime.now().strftime("%Y-%m-%d")
@@ -604,7 +605,7 @@ class CategoryDistiller:
                 lines.append(f"- **Tags:** {tags}")
             lines.append("")
 
-        atomic_write(path, "\n".join(lines), new_mode=None)  # a document a user reads
+        atomic_write(path, "\n".join(lines))
 
         return path
 

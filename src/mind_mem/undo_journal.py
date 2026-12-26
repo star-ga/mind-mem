@@ -47,6 +47,7 @@ from typing import Any
 from .file_share import atomic_write, read_text
 from .observability import get_logger
 from .path_redact import public_cause
+from .private_files import owner_only
 from .write_ids import ensure_wal_dir
 
 _log = get_logger("undo_journal")
@@ -98,7 +99,7 @@ def journal_path(ws: str, token: str) -> str:
 
 
 def _append(path: str, line: dict[str, Any]) -> None:
-    with open(path, "a", encoding="utf-8") as handle:
+    with open(path, "a", encoding="utf-8", opener=owner_only) as handle:
         handle.write(json.dumps(line, sort_keys=True, default=str) + "\n")
         handle.flush()
         os.fsync(handle.fileno())

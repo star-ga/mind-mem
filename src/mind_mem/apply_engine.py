@@ -53,6 +53,7 @@ from .namespaces import NamespaceManager
 from .observability import get_logger
 from .path_redact import config_value, public_cause, redacted_cause
 from .preimage import id_set_digest as _id_digest
+from .private_files import make_dirs, owner_only
 from .proposal_sink import stage_proposal_block
 from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
 from .read_own_write import get_all_current
@@ -817,7 +818,7 @@ def write_receipt(snap_dir, proposal, ts, pre_checks, status="in_progress"):
     lines.append(f"Status: {status}")
     lines.append("")
 
-    with open(receipt_path, "w", encoding="utf-8") as fh:
+    with open(receipt_path, "w", encoding="utf-8", opener=owner_only) as fh:
         fh.write("\n".join(lines))
     return receipt_path
 
@@ -1520,7 +1521,7 @@ def stage_supersede_decision(
     date_iso = stamp.astimezone(timezone.utc).strftime("%Y-%m-%d")
     date_compact = date_iso.replace("-", "")
     path = os.path.join(ws, SUPERSEDE_PROPOSAL_FILE)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    make_dirs(os.path.dirname(path))
     with FileLock(path):
         staged_text = ""
         for pfile in PROPOSED_FILES:
@@ -2131,7 +2132,7 @@ def _record_belief_update(ws: str, block_id: str, observation: float, source: st
         from .kalman_belief import BeliefStore
 
         db_path = os.path.join(ws, "intelligence", "beliefs.db")
-        os.makedirs(os.path.dirname(db_path), exist_ok=True)
+        make_dirs(os.path.dirname(db_path))
         BeliefStore(db_path=db_path).update_belief(block_id, observation, source)
     except Exception as exc:  # pragma: no cover — belief is best-effort
         _log.warning("belief_update_failed", block_id=block_id, error=str(exc))

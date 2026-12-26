@@ -34,6 +34,7 @@ from typing import Optional
 
 from .file_share import atomic_write, read_text
 from .observability import get_logger
+from .private_files import make_dirs
 
 _log = get_logger("spec_binding")
 
@@ -90,7 +91,7 @@ def record_arming(config_path: str, workspace: Optional[str] = None, *, spec_has
     written: list[str] = []
     for path in arming_record_paths(config_path, workspace):
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
+            make_dirs(os.path.dirname(path))
             atomic_write(path, data, fsync=True)
             written.append(path)
         except OSError as exc:

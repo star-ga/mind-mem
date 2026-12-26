@@ -58,6 +58,7 @@ from .lifecycle_evidence import SUBJECT_BLOCK, LifecycleRecorder
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .preimage import checked_join
+from .private_files import make_dirs
 from .sealed_text import append_text, sealed_key, text_of
 from .storage.corpus_files import start_reader
 
@@ -271,7 +272,7 @@ def _archive_one_file(
         if not archive_lines:
             return moved
 
-        os.makedirs(os.path.dirname(archive_path), exist_ok=True)
+        make_dirs(os.path.dirname(archive_path))
         with FileLock(archive_path):  # both corpus files through the store's write: write ids stamped, apply journal fed
             prior = open(archive_path, encoding="utf-8").read() if os.path.isfile(archive_path) else ""
             _atomic_write(archive_path, prior + "".join(f"\n{text}\n---\n" for text in archive_lines))
@@ -485,7 +486,7 @@ def _run_tier_promotion(ws: str) -> int:
         from .memory_tiers import TierManager
 
         db_path = os.path.join(ws, "intelligence", "tiers.db")
-        os.makedirs(os.path.dirname(db_path), exist_ok=True)
+        make_dirs(os.path.dirname(db_path))
         # The one product construction site that HAS the workspace, so it is
         # the one that can turn tier events on. Flag still decides.
         mgr = TierManager(db_path, workspace=ws)

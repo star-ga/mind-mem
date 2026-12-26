@@ -54,6 +54,7 @@ from datetime import datetime, timezone
 
 from .admission import OP_WRITE, require_admission
 from .observability import get_logger, metrics
+from .private_files import make_dirs, owner_only
 from .storage.corpus_files import cli_door
 
 _log = get_logger("compiled_truth")
@@ -424,7 +425,7 @@ def _write_compiled_page(file_path: str, page_id: str, content: str) -> None:
             open. Nothing is written.
     """
     require_admission(page_id, status=None, operation=OP_WRITE)
-    with open(file_path, "w", encoding="utf-8") as fh:
+    with open(file_path, "w", encoding="utf-8", opener=owner_only) as fh:
         fh.write(content)
 
 
@@ -470,7 +471,7 @@ def save_truth_page(workspace: str, page: CompiledTruthPage) -> str:
     from .governance_gate import get_gate  # noqa: PLC0415 — the gate imports half the package
 
     dir_path = os.path.join(workspace, _COMPILED_DIR)
-    os.makedirs(dir_path, exist_ok=True)
+    make_dirs(dir_path)
 
     # Same guard on the WRITE side: an unchecked entity_id here meant an
     # arbitrary `.md` file anywhere on the host could be overwritten.

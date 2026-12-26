@@ -21,6 +21,7 @@ from .archive_members import Members
 from .file_share import replace_file
 from .key_guard import FILE_WAIT, KeysBusy, exclusive
 from .mind_filelock import FileLock, LockTimeout
+from .private_files import make_dirs, owner_only
 from .restore_plan import RestorePlan, key_folders
 from .sealed_set import KEYS_DIR
 
@@ -63,13 +64,13 @@ def restoring(ws: str, members: Members) -> Iterator[None]:
 def write_file(tar: tarfile.TarFile, member: tarfile.TarInfo, plan: RestorePlan) -> None:
     """Write the file *member* to its place in the workspace of *plan*, whole or not at all."""
     dest = os.path.realpath(os.path.join(plan.workspace, member.name))
-    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    make_dirs(os.path.dirname(dest))
     source = tar.extractfile(member)
     if source is None:
         return
     fresh = os.path.join(os.path.dirname(dest), f".restore-{secrets.token_hex(8)}.tmp")
     try:
-        with source, open(fresh, "xb") as handle:
+        with source, open(fresh, "xb", opener=owner_only) as handle:
             shutil.copyfileobj(source, handle)
         with FileLock(dest, timeout=FILE_WAIT):
             if os.path.lexists(dest):

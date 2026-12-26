@@ -49,6 +49,7 @@ from typing import Any
 
 from ..file_share import read_text
 from ..path_redact import public_cause
+from ..private_files import connect_private
 from .feature_flags import is_enabled
 
 __all__ = [
@@ -116,7 +117,7 @@ def _probe_block_kinds(workspace: Path) -> ModuleStatus:
         # refcounting never reclaims it. A liveness probe is polled — a handle
         # per poll is an unbounded descriptor leak in exactly the process an
         # operator is watching. Read-only, so there is nothing to commit.
-        with contextlib.closing(sqlite3.connect(db, timeout=30)) as conn:
+        with contextlib.closing(connect_private(db, timeout=30)) as conn:
             # The set comprehension drains the cursor inside the block.
             cols = {row[1] for row in conn.execute("PRAGMA table_info(blocks)")}
     except sqlite3.Error as e:
@@ -145,7 +146,7 @@ def _probe_federation(workspace: Path) -> ModuleStatus:
         # Read-only, and closed rather than merely committed — see
         # _probe_block_kinds for why the bare connection context manager is
         # not enough.
-        with contextlib.closing(sqlite3.connect(db, timeout=30)) as conn:
+        with contextlib.closing(connect_private(db, timeout=30)) as conn:
             row = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='block_tier_vclock'").fetchone()
     except sqlite3.Error as e:
         return f"error: {public_cause(e)}"

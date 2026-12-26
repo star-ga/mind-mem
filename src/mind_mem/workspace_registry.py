@@ -23,6 +23,7 @@ from typing import Any
 from .block_create import BlockStoreError
 from .corpus_registry import BACKUP_DIRS, BACKUP_FILES
 from .operator_text import command_hint
+from .private_files import owner_only
 
 __all__ = [
     "REGISTRY_ENV",
@@ -80,7 +81,7 @@ def register(path: str) -> None:
     """Put the folder *path* on the list."""
     entry = _entry(path)
     os.makedirs(os.path.dirname(entry), mode=0o700, exist_ok=True)
-    with open(entry, "w", encoding="utf-8", errors="surrogateescape") as handle:
+    with open(entry, "w", encoding="utf-8", errors="surrogateescape", opener=owner_only) as handle:
         handle.write(os.path.realpath(path) + "\n")
 
 

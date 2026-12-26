@@ -26,6 +26,7 @@ from .file_share import open_bytes, replace_file
 from .key_guard import FILE_WAIT
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .private_files import make_dirs
 from .sealed_set import KEYS_DIR
 from .storage.corpus_files import has_seal
 
@@ -130,7 +131,7 @@ class RestorePlan:
     def move_aside(self, rel: str) -> None:
         """Move the file *rel* into the folder of this restore, beside an earlier one of that name. The caller holds its lock."""
         there = os.path.join(self.aside_folder(), rel)
-        os.makedirs(os.path.dirname(there), exist_ok=True)
+        make_dirs(os.path.dirname(there))
         free, number, (stem, ending) = there, 0, os.path.splitext(there)
         while os.path.lexists(free):  # a writer made the file again after the first one moved
             number += 1

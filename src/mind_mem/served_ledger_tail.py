@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from . import served_ledger as ledger
+from .private_files import OWNER_FOLDER, owner_only
 
 __all__ = ["TailNotRepairable", "repair_cut_row", "tail_state", "unproven_repairs"]
 
@@ -98,17 +99,17 @@ def repair_cut_row(workspace: str | Path) -> dict[str, Any]:
             raise TailNotRepairable("neither the seal nor the cut row follows the last whole row: rows may be missing")
         stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         aside = path.parent / f"{_ASIDE}{stamp}-{secrets.token_hex(3)}"
-        aside.mkdir()
+        aside.mkdir(mode=OWNER_FOLDER)
         files = [("served.jsonl", data), ("served.head", (seal or "").encode()), ("cut-row", cut)]
         if seal != last:
             files.append((_UNPROVEN, f"the seal {seal} is not that of the last whole row {last}\n".encode()))
         for name, content in files:
-            with open(aside / name, "wb") as handle:
+            with open(aside / name, "wb", opener=owner_only) as handle:
                 handle.write(content)
                 handle.flush()
                 os.fsync(handle.fileno())
         ledger._write_head(workspace, last)
-        with open(path, "r+b") as handle:
+        with open(path, "r+b", opener=owner_only) as handle:
             handle.truncate(len(whole))
             handle.flush()
             os.fsync(handle.fileno())

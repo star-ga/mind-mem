@@ -38,5 +38,25 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the shared temporary file and replace; each caller is listed as atomic_write or stage_file with its own class"
+ },
+ "src/mind_mem/store_modes.py::_close::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens an entry for reading only, to change its mode by the handle; no byte is written"
+ },
+ "src/mind_mem/private_files.py::owner_only::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the opener that gives a new file mode 0600; each open that takes it is listed with its own class"
+ },
+ "src/mind_mem/private_files.py::connect_private::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "creates an empty database file with mode 0600 when there is none; no record is written"
+ },
+ "src/mind_mem/file_share.py::open_bytes::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the opener of a read: the flags of the read and the ones that the caller adds; no byte is written"
  }
 }

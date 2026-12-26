@@ -22,6 +22,7 @@ from contextlib import contextmanager
 from typing import Any
 
 from .mind_filelock import LockTimeout
+from .private_files import make_dirs, owner_only
 
 
 @contextmanager
@@ -88,8 +89,8 @@ def unsealed(ws: str, paths: Iterable[str]) -> Iterator[None]:
     sealed = [p for p, mark in marks.items() if os.path.isfile(p) and (em.is_encrypted(p) or os.path.exists(mark))]
     try:
         for path in sealed:
-            os.makedirs(os.path.dirname(marks[path]), exist_ok=True)
-            open(marks[path], "w", encoding="utf-8").close()
+            make_dirs(os.path.dirname(marks[path]))
+            open(marks[path], "w", encoding="utf-8", opener=owner_only).close()
             em.decrypt_file_in_place(path)  # its lock is the window's: encryption takes it through the held-aware file_lock
         yield
     finally:

@@ -33,6 +33,7 @@ from typing import Any, Final
 
 from .file_share import atomic_write, read_text
 from .observability import get_logger
+from .private_files import make_dirs
 
 # EMA smoothing factor — higher means slower adaptation (more history weight)
 _EMA_ALPHA: float = 0.95
@@ -244,7 +245,7 @@ class LLMNoiseProfiler:
         """
         parent = os.path.dirname(path)
         if parent:
-            os.makedirs(parent, exist_ok=True)
+            make_dirs(parent)
         data: dict[str, Any] = {
             "version": 1,
             "saved_at": time.time() if at is None else at,

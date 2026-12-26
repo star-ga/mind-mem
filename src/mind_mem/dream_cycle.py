@@ -30,6 +30,7 @@ from .derivation_sources import admitted_text_lines as _admitted_text_lines  # m
 from .enums import INITIAL_STATUS, IngestTier
 from .observability import get_logger, metrics, timed
 from .path_redact import public_cause
+from .private_files import make_dirs, owner_only
 from .recompaction import RecompactionConfig
 from .storage import corpus_store
 
@@ -994,10 +995,10 @@ def pass_integrity_summary(
 
     if not dry_run:
         memory_dir = os.path.join(workspace, "memory")
-        os.makedirs(memory_dir, exist_ok=True)
+        make_dirs(memory_dir)
         today = datetime.now().strftime("%Y-%m-%d")
         report_path = os.path.join(memory_dir, f"dream-cycle-{today}.md")
-        with open(report_path, "w", encoding="utf-8") as f:
+        with open(report_path, "w", encoding="utf-8", opener=owner_only) as f:
             f.write(content)
         _log.info("integrity_summary_written", path=report_path)
 

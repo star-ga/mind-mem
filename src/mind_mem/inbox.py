@@ -59,6 +59,7 @@ from .importers.quarantine import QUARANTINE_STATUS, QUARANTINE_TIER, TIER_FIELD
 from .inbox_write import land_inbox_block
 from .multi_modal import build_audio_block, build_image_block
 from .multi_modal import flag_enabled as _multimodal_enabled
+from .private_files import make_dirs
 from .storage.corpus_files import start_reader
 from .storage.refusal import StoreRefused
 from .v4.backpressure import PRODUCER_INBOX as _BP_INBOX
@@ -712,7 +713,7 @@ class InboxWatcher:
 
     def _ensure_dirs(self) -> None:
         for d in (self.inbox_root, self.processed_dir, self.failed_dir):
-            os.makedirs(d, exist_ok=True)
+            make_dirs(d)
 
     # ----- lifecycle ---------------------------------------------------
 

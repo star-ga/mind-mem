@@ -31,6 +31,7 @@ from collections.abc import Iterable, Mapping
 
 from .file_share import atomic_write, open_text
 from .observability import get_logger
+from .private_files import make_dirs, owner_only
 
 _log = get_logger("write_ids")
 _WAL_DIR = ".mind-mem-wal"
@@ -41,10 +42,10 @@ _MAX_DEPTH = 8
 
 def ensure_wal_dir(folder: str) -> None:
     """Make the workspace WAL folder *folder* with a ``.gitignore`` of ``*``: a workspace kept in git never commits it."""
-    os.makedirs(folder, exist_ok=True)
+    make_dirs(folder)
     ignore = os.path.join(folder, ".gitignore")
     if not os.path.exists(ignore):
-        with open(ignore, "w", encoding="utf-8") as handle:
+        with open(ignore, "w", encoding="utf-8", opener=owner_only) as handle:
             handle.write("# mind-mem write-ahead entries, undo journals and write ids: local state, never committed\n*\n")
 
 
@@ -101,5 +102,5 @@ def stamp(path: str, stamped: Mapping[str, str], dropped: Iterable[str] = ()) ->
         return  # no workspace WAL folder yet: ids stay unknown, which every reader treats conservatively
     ids = {k: v for k, v in read(path).items() if k not in dropped}
     ids.update({str(k): str(v) for k, v in stamped.items()})
-    os.makedirs(os.path.dirname(side), exist_ok=True)
+    make_dirs(os.path.dirname(side))
     atomic_write(side, json.dumps({"file": os.path.basename(path), "ids": ids}, sort_keys=True))

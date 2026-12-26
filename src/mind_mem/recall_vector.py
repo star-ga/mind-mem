@@ -55,6 +55,7 @@ from .enums import TaskStatus
 from .file_share import open_text, read_text, replace_file
 from .observability import get_logger, metrics, timed
 from .path_redact import config_value
+from .private_files import connect_private, make_dirs, owner_only
 from .recall import (
     RecallBackend,
     date_score,
@@ -181,10 +182,10 @@ def save_local_index(workspace: str, index_path: str, index: dict[str, Any]) -> 
     ``VectorBackend`` still cannot become a second writer.
     """
     index_file = local_index_file(workspace, index_path)
-    os.makedirs(os.path.dirname(index_file), exist_ok=True)
+    make_dirs(os.path.dirname(index_file))
     tmp_path = f"{index_file}.{uuid4().hex}.tmp"
     try:
-        with open(tmp_path, "w", encoding="utf-8") as f:
+        with open(tmp_path, "w", encoding="utf-8", opener=owner_only) as f:
             json.dump(index, f, indent=2)
             f.flush()
             os.fsync(f.fileno())
@@ -983,12 +984,12 @@ class VectorBackend(RecallBackend):
             raise ImportError("sqlite-vec not installed. Install with: pip install sqlite-vec") from e
 
         db_path = self._sqlite_vec_db_path(workspace)
-        os.makedirs(os.path.dirname(db_path), exist_ok=True)
+        make_dirs(os.path.dirname(db_path))
 
         if readonly:
             conn = _sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
         else:
-            conn = _sqlite3.connect(db_path)
+            conn = connect_private(db_path)
 
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")

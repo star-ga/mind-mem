@@ -28,6 +28,7 @@ from .derivation_closure import is_tombstoned
 from .derivation_sources import lines_without_tombstones
 from .enums import TaskStatus
 from .path_redact import public_cause
+from .private_files import make_dirs, owner_only
 
 # Allow importing block_parser from same directory
 from .storage.corpus_files import cli_door, start_reader
@@ -156,8 +157,8 @@ class Validator:
 
         # Write report
         report_path = os.path.join(self.ws, "maintenance", "validation-report.txt")
-        os.makedirs(os.path.dirname(report_path), exist_ok=True)
-        with open(report_path, "w", encoding="utf-8") as f:
+        make_dirs(os.path.dirname(report_path))
+        with open(report_path, "w", encoding="utf-8", opener=owner_only) as f:
             f.write(report + "\n")
 
         return 1 if self.issues > 0 else 0

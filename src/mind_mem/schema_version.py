@@ -22,6 +22,7 @@ SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
 from .file_share import read_text  # noqa: E402
 from .observability import get_logger  # noqa: E402
+from .private_files import make_dirs, owner_only  # noqa: E402
 
 _log = get_logger("schema_version")
 
@@ -153,11 +154,11 @@ def _migrate_v1_to_v2(workspace: str) -> None:
     """v1.0 -> v2.0: add intelligence/proposed/, shared/, and schema_version field."""
     # Ensure intelligence/proposed/ exists
     proposed_dir = os.path.join(workspace, "intelligence", "proposed")
-    os.makedirs(proposed_dir, exist_ok=True)
+    make_dirs(proposed_dir)
 
     # Ensure shared/ directory exists
     shared_dir = os.path.join(workspace, "shared")
-    os.makedirs(shared_dir, exist_ok=True)
+    make_dirs(shared_dir)
 
     # Add schema_version to mind-mem.json
     config_path = os.path.join(workspace, "mind-mem.json")
@@ -169,7 +170,7 @@ def _migrate_v1_to_v2(workspace: str) -> None:
             config = {}
 
     config["schema_version"] = "2.0.0"
-    with open(config_path, "w", encoding="utf-8") as f:
+    with open(config_path, "w", encoding="utf-8", opener=owner_only) as f:
         json.dump(config, f, indent=2)
         f.write("\n")
 
@@ -193,7 +194,7 @@ def _migrate_v2_to_v21(workspace: str) -> None:
                 state = json.load(f)
             if "self_correcting_mode" in state and "governance_mode" not in state:
                 state["governance_mode"] = state.pop("self_correcting_mode")
-                with open(state_path, "w", encoding="utf-8") as f:
+                with open(state_path, "w", encoding="utf-8", opener=owner_only) as f:
                     json.dump(state, f, indent=2)
                     f.write("\n")
         except (json.JSONDecodeError, OSError) as exc:
@@ -212,7 +213,7 @@ def _migrate_v2_to_v21(workspace: str) -> None:
                 config["schema_version"] = "2.1.0"
                 changed = True
             if changed:
-                with open(config_path, "w", encoding="utf-8") as f:
+                with open(config_path, "w", encoding="utf-8", opener=owner_only) as f:
                     json.dump(config, f, indent=2)
                     f.write("\n")
         except (json.JSONDecodeError, OSError) as exc:

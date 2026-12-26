@@ -23,6 +23,7 @@ from typing import Any
 
 from .file_share import read_text, replace_file
 from .observability import get_logger
+from .private_files import make_dirs
 
 _log = get_logger("extraction_feedback")
 
@@ -127,7 +128,7 @@ class ExtractionFeedback:
         if self._unread and not self._joined():
             return  # writing now would replace a history nobody read; the records wait for the next save
         directory = os.path.dirname(self.path) or "."
-        os.makedirs(directory, exist_ok=True)
+        make_dirs(directory)
         data = {
             "version": 1,
             "records": self.records[-500:],  # keep last 500

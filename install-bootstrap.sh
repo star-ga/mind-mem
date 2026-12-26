@@ -133,7 +133,7 @@ ok "Installed mind-mem $INSTALLED_VERSION"
 
 # ───────────────────────── workspace bootstrap ──────────────────────
 
-mkdir -p "$WORKSPACE"
+[ -d "$WORKSPACE" ] || (umask 077; mkdir -p "$WORKSPACE")  # a new workspace is for its owner only
 if [ ! -f "$WORKSPACE/mind-mem.json" ]; then
     info "Bootstrapping workspace at $WORKSPACE"
     if command -v mind-mem-init >/dev/null 2>&1; then

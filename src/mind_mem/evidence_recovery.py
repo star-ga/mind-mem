@@ -70,6 +70,7 @@ from .file_share import replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .path_redact import public_cause
+from .private_files import owner_only
 
 _log = get_logger("evidence_recovery")
 
@@ -507,7 +508,7 @@ def _copy_file(source: str, destination: str) -> None:
     between that check and the write. Losing the race is an error, never
     an overwrite of an archive.
     """
-    with open(source, "rb") as src, open(destination, "xb") as dst:
+    with open(source, "rb") as src, open(destination, "xb", opener=owner_only) as dst:
         for chunk in iter(lambda: src.read(_COPY_CHUNK_BYTES), b""):
             dst.write(chunk)
         dst.flush()
@@ -785,7 +786,7 @@ def recover_chain(
         # reader sees either the damaged history or the anchored new one.
         line = json.dumps(anchor.to_dict(), separators=(",", ":")) + "\n"
         try:
-            with open(pending, "x", encoding="utf-8") as handle:
+            with open(pending, "x", encoding="utf-8", opener=owner_only) as handle:
                 handle.write(line)
                 handle.flush()
                 os.fsync(handle.fileno())

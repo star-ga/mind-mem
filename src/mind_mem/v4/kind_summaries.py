@@ -56,6 +56,7 @@ from pathlib import Path
 from ..codepoint_sanitize import sanitize_codepoints
 from ..compliance.prewrite import PreWritePolicy, screen
 from ..path_redact import workspace_label
+from ..private_files import connect_private, make_dirs
 from .feature_flags import (
     FeatureDisabledError,
     flag_config,
@@ -199,8 +200,8 @@ def ensure_kind_summary_schema(workspace: str | Path) -> None:
     _require_summary_enabled(workspace)
     db = Path(workspace) / "index.db"
     if not db.parent.is_dir():
-        db.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+        make_dirs(db.parent)
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         conn.executescript(_SCHEMA_SQL)
         columns = {row[1] for row in conn.execute("PRAGMA table_info(kind_summaries)")}
         # Existing workspaces predate source binding.  Keep them readable,
@@ -242,7 +243,7 @@ def refresh_summary(workspace: str | Path, kind: str) -> KindSummary | None:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return None
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         cols = {row[1] for row in conn.execute("PRAGMA table_info(blocks)")}
         if "kind" not in cols:
             return None
@@ -269,7 +270,7 @@ def refresh_summary(workspace: str | Path, kind: str) -> KindSummary | None:
     enforcement = "deterministic_extract" if summariser is default_summariser else "unverified_plugin"
     semantic_verification = "not_established"
     now = _dt.datetime.now(_dt.timezone.utc).isoformat()
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         conn.execute(
             """INSERT OR REPLACE INTO kind_summaries
                (kind, summary, block_count, updated_at, source_ids, source_digest, enforcement, semantic_verification)
@@ -295,7 +296,7 @@ def get_summary(workspace: str | Path, kind: str) -> KindSummary | None:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return None
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _table_exists(conn, "kind_summaries"):
             return None
         columns = {row[1] for row in conn.execute("PRAGMA table_info(kind_summaries)")}
@@ -334,7 +335,7 @@ def list_summaries(workspace: str | Path) -> list[KindSummary]:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return []
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _table_exists(conn, "kind_summaries"):
             return []
         columns = {row[1] for row in conn.execute("PRAGMA table_info(kind_summaries)")}

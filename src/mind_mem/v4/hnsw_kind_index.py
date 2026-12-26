@@ -45,6 +45,7 @@ from collections.abc import Sequence
 from contextlib import closing
 from pathlib import Path
 
+from ..private_files import connect_private, make_dirs
 from .feature_flags import require_enabled
 
 __all__ = [
@@ -121,8 +122,8 @@ def backend_status(workspace: str | Path) -> dict[str, object]:
     require_enabled(FLAG)
     db = Path(workspace) / "index.db"
     if not db.parent.is_dir():
-        db.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+        make_dirs(db.parent)
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             available = _try_load_sqlite_vec(conn)
     return {
@@ -156,8 +157,8 @@ def ensure_hnsw_schema(workspace: str | Path) -> None:
     require_enabled(FLAG)
     db = Path(workspace) / "index.db"
     if not db.parent.is_dir():
-        db.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+        make_dirs(db.parent)
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             conn.executescript(_SCHEMA_SQL)
             conn.commit()
@@ -187,7 +188,7 @@ def register_block_embedding(
     ensure_hnsw_schema(workspace)
     db = Path(workspace) / "index.db"
     payload = struct.pack(f"<{len(embedding)}f", *embedding)
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             conn.execute(
                 "INSERT OR REPLACE INTO block_kind_embeddings (block_id, kind, payload, dim) VALUES (?, ?, ?, ?)",
@@ -220,7 +221,7 @@ def get_block_embedding(workspace: str | Path, block_id: str) -> list[float]:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return []
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             if not _table_exists(conn, "block_kind_embeddings"):
                 return []
@@ -277,7 +278,7 @@ def knn_by_kind(
     # Read-only path: the inner ``with conn`` has nothing to commit, but it
     # is kept so the shape is identical everywhere and a future statement here
     # cannot silently become an uncommitted write.
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             if not _table_exists(conn, "block_kind_embeddings"):
                 return []
@@ -366,7 +367,7 @@ def prune_embeddings(workspace: str | Path, keep_ids: Sequence[str]) -> int:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return 0
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             if not _table_exists(conn, "block_kind_embeddings"):
                 return 0
