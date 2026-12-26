@@ -135,6 +135,8 @@ All notable changes to MIND-Mem are documented in this file.
 - A status change in a PostgreSQL store did not move the stamp of the recall cache, so a cached answer
   could serve the old state. The stamp holds the row count and the newest change. A store with
   replicas or shards is not cached (`tests/test_status_blind_readers.py`).
+- The links section of a vault note named blocks that no read may serve, a quarantined one for
+  instance (`tests/test_status_blind_readers.py`).
 
 ## [5.0.6] - 2026-12-25
 

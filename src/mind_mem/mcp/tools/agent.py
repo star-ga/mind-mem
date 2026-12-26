@@ -268,8 +268,8 @@ def vault_sync(
     # this looked for <ws>/knowledge_graph.db (a location the product
     # never writes) and silently produced link-free notes.
     kg_path: str | None = None
+    ws = _workspace() if include_links else ""
     if include_links:
-        ws = _workspace()
         if ws:
             candidate = _kg_path(ws)
             if os.path.isfile(candidate):
@@ -287,6 +287,7 @@ def vault_sync(
             ),
             overwrite=bool(overwrite),
             kg_path=kg_path,
+            workspace=ws or None,
         )
     except FileExistsError:
         return json.dumps({"error": f"{relative_path.strip()!r} is already in the vault; pass overwrite=true to replace a note"})

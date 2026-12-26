@@ -321,7 +321,17 @@ def _id_from_filename(path: str) -> str:
     return name or "block"
 
 
-def _build_links_section(block_id: str, kg_path: Optional[str]) -> str:
+def _withheld_ids(workspace: str) -> set[str]:
+    """The ids, case-folded, of the blocks of *workspace* that no read may serve."""
+    from mind_mem.admissibility import admit_corpus
+    from mind_mem.storage import _config_of, iter_blocks
+
+    blocks = list(iter_blocks(workspace, config=_config_of(workspace), active_only=False))
+    admitted = {str(b.get("_id", "")).casefold() for b in admit_corpus(blocks, workspace=workspace)}
+    return {str(b.get("_id", "")).casefold() for b in blocks} - admitted
+
+
+def _build_links_section(block_id: str, kg_path: Optional[str], workspace: Optional[str] = None) -> str:
     """Return an Obsidian ``## Links`` markdown section for *block_id*'s outgoing KG edges.
 
     Returns an empty string when *kg_path* is None, absent, or the block
@@ -349,6 +359,9 @@ def _build_links_section(block_id: str, kg_path: Optional[str]) -> str:
         logging.getLogger(__name__).warning("KG query failed for %r; skipping links", block_id, exc_info=True)
         return ""
 
+    if edges and workspace:
+        withheld = _withheld_ids(workspace)
+        edges = [edge for edge in edges if str(edge.object).casefold() not in withheld]
     if not edges:
         return ""
 
@@ -472,6 +485,7 @@ class VaultBridge:
         *,
         overwrite: bool = False,
         kg_path: Optional[str] = None,
+        workspace: Optional[str] = None,
     ) -> str:
         """Write *block* into the vault, returning the absolute path.
 
@@ -489,6 +503,8 @@ class VaultBridge:
                 ``## Links`` section so Obsidian's graph view visualises
                 memory relationships.  When *None* or the file is absent,
                 writing proceeds without a links section.
+            workspace: The workspace of the graph. A link to a block that it
+                withholds (quarantined, for one) is left out.
         """
         root = os.path.realpath(self.vault_root)
         if not os.path.isdir(root):
@@ -511,7 +527,7 @@ class VaultBridge:
             updated=_now_iso(),
         )
         body = block.body.rstrip()
-        links_section = _build_links_section(block.block_id, kg_path)
+        links_section = _build_links_section(block.block_id, kg_path, workspace)
         if links_section:
             body = body + "\n\n" + links_section
         text = _serialise_frontmatter(fm) + (body + "\n")
