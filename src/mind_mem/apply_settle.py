@@ -152,19 +152,20 @@ def _reject_locked(ws: str, proposal_id: str, reason: str) -> Rejection:
             f" still be active; {WAL_HINT}. The proposal is unchanged.",
             settled=settled.notes,
         )
-    proposal, source_file = find_proposal(ws, proposal_id)
+    store = _store_of(ws)  # it starts first: a failed encrypted start refuses before any read
+    proposal, source_file = find_proposal(ws, proposal_id, started=True)
     if not proposal or not source_file:
         return Rejection(error=f"proposal not found: {proposal_id}", settled=settled.notes)
     status = str(proposal.get("Status", "")).strip().lower()
     if status in ("applied", "rolled_back"):
         error = f"cannot reject proposal in status '{status}'. Use rollback_proposal for applied proposals."
         return Rejection(error=error, current_status=status, settled=settled.notes)
-    own, other = live_texts(_store_of(ws), proposal)
+    own, other = live_texts(store, proposal)
     if own:
         error = f"rejection refused: {', '.join(own)} is active with the text of this proposal, so an earlier apply landed it. Undo that"
         error += " apply (`mm wal-status`, or rollback_proposal), or delete the record, then reject again. The proposal is unchanged."
         return Rejection(error=error, settled=settled.notes)
-    changed = landed_changes(ws, _store_of(ws), proposal)
+    changed = landed_changes(ws, store, proposal)
     if changed and applied_and_not_undone(ws, proposal_id):
         error = f"rejection refused: an apply of this proposal was not undone, and the record still has its value: {', '.join(changed)}."
         error += " Correct the record with a new proposal, then reject this one again. The proposal is unchanged."
