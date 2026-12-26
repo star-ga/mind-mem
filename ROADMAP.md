@@ -7852,3 +7852,54 @@ Acceptance:
 - `mismatch` and `not checked` are never reported as proof of an order. Mutation control: mapping either one to verified turns this test red.
 - A message from an earlier version is listed with its bytes unchanged.
 - The recall quarantine tests for agent messages stay green.
+
+## Position is not identity in a rendered context (2026-12-21)
+
+Status: Proposed; implementation and validation pending.
+
+A context that is packed for a model numbers its parts. Such a number belongs to one prompt. It is no stable id of a record, no proof of time and no source.
+
+Owned work:
+- A rendered context keeps for each part the document, its version, the span, the order in the source and a mark where text was cut.
+- An answer names records by their stored id. A number of the prompt is mapped back before it leaves the process.
+- A part whose record was deleted, withdrawn or closed to the caller after the packing is not used, also when its number is still in the prompt.
+
+Acceptance:
+- Reordered and overlapping parts give the same citations. Mutation control: a citation by prompt number turns this test red.
+- A changed tokenizer revision changes the packing and no citation.
+- A summary of an older version of a record is shown as old, never as the record.
+- A caller of one tenant never gets a part of another, and a deleted record is in no answer.
+
+## Approved lessons about algorithms (2026-12-21)
+
+Status: Proposed; implementation and validation pending.
+
+A lesson about a reusable algorithm helps only when a reader can see where it holds. It lives in the present governed memory, with no new index and no new store.
+
+Owned work:
+- A lesson names its source, the contract it was checked against, the target, its status and its version.
+- Recall shows a lesson that was not checked independently as a suggestion.
+- A lesson is not given for another contract or target, or after it was withdrawn.
+- Raw task texts of a held-out set, unpublished solutions and claims of general speed are refused when a lesson is proposed.
+
+Acceptance:
+- A lesson for another target or an older contract is not in the result. Mutation control: a match by title only turns this test red.
+- A withdrawn lesson and a lesson closed to the caller are in no result.
+- A planted overlap with a held-out set is found and the proposal is refused.
+
+## Retrieval state on hosts with little memory (2026-12-21)
+
+Status: Proposed; implementation and validation pending.
+
+An optional local model provider shares the memory of the host with recall. Its caches are working state and never a source.
+
+Owned work:
+- The provider reports its memory through the present telemetry. The default install gets no accelerator, model or remote dependency.
+- When the host refuses memory, recall falls back to the retrieval that the caller may use, or it refuses with the reason. A partial cache is never served as complete.
+- A deletion or a withdrawal reaches the derived state of the provider as it reaches the index.
+
+Acceptance:
+- With the provider off, each result and each file is equal to a run without the feature.
+- Under a fixed memory limit the run ends inside of it, and the result says which leg was left out.
+- A stale or damaged cache is found and not used. Mutation control: a cache read without its check turns this test red.
+- A deleted record is in no result after a restart of the provider.
