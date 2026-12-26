@@ -192,10 +192,14 @@ def corpus_stamp(workspace: str, config: dict | None = None) -> str | None:
     import os
 
     from .corpus_registry import discover_corpus_files
+    from .database_stamp import database_stamp
 
     root = str(workspace)
     now_ns = time.time_ns()
-    parts: list[str] = []
+    rows_state = database_stamp(root)
+    if rows_state is None:
+        return None
+    parts: list[str] = [rows_state] if rows_state else []
 
     def _add(label: str, path: str) -> bool:
         try:

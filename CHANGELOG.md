@@ -132,6 +132,9 @@ All notable changes to MIND-Mem are documented in this file.
   first (`tests/test_cooccurrence_partner_order.py`).
 - `find_similar` and `memory_evolution` cut the co-occurrence partners before they left out the ones
   that the caller cannot be given (`tests/test_find_similar_filters_before_limit.py`).
+- A status change in a PostgreSQL store did not move the stamp of the recall cache, so a cached answer
+  could serve the old state. The stamp holds the row count and the newest change. A store with
+  replicas or shards is not cached (`tests/test_status_blind_readers.py`).
 
 ## [5.0.6] - 2026-12-25
 
