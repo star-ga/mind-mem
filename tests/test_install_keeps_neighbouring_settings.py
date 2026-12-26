@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shlex
 from pathlib import Path
 
@@ -59,7 +60,7 @@ def test_the_read_list_and_the_comments_of_aider_stay(shape: str, ws: str) -> No
     install_all(ws, agents=["aider"], force=True)
     text = path.read_text(encoding="utf-8")
     assert yaml.safe_load(text)["read"] == [*value, f"{ws}/CLAUDE.md"], text
-    assert text.count("\nread:") + text.startswith("read:") == 1
+    assert len(re.findall(r"""^["']?read["']?:""", text, re.MULTILINE)) == 1
     assert all(line.split("#", 1)[1] in text for line in before.splitlines() if "#" in line)
     uninstall_all(ws, agents=["aider"])
     assert path.read_bytes() == before.encode()

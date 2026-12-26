@@ -78,6 +78,7 @@ from .sealed_record import (  # noqa: F401 - re-exported
     _split_path,
     _with_path,
 )
+from .sealed_walk import TEMP_PREFIX
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .tenant_kms import MasterKey
@@ -148,7 +149,7 @@ def _write_key_material(path: str, data: bytes, *, like: str | None = None) -> N
 
 def _replace_corpus_file(path: str, data: bytes) -> None:
     """Replace the corpus file *path* with *data* through a same-folder temp file and ``os.replace`` (caller holds its lock)."""
-    fd, tmp_path = create_beside(path, closes=True)
+    fd, tmp_path = create_beside(path, closes=True, prefix=TEMP_PREFIX)
     try:
         with os.fdopen(fd, "wb") as handle:
             handle.write(data)

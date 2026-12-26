@@ -68,17 +68,19 @@ def replace_file(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> No
     _until_free(lambda: os.replace(src, dst), REPLACE_WAIT_SECONDS)
 
 
-def create_beside(target: str | os.PathLike[str], *, new_mode: int | None = OWNER_ONLY, closes: bool = False) -> tuple[int, str]:
+def create_beside(
+    target: str | os.PathLike[str], *, new_mode: int | None = OWNER_ONLY, closes: bool = False, prefix: str | None = None
+) -> tuple[int, str]:
     """A new empty file in the folder of *target*, created exclusively under a random name: ``(descriptor, path)``.
 
     It has the mode and the group of *target* where that is a regular file. For a new file it has *new_mode*, and with ``None`` what a
     plain ``open`` would give (the umask applies). With *closes* a *target* that others can open is closed to all but its
     owner; one that is open to its group only was shared on purpose. A link at *target* is not followed. The name starts with a dot and
-    the target's name and ends with ``.tmp``.
+    the target's name, or it is *prefix* for a file that another program has to know, and ends with ``.tmp``.
     """
     folder, name = os.path.split(os.fspath(target))
     folder = folder or "."
-    prefix = f".{name.encode('utf-8', 'surrogateescape')[:_NAME_BYTES].decode('utf-8', 'ignore')}."
+    prefix = prefix or f".{name.encode('utf-8', 'surrogateescape')[:_NAME_BYTES].decode('utf-8', 'ignore')}."
     try:
         there = os.lstat(target)
     except FileNotFoundError:

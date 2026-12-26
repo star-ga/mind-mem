@@ -40,7 +40,7 @@ def was_empty(root: str) -> bool:
     """True when the last list that this account saw or wrote for *root* named no file."""
     try:
         with open_bytes(_file(root)) as handle:
-            return json.loads(handle.read())["files"] == 0
+            return bool(json.loads(handle.read())["files"] == 0)
     except (OSError, ValueError, KeyError, TypeError):
         return False
 

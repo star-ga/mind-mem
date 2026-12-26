@@ -73,7 +73,7 @@ def _r_wal_replay(ws):
             closed.append(entry_id)
             return True
 
-    return path, lambda: _Log(ws).replay() == 1 and closed == ["the-entry"]
+    return path, lambda: _Log(ws).replay() == 1 and closed == ["e"]  # by the name of its file
 
 
 def _r_mark_sealed(ws):

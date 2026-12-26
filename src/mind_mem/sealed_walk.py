@@ -25,13 +25,15 @@ from .sealed_set import KEYS_DIR
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .encryption import EncryptionManager
 
-__all__ = ["Unreadable", "Walk", "not_reached", "sealed_files", "walked"]
+__all__ = ["TEMP_PREFIX", "Unreadable", "Walk", "not_reached", "sealed_files", "walked"]
 
 #: The folders that the store reads with the keys of the workspace: its corpus, and the namespaces.
 _READ_AS_OURS = (*CORPUS_DIRS, "shared", "agents")
 
+#: How the name of the temporary file of a sealed write starts.
+TEMP_PREFIX = ".enc-"
 #: The temporary file of a rotation, and the one of a write that stopped before its replace: that write was not answered.
-_TEMP = re.compile(r".+\.[0-9a-f]{16}\.rotate\.tmp|\.enc-[a-z0-9_]{8}\.tmp")
+_TEMP = re.compile(rf".+\.[0-9a-f]{{16}}\.rotate\.tmp|{re.escape(TEMP_PREFIX)}[a-z0-9_]{{8}}\.tmp")
 
 
 class Unreadable(RuntimeError):
