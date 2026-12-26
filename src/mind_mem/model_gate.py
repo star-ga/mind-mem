@@ -226,10 +226,7 @@ def gate_check(
 
     root = Path(path).expanduser().resolve()
     if not root.is_dir():
-        # A checkpoint is a DIRECTORY. Reporting "path_not_found" for a path
-        # that plainly exists sent a reader hunting for a missing file; say
-        # which of the two it actually is. The reason CODE is unchanged so
-        # nothing branching on it breaks -- only the detail is sharper.
+        # A checkpoint is a DIRECTORY: say which of the two a path that exists is; the reason CODE is unchanged.
         return GateDecision(
             passed=False,
             reason=REASON_PATH_NOT_FOUND,
@@ -237,8 +234,10 @@ def gate_check(
             manifest_sha256="",
             detail=("exists but is not a directory" if root.exists() else "no such path"),
         )
-
-    current_sha = _compute_manifest_sha256(root)
+    try:
+        current_sha = _compute_manifest_sha256(root)
+    except ValueError as e:  # an entry a manifest cannot hold (a link to a folder, a pipe, a control character)
+        return GateDecision(passed=False, reason=getattr(e, "kind", "unsupported_entry"), path=str(root), manifest_sha256="", detail=str(e))
     reg = _load_registry()
     entry = reg.get(str(root))
 

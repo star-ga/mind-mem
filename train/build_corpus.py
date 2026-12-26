@@ -1682,14 +1682,14 @@ _INTENT_POOL: dict[str, list[str]] = {
         "Fire the seven-step model-checkpoint audit via MCP.",
     ],
     "sign_model_tool": [
-        "Sign a model-checkpoint manifest with Ed25519.",
-        "Produce an Ed25519 signature over a model manifest.",
+        "Sign a model-checkpoint manifest with ML-DSA-87 and SLH-DSA-SHAKE-256s.",
+        "Produce both post-quantum signatures over a model manifest.",
         "Cryptographically sign a checkpoint.",
     ],
     "verify_model_tool": [
-        "Verify an Ed25519 signature on a model manifest.",
+        "Verify both signatures on a model manifest.",
         "Validate that a checkpoint manifest's signature is genuine.",
-        "Check the Ed25519 manifest signature.",
+        "Check the ML-DSA-87 and SLH-DSA-SHAKE-256s manifest signatures.",
     ],
     # --- pipeline / hash-of-code (v3.9) ----------------------------------
     "pipeline_status": [
@@ -2603,10 +2603,10 @@ _EVAL_V39_NEW_TOOLS: list[tuple[str, str, str]] = [
      "re-stamp blocks whose TransformHash is stale"),
     ("Run the seven-check audit on a local model checkpoint via MCP.", "audit_model_tool",
      "run the seven-check audit on a local model checkpoint"),
-    ("Sign a checkpoint manifest with Ed25519 via MCP.", "sign_model_tool",
-     "sign a model-checkpoint manifest with Ed25519"),
-    ("Verify an Ed25519 manifest signature via MCP.", "verify_model_tool",
-     "verify an Ed25519 manifest signature"),
+    ("Sign a checkpoint manifest with ML-DSA-87 and SLH-DSA-SHAKE-256s via MCP.", "sign_model_tool",
+     "sign a model-checkpoint manifest with ML-DSA-87 and SLH-DSA-SHAKE-256s"),
+    ("Verify both manifest signatures via MCP.", "verify_model_tool",
+     "verify both signatures of a model manifest"),
     ("Convert a MIND IR graph between mic@2 text and mic-b binary.", "mic_convert",
      "convert a MIND IR graph between mic@2 text and mic-b binary"),
     ("Inspect the structure of a serialized MIC/MAP graph.", "mic_inspect",

@@ -65,12 +65,12 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm dashboard` | RA.5 lifecycle-tier dashboard: the one MemoryTier ladder crossed with retention class, the served-set ledger's chain verdict, and RA.2's precision / waste / serve counts. Read-only; exits 1 on a broken chain. |
 | `mm replay-check` | Check a recall attestation against the served-set ledger: same run id, and the recorded id count agrees with the attested result_count. Exits 1 unless the ledger corroborates it. |
 | `mm audit-model` | Static security scan of a local model checkpoint. Flags remote-code hooks, unsafe pickle, tokenizer injection. Outputs SHA-256 manifest. |
-| `mm sign-model` | Sign every file in a local model checkpoint with Ed25519. Writes MODEL_MANIFEST.txt + .sig + MODEL_PUBKEY.pub sidecars. |
-| `mm verify-model` | Verify a previously-signed checkpoint. Returns nonzero if the manifest, signature, or public key fail. |
+| `mm sign-model` | Sign every file in a local model checkpoint with ML-DSA-87 and SLH-DSA-SHAKE-256s. Writes MODEL_MANIFEST.txt, MODEL_SIGNATURE.json and MODEL_PUBKEY.json. |
+| `mm verify-model` | Verify a signed checkpoint: the files, the manifest and both signatures (ML-DSA-87 and SLH-DSA-SHAKE-256s). Returns nonzero unless both are valid. An Ed25519 signature is retired, never a pass. |
 | `mm gate` | Load-gate registry that tracks which local checkpoints have been audited. Three sub-commands: check, list, remove. |
 | `mm bind` | Attest the current mind-mem.json by writing .spec_binding.json. Until this runs, GovernanceGate's spec-hash check is inert and config tampering is not detected. Exits 3 on drift unless --rebind. |
 | `mm config` | Read/write mind-mem.json. `config set` writes the key and re-attests .spec_binding.json in one step, so a setting change is not read back by GovernanceGate as config tampering. |
-| `mm audit-pinned` | Run the seven-check audit (and optional Ed25519 verify) on every entry in audit_pinned_models of mind-mem.json. Designed for release CI — non-zero exit on any HIGH finding or verify failure. |
+| `mm audit-pinned` | Run the seven-check audit (and optional two-signature verify) on every entry in audit_pinned_models of mind-mem.json. Designed for release CI — non-zero exit on any HIGH finding or verify failure. |
 | `mm anchor` | Report corpus blocks that no write scope ever landed, and (with --apply) admit them under a restamp batch. The repair for the unanchored_blocks row of `mind-mem-verify`; content is rewritten unchanged and no status is minted, so anchoring cannot escalate a block. |
 | `mm chain` | Evidence-chain damage census and re-anchor recovery. A store whose links are broken loads zero records, so `mind-mem-verify` can only say 'compromised'; `survey` says how much and where, and `recover` seals the damaged history and starts a new segment anchored to its sha256. No stored hash is ever rewritten. Subcommands: survey, recover. |
 | `mm mic` | MIND IR graph serialization (mic@2 text + mic-b binary). Subcommands: convert, inspect. |
@@ -438,6 +438,42 @@ turns on a lightweight, best-effort, interval-gated check (default 24h) that
 runs on other `mm` invocations without blocking them.
 
 ---
+
+## Model checkpoint signing
+
+`mm sign-model` signs the manifest with ML-DSA-87 and SLH-DSA-SHAKE-256s (opt-in). Signing is never automatic.
+
+```bash
+mm sign-model ./ckpt --generate-key ~/keys/release   # writes release.key.json (0600) and release.pub.json
+mm sign-model ./ckpt --key-file ~/keys/release.key.json
+mm verify-model ./ckpt --pubkey ~/keys/release.pub.json
+```
+
+Beside the files, the checkpoint gets `MODEL_MANIFEST.txt` (one `sha256sum -c` line per file),
+`MODEL_SIGNATURE.json` and `MODEL_PUBKEY.json`. Both signatures are over the manifest bytes, in pure
+mode with the context `mind-mem/model-manifest/v2`, and are stored as the raw FIPS 204 and FIPS 205
+bytes in base64, so other tools can check them.
+
+A checkpoint is valid only when both signatures verify. `mm verify-model` checks the files' format,
+then the manifest against the files, then both signatures, and names the result of each. Its error
+kinds are `missing_file`, `bad_format`, `unsigned`, `retired_algorithm`, `unsupported_entry`,
+`unreadable_entry`, `manifest_mismatch` and `bad_signature`. Without `--pubkey` it uses the folder's
+own `MODEL_PUBKEY.json`, which proves the folder is consistent, not who signed it; pass the signer's
+public key file to check that. With `--pubkey`, a folder key that holds other keys is noted.
+
+Every entry under the folder must be a regular file, a link to one, or a folder. A link to a folder,
+a dangling link, a pipe, a socket, a name with a control character or a name that is not UTF-8 is
+`unsupported_entry`, and so is anything but a regular file at the three names above.
+
+Ed25519 is retired. A folder signed with the old `MODEL_MANIFEST.txt.sig` and `MODEL_PUBKEY.pub`, or
+a 32-byte Ed25519 key, fails with `retired_algorithm`. Sign the folder again with a new key; the old
+files stay, and the new manifest lists them as ordinary files.
+
+Cost, measured on one core of a 4-core x86-64 machine with CPython 3.13: generating a key pair takes
+about 0.3 s, one SLH-DSA-SHAKE-256s signature about 4 s, and one verification of a small checkpoint
+(both signatures) about 5 ms. ML-DSA-87 comes from the `cryptography` package and takes about a
+millisecond. The SLH-DSA code is plain Python written from FIPS 205 and checked against the NIST
+ACVP vectors. Sign on a machine that you control, and keep the private key file there.
 
 ## Debug visualization commands (v3.2.0)
 

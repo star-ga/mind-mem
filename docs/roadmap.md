@@ -960,7 +960,7 @@ B lists peer A as the agent and includes the original rationale verbatim.
 **Discovery: both.** mDNS for zero-config LAN discovery (the v3.x roadmap
 entry on line 124), plus a static `peers.json` for explicit declaration in
 CI/cluster setups where mDNS is blocked. Peers authenticate with **per-peer
-Ed25519 keypairs** generated on `mm peer init`, exchanged on `mm peer add
+ML-DSA-87 and SLH-DSA-SHAKE-256s key pairs** generated on `mm peer init`, exchanged on `mm peer add
 <addr> --pin <fingerprint>` (TOFU model with explicit pinning, no CA
 infrastructure). Tokens are derived from the keypair, so the v3.7 token-auth
 code path still works on the wire — the keys just rotate it.
@@ -1072,7 +1072,7 @@ and it keeps one mental model.
 - **Multi-region / WAN.** LAN and small-cluster only. The HTTP/2 + mTLS
   design works over WAN but we don't tune timeouts, retries, or compression
   for high-latency links at v4.0.
-- **OIDC / SSO / SAML.** Auth stays per-peer Ed25519 keypairs + tokens.
+- **OIDC / SSO / SAML.** Auth stays per-peer ML-DSA-87 and SLH-DSA-SHAKE-256s key pairs + tokens.
   Enterprise SSO is a v4.x extra package.
 - **GPU coordination / model serving.** MIND-Mem isn't a model serving
   framework. Each peer runs its own `mind-mem-4b` (or remote LLM) — no
@@ -1089,7 +1089,7 @@ and it keeps one mental model.
 
 **10-14 weeks for one strong engineer**, broken by phase:
 
-- **Phase 1 (4-5 weeks):** HTTP/2 transport + mTLS + Ed25519 key management
+- **Phase 1 (4-5 weeks):** HTTP/2 transport + mTLS + ML-DSA-87 and SLH-DSA-SHAKE-256s key management
   on top of `memory_mesh.py`; `peer_sync.py` new module; mDNS discovery via
   `zeroconf` extra; six new MCP tools; CLI surface.
 - **Phase 2 (3-4 weeks):** federated recall with RRF merge + per-peer
