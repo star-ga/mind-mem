@@ -117,14 +117,22 @@ All notable changes to MIND-Mem are documented in this file.
   second record under it, and the rollback reported success with both still there. A rollback now refuses a file
   that holds an id two times and names the id. On PostgreSQL `insert_after_block` creates the row, and
   `replace_range` is refused (`tests/test_text_ops_keep_ids_unique.py`).
-- PostgreSQL: a rewind (`store.restore`) clears only what the snapshot says it covers. The
-  stored manifest now has a scope, `"*"` for the whole store or the list of files. A
-  snapshot with no scope is refused and no row changes: before, the rewind removed each row
-  that the snapshot did not hold, which emptied the store for an id whose snapshot never
-  finished. **Action for a deployment that keeps its own whole-store snapshots:** a snapshot
-  that 5.0.6 or an older release took of the whole store has no scope. The refusal names the
-  one statement that marks it
-  (`tests/test_snapshot_names_its_scope.py`, `docs/storage-backends.md`).
+- PostgreSQL: a rewind (`store.restore`, `rewind_snapshot`) removes only what the snapshot proves
+  it covers. The stored manifest now has a scope, `"*"` for the whole store or the list of files,
+  and the number of rows. A snapshot that never finished, that lost rows, that has no scope, or
+  whose records are in another file now is refused, and no row changes. Before, the rewind
+  removed each row that the snapshot did not hold, which emptied the store for an id whose
+  snapshot never finished. A row that did not change keeps its embedding and its times. The
+  rewind waits for a running apply or write, and its audit entry names the rows. A sharded
+  store asks each shard before it rewinds the first one. **Action for a deployment that keeps
+  its own whole-store snapshots:** a snapshot that 5.0.6 or an older release took has no scope.
+  The refusal says how many rows a rewind would remove, and names the one statement that marks
+  the snapshot (`tests/test_snapshot_names_its_scope.py`, `docs/storage-backends.md`).
+- Markdown: a rewind of a snapshot that never finished is refused, and so is one whose
+  `MANIFEST.json` comes from a PostgreSQL store, which has no copy of the records. A snapshot
+  of an old release with no manifest puts its files back and removes no other file. Before,
+  each of them removed corpus files that the snapshot did not hold
+  (`tests/test_snapshot_names_its_scope.py`).
 
 ### Added
 

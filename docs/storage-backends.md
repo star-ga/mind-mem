@@ -136,19 +136,35 @@ host that can reach the DSN. This is what makes a snapshot possible on a
 deployment whose API host shares no filesystem with the operator.
 
 Passing `snap_dir` additionally *exports* `MANIFEST.json` to that
-directory, which is what lets a snapshot taken with the Postgres backend be
-restored by the Markdown backend and vice versa (the MANIFEST.json
-describes which files were in scope). The export is a copy of the record,
-never the record itself; an id-addressed snapshot writes no file.
+directory. The export is a copy of the record, never the record itself, and
+the directory holds no block: only the Postgres store can restore such a
+snapshot, and the Markdown store refuses it. An id-addressed snapshot writes
+no file.
 
-The stored manifest names what the snapshot covers: `"scope": "*"` for the
-whole store, or a list of files. `restore()` clears only that scope before it
-puts the rows back. When the manifest names no scope, `restore()` is refused
-and changes nothing. That is the case for each snapshot that 5.0.6 or an
-older release took of the whole store, and for an id whose snapshot never
-finished. If you know that such a snapshot is complete and covers the whole
-store, mark it with the `UPDATE` statement that the error names, and restore
-again.
+The stored manifest names what the snapshot covers, `"scope": "*"` for the
+whole store or a list of files, and the number of its rows. `restore()`
+removes only the later rows of that scope, puts the saved rows back and leaves
+an unchanged row as it is. It is refused, and changes nothing, when:
+
+- the snapshot never finished, or it does not hold the number of rows that it
+  was taken with;
+- the manifest names no scope. That is the case for each snapshot of 5.0.6 or
+  an older release: one of the whole store and one of a few files (each apply
+  of 5.0.3 took such a one) look the same. The error counts and names the rows
+  that a rewind of the whole store would remove. If you know that the snapshot
+  covers the whole store, mark it with the `UPDATE` statement of the error, and
+  restore again;
+- a saved record is now in a file outside of the scope;
+- a snapshot of files holds no row. The snapshot of an apply can be like this:
+  undo an apply with `rollback_proposal`.
+
+A rewind undoes every later write in its scope, also those of other sessions
+and of other workspaces on the same schema. A row that comes back after it was
+deleted has no embedding and a new `created_at`: run the vector backfill.
+
+A Markdown snapshot that never finished is refused too. One of an old release
+that has no `MANIFEST.json`, or only a list of files, puts its files back and
+removes no other file.
 
 A `snap_id` may not contain a path separator, `.`, `..` or a control
 character, and an explicit one must also be a legal path component on

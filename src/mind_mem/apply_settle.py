@@ -120,14 +120,14 @@ def reject_settled(ws: str, proposal_id: str, reason: str) -> Rejection:
     with contextlib.redirect_stdout(io.StringIO()):  # the undo steps print; a stdio server speaks on stdout
         with contextlib.ExitStack() as held:
             try:
-                _hold_apply_locks(ws, held)
+                hold_apply_locks(ws, held)
             except (LockTimeout, OSError) as exc:
                 _log.warning("reject_lock_not_free", reason=public_cause(exc))
                 return Rejection(error=BUSY)
             return _reject_locked(ws, proposal_id, reason)
 
 
-def _hold_apply_locks(ws: str, held: contextlib.ExitStack[bool | None]) -> None:
+def hold_apply_locks(ws: str, held: contextlib.ExitStack[bool | None]) -> None:
     """The workspace lock, and on Postgres the database lock. A file store is not started for it: reading the proposal does that."""
     from . import apply_state
     from .apply_engine import _get_workspace_lock_path, _store_for

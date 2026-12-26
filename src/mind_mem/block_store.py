@@ -17,6 +17,7 @@ import warnings
 from datetime import datetime, timezone
 from typing import Any, Optional, Protocol, runtime_checkable
 
+from . import snapshot_rewind
 from ._fault_points import fire
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .apply_writes import note_file_write
@@ -1217,6 +1218,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         ws = self._workspace
         snap_dir = self._snapshot_dir(snap_dir, snap_id)
         os.makedirs(snap_dir, exist_ok=True)
+        snapshot_rewind.mark_started(snap_dir)
 
         manifest_files: list[str] = []
         cleanup_inventory: dict[str, list[str]] | None = None
@@ -1279,6 +1281,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         manifest_data = _read_manifest(snap_dir)
         if manifest_data is None:
             raise RuntimeError(f"invariant violated: snapshot manifest was not written to {snap_dir}")
+        snapshot_rewind.mark_finished(snap_dir)
         _log.info("block_store_snapshot", snap_dir=snap_dir, file_count=len(manifest_files))
         return manifest_data
 
@@ -1303,6 +1306,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
             UngatedRestoreError: No RESTORE admission is open. Checked
                 before the manifest is read, so an ungated caller and a
                 caller naming a damaged snapshot fail differently.
+            SnapshotUnproven: the snapshot never finished, or Postgres exported it.
         """
         # Admission first, before snap_dir/snap_id are resolved: an ungated
         # caller and a caller naming an unusable snapshot must fail
@@ -1310,6 +1314,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         receipt = require_restore_admission(snap_dir if snap_dir is not None else str(snap_id))
         ws = self._workspace
         snap_dir = self._snapshot_dir(snap_dir, snap_id)
+        snapshot_rewind.refuse_unproven(snap_dir)
         manifest_data = _read_manifest(snap_dir)
         if manifest_data is not None:
             manifest = manifest_data.get("files", [])
@@ -1358,7 +1363,8 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                     # not delete the live file on the strength of a damaged snapshot.
                     missing.append(rel_posix)
                     _log.warning("restore_missing_snapshot_source", snap_dir=snap_dir, entry=rel_posix)
-            _cleanup_orphans_from_manifest(ws, safe_manifest, cleanup_inventory)
+            if snapshot_rewind.proves_absence(snap_dir):
+                _cleanup_orphans_from_manifest(ws, safe_manifest, cleanup_inventory)
             _log.info(
                 "block_store_restore",
                 snap_dir=snap_dir,
@@ -1391,6 +1397,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                 # ``memory/`` is swapped wholesale here; carry the live
                 # ledgers across so the rmtree below cannot destroy them.
                 _carry_ledgers_into(ws, dst, tmp_dst)
+                snapshot_rewind.carry_unlisted(dst, tmp_dst)
                 if os.path.islink(dst):
                     os.unlink(dst)
                 elif os.path.isdir(dst):
@@ -1421,6 +1428,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                     elif os.path.isdir(tmp_dst):
                         shutil.rmtree(tmp_dst)
                     shutil.copytree(src, tmp_dst, ignore=_drop_symlinks)
+                    snapshot_rewind.carry_unlisted(dst, tmp_dst)
                     if os.path.islink(dst):
                         os.unlink(dst)
                     elif os.path.isdir(dst):

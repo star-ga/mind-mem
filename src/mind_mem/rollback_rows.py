@@ -12,8 +12,9 @@ schema lost every record. This module holds:
   write and delete, the write gate, the row lock, the door's expectation
   check and, inside an op of an apply, the undo journal capture
   (:mod:`mind_mem.undo_journal_pg`).
-* :func:`restore_rows_in_tx`, the explicit rewind of ``store.restore``. An
-  apply undo never uses it (:mod:`mind_mem.record_undo`).
+
+The explicit rewind of ``store.restore`` is in :mod:`mind_mem.snapshot_rewind`.
+An apply undo never uses it (:mod:`mind_mem.record_undo`).
 """
 
 from __future__ import annotations
@@ -226,65 +227,3 @@ def hold_write_gate(db: Any, schema: str, wait: float = WRITE_GATE_WAIT) -> None
         if time.monotonic() >= deadline:
             raise LockTimeout(f"a rollback on schema {schema!r} held the write gate for {wait:.0f}s")
         time.sleep(0.05)
-
-
-#: The scope of a snapshot of the whole store. A snapshot of some files lists them instead.
-WHOLE_STORE = "*"
-
-
-def snapshot_manifest(files: list[str], snap_id: str, files_touched: Sequence[str] | None) -> dict[str, Any]:
-    """The manifest of a Postgres snapshot: its files and its scope, a list of files or :data:`WHOLE_STORE`."""
-    scope: list[str] | str = sorted(set(files_touched)) if files_touched else WHOLE_STORE
-    return {"files": files, "version": 2, "snap_id": snap_id, "scope": scope}
-
-
-def _snapshot_scope(manifest: Any, schema: str, snap_id: str) -> list[str] | None:
-    """The files that a rewind clears first, or ``None`` for the whole store; refused when *manifest* does not say.
-
-    A claimed id whose process ended before its snapshot has an empty
-    manifest, and up to 5.0.6 a snapshot of the whole store looked like a
-    5.0.3 snapshot of a few files. Neither proves that the rows it does not hold may go.
-    """
-    scope = manifest.get("scope") if isinstance(manifest, dict) else None
-    if scope == WHOLE_STORE:
-        return None
-    if isinstance(scope, list) and scope and all(isinstance(path, str) and path for path in scope):
-        return scope
-    from .block_create import BlockStoreError
-
-    # snap_id is a checked path component, but a quote is legal in one: doubled, as SQL wants it
-    mark = f"""UPDATE "{schema}".snapshots SET manifest = manifest || '{{"scope":"*"}}' WHERE snap_id = '{snap_id.replace("'", "''")}'"""
-    raise BlockStoreError(
-        f"snapshot {snap_id!r} does not say what it covers, so a rewind could remove rows that it does not hold; nothing was"
-        f" changed. Only if you took it of the whole store and it is complete, mark it with `{mark}` and run the rewind again"
-    )
-
-
-def restore_rows_in_tx(conn: Any, schema: str, snap_id: str) -> None:
-    """The explicit rewind (``PostgresBlockStore.restore`` under a RESTORE admission): put the snapshot rows back.
-
-    A scoped snapshot rewinds only the rows of its files; a snapshot that is
-    marked :data:`WHOLE_STORE` rewinds the whole store; any other is refused.
-    No apply undo calls this since 5.0.4 (the undo takes before-images from
-    the apply's journal, ``record_undo``).
-    """
-    from .block_store_postgres import _active_from_status_sql, _sql
-
-    upsert = _sql(
-        schema,
-        "INSERT INTO {s}.blocks (id, file_path, content, metadata, active)"
-        " SELECT sb.block_id, COALESCE(NULLIF(sb.file_path, ''), sb.metadata->>'_source_file', ''),"
-        "        sb.content, sb.metadata, {expr}"
-        # Derived, not TRUE: a literal re-activated a block quarantined after the snapshot.
-        " FROM {s}.snapshot_blocks sb WHERE sb.snap_id = %s"
-        " ON CONFLICT (id) DO UPDATE SET file_path = EXCLUDED.file_path, content = EXCLUDED.content,"
-        "     metadata = EXCLUDED.metadata, active = EXCLUDED.active, updated_at = NOW()",
-        expr=_active_from_status_sql(table="sb"),
-    )
-    manifest = conn.execute(_sql(schema, "SELECT manifest FROM {s}.snapshots WHERE snap_id = %s"), (snap_id,)).fetchone()[0]
-    scope = _snapshot_scope(manifest, schema, snap_id)
-    if scope is None:
-        conn.execute(_sql(schema, "DELETE FROM {s}.blocks"))
-    else:
-        conn.execute(_sql(schema, "DELETE FROM {s}.blocks WHERE file_path = ANY(%s)"), (scope,))
-    conn.execute(upsert, (snap_id,))

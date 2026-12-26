@@ -32,9 +32,10 @@ from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_
 from .deleted_journal_pg import JOURNAL_INSERT, MIGRATION_JOURNAL_KEY, deleted_blocks_ddl, migrate_deleted_journal
 from .operator_text import redact_pool_log
 from .recall_conditions import READ_ON_CAP, RecallConditions
-from .rollback_rows import before_row_delete, restore_rows_in_tx, snapshot_manifest, write_row
+from .rollback_rows import before_row_delete, write_row
 from .schema_state_pg import is_lock_failure, migration_key, read_schema_state, run_schema_step
 from .schema_step import schema_step_is_off
+from .snapshot_rewind import RewindPlan, checked_plan, restore_rows_in_tx, take_rows_in_tx
 from .undo_journal_pg import DDL_STEPS as UNDO_DDL_STEPS
 from .undo_journal_pg import ensure as ensure_undo_journal
 from .write_version import note_clock
@@ -1695,74 +1696,23 @@ class PostgresBlockStore(PostgresCreateMixin):
         can be restored from any host that can reach the DSN.
 
         ``snap_dir``, when given, additionally *exports* the manifest to
-        ``snap_dir/MANIFEST.json`` — unchanged behaviour, kept because a
-        ``MarkdownBlockStore`` can restore from that file. The export is a
-        copy, never the record.
+        ``snap_dir/MANIFEST.json``. The export is a copy, never the record:
+        the folder holds no block, so only this store can restore it.
 
         Returns the manifest dict
-        (``{"files": [...], "version": 2, "snap_id": ...}``).
+        (``{"files": [...], "version": 2, "snap_id": ..., "scope": ..., "rows": n}``).
         """
         self._ensure_schema()
         pool = self._get_pool()
-        psycopg, _ = _require_psycopg()
         snap_dir, snap_id = resolve_snapshot_target(snap_dir, snap_id)
-
-        # Collect all live blocks.
-        all_blocks = self.get_all(active_only=False)
-
-        if files_touched:
-            fp_set = set(files_touched)
-            blocks_to_snap = [b for b in all_blocks if b.get("_source_file", "") in fp_set]
-        else:
-            blocks_to_snap = all_blocks
-
-        # Build the manifest file list.
-        files_in_snap: list[str] = sorted({b.get("_source_file", "") for b in blocks_to_snap if b.get("_source_file")})
-        # ``snap_id`` is carried in the manifest so a snapshot that exists
-        # only as rows still names itself: the manifest is the record, and a
-        # record that does not say which snapshot it describes is only
-        # identifiable by the row it happens to sit in.
-        manifest: dict[str, Any] = snapshot_manifest(files_in_snap, snap_id, files_touched)
-        manifest_json = json.dumps(manifest, default=str)
-
-        sql_snap = _sql(
-            self._schema,
-            "INSERT INTO {s}.snapshots (snap_id, manifest)"
-            " VALUES (%s, %s::jsonb)"
-            " ON CONFLICT (snap_id) DO UPDATE"
-            "     SET manifest   = EXCLUDED.manifest,"
-            "         created_at = NOW()",
-        )
-        sql_del_blocks = _sql(
-            self._schema,
-            "DELETE FROM {s}.snapshot_blocks WHERE snap_id = %s",
-        )
-        sql_blocks = _sql(
-            self._schema,
-            "INSERT INTO {s}.snapshot_blocks (snap_id, block_id, content, metadata, file_path)"
-            " VALUES (%s, %s, %s, %s::jsonb, %s)"
-            " ON CONFLICT (snap_id, block_id) DO UPDATE"
-            "     SET content   = EXCLUDED.content,"
-            "         metadata  = EXCLUDED.metadata,"
-            "         file_path = EXCLUDED.file_path",
-        )
         try:
             with pool.connection() as conn:
                 with conn.transaction():
-                    conn.execute(sql_snap, (snap_id, manifest_json))
-                    # Remove stale snapshot_blocks from a previous overwrite.
-                    conn.execute(sql_del_blocks, (snap_id,))
-                    with conn.cursor() as cur:
-                        for b in blocks_to_snap:
-                            bid = b.get("_id", "")
-                            content = b.get("Statement") or b.get("content") or ""
-                            meta = {k: v for k, v in b.items() if not k.startswith("_")}
-                            file_path = b.get("_source_file", "")
-                            cur.execute(sql_blocks, (snap_id, bid, content, json.dumps(meta, default=str), file_path))
+                    manifest = take_rows_in_tx(conn, self._schema, snap_id, files_touched)
         except Exception as exc:
             raise BlockStoreError(f"snapshot failed for snap_id={snap_id!r}: {exc}") from exc
 
-        # Export MANIFEST.json for cross-backend compatibility — only when the
+        # Export MANIFEST.json, a copy for a reader of the folder — only when the
         # caller named a directory. An id-addressed snapshot touches no
         # filesystem: that is the point, and creating a directory anyway
         # would put the cross-host deployment back where it started.
@@ -1772,7 +1722,7 @@ class PostgresBlockStore(PostgresCreateMixin):
             with open(manifest_path, "w", encoding="utf-8") as fh:
                 json.dump(manifest, fh)
 
-        _log.info("postgres_block_store_snapshot", extra={"snap_id": snap_id, "block_count": len(blocks_to_snap)})
+        _log.info("postgres_block_store_snapshot", extra={"snap_id": snap_id, "block_count": manifest["rows"]})
         return manifest
 
     def restore(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> None:
@@ -1780,10 +1730,9 @@ class PostgresBlockStore(PostgresCreateMixin):
 
         Addressed exactly as :meth:`snapshot` — by directory, by
         ``snap_id``, or by both — so a snapshot taken without a
-        filesystem can be put back without one. During an apply only the
-        rows that apply wrote are put back; a scoped snapshot otherwise
-        clears only the rows of its files, and a whole-store snapshot all
-        rows (:func:`~mind_mem.rollback_rows.restore_rows_in_tx`). The
+        filesystem can be put back without one. A snapshot that does not
+        prove what it covers is refused, and only the later rows of that
+        scope go (:func:`~mind_mem.snapshot_rewind.restore_rows_in_tx`). The
         operation is fully atomic: if it fails the live table is unchanged.
 
         Nothing read out of the database is used as a path. The ids that
@@ -1806,17 +1755,9 @@ class PostgresBlockStore(PostgresCreateMixin):
         pool = self._get_pool()
         snap_dir, snap_id = resolve_snapshot_target(snap_dir, snap_id)
 
-        sql_check = _sql(
-            self._schema,
-            "SELECT snap_id FROM {s}.snapshots WHERE snap_id = %s",
-        )
         try:
             with pool.connection() as conn:
                 with conn.transaction():
-                    with conn.cursor() as cur:
-                        cur.execute(sql_check, (snap_id,))
-                        if cur.fetchone() is None:
-                            raise BlockStoreError(f"Snapshot {snap_id!r} not found in database")
                     restore_rows_in_tx(conn, self._schema, snap_id)
         except BlockStoreError:
             raise
@@ -1824,6 +1765,13 @@ class PostgresBlockStore(PostgresCreateMixin):
             raise BlockStoreError(f"restore failed for snap_id={snap_id!r}: {exc}") from exc
 
         _log.info("postgres_block_store_restore", extra={"snap_id": snap_id, "admission": receipt.entry_id})
+
+    def rewind_plan(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> RewindPlan:
+        """What :meth:`restore` would put back and remove, or the refusal it would raise. Reads only."""
+        self._ensure_schema()
+        _dir, snap_id = resolve_snapshot_target(snap_dir, snap_id)
+        with self._get_pool().connection() as conn:
+            return checked_plan(conn, self._schema, snap_id)
 
     def diff(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> list[str]:
         """Return paths of blocks that differ between current state and snapshot.

@@ -30,7 +30,7 @@ from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
 from .apply_gates import gate_refusal
 from .apply_rollback import rollback_applied
-from .apply_settle import settle_before_apply
+from .apply_settle import hold_apply_locks, settle_before_apply
 from .apply_state import holding_apply_locks
 from .apply_text_ops import admitted_records, text_op_refusal
 from .apply_undo import commit_apply, restore_snapshot_journal, undo_failed_apply
@@ -74,6 +74,7 @@ from .rollback_finish import finish as finish_rollback
 from .rollback_finish import reason_kept
 from .rollback_rows import _postgres_target, create_snapshot, run_apply  # noqa: F401
 from .sealed_text import append_text, blocks_reader, text_of
+from .snapshot_rewind import refuse_unproven
 from .storage.corpus_files import start_reader
 from .undo_journal import begin_op, end_op, note_proposal
 
@@ -744,18 +745,33 @@ def rewind_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine", 
     It withdraws every block written since the snapshot; the record names the snapshot's manifest digest,
     the ids it reinstates and, spelled out, the ids it withdraws. A restore rewinds memory, never
     configuration. No apply undo calls this (the undo is record by record, ``apply_undo``).
+    It runs under both apply locks, and a snapshot that does not prove what it covers is refused before the record opens.
 
     Raises:
         GovernanceBypassError: the gate refused; nothing was restored.
+        LockTimeout: an apply runs; nothing was restored.
+        BlockStoreError, SnapshotUnproven: the snapshot is not a complete one of this store; nothing was restored.
     """
+    with contextlib.ExitStack() as held:
+        hold_apply_locks(ws, held)
+        _rewind_locked(ws, snap_dir, action, actor, metadata)
+
+
+def _rewind_locked(ws, snap_dir, action, actor, metadata):
     from .governance_gate import get_gate
 
     read = start_reader(ws)  # the store starts first: a failed start refuses before MANIFEST.json or a copy is read
     active_receipt = current_admission()
     files, source = _manifest_files(snap_dir)
     digest = _manifest_digest(snap_dir, files, source)
-    reinstated = _block_ids_in_snapshot(snap_dir, list(files), read)
-    withdrawn = sorted(set(_live_block_ids(ws)) - set(reinstated))
+    target = _postgres_target(_store_for(ws))
+    if target is not None:  # the records are rows: the folder has no copy to read them from
+        plan = target.rewind_plan(snap_dir)
+        reinstated, withdrawn = list(plan.reinstated), list(plan.withdrawn)
+    else:
+        refuse_unproven(snap_dir)
+        reinstated = _block_ids_in_snapshot(snap_dir, list(files), read)
+        withdrawn = sorted(set(_live_block_ids(ws)) - set(reinstated))
     snap_name = os.path.basename(os.path.normpath(snap_dir))
     record = {"snapshot": snap_name, "manifest_digest": digest, "manifest_source": source}
     record.update(reinstated_block_ids=sorted(reinstated), withdrawn_block_ids=withdrawn)
