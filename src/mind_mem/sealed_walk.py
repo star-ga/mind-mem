@@ -33,7 +33,7 @@ _READ_AS_OURS = (*CORPUS_DIRS, "shared", "agents")
 #: How the name of the temporary file of a sealed write starts.
 TEMP_PREFIX = ".enc-"
 #: The temporary file of a rotation, and the one of a write that stopped before its replace: that write was not answered.
-_TEMP = re.compile(rf".+\.[0-9a-f]{{16}}\.rotate\.tmp|{re.escape(TEMP_PREFIX)}[a-z0-9_]{{8}}\.tmp")
+_TEMP = re.compile(r".+\.[0-9a-f]{16}\.rotate\.tmp|\.enc-[a-z0-9_]{8}\.tmp")
 
 
 class Unreadable(RuntimeError):

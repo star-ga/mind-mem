@@ -241,3 +241,12 @@ def test_a_health_report_says_that_there_is_no_list(old: Path, capsys) -> None: 
     _mm("seal", "accept")
     capsys.readouterr()
     assert "no list of the sealed files" not in memory_health()
+
+
+def test_a_walk_knows_the_temporary_file_of_a_sealed_write(tmp_path: Path) -> None:
+    from mind_mem import sealed_walk
+    from mind_mem.file_share import create_beside
+
+    handle, path = create_beside(tmp_path / "DECISIONS.md", prefix=sealed_walk.TEMP_PREFIX)
+    os.close(handle)
+    assert sealed_walk._TEMP.fullmatch(os.path.basename(path))
