@@ -6,6 +6,14 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- In key service mode (`v4.tenant_kms`) nothing is sealed with another key in
+  silence. A lost data key is not replaced while a file that it sealed is there: the
+  start refuses with the cause `data_key_missing`, and `mind-mem-backup restore` puts
+  the key back. **Action:** a master key that is set and is not a usable key now
+  refuses the start with `data_key_unusable`; files were sealed with the passphrase
+  in its place, with one line in the log. A seal refuses with the same cause when the
+  workspace has a data key and the master key or the package `cryptography` is not
+  there ([details](docs/security-model.md#at-rest-encryption-two-modes-and-what-each-one-actually-is)).
 - A change of the passphrase (`EncryptionManager.rotate_key`) loses no file when it
   stops. The new salt goes to the disk before the first file is replaced, with the
   keys of the old passphrase sealed under the new one, and the next start with the

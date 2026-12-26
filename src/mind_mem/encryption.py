@@ -55,10 +55,11 @@ from typing import TYPE_CHECKING
 from .file_share import open_bytes, replace_file
 from .key_guard import sealing
 from .key_rotation import PENDING, end_a_stopped_one
-from .key_service import workspace_mode
+from .key_service import MasterKeyUnusable, workspace_mode
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
-from .salt_file import SALT_SIZE, load_or_make
+from .salt_file import OTHER_START_WAIT, SALT_SIZE, load_or_make
+from .sealed_presence import refuse_if_data_key_lost
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .tenant_kms import MasterKey
@@ -331,6 +332,9 @@ def _load_or_mint_tenant_dek(master: "MasterKey", keys_dir: str) -> bytes:
     workspace *and* disguises the loss, since each later decrypt then reports
     authentication failure and points the operator at an attacker instead of
     at their own file. Fail closed and name the path so it can be restored.
+
+    A file that is gone is the first use only when nothing in the workspace was sealed with a data key: else the start
+    refuses (:class:`~mind_mem.sealed_presence.DataKeyMissing`), as it does for a salt that is gone.
     """
     from .tenant_kms import WrappedDEK, generate_tenant_dek, unwrap_tenant_dek  # noqa: PLC0415
 
@@ -354,9 +358,10 @@ def _load_or_mint_tenant_dek(master: "MasterKey", keys_dir: str) -> bytes:
 
     if (held := there()) is not None:
         return held
-    with FileLock(path):
+    with FileLock(path, timeout=OTHER_START_WAIT):  # the look and the making stand under it, as for the salt
         if (held := there()) is not None:
             return held
+        refuse_if_data_key_lost(os.path.dirname(keys_dir), path)
         dek, wrapped = generate_tenant_dek(master, _KMS_TENANT_ID)
         _write_key_material(path, wrapped.to_b64().encode("ascii"))
         _log.info("kms_tenant_dek_created", tenant_id=_KMS_TENANT_ID)
@@ -378,7 +383,12 @@ def _kms_envelope_cipher(keys_dir: str) -> "_KmsEnvelopeCipher | None":
     using the legacy construction and gets a warning saying why. It is safe to
     degrade on the WRITE side precisely because reads route on the record
     magic — an envelope record written earlier still refuses to open under a
-    build that lost the dependency, rather than being mis-read.
+    build that lost the dependency, rather than being mis-read. A workspace
+    that has a data key already does not degrade: a write to it refuses
+    (:func:`mind_mem.key_guard.check`).
+
+    A master key that is set and is not a usable key is a mistake and no
+    choice: the start refuses (:class:`~mind_mem.key_service.MasterKeyUnusable`).
     """
     if not os.environ.get(_KMS_MASTER_ENV, "").strip():
         return None
@@ -398,8 +408,11 @@ def _kms_envelope_cipher(keys_dir: str) -> "_KmsEnvelopeCipher | None":
     try:
         master = create_master_key_from_env(_KMS_MASTER_ENV)
     except (RuntimeError, ValueError) as exc:
-        _log.warning("kms_envelope_master_key_rejected", reason=str(exc))
-        return None
+        _log.error("kms_envelope_master_key_rejected", reason=str(exc))
+        raise MasterKeyUnusable(
+            f"the key service mode is on and the master key in {_KMS_MASTER_ENV} is not a usable key ({exc}): nothing is sealed in "
+            "another way in its place. Set the right key, or turn v4.tenant_kms off"
+        ) from exc
 
     return _KmsEnvelopeCipher(_load_or_mint_tenant_dek(master, keys_dir))
 

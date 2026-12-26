@@ -14,11 +14,28 @@ import os
 from collections.abc import Mapping
 from typing import Any
 
-__all__ = ["KeyServiceProblem", "cipher_of", "workspace_mode"]
+__all__ = ["KeyServiceProblem", "MasterKeyUnusable", "cipher_of", "is_lost", "workspace_mode"]
 
 
 class KeyServiceProblem(ValueError):
     """Why a record of the key service mode cannot be opened here. The text holds no key and no path."""
+
+
+class MasterKeyUnusable(ValueError):
+    """The key service mode is on and its master key is not a usable one: a start refuses, and seals nothing in another way."""
+
+    cause = "data_key_unusable"
+
+
+def is_lost(keys_dir: str) -> bool:
+    """True when the workspace of *keys_dir* is in the key service mode and has its data key.
+
+    Asked for a manager that has no cipher of that mode: it must not seal with the passphrase in its place.
+    """
+    from .encryption import _KMS_DEK_FILE
+    from .v4.feature_flags import is_enabled_quiet
+
+    return os.path.isfile(os.path.join(keys_dir, _KMS_DEK_FILE)) and (workspace_mode(keys_dir) or is_enabled_quiet("tenant_kms"))
 
 
 def workspace_mode(keys_dir: str) -> bool:
