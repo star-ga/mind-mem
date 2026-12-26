@@ -202,7 +202,7 @@ def _restore_snapshot_locked(ws: str, snap_dir: str) -> None:
     journal, why = undo_journal.load_sealed(snap_dir)
     if journal is not None and journal.status == COMMITTED:
         raise RestoreRefused(f"the apply of {snap_id} is committed; undo it with rollback (all or nothing, per record)")
-    raise RestoreRefused(f"{why}; for an explicit rewind of the whole snapshot call apply_engine.rewind_snapshot")
+    raise RestoreRefused(f"{why}; an explicit rewind (apply_engine.rewind_snapshot) also undoes each later write in the files it covers")
 
 
 def undo_failed_apply(
@@ -335,7 +335,10 @@ def rollback_applied(ws: str, snap_dir: str, metadata: dict[str, Any]) -> str | 
 
     journal, why = undo_journal.load_sealed(snap_dir)
     if journal is None:
-        return why + "; restore by hand with store.restore under a RESTORE admission"
+        snap = os.path.basename(os.path.normpath(snap_dir))
+        return (
+            f"{why}; snapshot {snap} cannot be undone record by record. Correct its records with a new proposal, which keeps later writes"
+        )
     if journal.status != COMMITTED:
         return f"the apply of this snapshot is {journal.status}, not committed; nothing to roll back"
     full = _with_rows(ws, journal)

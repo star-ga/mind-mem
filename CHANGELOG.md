@@ -53,6 +53,17 @@ All notable changes to MIND-Mem are documented in this file.
   The training corpus and the evaluation prompts for the two model tools now
   name the two signatures.
 
+### Fixed
+
+- PostgreSQL: a rewind (`store.restore`) clears only what the snapshot says it covers. The
+  stored manifest now has a scope, `"*"` for the whole store or the list of files. A
+  snapshot with no scope is refused and no row changes: before, the rewind removed each row
+  that the snapshot did not hold, which emptied the store for an id whose snapshot never
+  finished. **Action for a deployment that keeps its own whole-store snapshots:** a snapshot
+  that 5.0.6 or an older release took of the whole store has no scope. The refusal names the
+  one statement that marks it
+  (`tests/test_snapshot_names_its_scope.py`, `docs/storage-backends.md`).
+
 ### Added
 
 - `mind_mem.slh_dsa`: SLH-DSA-SHAKE-256s from FIPS 205 (key generation,

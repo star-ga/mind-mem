@@ -141,6 +141,15 @@ restored by the Markdown backend and vice versa (the MANIFEST.json
 describes which files were in scope). The export is a copy of the record,
 never the record itself; an id-addressed snapshot writes no file.
 
+The stored manifest names what the snapshot covers: `"scope": "*"` for the
+whole store, or a list of files. `restore()` clears only that scope before it
+puts the rows back. When the manifest names no scope, `restore()` is refused
+and changes nothing. That is the case for each snapshot that 5.0.6 or an
+older release took of the whole store, and for an id whose snapshot never
+finished. If you know that such a snapshot is complete and covers the whole
+store, mark it with the `UPDATE` statement that the error names, and restore
+again.
+
 A `snap_id` may not contain a path separator, `.`, `..` or a control
 character, and an explicit one must also be a legal path component on
 Windows — it becomes a directory name the moment the snapshot is exported
