@@ -11,7 +11,7 @@ Search blocks using BM25F scoring with graph boost, fact card aggregation, and k
 - `workspace` — Path to the MIND-Mem workspace
 - `query` — Search query (supports stemming and domain-aware expansion)
 - `limit` — Maximum results (default: 10)
-- `active_only` — Only return blocks with `Status: active` (default: False)
+- `active_only` — Only return active blocks (default: False). A list of a store holds `Status: active`; a search also serves `todo`, `doing` and `open`
 - `include_pending` — Include pending signals in results (default: False)
 
 **Returns:** List of dicts with `_id`, `score`, `Statement`, `Type`, and matched fields.

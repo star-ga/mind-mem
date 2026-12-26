@@ -11,6 +11,7 @@ import re
 import sys
 from abc import ABC, abstractmethod
 from collections import Counter
+from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING, Any, Callable, Mapping, cast
 
@@ -496,15 +497,16 @@ class PostgresRecallBackend(RecallBackend):
         store holds further rows.
 
         Delegates to ``PostgresBlockStore.hybrid_search`` (BM25 + optional
-        pgvector). ``active_only`` is implicit: ``hybrid_search`` filters
-        on ``WHERE active`` server-side, so every hit is already active.
-        Returns ``[]`` for an empty query (mirrors the BM25/vector paths).
+        pgvector). ``active_only`` goes with the conditions, so each leg applies
+        it in its SQL. Returns ``[]`` for an empty query (mirrors the BM25/vector paths).
         """
         if not query or not query.strip():
             return []
         from .storage import get_block_store
 
         store = get_block_store(workspace, config=self._config)
+        if active_only:
+            conditions = replace(conditions or RecallConditions(), active_only=True)
         # PostgresBlockStore (and its replicated variant) expose
         # hybrid_search; fall back to plain full-text search() if not.
         if hasattr(store, "hybrid_search"):

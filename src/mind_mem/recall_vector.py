@@ -45,6 +45,7 @@ import os
 import struct
 import sys
 import threading
+from dataclasses import replace
 from datetime import date
 from typing import Any, Iterator, cast
 from uuid import uuid4
@@ -1490,6 +1491,8 @@ class VectorBackend(RecallBackend):
         if not emb:
             _log.warning("pg_vector_search_embed_unavailable_bm25_only", query=query)
             return []
+        if active_only:
+            conditions = replace(conditions or RecallConditions(), active_only=True)
         pushed = {} if conditions is None else {"conditions": conditions}
         blocks = store.vector_search(emb, limit=limit, **pushed)
         return [_pg_block_to_hit(block, block.get("_score", 0.0)) for block in blocks]

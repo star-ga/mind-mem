@@ -65,7 +65,7 @@ from .recall import (
     resolve_expand_mode,
     tokenize,
 )
-from .recall_conditions import READ_ON_CAP, RecallConditions
+from .recall_conditions import ACTIVE_ONLY_STATUSES, READ_ON_CAP, RecallConditions
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .status_cell import status_cell
@@ -2466,7 +2466,7 @@ def _query_index_impl(
 
     results = []
     for row in rows:
-        if active_only and row["status"] not in _ACTIVE_ROW_STATUSES:
+        if active_only and row["status"] not in ACTIVE_ONLY_STATUSES:
             continue
 
         score = row["bm25_score"]
@@ -2683,10 +2683,6 @@ _FILTERED_OVERFETCH: int = 5
 _FILTERED_FETCH_CAP: int = READ_ON_CAP
 
 
-#: The row statuses that an ``active_only`` query of this leg serves.
-_ACTIVE_ROW_STATUSES: tuple[str, ...] = ("active", str(TaskStatus.TODO.value), str(TaskStatus.DOING.value), "open")
-
-
 def _condition_sql(
     conn: sqlite3.Connection,
     conditions: RecallConditions,
@@ -2705,8 +2701,8 @@ def _condition_sql(
         sql = sql.replace("b.date", "COALESCE((SELECT p.date FROM blocks p WHERE p.id = b.parent_id), b.date)")
     bound: list[Any] = list(params)
     if active_only:
-        sql += f" AND b.status IN ({', '.join('?' for _ in _ACTIVE_ROW_STATUSES)})"
-        bound += _ACTIVE_ROW_STATUSES
+        sql += f" AND b.status IN ({', '.join('?' for _ in ACTIVE_ONLY_STATUSES)})"
+        bound += ACTIVE_ONLY_STATUSES
     fields = RecallConditions(lifecycle=conditions.lifecycle, event_id=conditions.event_id, min_maturity=conditions.min_maturity)
     if fields.filtered:
         blob = "COALESCE((SELECT p.json_blob FROM blocks p WHERE p.id = b.parent_id), b.json_blob)" if of_parent else "b.json_blob"

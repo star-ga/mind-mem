@@ -31,7 +31,7 @@ from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
 from .deleted_journal_pg import JOURNAL_INSERT, MIGRATION_JOURNAL_KEY, deleted_blocks_ddl, migrate_deleted_journal
 from .operator_text import redact_pool_log
-from .recall_conditions import READ_ON_CAP, RecallConditions
+from .recall_conditions import ACTIVE_ONLY_STATUSES, READ_ON_CAP, RecallConditions
 from .rollback_rows import before_row_delete, restore_rows_in_tx, snapshot_manifest, write_row
 from .schema_state_pg import is_lock_failure, migration_key, read_schema_state, run_schema_step
 from .schema_step import schema_step_is_off
@@ -691,6 +691,9 @@ def _ddl_pgvector(
 #: ASCII whitespace ``btrim`` strips, matching ``str.strip()``'s ASCII set.
 _STATUS_TRIM_CHARS: Final = " \t\n\r\v\f"
 
+#: A row's Status as ``block_parser.get_active`` compares it; the parameter is :data:`_STATUS_TRIM_CHARS`.
+_STATUS_SQL: Final = "lower(btrim(COALESCE(metadata->>'Status', ''), %s))"
+
 #: ``schema_migrations.version`` for the backfill that derives
 #: ``blocks.active`` from the block's Status. The table has existed since
 #: v3.2.0 for exactly this ("enables safe future ALTER TABLE migrations")
@@ -1151,24 +1154,20 @@ class PostgresBlockStore(PostgresCreateMixin):
     # ─── Read surface ─────────────────────────────────────────────────────────
 
     def get_all(self, *, active_only: bool = False) -> list[dict[str, Any]]:
-        """Return all blocks, optionally filtered to active rows."""
+        """Return all blocks; ``active_only`` keeps the admissible ones whose Status is ``active``."""
         self._ensure_readable()
         pool = self._get_pool()
         psycopg, _ = _require_psycopg()
-        if active_only:
-            sql = _sql(
-                self._schema,
-                "SELECT id, file_path, content, metadata, created_at, updated_at, active FROM {s}.blocks WHERE active = TRUE ORDER BY id",
-            )
-        else:
-            sql = _sql(
-                self._schema,
-                "SELECT id, file_path, content, metadata, created_at, updated_at, active FROM {s}.blocks ORDER BY id",
-            )
+        where = f" WHERE active AND {_STATUS_SQL} = 'active'" if active_only else ""
+        params = (_STATUS_TRIM_CHARS,) if active_only else ()
+        sql = _sql(
+            self._schema,
+            "SELECT id, file_path, content, metadata, created_at, updated_at, active FROM {s}.blocks" + where + " ORDER BY id",
+        )
         try:
             with pool.connection() as conn:
                 with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
-                    cur.execute(sql)
+                    cur.execute(sql, params)
                     return [_row_to_block(dict(r)) for r in cur.fetchall()]
         except Exception as exc:
             raise BlockStoreError(f"get_all failed: {exc}") from exc
@@ -1424,9 +1423,9 @@ class PostgresBlockStore(PostgresCreateMixin):
         """The *conditions* as a SQL fragment for a WHERE clause of ``blocks`` plus its parameters; empty for none.
         The fragment is made of constants of this function only: each value of the caller is a parameter.
 
-        The date, the lifecycle and the event id are compared in SQL, as the filters of ``recall()`` compare
-        them. The source file and the maturity are decisions of Python code, so it decides on the distinct
-        values first and the query gets the names that passed.
+        The date, the lifecycle, the event id and ``active_only`` are compared in SQL, as the filters of
+        ``recall()`` and the SQLite index compare them. The source file and the maturity are decisions of
+        Python code, so it decides on the distinct values first and the query gets the names that passed.
         """
         if conditions is None:
             return "", []
@@ -1445,6 +1444,9 @@ class PostgresBlockStore(PostgresCreateMixin):
         if conditions.event_id is not None:
             parts.append(" AND lower(btrim(COALESCE(NULLIF(metadata->>'EventId', '[]'), ''), %s)) = %s")
             bound += [_STATUS_TRIM_CHARS, conditions.event_id.strip().lower()]
+        if conditions.active_only:
+            parts.append(" AND " + _STATUS_SQL + " = ANY(%s)")  # a constant of this module
+            bound += [_STATUS_TRIM_CHARS, list(ACTIVE_ONLY_STATUSES)]
         if conditions.readable is not None:
             cur.execute(_sql(self._schema, "SELECT DISTINCT file_path FROM {s}.blocks WHERE active"))
             parts.append(" AND file_path = ANY(%s)")

@@ -98,6 +98,12 @@ All notable changes to MIND-Mem are documented in this file.
   (`test_previous_package_card_passes_preflight`, `test_package_lag_does_not_mask_card_drift`, `test_identical_stale_package_cards_fail_preflight`).
 - Recall and vector search now share one list of valid settings. Both warn only about unknown keys
   (`test_all_recall_reads_are_known`, `test_recall_warnings_only_name_unknown_keys`).
+- `active_only` had no effect on the PostgreSQL store: a list or a search returned superseded,
+  completed and unstated blocks too. The list of the store now holds the blocks whose Status is
+  `active`, as the Markdown store does. A search (text and vector, with or without a replica) serves
+  `active`, `todo`, `doing` and `open`, as the SQLite index does, and applies this before its limit.
+  A slot with one replaced and one active block is no longer refused as doubly occupied
+  (`tests/test_active_only_across_stores.py`).
 
 ## [5.0.6] - 2026-12-25
 
