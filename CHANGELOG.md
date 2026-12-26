@@ -69,6 +69,12 @@ All notable changes to MIND-Mem are documented in this file.
   `reject_proposal` now takes the apply locks: while an apply runs, or when the undo cannot finish, it answers
   `"status": "unchanged"` with the reason, and `settled` names what it undid or kept
   (`tests/test_reject_after_a_killed_apply.py`).
+- `insert_after_block` and `replace_range` follow the rules of a block write: a record is created only
+  under a free id, once, in the file where the store looks for it, with the closed-slot check, and the close
+  record of the apply names each record that the op changed. Before, a patch with an id that was taken gave a
+  second record under it, and the rollback reported success with both still there. A rollback now refuses a file
+  that holds an id two times and names the id. On PostgreSQL `insert_after_block` creates the row, and
+  `replace_range` is refused (`tests/test_text_ops_keep_ids_unique.py`).
 - PostgreSQL: a rewind (`store.restore`) clears only what the snapshot says it covers. The
   stored manifest now has a scope, `"*"` for the whole store or the list of files. A
   snapshot with no scope is refused and no row changes: before, the rewind removed each row

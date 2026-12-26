@@ -17,12 +17,15 @@ rollback now all call :func:`undo_records`.
      writer wrote it between two writes of the apply: restore;
    * anything else: keep, with a reason (``changed``, ``removed``,
      ``rewritten_same_content``, ``foreign_between``, ``wid_unknown``,
-     ``absent_wid_unknown``: the apply removed the record, and with no
-     tombstone write id a door's later create and delete look the same).
+     ``duplicate_id``: the file holds the id two times, so which one to
+     restore is not known; ``absent_wid_unknown``: the apply removed the
+     record, and with no tombstone write id a door's later create and delete
+     look the same).
 
 2. Mode ``best_effort`` (failed apply, busy retry, crash replay) restores
    what it can. Mode ``all_or_none`` (operator rollback) refuses and writes
-   nothing when any record is kept.
+   nothing when any record is kept, or when a file of the journal holds any
+   id two times.
 3. **Execute**: Markdown splices each record through ``_atomic_write`` (new
    write ids; the undo's writes are not apply writes, so not journaled);
    Postgres runs one transaction.
@@ -195,6 +198,8 @@ def plan(ws: str, journal: Journal, target: Any) -> dict[tuple[str, str], str]:
     from .block_cas import lock_row
 
     out: dict[tuple[str, str], str] = {}
+    from .apply_text_ops import duplicate_ids
+
     by_file: dict[str, list[Record]] = {}
     for rec in journal.records.values():
         by_file.setdefault(rec.where, []).append(rec)
@@ -209,9 +214,19 @@ def plan(ws: str, journal: Journal, target: Any) -> dict[tuple[str, str], str]:
             continue
         text = _read(where)
         segments, wids = {**record_segments(text), **gaps(text)}, write_ids.read(where)
+        doubled = duplicate_ids(text)
         for rec in recs:
-            out[(where, rec.block_id)] = _md_decision(rec, segments.get(rec.block_id), wids.get(rec.block_id, ""))
+            decision = _md_decision(rec, segments.get(rec.block_id), wids.get(rec.block_id, ""))
+            out[(where, rec.block_id)] = "duplicate_id" if rec.block_id in doubled else decision
     return out
+
+
+def _doubled_elsewhere(journal: Journal) -> dict[str, str]:
+    """Each id that a file of *journal* holds two times: no rollback of such a file can be shown to be complete."""
+    from .apply_text_ops import duplicate_ids
+
+    files = sorted({where for where, _bid in journal.records if where})
+    return {bid: "duplicate_id" for where in files for bid in sorted(duplicate_ids(_read(where)))}
 
 
 def _withdraw(text: str, block_id: str) -> str:
@@ -332,6 +347,8 @@ def undo_records(
         fire("undo_plan")
         restore = [journal.records[k] for k, d in sorted(decisions.items()) if d == "restore"]
         kept.update({named(k): d for k, d in sorted(decisions.items()) if d not in ("restore", "done")})
+        if mode == ALL_OR_NONE:
+            kept.update(_doubled_elsewhere(journal))
         done = tuple(sorted(k[1] for k, d in decisions.items() if d == "done" and not is_gap(k[1])))
         restored = tuple(sorted(r.block_id for r in restore if r.before is not None and not is_gap(r.block_id)))
         withdrawn = tuple(sorted(r.block_id for r in restore if r.before is None and not is_gap(r.block_id)))

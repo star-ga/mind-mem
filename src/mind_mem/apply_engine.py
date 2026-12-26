@@ -30,6 +30,7 @@ from .admission import GovernanceBypassError, current_admission
 from .apply_gates import gate_refusal
 from .apply_settle import settle_before_apply
 from .apply_state import holding_apply_locks
+from .apply_text_ops import admitted_records, text_op_refusal
 from .apply_undo import commit_apply, restore_snapshot_journal, rollback_applied, undo_failed_apply
 from .apply_writes import with_kept_note, with_pending_note
 from .approval_identity import approval_refusal, approving_as, local_operator, resolve_approver, stamp_recheck_refusal
@@ -57,11 +58,11 @@ from .path_redact import config_value, public_cause, redacted_cause
 from .preimage import id_set_digest as _id_digest
 from .proposal_sink import stage_proposal_block
 from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
-from .read_own_write import get_all_current
+from .read_own_write import get_all_current, get_by_id_current
 from .record_restore import orphan_removable
 from .rollback_finish import finish as finish_rollback
 from .rollback_finish import reason_kept
-from .rollback_rows import create_snapshot, run_apply  # noqa: F401
+from .rollback_rows import _postgres_target, create_snapshot, run_apply  # noqa: F401
 from .sealed_text import append_text, blocks_reader, text_of
 from .storage.corpus_files import start_reader
 from .undo_journal import begin_op, end_op, note_proposal
@@ -905,7 +906,7 @@ def execute_op(ws, op, *, store=None):
         if op_type == "append_block":
             return _op_append_block(filepath, op, store, ws=ws)
         elif op_type == "insert_after_block":
-            return _op_insert_after_block(filepath, op)  # journaled by its _atomic_write
+            return _op_insert_after_block(filepath, op, ws=ws, store=store)  # journaled by its _atomic_write
         elif op_type == "update_field":
             return _op_update_field(filepath, op, ws=ws, store=store)
         elif op_type == "append_list_item":
@@ -913,7 +914,7 @@ def execute_op(ws, op, *, store=None):
         elif op_type == "set_status":
             return _op_set_status(filepath, op, ws=ws, store=store)
         elif op_type == "replace_range":
-            return _op_replace_range(filepath, op)  # journaled by its _atomic_write
+            return _op_replace_range(filepath, op, ws=ws, store=store)  # journaled by its _atomic_write
         elif op_type == "supersede_decision":
             return _op_supersede_decision(filepath, op, store=store, ws=ws)
         else:
@@ -955,8 +956,8 @@ def _op_append_block(filepath, op, store, ws=None):
     return True, f"append_block: wrote {len(blocks)} block(s) via BlockStore"
 
 
-def _op_insert_after_block(filepath, op):
-    """Insert block after target block ID.
+def _op_insert_after_block(filepath, op, ws=None, store=None):
+    """Insert block after target block ID; on Postgres, which keeps no order, create the block when the target exists.
 
     Commits through ``FileLock`` + :func:`_atomic_write` — the same
     temp-file + ``os.replace`` path every other op in this module ends
@@ -970,10 +971,16 @@ def _op_insert_after_block(filepath, op):
     patch = op.get("patch", "")
     if not target or not patch:
         return False, "insert_after_block: missing target or patch"
+    if store is not None and _postgres_target(store) is not None:
+        if get_by_id_current(store, target) is None:
+            return False, f"insert_after_block: target {target} not found"
+        ok, message = _op_append_block(filepath, op, store, ws=ws)
+        return ok, message.replace("append_block", "insert_after_block", 1)
 
     with FileLock(filepath):
         with open(filepath, "r", encoding="utf-8") as f:
             lines = f.readlines()
+        before = "".join(lines)
 
         # Find end of target block (next block header or EOF)
         target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
@@ -998,7 +1005,11 @@ def _op_insert_after_block(filepath, op):
         patch_lines = [line + "\n" for line in patch.split("\n")]
         lines[insert_at:insert_at] = ["\n"] + patch_lines
 
-        _atomic_write(filepath, "".join(lines))
+        after = "".join(lines)
+        if refusal := text_op_refusal(ws, store, filepath, before, after, "insert_after_block"):
+            return False, refusal
+        with admitted_records(ws, before, after):
+            _atomic_write(filepath, after)
     return True, f"insert_after_block: inserted after {target}"
 
 
@@ -1122,7 +1133,7 @@ def _op_set_status(filepath, op, ws=None, store=None):
     return True, f"set_status: {target} -> {status}"
 
 
-def _op_replace_range(filepath, op):
+def _op_replace_range(filepath, op, ws=None, store=None):
     """Replace content between start/end markers within a block.
 
     Commits through ``FileLock`` + :func:`_atomic_write`, for the same
@@ -1138,10 +1149,13 @@ def _op_replace_range(filepath, op):
 
     if not target or not start_marker or not end_marker:
         return False, "replace_range: missing target, range.start, or range.end"
+    if store is not None and _postgres_target(store) is not None:
+        return False, "replace_range: works on the text of a Markdown corpus file, and this workspace keeps its blocks in Postgres"
 
     with FileLock(filepath):
         with open(filepath, "r", encoding="utf-8") as f:
             lines = f.readlines()
+        before = "".join(lines)
 
         target_pattern = re.compile(rf"^\[{re.escape(target)}\]\s*$")  # the parser's header rule
         in_target = False
@@ -1168,7 +1182,11 @@ def _op_replace_range(filepath, op):
         patch_lines = [line + "\n" for line in patch.split("\n")]
         lines[start_line:end_line] = patch_lines
 
-        _atomic_write(filepath, "".join(lines))
+        after = "".join(lines)
+        if refusal := text_op_refusal(ws, store, filepath, before, after, "replace_range"):
+            return False, refusal
+        with admitted_records(ws, before, after):
+            _atomic_write(filepath, after)
     return True, f"replace_range: replaced {end_line - start_line} lines in {target}"
 
 

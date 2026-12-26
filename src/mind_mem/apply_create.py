@@ -44,6 +44,10 @@ def _refusal(op_name: str, block_id: str) -> str:
     return f"{op_name}: id {block_id} is already taken by another record; nothing was replaced, stage the change again"
 
 
+#: Every op whose patch can hold a new record.
+_PATCH_OPS = ("append_block", "supersede_decision", "insert_after_block", "replace_range")
+
+
 def taken_new_ids(store: Any, proposal: dict[str, Any]) -> list[str]:
     """Ids that the new blocks of *proposal* would take and another record already holds.
 
@@ -54,7 +58,7 @@ def taken_new_ids(store: Any, proposal: dict[str, Any]) -> list[str]:
 
     taken: list[str] = []
     for index, op in enumerate(proposal.get("Ops", [])):
-        if op.get("op") not in ("append_block", "supersede_decision"):
+        if op.get("op") not in _PATCH_OPS:
             continue
         try:
             blocks = parse_blocks(op.get("new_block") or op.get("patch") or "")
@@ -74,7 +78,7 @@ def verified_records(ws: str, proposal: dict[str, Any]) -> list[dict[str, Any]]:
     store = get_block_store(ws)
     out: list[dict[str, Any]] = []
     for op in proposal.get("Ops", []):
-        if op.get("op") in ("append_block", "supersede_decision"):
+        if op.get("op") in ("append_block", "supersede_decision", "insert_after_block"):
             for i, block in enumerate(parse_blocks(op.get("new_block") or op.get("patch") or "")):
                 if op.get("op") == "supersede_decision" and i == 0 and op.get("target"):
                     block = {**block, "Supersedes": str(op["target"])}  # the op points the successor at what it retired
