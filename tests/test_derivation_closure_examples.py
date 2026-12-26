@@ -254,18 +254,33 @@ def test_the_entering_door_is_the_first_caller_outside_the_scope_modules() -> No
 
 
 @pytest.mark.filterwarnings("error::pytest.PytestUnraisableExceptionWarning")
-def test_a_plan_made_on_a_bare_thread_with_no_outside_frame_still_runs(tmp_path: Path) -> None:
+def test_a_plan_made_on_a_bare_thread_with_no_outside_frame_still_runs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     import _thread
-    import time
+    from concurrent.futures import Future
 
-    from mind_mem.derivation_closure import plan_delete
+    from mind_mem import derivation_closure as closure
 
     ws = str(tmp_path / "ws")
     init(ws)
-    before = _thread._count()
-    _thread.start_new_thread(plan_delete, (ws, [POOL[0]]))  # the plan's own frame is the bottom of that stack
-    deadline = time.monotonic() + 60
-    while _thread._count() > before and time.monotonic() < deadline:
-        time.sleep(0.01)
-    assert _thread._count() == before, "the thread did not end"
-    # An exception in that thread (a stack with no frame outside the scope modules) fails this test as unraisable.
+    monkeypatch.setattr(_thread, "_count", lambda: pytest.fail("wait for this plan, not the thread count"), raising=False)
+    # The result collector is the bottom frame. Walk past it just as for the scope's own frames.
+    monkeypatch.setattr(closure, "_SCOPE_MODULES", closure._SCOPE_MODULES | {__name__})
+    result: Future[ErasePlan] = Future()
+    doors = []
+
+    def record_door(code):
+        doors.append(code)
+        return door_class(code)
+
+    def collect_plan() -> None:
+        try:
+            result.set_result(closure.plan_delete(ws, [POOL[0]]))
+        except BaseException as exc:
+            result.set_exception(exc)
+
+    monkeypatch.setattr(closure, "door_class", record_door)
+    _thread.start_new_thread(collect_plan, ())
+    plan = result.result(timeout=60)
+    assert doors == [None]
+    assert plan.delete_class == ERASE
+    assert plan.sources == {POOL[0]}
