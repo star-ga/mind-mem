@@ -14,7 +14,9 @@ import argparse
 import hashlib
 import json
 import os
+import stat
 import sys
+from collections.abc import Iterator
 from contextlib import suppress
 from typing import Any
 
@@ -40,6 +42,9 @@ __all__ = [
 
 #: Another folder for the list, an absolute path.
 REGISTRY_ENV = "MIND_MEM_WORKSPACE_REGISTRY"
+
+#: More names than this under the memory folders and the folder counts without a read: a link can lead to any tree.
+_WALK_LIMIT = 100_000
 
 
 class WorkspaceNotRegistered(BlockStoreError):
@@ -86,26 +91,59 @@ def forget(path: str) -> None:
 
 
 def _holds_block(path: str) -> bool:
-    """True when a line of the Markdown file *path* opens a block, or when it is sealed or not readable."""
-    from .block_parser import BLOCK_HEADER_RE
+    """True when the parser gives a block of the Markdown file *path*, or when it is sealed or does not parse.
+
+    The read is :func:`mind_mem.block_parser.parse_file`, the one that serves the file, so no byte form is
+    memory to a reader and nothing to this rule. A name that is no regular file counts and is not opened.
+    """
+    from .block_parser import parse_file
     from .storage.corpus_files import has_seal
 
     try:
-        with open(path, encoding="utf-8", errors="replace") as handle:
-            return any(BLOCK_HEADER_RE.match(line) for line in handle) or has_seal(path)
-    except OSError:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return True
+        return bool(parse_file(path)) or has_seal(path)
+    except (OSError, ValueError):
         return True
+
+
+def _files_under(folder: str, tops: tuple[str, ...]) -> Iterator[str]:
+    """Each file name under the folders *tops* of *folder*; links are followed, and each real folder is listed one time.
+
+    Raises:
+        OSError: a folder cannot be listed, or there are more names than :data:`_WALK_LIMIT`.
+    """
+
+    def fail(error: OSError) -> None:
+        if not isinstance(error, (FileNotFoundError, NotADirectoryError)):
+            raise error
+
+    listed: set[str] = set()
+    count = 0
+    for top in tops:
+        for at, subfolders, names in os.walk(os.path.join(folder, top), onerror=fail, followlinks=True):
+            real = os.path.realpath(at)
+            if real in listed:
+                subfolders.clear()
+                continue
+            listed.add(real)
+            count += len(names) + len(subfolders)
+            if count > _WALK_LIMIT:
+                raise OSError(f"more than {_WALK_LIMIT} names under the memory folders of {folder!r}")
+            yield from (os.path.join(at, name) for name in names)
 
 
 def holds_memory(folder: str) -> bool:
     """True when a command could serve something of *folder*: its settings, or a block in one of its memory folders.
 
-    A project with a ``tasks/`` folder of plain notes holds none.
+    A project with a ``tasks/`` folder of plain notes holds none. A folder that cannot be listed counts.
     """
     if any(os.path.lexists(os.path.join(folder, name)) for name in BACKUP_FILES):
         return True
-    found = (os.path.join(at, name) for top in BACKUP_DIRS for at, _, names in os.walk(os.path.join(folder, top)) for name in names)
-    return any(_holds_block(path) for path in found if path.endswith(".md"))
+    try:
+        return any(_holds_block(path) for path in _files_under(folder, BACKUP_DIRS) if path.lower().endswith(".md"))
+    except OSError:
+        return True
 
 
 def require(path: str) -> str:
