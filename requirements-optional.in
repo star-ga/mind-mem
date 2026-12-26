@@ -7,5 +7,5 @@
 # drift check red. Bump it deliberately when relocking.
 # exclude-newer: 2026-12-05T00:00:00Z
 onnxruntime==1.32.0
-tokenizers==0.23.3
+tokenizers==1.0.0
 sentence-transformers==6.3.0
