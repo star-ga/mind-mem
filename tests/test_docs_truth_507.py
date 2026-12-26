@@ -8,6 +8,7 @@ on tag v5.0.6.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -33,3 +34,20 @@ def test_grpc_audit_headers_are_on_the_call_path() -> None:
     assert "gRPC parity TODO" not in group_d
     assert "audit_context_from_metadata" in group_d
     assert "bind_call_context" in group_d
+
+
+def test_sdk_publication_separates_npm_from_a_go_pseudo_version() -> None:
+    package = json.loads(read("sdk/js/package.json"))
+    assert package["name"] == "@star-ga/mind-mem-client"
+    assert package["private"] is True
+    assert "module github.com/star-ga/mind-mem/sdk/go/v5" in read("sdk/go/go.mod")
+    release = read("sdk/release/README.md")
+    assert "2026-09-15" in release
+    assert "pseudo-version" in release
+    road = read("ROADMAP.md")
+    assert "are not published to npm or as a Go" not in road
+    assert road.count("@star-ga/mind-mem-client") >= 2
+    assert road.count("source pseudo-version") >= 2
+    status = read("docs/status.md")
+    assert "registry publication pending" in status
+    assert "tagged SDK release pending" in status

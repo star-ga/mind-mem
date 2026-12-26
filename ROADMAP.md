@@ -292,10 +292,15 @@ witnessing and the broader transport/backend acceptance remain separate work.
 ### Group G — Ecosystem (9 items, mostly SDK fan-out)
 
 - *(tracked below — see “JavaScript / TypeScript SDK” in the status section; listed twice, counted once)*
-- [~] **Client SDKs stay in-tree, unpublished** — `sdk/js/` and `sdk/go/` remain in
-      the repository as reference clients and are not published to npm or as a Go
-      module. The product direction is pure MIND with one binary per platform;
-      the generated specs in `sdk/spec/` stay the public contract. Not a deletion.
+- [~] **Client SDKs stay in-tree, unpublished** — `sdk/js/` is the private
+      package `@star-ga/mind-mem-client` (`"private": true` in
+      `sdk/js/package.json`). `sdk/go` is a Go module (`sdk/go/go.mod`, major
+      suffix v5). `sdk/release/README.md` records that the npm package and a
+      tagged Go SDK release remain pending: the 2026-09-15 check found no npm
+      package and no tagged Go versions. Go `@latest` may resolve to a source
+      pseudo-version, which is source retrieval, not a tagged SDK release.
+      The product direction is pure MIND with one binary per platform; the
+      generated specs in `sdk/spec/` stay the public contract. Not a deletion.
 - *(tracked below — see “OpenAPI + AsyncAPI specs” in the status section; listed twice, counted once)*
 - [ ] **Migration importers** — `mm import --from {chroma|mem0|letta} <dump.json>` **ships** (file-based subset: `src/mind_mem/importers/`, `IMP-` blocks in `memory/IMPORTED.md`, `imported:<system>` provenance, idempotent re-import). Qdrant now has an explicit bounded, read-only endpoint/collection scroll adapter that still lands quarantined; Pinecone and Weaviate remain deferred. The broader migration item stays open for those systems and complete endpoint acceptance.
 - [x] **Model-call token metering** — per-day token counter plus optional daily cap behind `mm usage`.
@@ -2662,10 +2667,15 @@ default story is two laptops talking to each other.
 
 **Open:**
 
-- [~] **Client SDKs stay in-tree, unpublished** — `sdk/js/` and `sdk/go/` remain in
-      the repository as reference clients and are not published to npm or as a Go
-      module. The product direction is pure MIND with one binary per platform;
-      the generated specs in `sdk/spec/` stay the public contract. Not a deletion.
+- [~] **Client SDKs stay in-tree, unpublished** — `sdk/js/` is the private
+      package `@star-ga/mind-mem-client` (`"private": true` in
+      `sdk/js/package.json`). `sdk/go` is a Go module (`sdk/go/go.mod`, major
+      suffix v5). `sdk/release/README.md` records that the npm package and a
+      tagged Go SDK release remain pending: the 2026-09-15 check found no npm
+      package and no tagged Go versions. Go `@latest` may resolve to a source
+      pseudo-version, which is source retrieval, not a tagged SDK release.
+      The product direction is pure MIND with one binary per platform; the
+      generated specs in `sdk/spec/` stay the public contract. Not a deletion.
 - [ ] **Migration importers from competing systems** — file-based subset implemented: `mm import --from {chroma|mem0|letta} <dump.json>`. Qdrant has a bounded explicit endpoint/collection scroll adapter; Pinecone and Weaviate remain deferred, and the complete endpoint-backed migration scope remains open.
 
 ### F. Anti-patterns explicitly forbidden
