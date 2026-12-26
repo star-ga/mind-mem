@@ -128,6 +128,17 @@ def reader_of(store: BlockStore) -> Reader:
     return store._parse_maybe_encrypted if isinstance(store, EncryptedBlockStore) else parse_file
 
 
+def holds_record(path: str) -> bool:
+    """True when *path* gives a block or is sealed: asked before a store may start, for a folder that nobody took as theirs.
+
+    Raises:
+        OSError, ValueError: *path* cannot be read or parsed.
+    """
+    from ..block_parser import parse_file
+
+    return bool(parse_file(path)) or has_seal(path)
+
+
 def start_reader(workspace: str, *, root: str | None = None) -> Reader:
     """Start the store of *workspace*, then give ``parse_file``: the reader of a walk whose blocks go to disk or a provider.
 

@@ -114,16 +114,13 @@ def forget(path: str) -> None:
 def _holds_block(path: str) -> bool:
     """True when the parser gives a block of the Markdown file *path*, or when it is sealed or does not parse.
 
-    The read is :func:`mind_mem.block_parser.parse_file`, the one that serves the file, so no byte form is
+    The read is the one that serves the file, so no byte form is
     memory to a reader and nothing to this rule. A name that is no regular file counts and is not opened.
     """
-    from .block_parser import parse_file
-    from .storage.corpus_files import has_seal
+    from .storage.corpus_files import holds_record
 
     try:
-        if not stat.S_ISREG(os.stat(path).st_mode):
-            return True
-        return bool(parse_file(path)) or has_seal(path)
+        return not stat.S_ISREG(os.stat(path).st_mode) or holds_record(path)
     except (OSError, ValueError):
         return True
 
