@@ -166,3 +166,18 @@ def test_reachability_baseline_lists_six_unwired_modules() -> None:
     assert "lists six modules" in sweep
     for name in lines:
         assert name in sweep
+
+
+def test_provenance_acceptance_stays_open() -> None:
+    policy = read("src/mind_mem/compliance/provenance_policy.py")
+    assert 'PROVENANCE_FIELDS: tuple[str, ...] = ("ActorId", "ActorRole", "SessionId", "ToolId", "Purpose")' in policy
+    assert "POLICY_REQUIRED" in policy
+    assert len(policy.splitlines()) == 196
+    assert "def _check_provenance" in read("src/mind_mem/governance_gate.py")
+    group_e = between(read("ROADMAP.md"), "- [~] **Provenance-rich blocks**", "- [x] **Time-bounded")
+    assert "Complete transport/backend acceptance remains open" in group_e
+    later = between(read("ROADMAP.md"), "### E. Compliance-sensitive", "### G. Observability")
+    assert "- [~] **Provenance-rich blocks**" in later
+    assert "- [x] **Provenance-rich blocks**" not in later
+    assert "193 lines" not in later
+    assert "transport/backend acceptance remains open" in later
