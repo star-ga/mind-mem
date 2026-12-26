@@ -21,13 +21,13 @@ from .block_parser import BLOCK_HEADER_RE, parse_blocks
 from .path_redact import public_cause
 
 
-def op_text(op: Mapping[str, Any]) -> str:
-    """The block text that *op* writes: a supersede takes ``new_block`` first, every other op writes ``patch`` only.
+def op_text(op: Mapping[str, Any]) -> Any:
+    """The block text that *op* writes: a supersede takes ``new_block`` first, every other op its ``patch``. As stored: it can be no text.
 
     Each check reads this one answer, so a harmless ``new_block`` beside the ``patch`` hides nothing from it.
     """
-    text = (op.get("new_block") or op.get("patch")) if op.get("op") == "supersede_decision" else op.get("patch")
-    return text if isinstance(text, str) else ""
+    first, second = ("new_block", "patch") if op.get("op") == "supersede_decision" else ("patch", "new_block")
+    return op.get(first) or op.get(second) or ""
 
 
 def duplicate_ids(text: str) -> set[str]:

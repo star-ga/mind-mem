@@ -1,4 +1,19 @@
 {
+ "src/mind_mem/snapshot_rewind.py::carry_unlisted::shutil.copy2": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "explicit whole-snapshot rewind under a RESTORE admission: a live file goes into the staged folder unchanged"
+ },
+ "src/mind_mem/snapshot_rewind.py::mark_finished::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "marker inside the snapshot folder"
+ },
+ "src/mind_mem/snapshot_rewind.py::mark_started::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "marker inside the snapshot folder"
+ },
  "src/mind_mem/workspace_registry.py::forget::os.unlink": {
   "class": "NON_CORPUS",
   "count": 1,

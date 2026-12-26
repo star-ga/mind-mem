@@ -230,9 +230,22 @@ def _doubled_elsewhere(ws: str, journal: Journal) -> dict[str, str]:
     copies = os.path.join(root, "intelligence", "applied", journal.snap_id)
     out: dict[str, str] = {}
     for where in files:
-        before = duplicate_ids(_read(os.path.join(copies, os.path.relpath(where, root))))
+        before = _doubled_in_copy(os.path.join(copies, os.path.relpath(where, root)))
         out.update({bid: "duplicate_id" for bid in sorted(duplicate_ids(_read(where)) - before)})
     return out
+
+
+def _doubled_in_copy(path: str) -> set[str]:
+    """The ids that a snapshot copy holds two times, opened when it is sealed. A copy that cannot be read excuses no id."""
+    from .apply_text_ops import duplicate_ids
+    from .sealed_text import text_of
+    from .storage.refusal import StoreRefused
+
+    try:
+        return duplicate_ids(text_of(path)) if os.path.isfile(path) else set()
+    except (OSError, ValueError, StoreRefused) as exc:
+        _log.warning("undo_copy_not_read", file=os.path.basename(path), reason=public_cause(exc))
+        return set()
 
 
 def _withdraw(text: str, block_id: str) -> str:

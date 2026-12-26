@@ -113,7 +113,7 @@ def _payload_blocks(proposal: dict) -> list[dict]:
         if not isinstance(op, dict) or op.get("op") not in _BLOCK_PAYLOAD_OPS:
             continue
         patch = op_text(op)
-        if not patch.strip():
+        if not isinstance(patch, str) or not patch.strip():
             continue
         try:
             blocks.extend(parse_blocks(patch))

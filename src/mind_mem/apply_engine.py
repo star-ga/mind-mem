@@ -752,26 +752,50 @@ def rewind_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine", 
         LockTimeout: an apply runs; nothing was restored.
         BlockStoreError, SnapshotUnproven: the snapshot is not a complete one of this store; nothing was restored.
     """
-    with contextlib.ExitStack() as held:
-        hold_apply_locks(ws, held)
-        _rewind_locked(ws, snap_dir, action, actor, metadata)
-
-
-def _rewind_locked(ws, snap_dir, action, actor, metadata):
     from .governance_gate import get_gate
 
+    with contextlib.ExitStack() as held:
+        hold_apply_locks(ws, held)
+        record, door_metadata = _rewind_record(ws, snap_dir)
+        receipt_now = current_admission()
+        ids = set(record["reinstated_block_ids"]) | set(record["withdrawn_block_ids"])
+        with get_gate(ws).admit_batch(
+            action=action,
+            batch_id=f"{action.lower()}:{record['snapshot']}",
+            block_ids=sorted(ids),
+            content=json.dumps(record, sort_keys=True, default=str),
+            tier=IngestTier.RESTAMP,
+            actor=actor,
+            target_file=_snapshot_target_file(ws, snap_dir),
+            metadata={**door_metadata, **(metadata or {})},
+            provenance=dict(receipt_now.provenance) if receipt_now is not None else None,
+        ) as receipt:
+            with _live_config_kept(ws):  # a restore rewinds MEMORY, never configuration
+                _store_for(ws).restore(snap_dir)
+            _log.info(
+                "restore_recorded",
+                snapshot=record["snapshot"],
+                action=action,
+                reinstated=len(record["reinstated_block_ids"]),
+                withdrawn=len(record["withdrawn_block_ids"]),
+                admission=receipt.entry_id,
+            )
+
+
+def _rewind_record(ws, snap_dir):
+    """``(record, metadata)`` of a rewind of *snap_dir*: what it puts back and removes. Refused when the snapshot does not prove it."""
     read = start_reader(ws)  # the store starts first: a failed start refuses before MANIFEST.json or a copy is read
-    active_receipt = current_admission()
+    target = _postgres_target(_store_for(ws))
+    if target is None:
+        refuse_unproven(snap_dir)
     files, source = _manifest_files(snap_dir)
     digest = _manifest_digest(snap_dir, files, source)
-    target = _postgres_target(_store_for(ws))
-    if target is not None:  # the records are rows: the folder has no copy to read them from
-        plan = target.rewind_plan(snap_dir)
-        reinstated, withdrawn = list(plan.reinstated), list(plan.withdrawn)
-    else:
-        refuse_unproven(snap_dir)
+    if target is None:
         reinstated = _block_ids_in_snapshot(snap_dir, list(files), read)
         withdrawn = sorted(set(_live_block_ids(ws)) - set(reinstated))
+    else:  # the records are rows: the folder has no copy to read them from
+        plan = target.rewind_plan(snap_dir)
+        reinstated, withdrawn = list(plan.reinstated), list(plan.withdrawn)
     snap_name = os.path.basename(os.path.normpath(snap_dir))
     record = {"snapshot": snap_name, "manifest_digest": digest, "manifest_source": source}
     record.update(reinstated_block_ids=sorted(reinstated), withdrawn_block_ids=withdrawn)
@@ -780,28 +804,8 @@ def _rewind_locked(ws, snap_dir, action, actor, metadata):
     door_metadata.update(
         withdrawn_count=len(withdrawn), withdrawn_digest=_id_digest(withdrawn), withdrawn_block_ids=withdrawn[:_MAX_IDS_IN_RECORD]
     )
-    door_metadata.update(withdrawn_truncated=len(withdrawn) > _MAX_IDS_IN_RECORD, **(metadata or {}))
-    with get_gate(ws).admit_batch(
-        action=action,
-        batch_id=f"{action.lower()}:{snap_name}",
-        block_ids=sorted(set(reinstated) | set(withdrawn)),
-        content=json.dumps(record, sort_keys=True, default=str),
-        tier=IngestTier.RESTAMP,
-        actor=actor,
-        target_file=_snapshot_target_file(ws, snap_dir),
-        metadata=door_metadata,
-        provenance=dict(active_receipt.provenance) if active_receipt is not None else None,
-    ) as receipt:
-        with _live_config_kept(ws):  # a restore rewinds MEMORY, never configuration
-            _store_for(ws).restore(snap_dir)
-        _log.info(
-            "restore_recorded",
-            snapshot=snap_name,
-            action=action,
-            reinstated=len(reinstated),
-            withdrawn=len(withdrawn),
-            admission=receipt.entry_id,
-        )
+    door_metadata.update(withdrawn_truncated=len(withdrawn) > _MAX_IDS_IN_RECORD)
+    return record, door_metadata
 
 
 def snapshot_diff(ws, snap_dir):

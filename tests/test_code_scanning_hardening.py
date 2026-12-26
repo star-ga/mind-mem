@@ -14,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from mind_mem import apply_engine, client_mcp, client_writers
+from mind_mem.approval_identity import approving_as, local_operator
 from mind_mem.client_config_io import UnsafeConfigError
 from mind_mem.mcp.infra.workspace import use_workspace
 from mind_mem.mcp.tools import governance
@@ -32,7 +33,8 @@ def _applied_snapshot(tmp_path: Path) -> tuple[str, str]:
 
 def test_rollback_refusal_accepts_the_legitimate_snapshot(tmp_path: Path) -> None:
     ws, snap = _applied_snapshot(tmp_path)
-    reason, receipt = apply_engine._rollback_refusal(ws, snap, TS)
+    with approving_as(local_operator()):
+        reason, receipt = apply_engine._rollback_refusal(ws, snap, TS)
     assert reason is None  # positive control for the refusals below
     assert receipt == os.path.join(os.path.realpath(snap), "APPLY_RECEIPT.md")
 

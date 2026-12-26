@@ -28,7 +28,7 @@ def test_a_harmless_field_beside_the_patch_hides_nothing(name: str) -> None:
 
 def test_a_supersede_reads_its_new_block_first() -> None:
     assert op_text({"op": "supersede_decision", "new_block": TEXT, "patch": COVER}) == TEXT
-    assert op_text({"op": "supersede_decision", "patch": TEXT}) == TEXT and op_text({"op": "append_block", "patch": ["x"]}) == ""
+    assert op_text({"op": "supersede_decision", "patch": TEXT}) == TEXT and op_text({"op": "append_block"}) == ""
 
 
 @pytest.mark.parametrize(
