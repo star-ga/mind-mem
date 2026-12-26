@@ -1641,7 +1641,7 @@ The agent-bridge verbs below are the ones `mm_cli.py` registers. The vault rows 
   - `_query_transformers(prompt, model)` — in-process HF fallback with model cache
   - Env-driven URL overrides: `MIND_MEM_VLLM_URL`, `MIND_MEM_LLM_BASE_URL`, `MIND_MEM_LLM_API_KEY`
   - `auto` mode dispatches ollama → vllm → openai-compat → llama-cpp → transformers
-- [x] **mind-mem:4b model via Ollama** — fully trained on STARGA-curated MIND-Mem corpus; Q4_K_M @ 2.6 GB; default `extraction.model`; empirical on RTX 3080: 104 tok/s generation, 1585 tok/s prefill
+- [x] **mind-mem:4b model via Ollama** — fully trained on STARGA-curated MIND-Mem corpus; pinned Q4_K_M file is 2,708,803,840 bytes (~2.7 GB) in `model_pin.py`; empirical on RTX 3080: 104 tok/s generation, 1585 tok/s prefill
 - [x] **`mind-mem.json` defaults** — `extraction.model` updated from `mind-mem:7b` → `mind-mem:4b`, `backend` from `auto` → `ollama` (explicit)
 - [x] **Docs alignment** — 11 audit issues fixed: tool count 54 → 57 in nine locations, "Mind-Mem:7B" → "mind-mem:4b" heading, new §Extraction (LLM Backend) in `docs/configuration.md`, `--no-mcp` flag documented, `install_mcp_config()` public API documented, env vars section updated
 

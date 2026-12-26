@@ -18,11 +18,14 @@ Config (mind-mem.json):
     }
 
 Backends (tried in order when backend="auto"):
-    1. ollama   — HTTP API; endpoint resolves extraction.ollama_url >
-                  OLLAMA_HOST env > http://localhost:11434
-                  (see ollama_host.ollama_base_url)
-    2. llama-cpp-python — Python bindings for llama.cpp
-    3. (none)   — graceful empty results
+    1. ollama
+    2. mindllm
+    3. vllm
+    4. openai-compatible
+    5. llama-cpp
+    6. transformers
+    The ollama endpoint resolves extraction.ollama_url, then OLLAMA_HOST,
+    then http://localhost:11434. An empty answer tries the next backend.
 
 Usage:
     from .llm_extractor import is_available, extract_entities, extract_facts, enrich_block
@@ -602,8 +605,8 @@ def _query_llm(
 ) -> str:
     """Dispatch to the named backend. Returns empty string on failure.
 
-    Order for ``auto`` mode: ollama → vllm → openai-compat → llama-cpp →
-    transformers. Each is tried until one returns a non-empty string.
+    Order for ``auto`` mode: ollama → mindllm → vllm → openai-compatible →
+    llama-cpp → transformers. Each is tried until one returns a non-empty string.
     ``ollama_url`` pins the ollama endpoint (``extraction.ollama_url``);
     when ``None`` it resolves via ``OLLAMA_HOST`` env → ``localhost:11434``.
 

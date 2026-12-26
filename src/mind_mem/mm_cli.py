@@ -4797,7 +4797,7 @@ def build_parser() -> argparse.ArgumentParser:
     # install-model — pull mind-mem-4b GGUF from HF + import to Ollama
     p_install_model = sub.add_parser(
         "install-model",
-        help=("Download `mind-mem-4b` GGUF (~2.5GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent."),
+        help=("Download `mind-mem-4b` GGUF (~2.7 GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent."),
     )
     p_install_model.add_argument(
         "--model",

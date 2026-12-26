@@ -275,3 +275,39 @@ def test_roadmap_records_source_version_5_0_6() -> None:
     assert "v5.0.5 (2026-12-24, `CHANGELOG.md`)" in header
     assert "mind-mem/5.0.4" not in header
     assert "Source: v5.0.5" not in header
+
+
+def test_configuration_defaults_match_init_and_the_model_pin() -> None:
+    assert "2708803840" in read("src/mind_mem/model_pin.py")
+    init = read("src/mind_mem/init_workspace.py")
+    assert '"version": _pkg_version' in init
+    assert '"backend": "bm25"' in init
+    schema = read("src/mind_mem/schema_version.py")
+    assert 'CURRENT_SCHEMA_VERSION = "2.1.0"' in schema
+    assert 'config.get("schema_version", config.get("version", "1.0.0"))' in schema
+    extractor = read("src/mind_mem/llm_extractor.py")
+    assert '"model": "qwen3.5:9b"' in extractor
+    assert '"backend": "auto"' in extractor
+    assert '["ollama", "mindllm", "vllm", "openai-compatible", "llama-cpp", "transformers"]' in extractor
+    doc = read("docs/configuration.md")
+    assert '"version": "4.4.0"' not in doc
+    assert '"version": "5.0.6"' in doc
+    assert '"backend": "scan"' not in doc
+    assert '| `version` | string | `"5.0.6"` |' in doc
+    assert "| `schema_version` | string | absent |" in doc
+    assert "| `extraction.enabled` | bool | `false` |" in doc
+    assert '| `extraction.model` | string | `"qwen3.5:9b"` |' in doc
+    assert '| `extraction.backend` | string | `"auto"` |' in doc
+    assert "mindllm" in doc
+    assert "2,708,803,840" in doc
+    assert "2.6GB" not in doc
+    cli = read("src/mind_mem/mm_cli.py")
+    assert "~2.5GB" not in cli
+    assert "~2.7 GB" in cli
+    reference = read("docs/cli-reference.md")
+    assert "~2.5GB" not in reference
+    assert "~2.7 GB" in reference
+    setup = read("docs/setup.md")
+    assert "workspace_path" not in setup
+    assert '"version": "5.0.6"' in setup
+    assert "missing-key default is `auto`" in setup
