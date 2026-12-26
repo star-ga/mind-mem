@@ -226,7 +226,7 @@ def sign_model_tool(
     from mind_mem.model_signing_doors import KeyFileError, generate_key, load_private_key, sign_report
 
     try:
-        seeds = generate_key(generate_key_prefix)[0] if generate_key_prefix else load_private_key(key_file)
+        seeds = generate_key(generate_key_prefix, path)[0] if generate_key_prefix else load_private_key(key_file, path)
     except KeyFileError as exc:
         if exc.kind == "missing_file":  # the caller's own spelling, never a resolved form
             return _model_json({"ok": False, "error_kind": exc.kind, "error": f"key_file not found: {key_file}"})
@@ -239,7 +239,7 @@ def sign_model_tool(
         return _model_json({"ok": False, "error": _echo(str(exc), path)})
 
     metrics.inc("mcp_sign_model")
-    _log.info("mcp_sign_model", path=path, files_signed=len(result.manifest_text.splitlines()), manifest_sha256=result.manifest_sha256)
+    _log.info("mcp_sign_model", path=path, files_signed=result.manifest_text.count("\n"), manifest_sha256=result.manifest_sha256)
     report = sign_report(result)
     for name in ("manifest_path", "signature_path", "pubkey_path"):
         report[name] = _echo(report[name], path) if report[name] else None

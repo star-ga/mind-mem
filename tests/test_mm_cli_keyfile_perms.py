@@ -91,7 +91,7 @@ def test_a_key_the_file_system_left_readable_is_removed_and_refused(tmp_path: Pa
     old_umask = os.umask(0)
     try:
         with pytest.raises(PermissionError, match="0644"):
-            generate_key(str(tmp_path / "k"))
+            generate_key(str(tmp_path / "k"), tmp_path / "ckpt")
     finally:
         os.umask(old_umask)
     assert not (tmp_path / "k.key.json").exists(), "a key we could not secure was left on disk"
@@ -111,7 +111,7 @@ def test_an_existing_key_file_is_never_replaced(tmp_path: Path) -> None:
 def test_an_existing_public_key_stops_a_new_pair(tmp_path: Path) -> None:
     (tmp_path / "k.pub.json").write_text("{}", encoding="utf-8")
     with pytest.raises(FileExistsError):
-        generate_key(str(tmp_path / "k"))
+        generate_key(str(tmp_path / "k"), tmp_path / "ckpt")
     assert not (tmp_path / "k.key.json").exists()
 
 
@@ -122,7 +122,7 @@ def test_a_key_others_can_read_is_refused(tmp_path: Path) -> None:
     write_private_key(path, _SEEDS)
     os.chmod(path, 0o640)
     with pytest.raises(KeyFileError) as caught:
-        load_private_key(str(path))
+        load_private_key(str(path), tmp_path / "ckpt")
     assert caught.value.kind == "bad_format" and "0640" in str(caught.value)
 
 

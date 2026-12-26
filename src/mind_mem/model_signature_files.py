@@ -26,12 +26,13 @@ from __future__ import annotations
 
 import base64
 import binascii
+import errno
 import hashlib
 import json
 import os
 import stat
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 MANIFEST_FILENAME = "MODEL_MANIFEST.txt"
 SIGNATURE_FILENAME = "MODEL_SIGNATURE.json"
@@ -80,18 +81,41 @@ def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return out
 
 
-def read_bounded(path: Path, limit: int = SIZE_LIMIT) -> bytes:
+def open_regular(path: str | Path, *, follow: bool = True) -> tuple[BinaryIO, os.stat_result]:
+    """*path* open for reading with the status of that same open file; an ``OSError`` for anything but a regular file.
+
+    ``O_NONBLOCK``: a pipe put there after an earlier check cannot hold the open.
+    """
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
+    if not follow:
+        flags |= getattr(os, "O_NOFOLLOW", 0)
+    fd = os.open(path, flags)
+    try:
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode):
+            raise OSError(errno.EINVAL, "not a regular file")
+        return os.fdopen(fd, "rb"), info
+    except BaseException:
+        os.close(fd)
+        raise
+
+
+def read_bounded(path: Path, limit: int = SIZE_LIMIT, *, follow: bool = True) -> bytes:
     """The bytes of *path*, refused when it is larger than *limit* (checked before and during the read)."""
     try:
-        size = path.stat().st_size
-        if size > limit:
-            raise FormatError(f"{path.name} is {size} bytes, over the limit of {limit}")
-        with path.open("rb") as handle:
-            data = handle.read(limit + 1)
+        handle, info = open_regular(path, follow=follow)
+        with handle:
+            return _bounded(handle, info.st_size, path.name, limit)
     except OSError as exc:
         raise FormatError(f"{path.name} cannot be read: {exc.strerror}") from None
+
+
+def _bounded(handle: BinaryIO, size: int, name: str, limit: int) -> bytes:
+    if size > limit:
+        raise FormatError(f"{name} is {size} bytes, over the limit of {limit}")
+    data = handle.read(limit + 1)
     if len(data) > limit:
-        raise FormatError(f"{path.name} grew over the limit of {limit} while it was read")
+        raise FormatError(f"{name} grew over the limit of {limit} while it was read")
     return data
 
 
@@ -212,17 +236,19 @@ def write_private_key(path: Path, seeds: dict[str, bytes]) -> None:
 
 def read_private_key(path: Path) -> dict[str, bytes]:
     """The seeds of a private key file; refused when others can read it (POSIX). No content in any error."""
+    if path.is_symlink():  # O_NOFOLLOW refuses it below too, where the system has that flag
+        raise FormatError(f"{path.name} is not a regular file")
     try:
-        info = path.lstat()
+        handle, info = open_regular(path, follow=False)
+        with handle:  # the mode that is checked is the mode of the file that is read
+            data = _bounded(handle, info.st_size, path.name, SIZE_LIMIT)
     except OSError as exc:
         raise FormatError(f"{path.name} cannot be read: {exc.strerror}") from None
-    if stat.S_ISLNK(info.st_mode) or not stat.S_ISREG(info.st_mode):
-        raise FormatError(f"{path.name} is not a regular file")
-    if info.st_size == RETIRED_KEY_BYTES:
-        parse_json(read_bounded(path), path.name)  # an Ed25519 key is named as retired, whatever its mode
+    if len(data) == RETIRED_KEY_BYTES:
+        parse_json(data, path.name)  # an Ed25519 key is named as retired, whatever its mode
     if os.name == "posix" and info.st_mode & 0o077:
         raise FormatError(f"{path.name} can be read by others (mode {stat.S_IMODE(info.st_mode):04o}); it must be 0600")
-    obj = parse_json(read_bounded(path), path.name)
+    obj = parse_json(data, path.name)
     _exact_keys(obj, {"schema", "seeds"}, path.name)
     if obj["schema"] != PRIVATE_SCHEMA:
         raise FormatError(f"{path.name} is not a v2 private key file")

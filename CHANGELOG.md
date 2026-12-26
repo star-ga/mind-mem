@@ -16,13 +16,17 @@ All notable changes to MIND-Mem are documented in this file.
   key `MODEL_PUBKEY.json`; both name the profile
   `pqc-hybrid-ml-dsa-87-slh-dsa-256s` and are read strictly (exact fields and lengths, a size
   limit before the read, no duplicate field), so anything else is `bad_format`
-  and never a pass. A checkpoint with no signature is `unsigned`. Both
-  signatures are always checked and the report names each result. A key taken
+  and never a pass. A checkpoint with no signature is `unsigned`. When the
+  files are well formed and match the manifest, both signatures are checked, and the
+  report names each result (`not_checked` when an earlier step failed). A key taken
   from the folder itself proves the folder is consistent, not who signed it, and
   the reply and the command line say so. The private key file
   (`<prefix>.key.json`) is created 0600 and never over an existing file; a file
   system that leaves it readable by others gets no key, and a key file that
-  others can read is refused. Every entry under a signed folder must be a
+  others can read is refused. A private key never goes into the checkpoint: a key
+  path inside the folder is refused before anything is written
+  (`key_in_checkpoint`), and a folder that holds a private key file under any name
+  is not signed (`private_key_in_checkpoint`). Every entry under a signed folder must be a
   regular file, a link to one, or a folder: a link to a folder, a dangling
   link, a link loop, a pipe or a socket is `unsupported_entry` with its path,
   at signing and at verifying, and so is a name with a control character (a
@@ -31,14 +35,33 @@ All notable changes to MIND-Mem are documented in this file.
   `bad_format`, not a `RecursionError`. At the folder's top level,
   `MODEL_MANIFEST.txt`, `MODEL_SIGNATURE.json` and `MODEL_PUBKEY.json` must each
   be a regular file when present: a folder or a link there is
-  `unsupported_entry`, with or without a key passed in, and the signer never
-  writes through a link. With a key passed in, a `MODEL_PUBKEY.json` in the
+  `unsupported_entry`, with or without a key passed in, and the signer
+  writes a new file and renames it, so it never writes through a link or a hard link. With a key passed in, a `MODEL_PUBKEY.json` in the
   folder that holds other keys is noted in the report. The model gate refuses
-  the same entries. Measured on one core with CPython 3.13: about 4 s for one
+  the same entries, and it needs no signature library.
+- **Action for `audit_pinned_models`:** `verify` needs `pubkey`, the signer's public
+  key file, kept outside the checkpoint. Before, the gate checked with the key in the
+  folder itself, so it passed for anyone who signed the folder again. An unknown field
+  of an entry is an error (exit 2), and the report names the key source, each signature
+  and the warning.
+- `mm verify-model --pubkey ""` is an error (exit 2). It used the folder's own key, so an
+  unset variable in a script turned the check of the signer off.
+- The `mcp` extra asks for `cryptography` 49 or later, which has ML-DSA-87.
+- Measured on one core with CPython 3.13: about 4 s for one
   SLH-DSA-SHAKE-256s signature and about 5 ms to verify a small checkpoint;
   the SLH-DSA code is plain Python, so sign on a machine that you control.
   The training corpus and the evaluation prompts for the two model tools now
   name the two signatures.
+
+### Added
+
+- `mind_mem.slh_dsa`: SLH-DSA-SHAKE-256s from FIPS 205 (key generation,
+  signing in the pure mode with a context string, verification), written in
+  plain Python with `hashlib` only, for the signature pair of the
+  model manifest. It is not constant-time, and it is slow: one signature takes
+  about 3.5 s and one verification about 5 ms on one core of a 4-core machine.
+  It is checked against the published NIST ACVP vectors for that parameter set
+  (`tests/test_slh_dsa_vectors.py`, `tests/test_slh_dsa_properties.py`).
 
 ## [5.0.6] - 2026-12-25
 
@@ -832,13 +855,6 @@ sealed file that does not open.
 
 ### Added
 
-- `mind_mem.slh_dsa`: SLH-DSA-SHAKE-256s from FIPS 205 (key generation,
-  signing in the pure mode with a context string, verification), written in
-  plain Python with `hashlib` only, for the coming two-key signature of the
-  model manifest. It is not constant-time, and it is slow: one signature takes
-  about 3.5 s and one verification about 5 ms on one core of a 4-core machine.
-  It is checked against the published NIST ACVP vectors for that parameter set
-  (`tests/test_slh_dsa_vectors.py`, `tests/test_slh_dsa_properties.py`).
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo

@@ -26,11 +26,17 @@ import logging
 import os
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA87PrivateKey, MLDSA87PublicKey
+try:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA87PrivateKey, MLDSA87PublicKey
+except ImportError as exc:
+    raise ImportError("model signing needs cryptography 49 or later: pip install 'mind-mem[mcp]'") from exc
 
 from mind_mem import slh_dsa
+from mind_mem.file_share import replace_file
+from mind_mem.model_manifest import ManifestEntryError, compute_manifest_text, odd_root_file, refuse_private_keys
 from mind_mem.model_signature_files import (
     ALGORITHMS,
     CONTEXT,
@@ -101,95 +107,6 @@ class VerifyResult:
     warning: str | None = None
 
 
-# --- Manifest -----------------------------------------------------------------
-
-# The files this module writes; a manifest that hashed them would be a fixed point.
-# The retired Ed25519 files are NOT here: when a folder is signed again they are ordinary files.
-_SKIP_NAMES = frozenset({MANIFEST_FILENAME, SIGNATURE_FILENAME, PUBKEY_FILENAME})
-
-
-class ManifestEntryError(ValueError):
-    """An entry the manifest cannot hold: ``kind`` is ``unsupported_entry`` or ``unreadable_entry``."""
-
-    def __init__(self, kind: str, rel: str, why: str) -> None:
-        super().__init__(f"{kind}: {rel!r} {why}")
-        self.kind = kind
-
-
-def _checked_name(rel: str) -> str:
-    try:
-        rel.encode("utf-8")  # a name that was not UTF-8 holds lone surrogates here
-    except UnicodeEncodeError:
-        raise ManifestEntryError("unsupported_entry", rel, "is not a UTF-8 name") from None
-    if any(ord(c) < 0x20 or ord(c) == 0x7F for c in rel):
-        raise ManifestEntryError("unsupported_entry", rel, "has a control character in its name")
-    return rel
-
-
-def _hash_file(path: str, rel: str) -> str:
-    digest = hashlib.sha256()
-    try:
-        with open(path, "rb") as handle:
-            while chunk := handle.read(1 << 20):
-                digest.update(chunk)
-    except OSError as exc:
-        raise ManifestEntryError("unreadable_entry", rel, f"cannot be read: {exc.strerror}") from None
-    return digest.hexdigest()
-
-
-def _walk(root: str, by_path: dict[str, str]) -> None:
-    pending = [(root, "")]  # a list, not recursion: a deep tree is no RecursionError
-    while pending:
-        folder, prefix = pending.pop()
-        try:
-            with os.scandir(folder) as it:
-                entries = list(it)
-        except OSError as exc:
-            raise ManifestEntryError("unreadable_entry", prefix.rstrip("/") or ".", f"cannot be listed: {exc.strerror}") from None
-        for entry in entries:
-            # Skip the three files only at the ROOT (a basename match anywhere would let an
-            # unsigned file pass as e.g. subdir/MODEL_MANIFEST.txt), and only when each is a regular file.
-            if not prefix and entry.name in _SKIP_NAMES:
-                if entry.is_symlink() or not entry.is_file(follow_symlinks=False):
-                    raise ManifestEntryError("unsupported_entry", entry.name, "must be a regular file, not a folder or a link")
-                continue
-            rel = _checked_name(prefix + entry.name)
-            if entry.is_symlink():
-                # A link to a regular file stays (model caches use them); its content is hashed.
-                if not os.path.isfile(entry.path):
-                    raise ManifestEntryError("unsupported_entry", rel, "is a link to something other than a regular file")
-                by_path[rel] = _hash_file(entry.path, rel)
-            elif entry.is_dir(follow_symlinks=False):
-                pending.append((entry.path, rel + "/"))
-            elif entry.is_file(follow_symlinks=False):
-                by_path[rel] = _hash_file(entry.path, rel)
-            else:
-                raise ManifestEntryError("unsupported_entry", rel, "is not a regular file or a folder")
-
-
-def _odd_root_file(root: Path) -> ManifestEntryError | None:
-    """The first of the three files that is there but is not a regular file (a folder, a link, a pipe)."""
-    for name in sorted(_SKIP_NAMES):
-        path = root / name
-        if os.path.lexists(path) and (path.is_symlink() or not path.is_file()):
-            return ManifestEntryError("unsupported_entry", name, "must be a regular file, not a folder or a link")
-    return None
-
-
-def compute_manifest_text(root: Path) -> tuple[str, dict[str, str]]:
-    """A deterministic, ``sha256sum -c`` compatible manifest of every file under *root*, sorted by path.
-
-    Every entry is a regular file, a link to one, or a folder, and every name
-    is UTF-8 with no control character; anything else raises
-    :class:`ManifestEntryError`.
-    """
-    if not root.is_dir():
-        raise NotADirectoryError(f"checkpoint root not a directory: {root}")
-    by_path: dict[str, str] = {}
-    _walk(str(root), by_path)
-    return "".join(f"{digest}  {path}\n" for path, digest in sorted(by_path.items())), by_path
-
-
 # --- Keys, sign, verify -----------------------------------------------------------
 
 
@@ -238,19 +155,26 @@ def verify_manifest(manifest_text: str, signatures: dict[str, bytes], public_key
 
 
 def _write(path: Path, text: str) -> None:
-    """Bytes, so no platform rewrites the line endings; never through a link at one of the three names."""
+    """A new file renamed over *path*: never through a link or a hard link, and never half a file."""
+    temp = path.with_name(f".{path.name}.{os.urandom(8).hex()}.tmp")
     try:
-        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0), 0o644)
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(text.encode("utf-8"))  # bytes, so no platform rewrites the line endings
+            replace_file(temp, path)
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
     except OSError as exc:
         raise ManifestEntryError("unsupported_entry", path.name, f"cannot be written: {exc.strerror}") from None
-    with os.fdopen(fd, "wb") as handle:
-        handle.write(text.encode("utf-8"))
 
 
 def sign_model(checkpoint_path: Path | str, seeds: dict[str, bytes], *, write_sidecars: bool = True) -> SignResult:
     """Sign every file under *checkpoint_path*; write the three files unless ``write_sidecars`` is False."""
     root = Path(checkpoint_path).expanduser().resolve()
-    manifest_text, _ = compute_manifest_text(root)
+    manifest_text, by_path = compute_manifest_text(root)
+    refuse_private_keys(root, by_path)
     manifest_sha = hashlib.sha256(manifest_text.encode("utf-8")).hexdigest()
     signatures = sign_manifest(manifest_text, seeds)
     keys = public_keys_from_seeds(seeds)
@@ -282,37 +206,46 @@ def verify_model(checkpoint_path: Path | str, *, public_key: bytes | None = None
     result says so in ``warning``.
     """
     root = Path(checkpoint_path).expanduser().resolve()
-    if not root.is_dir():
+    if not os.path.isdir(root):
         raise NotADirectoryError(f"checkpoint root not a directory: {root}")
     source, warning = ("pinned", None) if public_key is not None else ("checkpoint", SELF_DESCRIBING)
-    context = {"key_source": source, "warning": warning}
+    context: dict[str, Any] = {"key_source": source, "warning": warning}
+    try:
+        os.stat(os.path.join(root, "."))  # a folder that may not be searched: is_file() raises or says False, by version
+        return _verify(root, public_key, context)
+    except OSError as exc:
+        return _fail("unreadable_entry", f"the checkpoint folder cannot be read: {exc.strerror}", **context)
+
+
+def _verify(root: Path, public_key: bytes | None, context: dict[str, Any]) -> VerifyResult:
+    source = context["key_source"]
     signature_path, manifest_path = root / SIGNATURE_FILENAME, root / MANIFEST_FILENAME
-    odd = _odd_root_file(root)
+    odd = odd_root_file(root)
     if odd is not None:
         return _fail(odd.kind, str(odd), **context)
     if not signature_path.is_file():
         if (root / RETIRED_SIGNATURE_FILENAME).is_file() or (root / RETIRED_PUBKEY_FILENAME).is_file():
-            return _fail("retired_algorithm", f"{root.name} has only the Ed25519 files. {RESIGN}.", **context)
-        return _fail("unsigned", f"{SIGNATURE_FILENAME} not found in {root}: the checkpoint is not signed", **context)
+            return _fail("retired_algorithm", f"the folder has only the Ed25519 files. {RESIGN}.", **context)
+        return _fail("unsigned", f"{SIGNATURE_FILENAME} not found: the checkpoint is not signed", **context)
     if not manifest_path.is_file():
-        return _fail("missing_file", f"{MANIFEST_FILENAME} not found in {root}", **context)
+        return _fail("missing_file", f"{MANIFEST_FILENAME} not found", **context)
     try:
         if public_key is None:
             pubkey_path = root / PUBKEY_FILENAME
             if not pubkey_path.is_file():
                 return _fail("missing_file", f"{PUBKEY_FILENAME} not found and no public key passed", **context)
-            public_key = read_bounded(pubkey_path)
+            public_key = read_bounded(pubkey_path, follow=False)
             _log.warning("model_verify_self_describing_key: %s: %s", root, SELF_DESCRIBING)
         keys = parse_public_key(public_key)
         if source == "pinned" and (root / PUBKEY_FILENAME).is_file():
             try:
-                same = parse_public_key(read_bounded(root / PUBKEY_FILENAME)) == keys
+                same = parse_public_key(read_bounded(root / PUBKEY_FILENAME, follow=False)) == keys
             except FormatError:
                 same = False
             if not same:
-                warning = context["warning"] = f"the folder's {PUBKEY_FILENAME} holds other keys than the pinned key, which decides"
-        manifest_sha_signed, kid, signatures = parse_signature(read_bounded(signature_path))
-        stored = read_bounded(manifest_path, limit=MANIFEST_LIMIT).decode("utf-8")
+                context["warning"] = f"the folder's {PUBKEY_FILENAME} holds other keys than the pinned key, which decides"
+        manifest_sha_signed, kid, signatures = parse_signature(read_bounded(signature_path, follow=False))
+        stored = read_bounded(manifest_path, limit=MANIFEST_LIMIT, follow=False).decode("utf-8")
     except RetiredKeyError as exc:
         return _fail("retired_algorithm", str(exc), **context)
     except (FormatError, UnicodeDecodeError) as exc:
@@ -333,4 +266,4 @@ def verify_model(checkpoint_path: Path | str, *, public_key: bytes | None = None
         failed = [alg for alg, ok in checked.items() if not ok] or ["key_id"]
         detail = f"failed: {', '.join(failed)}" + ("" if kid == key_id(keys) else "; the key id names other keys")
         return _fail("bad_signature", detail, manifest_sha256=stored_sha, signatures=named, **context)
-    return VerifyResult(passed=True, manifest_sha256=stored_sha, signatures=named, key_source=source, warning=warning)
+    return VerifyResult(passed=True, manifest_sha256=stored_sha, signatures=named, **context)

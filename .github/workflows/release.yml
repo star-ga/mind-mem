@@ -237,6 +237,11 @@ jobs:
           PYTHONDONTWRITEBYTECODE: "1"
         run: python3 -m pytest tests/integration/ -v -m "not stress"
 
+      - name: "Gate (e) — every signature vector (the slow cells that the run above leaves out)"
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -m pytest tests/test_slh_dsa_vectors.py tests/test_model_signing.py -v -m stress --timeout=600
+
       # (f) Every counted claim, INCLUDING the model card published on the
       #     HuggingFace hub -- the one surface no CI checkout contains, and
       #     therefore the one nothing could gate. Measured 2026-09-02: the live

@@ -159,10 +159,10 @@ def _now_iso() -> str:
 def _compute_manifest_sha256(root: Path) -> str:
     """SHA-256 of the deterministic manifest_text — uniquely identifies a
     checkpoint's file set so any drift shows up as a different digest.
-    Uses :func:`mind_mem.model_signing.compute_manifest_text` so the
+    Uses :func:`mind_mem.model_manifest.compute_manifest_text` so the
     digest is consistent with the signing path.
     """
-    from mind_mem.model_signing import compute_manifest_text
+    from mind_mem.model_manifest import compute_manifest_text
 
     text, _ = compute_manifest_text(root)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()

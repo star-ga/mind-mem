@@ -462,6 +462,19 @@ kinds are `missing_file`, `bad_format`, `unsigned`, `retired_algorithm`, `unsupp
 own `MODEL_PUBKEY.json`, which proves the folder is consistent, not who signed it; pass the signer's
 public key file to check that. With `--pubkey`, a folder key that holds other keys is noted.
 
+Keep the private key outside the checkpoint: `--generate-key` and `--key-file` refuse a path inside the
+folder (`key_in_checkpoint`), and a folder that holds a private key file is not signed
+(`private_key_in_checkpoint`). `mm audit-pinned` verifies an entry of `audit_pinned_models` against its
+`pubkey`, which must also lie outside the checkpoint:
+
+```json
+{"audit_pinned_models": [{"path": "models/ckpt", "verify": true, "pubkey": "keys/release.pub.json"}]}
+```
+
+The manifest names files and their content. It does not record an empty folder, or whether a file is a
+link to a file with the same content. A file that changes after the check is not seen: verify the copy
+that you load.
+
 Every entry under the folder must be a regular file, a link to one, or a folder. A link to a folder,
 a dangling link, a pipe, a socket, a name with a control character or a name that is not UTF-8 is
 `unsupported_entry`, and so is anything but a regular file at the three names above.

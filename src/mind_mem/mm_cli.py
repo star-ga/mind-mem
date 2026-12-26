@@ -2420,10 +2420,10 @@ def _cmd_sign_model(args: argparse.Namespace) -> int:
 
     try:
         if args.generate_key:
-            seeds, key_path, pub_path, perms = generate_key(args.generate_key)
+            seeds, key_path, pub_path, perms = generate_key(args.generate_key, args.path)
             print(f"generated key pair: {key_path} ({perms}), {pub_path} (public)", file=sys.stderr)
         elif args.key_file:
-            seeds = load_private_key(args.key_file)
+            seeds = load_private_key(args.key_file, args.path)
         else:
             print("error: pass --key-file <prefix>.key.json or --generate-key <prefix>; refusing an unrecorded key.", file=sys.stderr)
             return 2
@@ -3878,7 +3878,7 @@ def _cmd_verify_model(args: argparse.Namespace) -> int:
     from mind_mem.model_signing_doors import KeyFileError, load_public_key, verify_lines, verify_report
 
     try:
-        pk = load_public_key(args.pubkey) if args.pubkey else None
+        pk = load_public_key(args.pubkey) if args.pubkey is not None else None
         result = verify_model(args.path, public_key=pk)
     except (KeyFileError, NotADirectoryError) as exc:
         print(f"error: {exc}", file=sys.stderr)
@@ -5316,7 +5316,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_verify.add_argument("path", help="Path to a signed model directory.")
     p_verify.add_argument(
         "--pubkey",
-        default="",
+        default=None,
         help=(
             "Path to the signer's public key file (PREFIX.pub.json or a MODEL_PUBKEY.json). If omitted, the checkpoint's "
             "own MODEL_PUBKEY.json is used, which proves the folder is consistent, not who signed it."

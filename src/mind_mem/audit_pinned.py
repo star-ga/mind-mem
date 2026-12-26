@@ -16,6 +16,7 @@ Pin schema (extension to ``mind-mem.json``)::
         {
           "path": "/another/path",
           "verify": true,
+          "pubkey": "/keys/release.pub.json",
           "allow_publishers": ["my-internal-org"]
         }
       ]
@@ -23,7 +24,11 @@ Pin schema (extension to ``mind-mem.json``)::
 
 Both shapes are accepted: a bare string is treated as a path with
 default options (no verify, no extra publishers); an object form
-declares per-entry overrides. The list may be empty — a config file
+declares per-entry overrides. ``verify`` needs ``pubkey``, the public key
+file of the signer, kept outside the checkpoint: a check against the key in
+the folder itself passes for anyone who signs the folder again. A field that
+is not in the schema is an error, so a misspelled one is never a silent pass.
+The list may be empty — a config file
 with ``"audit_pinned_models": []`` is a no-op pass and a config file
 without the key at all is the same.
 
@@ -32,7 +37,7 @@ Exit-code contract (used by ``mm audit-pinned``):
 * ``0`` — every pinned model passed audit (and verify, when requested);
   also returned when the config file is missing or the list is empty.
 * ``1`` — at least one model produced a HIGH finding or failed verify.
-* ``2`` — config could not be parsed, or a pinned path is missing while
+* ``2`` — config could not be parsed (also: ``verify`` with no ``pubkey``), or a pinned path is missing while
   ``--fail-on-missing`` was set.
 """
 
@@ -58,13 +63,15 @@ class PinnedModel:
     ``path`` is the (possibly-relative) path to the checkpoint. The
     ``verify`` flag opts the entry into verification of both signatures
     (ML-DSA-87 and SLH-DSA-SHAKE-256s) on top of audit; a retired Ed25519
-    signature fails it. ``allow_publishers`` extends the canonical provenance
+    signature fails it. ``pubkey`` is the signer's public key file that
+    decides, relative to the workspace like ``path``. ``allow_publishers`` extends the canonical provenance
     allowlist with operator-specific HF org slugs.
     """
 
     path: str
     verify: bool = False
     allow_publishers: tuple[str, ...] = ()
+    pubkey: str | None = None
 
 
 @dataclass
@@ -79,6 +86,9 @@ class PinnedAuditFinding:
     verify_passed: bool = False
     verify_error_kind: str | None = None
     verify_error_detail: str | None = None
+    verify_key_source: str | None = None
+    verify_signatures: dict[str, str] = field(default_factory=dict)
+    verify_warning: str | None = None
     error: str | None = None  # populated when path missing / unreadable
 
 
@@ -122,6 +132,9 @@ class PinnedAuditReport:
                     "verify_passed": f.verify_passed,
                     "verify_error_kind": f.verify_error_kind,
                     "verify_error_detail": f.verify_error_detail,
+                    "verify_key_source": f.verify_key_source,
+                    "verify_signatures": f.verify_signatures,
+                    "verify_warning": f.verify_warning,
                     "error": f.error,
                 }
                 for f in self.findings
@@ -172,9 +185,12 @@ def load_pinned_models(config_path: str | os.PathLike[str]) -> list[PinnedModel]
     return out
 
 
+_ENTRY_FIELDS = frozenset({"path", "verify", "pubkey", "allow_publishers"})
+
+
 def _normalise_entry(item: Any, idx: int, *, source: str) -> PinnedModel:
     """Accept either a bare path string or an object with optional
-    ``verify`` / ``allow_publishers`` fields."""
+    ``verify`` / ``pubkey`` / ``allow_publishers`` fields, and no other field."""
     if isinstance(item, str):
         return PinnedModel(path=item)
     if not isinstance(item, dict):
@@ -182,7 +198,20 @@ def _normalise_entry(item: Any, idx: int, *, source: str) -> PinnedModel:
     path = item.get("path")
     if not isinstance(path, str) or not path:
         raise PinnedConfigError(f"{source}: audit_pinned_models[{idx}] missing required 'path' field")
-    verify = bool(item.get("verify", False))
+    where = f"{source}: audit_pinned_models[{idx}]"
+    unknown = sorted(set(item) - _ENTRY_FIELDS)
+    if unknown:
+        raise PinnedConfigError(f"{where} has unknown fields {unknown}; known: {sorted(_ENTRY_FIELDS)}")
+    pubkey, verify = item.get("pubkey"), item.get("verify", "pubkey" in item)
+    if not isinstance(verify, bool):
+        raise PinnedConfigError(f"{where}.verify must be true or false")
+    if "pubkey" in item and (not isinstance(pubkey, str) or not pubkey):
+        raise PinnedConfigError(f"{where}.pubkey must be the path of a public key file")
+    if verify != (pubkey is not None):
+        raise PinnedConfigError(
+            f"{where}: 'verify' and 'pubkey' belong together. Name the signer's public key file (PREFIX.pub.json), kept outside "
+            "the checkpoint: the key in the folder itself does not show who signed it"
+        )
     allow = item.get("allow_publishers", [])
     if not isinstance(allow, list) or not all(isinstance(s, str) for s in allow):
         raise PinnedConfigError(f"{source}: audit_pinned_models[{idx}].allow_publishers must be a list of strings")
@@ -190,6 +219,7 @@ def _normalise_entry(item: Any, idx: int, *, source: str) -> PinnedModel:
         path=path,
         verify=verify,
         allow_publishers=tuple(allow),
+        pubkey=pubkey,
     )
 
 
@@ -210,7 +240,6 @@ def audit_pinned(
     Empty list (or missing config) → empty report, ``passed=True``.
     """
     from mind_mem.model_audit import audit_model
-    from mind_mem.model_signing import verify_model
 
     # Expand once, here, and hand the *expanded* path to every reader.
     # ``load_pinned_models`` expands internally; when the caller's raw
@@ -248,22 +277,36 @@ def audit_pinned(
         finding.audit_passed = audit_report.passed
         finding.audit_summary = _summarise_audit(audit_report)
 
-        if entry.verify:
-            finding.verify_attempted = True
-            try:
-                verify_result = verify_model(target)
-            except (FileNotFoundError, NotADirectoryError) as exc:
-                finding.verify_error_kind = "missing_file"
-                finding.verify_error_detail = str(exc)
-            else:
-                finding.verify_passed = verify_result.passed
-                if not verify_result.passed:
-                    finding.verify_error_kind = verify_result.error_kind
-                    finding.verify_error_detail = verify_result.error_detail
+        if entry.pubkey is not None:
+            _verify_pinned(finding, target, workspace_path / Path(entry.pubkey).expanduser())
 
         report.findings.append(finding)
 
     return report
+
+
+def _verify_pinned(finding: PinnedAuditFinding, target: Path, pubkey: Path) -> None:
+    """Verify *target* against the pinned key file and note every field of the result in *finding*."""
+    from mind_mem.model_signing import verify_model
+    from mind_mem.model_signing_doors import KeyFileError, load_public_key
+
+    finding.verify_attempted = True
+    if Path(os.path.realpath(pubkey)).is_relative_to(os.path.realpath(target)):
+        finding.verify_error_kind = "key_in_checkpoint"
+        finding.verify_error_detail = f"{pubkey.name} is inside the checkpoint, so whoever signs the folder again also replaces the key"
+        return
+    try:
+        result = verify_model(target, public_key=load_public_key(str(pubkey)))
+    except KeyFileError as exc:
+        finding.verify_error_kind, finding.verify_error_detail = exc.kind, str(exc)
+        return
+    except (FileNotFoundError, NotADirectoryError) as exc:
+        finding.verify_error_kind, finding.verify_error_detail = "missing_file", str(exc)
+        return
+    finding.verify_passed = result.passed
+    finding.verify_error_kind, finding.verify_error_detail = result.error_kind, result.error_detail
+    finding.verify_key_source, finding.verify_signatures = result.key_source, dict(result.signatures)
+    finding.verify_warning = result.warning
 
 
 def _summarise_audit(report: Any) -> dict[str, Any]:
@@ -324,7 +367,12 @@ def format_pinned_report_text(report: PinnedAuditReport) -> str:
                 lines.append(f"      failed check: {c}")
         if f.verify_attempted:
             v_marker = "PASS" if f.verify_passed else "FAIL"
-            lines.append(f"      verify {v_marker}" + (f"  [{f.verify_error_kind}] {f.verify_error_detail}" if not f.verify_passed else ""))
+            lines.append(
+                f"      verify {v_marker}"
+                + (f"  [{f.verify_error_kind}] {f.verify_error_detail}" if not f.verify_passed else "  (pinned key)")
+            )
+            if f.verify_warning:
+                lines.append(f"      note: {f.verify_warning}")
 
     overall = "PASS" if report.passed else "FAIL"
     lines.append(f"overall: {overall}")

@@ -29,7 +29,7 @@ from mind_mem.model_signing import SignResult, VerifyResult, generate_seeds, pub
 
 
 class KeyFileError(ValueError):
-    """A key file that a door refuses; ``kind`` is ``retired_algorithm``, ``bad_format`` or ``missing_file``."""
+    """A key file that a door refuses; ``kind`` is ``retired_algorithm``, ``bad_format``, ``missing_file`` or ``key_in_checkpoint``."""
 
     def __init__(self, kind: str, message: str) -> None:
         super().__init__(message)
@@ -40,9 +40,17 @@ def _expand(path: str) -> Path:
     return Path(os.path.expanduser(path))
 
 
-def load_private_key(path: str) -> dict[str, bytes]:
-    """The seeds of a v2 private key file. A 32-byte Ed25519 key is refused with the words to sign again."""
+def _outside(path: Path, checkpoint: str | Path) -> None:
+    """Refuse a key path inside the checkpoint folder: who gets the folder would get the private key."""
+    root = os.path.realpath(_expand(str(checkpoint)))
+    if any(Path(p).is_relative_to(root) for p in (os.path.realpath(path), os.path.join(os.path.realpath(path.parent), path.name))):
+        raise KeyFileError("key_in_checkpoint", f"{path.name} is inside the checkpoint folder; keep the private key outside of it")
+
+
+def load_private_key(path: str, checkpoint: str | Path) -> dict[str, bytes]:
+    """The seeds of a v2 private key file outside *checkpoint*; a 32-byte Ed25519 key is refused with the words to sign again."""
     p = _expand(path)
+    _outside(p, checkpoint)
     if not p.is_file():
         raise KeyFileError("missing_file", f"private key file not found: {p}")
     try:
@@ -68,13 +76,15 @@ def load_public_key(path: str) -> bytes:
     return data
 
 
-def generate_key(prefix: str) -> tuple[dict[str, bytes], Path, Path, str]:
+def generate_key(prefix: str, checkpoint: str | Path) -> tuple[dict[str, bytes], Path, Path, str]:
     """New seeds, written to ``<prefix>.key.json`` (0600, never over an existing file) and ``<prefix>.pub.json``.
 
+    A prefix inside *checkpoint* is refused before anything is written.
     Returns the seeds, both paths and the mode the private key file got. A
     file system that will not keep it owner-only gets no key: it is removed.
     """
     key_path, pub_path = _expand(prefix + ".key.json"), _expand(prefix + ".pub.json")
+    _outside(key_path, checkpoint)
     if pub_path.exists():
         raise FileExistsError(f"{pub_path} exists; a key pair is never written over another one")
     seeds = generate_seeds()
@@ -84,9 +94,14 @@ def generate_key(prefix: str) -> tuple[dict[str, bytes], Path, Path, str]:
         with contextlib.suppress(OSError):
             key_path.unlink()
         raise PermissionError(f"{key_path} landed with mode {mode:04o}; this file system will not keep it owner-only")
-    document = json.dumps(public_key_document(public_keys_from_seeds(seeds)), sort_keys=True) + "\n"
-    with pub_path.open("x", encoding="utf-8", newline="\n") as handle:
-        handle.write(document)
+    try:
+        document = json.dumps(public_key_document(public_keys_from_seeds(seeds)), sort_keys=True) + "\n"
+        with pub_path.open("x", encoding="utf-8", newline="\n") as handle:
+            handle.write(document)
+    except BaseException:  # a private key with no public file: the next try would be refused by it
+        with contextlib.suppress(OSError):
+            key_path.unlink()
+        raise
     return seeds, key_path, pub_path, "private, 0600" if mode == 0o600 else f"mode {mode:04o}"
 
 
@@ -95,7 +110,7 @@ def sign_report(result: SignResult) -> dict[str, Any]:
         "manifest_sha256": result.manifest_sha256,
         "key_id": result.key_id,
         "algorithms": list(ALGORITHMS),
-        "files_signed": len(result.manifest_text.splitlines()),
+        "files_signed": result.manifest_text.count("\n"),
         "manifest_path": str(result.manifest_path) if result.manifest_path else None,
         "signature_path": str(result.signature_path) if result.signature_path else None,
         "pubkey_path": str(result.pubkey_path) if result.pubkey_path else None,
