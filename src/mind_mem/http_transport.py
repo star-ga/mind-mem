@@ -98,6 +98,7 @@ from .block_cas import record_digest
 from .credentials import matches, read_admin_variable, read_credentials
 from .door_guard import is_own_origin, is_own_request
 from .door_limits import PEER_TIMEOUT_SECS, BoundedThreadingMixIn, TimedRequests
+from .http_read_scope import bounded_listing, described, reader_for, reading_as
 from .preimage import checked_join
 from .protection import AUTH_HEADER
 from .request_text import load_json, query_problem
@@ -638,6 +639,8 @@ def _admitted_blocks(workspace: str, *, active_only: bool, surface: str) -> tupl
     """
     from .storage import get_block_store
 
+    if (own := bounded_listing(workspace, active_only=active_only)) is not None:
+        return own, 0  # not counted: a number over the namespaces of others would say what they hold
     store = get_block_store(workspace)
     blocks = store.get_all(active_only=active_only)
     admission = admit_read(blocks, workspace=workspace, surface=surface)
@@ -858,10 +861,12 @@ def _handle_query(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, 
             query=query,
             limit=limit,
             active_only=active_only,
-            agent_id=agent_id,
+            agent_id=reader_for(agent_id),
         )
     except InvalidAgentIdError:
         return (400, {"error": "invalid agent_id"})
+    except PermissionError as exc:
+        return (403, {"error": str(exc)})
     except Exception as exc:
         if is_refusal(exc):  # the code and the cause, never the path or the error text
             return 500, refusal_body(exc)
@@ -895,7 +900,7 @@ def _handle_query(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, 
         payload["persona"] = persona
     if intended_use is not None:
         _attach_abstention(payload, workspace, results, intended_use)
-    return (200, payload)
+    return (200, described(payload))
 
 
 def _attach_abstention(payload: dict[str, Any], workspace: str, results: Any, intended_use: str) -> None:
@@ -972,7 +977,7 @@ def _handle_list_memories(workspace: str, params: dict[str, str]) -> tuple[int, 
     summaries = [_summarise(b) for b in blocks[:limit]]
     return (
         200,
-        {"count": len(summaries), "total": len(blocks), "withheld": withheld, "memories": summaries},
+        described({"count": len(summaries), "total": len(blocks), "withheld": withheld, "memories": summaries}),
     )
 
 
@@ -1008,17 +1013,19 @@ def _handle_walkthrough(workspace: str, body: dict[str, Any]) -> tuple[int, dict
             topic=topic,
             limit=limit,
             active_only=active_only,
-            agent_id=agent_id,
+            agent_id=reader_for(agent_id),
         )
     except InvalidAgentIdError:
         return (400, {"error": "invalid agent_id"})
+    except PermissionError as exc:
+        return (403, {"error": str(exc)})
     except Exception as exc:
         if is_refusal(exc):  # the code and the cause, never the path or the error text
             return 500, refusal_body(exc)
         _log.error("walkthrough_failed", extra={"error": str(exc)})
         return (500, {"error": "internal walkthrough error"})
 
-    return (200, {"topic": topic, "steps": steps, "count": len(steps)})
+    return (200, described({"topic": topic, "steps": steps, "count": len(steps)}))
 
 
 def _handle_consolidate(workspace: str, body: dict[str, Any], *, actor: str) -> tuple[int, dict[str, Any]]:
@@ -2117,6 +2124,12 @@ def build_handler(
                 return HTTP_UNAUTHENTICATED_ACTOR
             return self._request_principal or _token_actor(sent)
 
+        def _read_principal(self) -> str:
+            """The principal whose namespaces this request reads; empty for the loopback door that asks for no token."""
+            if loopback_anonymous_opt_in and not self._auth_snapshot().auth_configured:
+                return ""
+            return self._request_principal or USER_PRINCIPAL  # a token the server was only started with is a user token
+
         def _reject_auth(self) -> None:
             _write_status(self, 401, "missing or invalid token")
 
@@ -2249,7 +2262,7 @@ def build_handler(
             # The context's log bindings were snapshotted at bind time,
             # before auth had run, so the resolved identity is pushed here
             # rather than backfilled into a frame that already exists.
-            with _audit_ctx.log_scope(agent=actor):
+            with _audit_ctx.log_scope(agent=actor), reading_as(self._read_principal()):
                 _IF_MATCH.set(self.headers.get("If-Match"))
                 if route.takes == "workspace":
                     status, body = route.handler(workspace, **attribution)
