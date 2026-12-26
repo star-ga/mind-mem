@@ -98,7 +98,7 @@ from .block_cas import record_digest
 from .credentials import matches, read_admin_variable, read_credentials
 from .door_guard import is_own_origin, is_own_request
 from .door_limits import PEER_TIMEOUT_SECS, BoundedThreadingMixIn, TimedRequests
-from .http_read_scope import bounded_listing, described, reader_for, reading_as
+from .http_read_scope import bounded_listing, described, reader_for, reading_as, start_notice
 from .preimage import checked_join
 from .protection import AUTH_HEADER
 from .request_text import load_json, query_problem
@@ -2455,4 +2455,6 @@ def serve_http(
         "http_transport_started",
         extra={"host": host, "port": port, "auth": "token" if configured_auth else "none"},
     )
+    if configured_auth and (notice := start_notice(workspace)):
+        _log.warning("http_transport_serves_whole_workspace", extra={"notice": notice})
     return thread, _stop

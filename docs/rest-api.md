@@ -115,10 +115,11 @@ this table and that tuple disagree.
 | `DELETE` | `/memories/{tail}` | no | yes |
 <!-- END GENERATED: http-transport-routes -->
 
-A token reads here what it reads on REST without an ACL file: the blocks of
-`shared`. `/query`, `/walkthrough` and `/memories` say so in `read_scope`,
-and an `agent_id` of another agent gets a 403. Start the server with
-`MIND_MEM_HTTP_WHOLE_CORPUS=1` to serve the whole workspace to each token. Under
+Each token reads the whole workspace here, and the server says so at its start.
+Start it with `MIND_MEM_HTTP_WHOLE_CORPUS=0`, and a token reads what it reads on
+REST without an ACL file: the blocks of `shared`. `/query`, `/walkthrough` and
+`/memories` then say so in `read_scope`, and an `agent_id` of another agent gets
+a 403. From 5.2.0 on `0` is the default. Under
 a namespace ACL these routes answer 403; use REST or MCP HTTP there.
 
 A query has at most 8192 characters. A body that is no plain JSON (a lone

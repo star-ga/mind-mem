@@ -37,10 +37,12 @@ All notable changes to MIND-Mem are documented in this file.
   302, 303, 307 or 308 answer. Before, the redirect was followed to an address
   that no rule had checked, with the request headers. Set the final URL in
   `mind-mem.json` or in the environment variable.
-- **Action for clients of `mm http-serve` with a token:** a token now reads there what it reads on REST and
-  MCP HTTP without an ACL file: the blocks of `shared`, not the corpus at the root of the workspace. `/query`, `/walkthrough` and `/memories` name the bound in `read_scope`, and an
-  `agent_id` of another agent gets a 403. To serve the whole workspace to each token as before, start the
-  server with `MIND_MEM_HTTP_WHOLE_CORPUS=1`. The loopback server without a token is unchanged.
+- **Action for operators of `mm http-serve` with a token:** start it with `MIND_MEM_HTTP_WHOLE_CORPUS=0`, and a
+  token reads there what it reads on REST and MCP HTTP without an ACL file: the blocks of `shared`, not the
+  corpus at the root of the workspace. `/query`, `/walkthrough` and `/memories` then name the bound in
+  `read_scope`, and an `agent_id` of another agent gets a 403. Without the setting each token reads the whole
+  workspace as before, and the server says so at its start. **From 5.2.0 on `0` is the default:** set `1` to
+  keep the whole workspace (`tests/test_http_token_read_scope.py`).
 - **Action for REST or MCP HTTP behind a reverse proxy on the same machine:** set `FORWARDED_ALLOW_IPS` to the
   address of the proxy. Without it `X-Forwarded-For` is not read any more, and all callers of the proxy share
   one limit per address on the routes without a token. Before, each local caller could name a new address per request.
