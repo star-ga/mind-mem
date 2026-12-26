@@ -86,6 +86,7 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
     "_recall_core.py::recall": (1, "VectorIndexStale.leg_reason is a fixed word"),
     "_recall_workspace.py::probe_block_count": (3, f"{COMMAND_LINE} (the note of an empty recall on stderr)"),
     "acl_file.py::_entry_signature": (1, "the error number is part of a cache key"),
+    "agent_bridge.py::scan": (1, "EntryRefused.reason is a fixed word"),
     "apply_engine.py::_apply_proposal_locked": (1, "ApplyAborted carries the message that the apply itself wrote"),
     "apply_undo.py::_replay_one": (1, OWN_WORDS),
     "apply_undo.py::retry_undo": (1, OWN_WORDS),
@@ -101,6 +102,7 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
     "block_store_postgres.py::_try_create_extension_vector": (1, DATABASE),
     "block_store_postgres.py::ping": (4, "the MCP workspace check logs the status text and answers with a fixed one; mm doctor prints it"),
     "compliance/reason_screen.py::screen_reason": (6, f"the result object, and {POLICY}"),
+    "core_export.py::import_okf_bundle": (1, "EntryRefused.reason is a fixed word"),
     "cross_ledger.py::_archive_matches": (1, "the name of the error type"),
     "evidence_objects.py::_read_disk_tail_hash": (2, "raised as the frozen-store error, judged where it is caught"),
     "evidence_objects.py::_refresh_from_store": (2, "raised as the frozen-store error, judged where it is caught"),
@@ -131,6 +133,7 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
     "vector_postgres_generation.py::backfill_vectors": (2, f"{COMMAND_LINE} (the receipt of mm migrate-store)"),
     "verify_cli.py::check_spec_binding": (1, LOCAL_FILE),
     "wal_resolve.py::_mm_run": (1, COMMAND_LINE),
+    "workspace_registry.py::late_refusal": (2, "the cause is a fixed word, and of the folder only the base name is given"),
     "world_symbol_probe.py::probe_symbol": (2, "OSError.strerror, the fixed words of the system"),
 }
 

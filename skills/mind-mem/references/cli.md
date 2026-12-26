@@ -39,7 +39,7 @@ Conventions that hold for every command:
 | [`mm trust`](#mm-trust) | Take a folder as a workspace of yours, so that mm serves it as the current folder. |
 | [`mm index`](#mm-index) | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | [`mm usage`](#mm-usage) | Model-call token counts per day (local ledger; no egress). |
-| [`mm tool-run`](#mm-tool-run) | Run a command; keep its large output out of context, print a summary+handle. |
+| [`mm tool-run`](#mm-tool-run) | Run a command; keep its large output out of context, print a summary+handle. Keys and passwords of a known shape are masked. |
 | [`mm tool-recall`](#mm-tool-recall) | Print the full stored output for a tool-run handle. |
 | [`mm migrate-store`](#mm-migrate-store) | Migrate the workspace block corpus between storage backends. |
 | [`mm migrate`](#mm-migrate) | Run a workspace layout migration. |
@@ -49,7 +49,7 @@ Conventions that hold for every command:
 | [`mm install-all`](#mm-install-all) | Auto-detect + configure every installed AI coding client. |
 | [`mm uninstall-all`](#mm-uninstall-all) | Remove the mind-mem MCP entry, hooks and instructions from every detected (or named) AI client; the rest is kept. |
 | [`mm install-model`](#mm-install-model) | Download `mind-mem-4b` GGUF (~2.5GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent. |
-| [`mm doctor`](#mm-doctor) | Diagnose workspace state (block-store parity, recall-log schema drift). Add --rebuild-cache or --migrate-recall-log to actually repair. |
+| [`mm doctor`](#mm-doctor) | Diagnose workspace state (block-store parity, recall-log schema drift) and close store files that other accounts can open. Add --rebuild-cache or --migrate-recall-log to repair the rest. |
 | [`mm token`](#mm-token) | Federation/HTTP transport token management (rotation primitive). |
 | [`mm import`](#mm-import) | Import memory from another system into the corpus (local dumps and note directories). |
 | [`mm kinds`](#mm-kinds) | v4 block-kind taxonomy (requires v4.block_kinds in mind-mem.json). |
@@ -432,7 +432,7 @@ mm usage --json
 
 ## mm tool-run
 
-Run a command; keep its large output out of context, print a summary+handle.
+Run a command; keep its large output out of context, print a summary+handle. Keys and passwords of a known shape are masked.
 
 ```text
 mm tool-run -- <command...>
@@ -625,7 +625,7 @@ mm install-model --dry-run
 
 ## mm doctor
 
-Diagnose workspace state (block-store parity, recall-log schema drift). Add --rebuild-cache or --migrate-recall-log to actually repair.
+Diagnose workspace state (block-store parity, recall-log schema drift) and close store files that other accounts can open. Add --rebuild-cache or --migrate-recall-log to repair the rest.
 
 ```text
 mm doctor [--rebuild-cache] [--migrate-recall-log] [--repair-served-ledger]
@@ -743,7 +743,7 @@ Vault sync subcommands.
 
 ### mm vault scan
 
-Walk a vault and print parsed blocks.
+Walk a vault and print parsed blocks. Links out of the vault, pipes, devices and notes over 1 MiB are left out and named on stderr.
 
 ```text
 mm vault scan <vault_root> [--sync-dirs SYNC_DIRS]

@@ -102,6 +102,7 @@ from .protection import AUTH_HEADER
 from .storage.corpus_files import is_refusal
 from .storage.refusal import refusal_body
 from .token_expiry import active_token_values
+from .workspace_registry import late_refusal
 
 
 def _corpus_encoding_response(exc: Any, workspace: str, **extra: Any) -> tuple[int, dict[str, Any]]:
@@ -2342,6 +2343,9 @@ def build_handler(
                     extra={"route": _safe_log(route.name), "actor": _safe_log(self._door_actor())},
                 )
                 _write_status(self, 404, "not found")
+                return
+            if (unnamed := late_refusal(workspace)) is not None:
+                _write_json(self, 403, unnamed)
                 return
             actor = self._door_actor()
             attribution: dict[str, Any] = {}

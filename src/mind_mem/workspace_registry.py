@@ -14,10 +14,12 @@ import argparse
 import hashlib
 import json
 import os
+import sqlite3
 import stat
 import sys
 from collections.abc import Iterator
-from contextlib import suppress
+from contextlib import closing, suppress
+from pathlib import Path
 from typing import Any
 
 from .block_create import BlockStoreError
@@ -33,12 +35,14 @@ __all__ = [
     "forget",
     "holds_memory",
     "is_registered",
+    "late_refusal",
     "names_current_folder",
     "register",
     "require",
     "require_argument",
     "selected_path",
     "selected_workspace",
+    "served_workspace",
 ]
 
 #: Another folder for the list, an absolute path.
@@ -46,6 +50,16 @@ REGISTRY_ENV = "MIND_MEM_WORKSPACE_REGISTRY"
 
 #: More names than this under the memory folders and the folder counts without a read: a link can lead to any tree.
 _WALK_LIMIT = 100_000
+
+#: Where the compiled pages lie (:mod:`mind_mem.compiled_truth`), as :func:`mind_mem.archive_members.fold` writes it.
+_PAGES = "entities/compiled/"
+
+#: The tables of ``recall.db`` that a search fills in a folder with no memory in it.
+_STATISTICS = frozenset({"retrieval_log", "calibration_feedback", "recall_outcome", "co_retrieval", "hard_negatives"})
+
+
+#: The current folders that a server of this process took as its workspace with nobody naming them.
+_unnamed: set[str] = set()
 
 
 class WorkspaceNotRegistered(BlockStoreError):
@@ -134,15 +148,51 @@ def _files_under(folder: str, tops: tuple[str, ...]) -> Iterator[str]:
             yield from (os.path.join(at, name) for name in names)
 
 
-def holds_memory(folder: str) -> bool:
-    """True when a command could serve something of *folder*: its settings, or a block in one of its memory folders.
+def _holds_rows(path: str, but: frozenset[str] = frozenset()) -> bool:
+    """True when a table of the database *path*, without the tables *but*, has a row, or when it cannot be read."""
+    try:
+        with closing(sqlite3.connect(f"{Path(os.path.abspath(path)).as_uri()}?mode=ro", uri=True, timeout=5)) as conn:
+            tables = [name for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'") if name not in but]
+            quoted = ('"' + name.replace('"', '""') + '"' for name in tables if not name.startswith("sqlite_"))
+            return any(conn.execute(f"SELECT 1 FROM {name} LIMIT 1").fetchone() for name in quoted)  # nosec B608 — quoted names
+    except sqlite3.Error:
+        return True
 
-    A project with a ``tasks/`` folder of plain notes holds none. A folder that cannot be listed counts.
+
+def _is_served(folder: str, path: str) -> bool:
+    """True when a reader can serve something of *path*, a file in a memory folder of *folder*.
+
+    A name counts in each spelling that a file system can take for the one that the reader asks for.
+    """
+    from .archive_members import fold
+
+    name = fold(os.path.relpath(path, folder))
+    if name.endswith(".md"):
+        return name.startswith(_PAGES) or _holds_block(path)  # a compiled page has no block header
+    return name.endswith(".mmcore") or (name.endswith(".db") and _holds_rows(path))
+
+
+def _holds_index(folder: str) -> bool:
+    """True when *folder* holds a search index: a search answers from it, also where no Markdown file is.
+
+    A search makes ``recall.db`` in any folder, with tables for its own statistics: those rows are no memory.
+    """
+    database = os.path.join(folder, ".mind-mem-index", "recall.db")
+    if os.path.lexists(os.path.join(folder, ".mind-mem-vectors", "index.json")):
+        return True
+    return os.path.lexists(database) and _holds_rows(database, _STATISTICS)
+
+
+def holds_memory(folder: str) -> bool:
+    """True when a command could serve something of *folder*: its settings, a record in one of its memory folders, or an index.
+
+    A record is a block, a compiled page, a bundle or a row of a database. A project with a ``tasks/`` folder of plain
+    notes holds none. A folder that cannot be listed counts.
     """
     if any(os.path.lexists(os.path.join(folder, name)) for name in BACKUP_FILES):
         return True
     try:
-        return any(_holds_block(path) for path in _files_under(folder, BACKUP_DIRS) if path.lower().endswith(".md"))
+        return any(_is_served(folder, path) for path in _files_under(folder, BACKUP_DIRS)) or _holds_index(folder)
     except OSError:
         return True
 
@@ -188,10 +238,43 @@ def selected_workspace() -> str:
     return path if os.path.isabs(os.environ.get("MIND_MEM_WORKSPACE", "").strip()) else require(path)
 
 
+def served_workspace() -> str:
+    """:func:`selected_workspace` for a server that starts now: :func:`late_refusal` asks again while it runs."""
+    path = selected_workspace()
+    if not os.path.isabs(os.environ.get("MIND_MEM_WORKSPACE", "").strip()):
+        _unnamed.add(path)
+    return path
+
+
+def late_refusal(served: str) -> dict[str, Any] | None:
+    """The answer of a running server that serves the current folder *served*, when it holds a workspace now; else ``None``.
+
+    The rule at the start of a server sees the folder as it was then: a checkout or an unpacked archive can bring memory
+    into it later. Only a folder that :func:`served_workspace` took with nobody naming it is asked about.
+    The body carries the base name of the folder, not its path.
+    """
+    real = os.path.realpath(served)
+    if real not in _unnamed:
+        return None
+    try:
+        require(real)
+    except WorkspaceNotRegistered as exc:
+        return {
+            "error": (
+                "the folder of this server holds a workspace that you did not take as yours, so nothing of it was read. When you "
+                "know who wrote it, run `mm trust .` in that folder, or name your workspace in MIND_MEM_WORKSPACE (an absolute "
+                "path) and start the server again"
+            ),
+            "cause": exc.cause,
+            "workspace": os.path.basename(exc.workspace),
+        }
+    return None
+
+
 def exit_unless_selected(program: str) -> None:
     """End a server start where :func:`selected_workspace` refuses, with the reason on stderr and exit status 1."""
     try:
-        selected_workspace()
+        served_workspace()
     except WorkspaceNotRegistered as exc:
         print(f"{program}: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc

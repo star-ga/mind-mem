@@ -141,6 +141,10 @@ def _door_refusal(tool_name: str, roots: list[str] | tuple[str, ...] = ()) -> st
     The roots are the workspace that holds each folder argument (*roots*). The server's workspace is a root
     only when the call names no folder, or when the tool's body serves it too (:data:`SERVER_WORKSPACE_TOOLS`).
     """
+    from ...workspace_registry import late_refusal
+
+    if (unnamed := late_refusal(_workspace())) is not None:  # asked on each call: the folder can change while the server runs
+        return json.dumps(unnamed)
     if tool_name in NO_STORE_TOOLS:
         return None
     from ...storage.corpus_files import is_workspace, store_root

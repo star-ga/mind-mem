@@ -336,7 +336,7 @@ auto-migrate covers fresh databases, but ones created before 2026-04 can miss
 it. Check, then add the missing columns (`intent_type`, `stage_counts`):
 
 ```bash
-mm doctor                       # read-only: reports the drift
+mm doctor                       # reports the drift; changes no data, only closes files that other accounts can open
 mm doctor --migrate-recall-log  # adds the missing columns; no-op on fresh DBs
 ```
 

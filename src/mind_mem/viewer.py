@@ -18,6 +18,7 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
 
 from .door_guard import LOOPBACK_HOSTS, PEER_TIMEOUT_SECS, BoundedThreadingMixIn, is_own_host, is_own_origin
+from .workspace_registry import late_refusal
 
 MAX_BLOCKS = 10_000
 MAX_QUERY = 256
@@ -163,6 +164,8 @@ class ViewerHandler(BaseHTTPRequestHandler):
                 self._asset(parsed.path)
             elif parsed.path == "/app.js" or parsed.path == "/style.css":
                 self._asset(parsed.path)
+            elif parsed.path.startswith("/api/") and (unnamed := late_refusal(self.state.workspace)) is not None:
+                self._reject(HTTPStatus.FORBIDDEN, unnamed["error"])
             elif parsed.path == "/api/blocks":
                 limit = int(self._query(parsed.query, "limit", 3) or "50")
                 if not 1 <= limit <= MAX_LIMIT:

@@ -1947,12 +1947,15 @@ def _tls_keyfile_password() -> str | None:
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
+    from mind_mem.workspace_registry import served_workspace
+
+    ws = served_workspace()  # first: the import of the REST module puts the current folder into MIND_MEM_WORKSPACE
     from mind_mem.api.rest import run
 
     run(
         host=args.host,
         port=args.port,
-        workspace=_workspace(),
+        workspace=ws,
         allow_unauthenticated_localhost=args.allow_unauthenticated_localhost,
         tls_certfile=args.tls_certfile,
         tls_keyfile=args.tls_keyfile,
@@ -1965,8 +1968,9 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 def _cmd_http_serve(args: argparse.Namespace) -> int:
     """Launch the v3.9 stdlib HTTP transport. Blocks until SIGINT."""
     from mind_mem.http_transport import serve_http
+    from mind_mem.workspace_registry import served_workspace
 
-    ws = _workspace()
+    ws = served_workspace()
     scheme = "https" if args.tls_certfile else "http"
     print(f"mind-mem http-serve: workspace={ws} bind={scheme}://{args.host}:{args.port}")
     thread, stop = serve_http(
@@ -1990,9 +1994,10 @@ def _cmd_http_serve(args: argparse.Namespace) -> int:
 def _cmd_view(args: argparse.Namespace) -> int:
     """Launch the read-only local memory/graph viewer."""
     from mind_mem.viewer import serve
+    from mind_mem.workspace_registry import served_workspace
 
     try:
-        serve(_workspace(), args.host, args.port, args.agent_id)
+        serve(served_workspace(), args.host, args.port, args.agent_id)
     except ValueError as exc:
         print(f"mm view: {exc}", file=sys.stderr)
         return 64
@@ -4558,7 +4563,7 @@ def build_parser() -> argparse.ArgumentParser:
     # tool-run / tool-recall — context-offload for large command output (§5)
     p_toolrun = sub.add_parser(
         "tool-run",
-        help="Run a command; keep its large output out of context, print a summary+handle.",
+        help="Run a command; keep its large output out of context, print a summary+handle. Keys and passwords of a known shape are masked.",
     )
     p_toolrun.add_argument(
         "command",
@@ -4736,9 +4741,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_doctor = sub.add_parser(
         "doctor",
         help=(
-            "Diagnose workspace state (block-store parity, recall-log "
-            "schema drift). Add --rebuild-cache or --migrate-recall-log "
-            "to actually repair."
+            "Diagnose workspace state (block-store parity, recall-log schema drift) and close store files that other accounts "
+            "can open. Add --rebuild-cache or --migrate-recall-log to repair the rest."
         ),
     )
     p_doctor.add_argument(
@@ -4902,7 +4906,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_vault = sub.add_parser("vault", help="Vault sync subcommands.")
     vsub = p_vault.add_subparsers(dest="vault_cmd", required=True)
 
-    v_scan = vsub.add_parser("scan", help="Walk a vault and print parsed blocks.")
+    v_scan = vsub.add_parser(
+        "scan",
+        help=(
+            "Walk a vault and print parsed blocks. Links out of the vault, pipes, devices and notes over 1 MiB are left out "
+            "and named on stderr."
+        ),
+    )
     v_scan.add_argument("vault_root")
     v_scan.add_argument(
         "--sync-dirs",
