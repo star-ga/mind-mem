@@ -1608,8 +1608,10 @@ def run(
 
     local_anonymous_capability = _enforce_fail_closed(host, allow_unauthenticated_localhost)
     from mind_mem.acl_file import log_start_acl_events
+    from mind_mem.apply_settle import settle_at_start
     from mind_mem.observability import get_logger as _get_logger
 
+    settle_at_start(_active_workspace(workspace))  # a killed apply is undone before the first answer
     log_start_acl_events(_active_workspace(workspace), _get_logger("rest"), anonymous=local_anonymous_capability is not None)
     # N-13: create_app() has no view of the bind, so publish it here.
     os.environ[BIND_HOST_ENV] = host

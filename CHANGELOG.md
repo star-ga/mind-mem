@@ -55,6 +55,20 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- Every check that can refuse an apply (duplicate, backlog, cooldown, the 10 minute pause,
+  contradiction, ACL, the fingerprint) runs after the apply lock is held, on the proposal that is read
+  then. Before, two approvals that started together both passed the pause and the contradiction check, and
+  two decisions that contradict each other became active
+  (`tests/test_gate_checks_run_under_the_lock.py`).
+- A contradiction check that cannot run refuses the apply and names the cause. **Action:** `contradiction` in
+  `mind-mem.json` must be an object, and only `"block_on_detect": false` switches the block off;
+  `null`, `0` or another type does not.
+- An apply that was killed is undone before the next step reads its proposal: at the next approval, before a
+  rejection, and when a server starts (`mind-mem-mcp`, `mm serve`, `mm http-serve`). Before, a second approval
+  was refused because the new id was taken, and a rejection answered `rejected` while the text stayed active.
+  `reject_proposal` now takes the apply locks: while an apply runs, or when the undo cannot finish, it answers
+  `"status": "unchanged"` with the reason, and `settled` names what it undid or kept
+  (`tests/test_reject_after_a_killed_apply.py`).
 - PostgreSQL: a rewind (`store.restore`) clears only what the snapshot says it covers. The
   stored manifest now has a scope, `"*"` for the whole store or the list of files. A
   snapshot with no scope is refused and no row changes: before, the rewind removed each row

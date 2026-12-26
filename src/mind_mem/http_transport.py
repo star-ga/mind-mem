@@ -2500,6 +2500,9 @@ def serve_http(
             max_clients=MAX_TRACKED_CLIENTS,
         )
 
+    from .apply_settle import settle_at_start
+
+    settle_at_start(workspace)  # a killed apply is undone before the first answer
     handler_cls = build_handler(
         workspace,
         token=token,

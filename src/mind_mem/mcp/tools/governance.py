@@ -1377,6 +1377,10 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
     nothing changed. ``reason_preserved`` is true only when the stored text is
     the supplied text, with no redaction and no escaped line (spaces around it
     aside); ``reason_findings`` gives the detector counts.
+
+    What a killed apply of the workspace left is undone first, under the apply
+    locks: ``settled`` names it. While an apply runs, or when that undo cannot
+    finish, the rejection is refused and the proposal is unchanged.
     """
     ws = _workspace()
     if not proposal_id or not proposal_id.strip():
@@ -1393,43 +1397,18 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             }
         )
 
-    from mind_mem.apply_engine import _mark_proposal_status, _sanitize_reason_for_markdown, find_proposal
-    from mind_mem.compliance.reason_screen import LateRefusal, screen_reason
+    from mind_mem.apply_engine import _sanitize_reason_for_markdown
+    from mind_mem.apply_settle import reject_settled
 
-    proposal, source_file = find_proposal(ws, proposal_id)
-    if not proposal or not source_file:
-        return json.dumps({"error": f"proposal not found: {proposal_id}"})
-
-    current_status = proposal.get("Status", "").strip().lower()
-    if current_status in ("applied", "rolled_back"):
-        return json.dumps(
-            {
-                "error": (f"cannot reject proposal in status '{current_status}'. Use rollback_proposal for applied proposals."),
-                "proposal_id": proposal_id,
-                "current_status": current_status,
-            }
-        )
-
-    late = LateRefusal()
-    stored, refusal, findings = screen_reason(ws, reason, target="reject.reason", late=late)
-    if refusal is not None:  # names detectors and a count, never the value
-        reply = {"error": refusal.key, "reason": refusal.message, "proposal_id": proposal_id, "status": "unchanged"}
-        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **reply})
-    if not _mark_proposal_status(source_file, proposal_id, "rejected", reason=stored):
-        late.refused()
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": (
-                    "rejection failed: the proposal file refused the new status + rationale (a carriage return in the "
-                    "reason, lock contention or I/O error). Check stderr and retry. No state change was committed."
-                ),
-                "proposal_id": proposal_id,
-                "source_file": os.path.relpath(source_file, ws),
-                "status": "unchanged",
-            },
-            indent=2,
-        )
+    done = reject_settled(ws, proposal_id, reason)
+    settled = {"settled": list(done.settled)} if done.settled else {}  # records of a killed apply that were undone or kept
+    if settled:
+        _invalidate_recall_cache()
+    if done.error:
+        reply = {"error": done.error, **({"reason": done.detail} if done.detail else {}), "proposal_id": proposal_id}
+        reply.update({"current_status": done.current_status} if done.current_status else {"status": "unchanged"})
+        reply.update({"source_file": os.path.relpath(done.source_file, ws)} if done.source_file else {})
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **reply, **settled}, indent=2)
 
     metrics.inc("mcp_rejections")
     _log.info("mcp_reject", proposal_id=proposal_id, reason_length=len(reason.strip()))
@@ -1441,9 +1420,10 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             "_schema_version": MCP_SCHEMA_VERSION,
             "status": "rejected",
             "proposal_id": proposal_id,
-            "source_file": source_file,
-            "reason_preserved": _sanitize_reason_for_markdown(stored.strip()) == reason.strip(),
-            **({"reason_findings": findings} if findings else {}),
+            "source_file": done.source_file,
+            "reason_preserved": _sanitize_reason_for_markdown(done.stored.strip()) == reason.strip(),
+            **({"reason_findings": done.findings} if done.findings else {}),
+            **settled,
         },
         indent=2,
     )

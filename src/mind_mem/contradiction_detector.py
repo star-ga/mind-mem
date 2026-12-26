@@ -694,17 +694,30 @@ def check_proposal_contradictions(
     }
 
 
+class ContradictionSettingsError(TypeError):
+    """``contradiction`` in ``mind-mem.json`` is not an object, so it does not say how the check runs."""
+
+
+def contradiction_settings(workspace: str) -> dict:
+    """The ``contradiction`` object of ``mind-mem.json``, or ``{}`` when it is absent. A value of another type raises."""
+    config = json.loads(read_text(os.path.join(workspace, "mind-mem.json")))
+    settings = config.get("contradiction", {}) if isinstance(config, dict) else {}
+    if not isinstance(settings, dict):
+        raise ContradictionSettingsError(f"'contradiction' must be an object, not {type(settings).__name__}")
+    return settings
+
+
 def _get_config_threshold(workspace: str) -> float:
     """Read contradiction threshold from mind-mem.json config."""
-    config_path = os.path.join(workspace, "mind-mem.json")
     try:
-        config = json.loads(read_text(config_path))
-        threshold = float(config.get("contradiction", {}).get("threshold", DEFAULT_SIMILARITY_THRESHOLD))
+        threshold = float(contradiction_settings(workspace).get("threshold", DEFAULT_SIMILARITY_THRESHOLD))
         if not (0.0 <= threshold <= 1.0):
             return DEFAULT_SIMILARITY_THRESHOLD
         return threshold
     except (FileNotFoundError, OSError):
         return DEFAULT_SIMILARITY_THRESHOLD
+    except ContradictionSettingsError:
+        raise
     except (json.JSONDecodeError, ValueError, TypeError) as exc:
         _log.warning("config_threshold_parse_error", error=str(exc))
         return DEFAULT_SIMILARITY_THRESHOLD

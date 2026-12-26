@@ -27,11 +27,13 @@ from typing import Any, Final, Optional
 
 from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
+from .apply_gates import gate_refusal
+from .apply_settle import settle_before_apply
 from .apply_state import holding_apply_locks
 from .apply_undo import commit_apply, restore_snapshot_journal, rollback_applied, undo_failed_apply
 from .apply_writes import with_kept_note, with_pending_note
 from .approval_identity import approval_refusal, approving_as, local_operator, resolve_approver, stamp_recheck_refusal
-from .backup_restore import WAL
+from .backup_restore import WAL  # noqa: F401 — re-exported
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
 from .block_parser import get_by_id, parse_blocks
 from .block_store import (
@@ -49,7 +51,7 @@ from .file_share import open_text, read_text, replace_file
 from .maintenance_migrate import migrate_for_apply
 from .mind_filelock import FileLock
 from .module_spawn import module_command
-from .namespaces import NamespaceManager
+from .namespaces import NamespaceManager  # noqa: F401 — re-exported
 from .observability import get_logger
 from .path_redact import config_value, public_cause, redacted_cause
 from .preimage import id_set_digest as _id_digest
@@ -1836,87 +1838,15 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
     fp = compute_fingerprint(proposal)
     print(f"Fingerprint: {fp}")
 
-    # 2c. v2.1.2 hardening checks (hard fail)
-    print("\n--- Hardening Checks ---")
-
-    # Dedup check
-    is_dup, dup_id = check_fingerprint_dedup(ws, proposal)
-    if is_dup:
-        print(f"  FAIL: Duplicate fingerprint — matches {dup_id}")
-        return False, f"Duplicate proposal (matches {dup_id})"
-    print("  Dedup: PASS")
-
-    # Backlog limit
-    backlog_count, over_limit = check_backlog_limit(ws)
-    if over_limit:
-        print(f"  FAIL: Backlog limit exceeded ({backlog_count} staged)")
-        return False, f"Backlog limit exceeded ({backlog_count} staged)"
-    print(f"  Backlog: PASS ({backlog_count} staged)")
-
-    # Deferred cooldown
-    ok_cool, cool_reason = check_deferred_cooldown(ws, proposal)
-    if not ok_cool:
-        print(f"  FAIL: {cool_reason}")
-        return False, cool_reason
-    print("  Cooldown: PASS")
-
-    # No-touch window (warning on dry-run, hard fail on real apply)
-    ok_touch, touch_reason = check_no_touch_window(ws)
-    if not ok_touch and not dry_run:
-        print(f"  FAIL: {touch_reason}")
-        return False, touch_reason
-    elif not ok_touch:
-        print(f"  WARN: {touch_reason} (dry-run, continuing)")
-    else:
-        print("  No-touch window: PASS")
-
-    # --- Contradiction Detection (#432) ---
-    print("\n--- Contradiction Check ---")
-    try:
-        from .contradiction_detector import check_proposal_contradictions
-
-        contra_report = check_proposal_contradictions(ws, proposal)
-        print(f"  {contra_report['summary']}")
-        if contra_report["has_contradictions"]:
-            for c in contra_report["conflicts"]:
-                if c["conflict_type"] == "contradiction":
-                    print(f"  ⚠️  {c['block_id']} (sim={c['similarity']:.2f}): {c['existing_excerpt'][:100]}...")
-
-            # Check if blocking is enabled (default: true)
-            block_on_detect = True
-            try:
-                config_path = os.path.join(ws, "mind-mem.json")
-                cfg = json.loads(read_text(config_path))
-                block_on_detect = cfg.get("contradiction", {}).get("block_on_detect", True)
-            except Exception as exc:
-                _log.debug("contradiction_config_read_failed", error=str(exc))  # default to blocking
-
-            if block_on_detect:
-                print("  Contradiction blocking is ENABLED (contradiction.block_on_detect=true)")
-                return False, "Blocked: contradictions detected"
-            else:
-                print("  Contradiction blocking is DISABLED (contradiction.block_on_detect=false), continuing")
-    except Exception as e:
-        contra_report = None
-        print(f"  WARNING: Contradiction check failed: {public_cause(e)}")
-
     if dry_run:
         # Dry run: show ops without mutation (skip preconditions to avoid side effects)
+        if refusal := gate_refusal(ws, proposal, dry_run=True):
+            return False, refusal
         print("\n--- DRY RUN: would execute these ops ---")
         for i, op in enumerate(proposal.get("Ops", [])):
             print(f"  [{i}] {op.get('op')} -> {op.get('file')}:{op.get('target', 'eof')}")
         print("\nDry run complete. No changes made.")
         return True, "Dry run OK"
-
-    # Namespace ACL check: verify agent has write permission for all target files
-    if agent_id:
-        ns = NamespaceManager(ws, agent_id=agent_id)
-        for op in proposal.get("Ops", []):
-            op_file = op.get("file", "")
-            if op_file and not ns.can_write(op_file):
-                print(f"\nACL DENIED: agent '{agent_id}' cannot write to '{op_file}'")
-                return False, f"ACL denied: agent '{agent_id}' cannot write to '{op_file}'"
-        print(f"  ACL: PASS (agent '{agent_id}' has write access)")
 
     # Acquire workspace-wide lock to prevent concurrent applies
     lock_path = _get_workspace_lock_path(ws)
@@ -1931,17 +1861,21 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
 
     try:
         migrate_for_apply(ws)
-        return run_apply(_store_for(ws), lambda: _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, who))
+        return run_apply(_store_for(ws), lambda: _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, who, agent_id))
     finally:
         lock.release()
 
 
-def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approver):
+def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approver, agent_id=None):
     """Execute the apply pipeline while holding the workspace lock; *approver* is the identity apply_proposal resolved."""
 
-    # 2d. Re-read + re-validate status UNDER the lock (TOCTOU guard): a
-    # concurrent apply may have advanced the proposal past 'staged' since
-    # apply_proposal() checked it before taking the lock.
+    # 2c. Settle what a dead apply left BEFORE anything below reads the corpus: its half-landed
+    # records would refuse this apply (the new id is taken, the text is there already).
+    if refusal := settle_before_apply(ws, proposal_id):
+        return False, refusal
+
+    # 2d. Re-read + re-validate UNDER the lock (TOCTOU guard): a concurrent apply or an edit may have
+    # changed the proposal since apply_proposal() checked it before taking the lock.
     fresh_proposal, fresh_source = find_proposal(ws, proposal_id)
     if not fresh_proposal:
         return False, f"Proposal {proposal_id} no longer present (applied or removed by a concurrent apply)"
@@ -1949,20 +1883,20 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approve
         return False, f"Proposal {proposal_id} is no longer staged (status: '{fresh_proposal.get('Status')}') — concurrent apply"
     if refusal := stamp_recheck_refusal(proposal, fresh_proposal, approver, proposal_id):  # the stamp may have moved since the first read
         return False, refusal
+    if errors := validate_proposal(fresh_proposal):
+        return False, f"Validation failed: {len(errors)} error(s); the proposal changed while its approval waited: {'; '.join(errors)}"
     proposal, source_file = fresh_proposal, fresh_source  # operate on the freshly-read copy and its current source file
+
+    # 2e. Duplicate, backlog, cooldown, pause, contradiction, ACL: read under the lock, so each sees what the previous apply landed.
+    if refusal := gate_refusal(ws, proposal, agent_id=agent_id):
+        return False, refusal
 
     from .apply_create import taken_new_ids
 
     if taken := taken_new_ids(_store_for(ws), proposal):  # refuse before a snapshot exists, so no rollback runs
         return False, f"Proposal {proposal_id} adds {', '.join(taken)}, which another record holds; nothing was changed, stage it again"
 
-    # 3. Replay WAL from any prior crash BEFORE snapshotting (ensures clean state)
-    wal = WAL(ws)
-    replayed = wal.replay()
-    if replayed:
-        print(f"\n  WAL: Replayed {replayed} pending entry(ies) from prior crash")
-
-    # 4. Create snapshot AFTER WAL recovery (O1: snapshot before any mutation)
+    # 4. Create snapshot AFTER the settle of 2c (O1: snapshot before any mutation)
     # UTC: this ts names the snapshot directory and is the receipt id quoted back
     # on rollback, a durable audit identifier, so it never follows the host's local clock.
     ts = _utc_now().strftime("%Y%m%d-%H%M%S")
