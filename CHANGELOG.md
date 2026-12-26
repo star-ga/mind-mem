@@ -56,6 +56,23 @@ All notable changes to MIND-Mem are documented in this file.
 - A number setting with a wrong value is an error that names the setting, never its value. A password or a
   DSN in the wrong field came back in the error text of a search
   (`tests/test_config_number.py`).
+- Every HTTP server limits the time of a whole request head and of a whole request body to 30 seconds
+  each (120 seconds for the body on MCP HTTP). A few bytes now and then do not start the clock again
+  (`tests/test_door_time_and_places.py`, `tests/test_uvicorn_door_limits.py`).
+- A stdlib HTTP server holds at most 128 connections, REST and MCP HTTP at most 512. On a bind beyond
+  loopback one peer address (for IPv6 its /64 network) gets at most a quarter of them. Behind a
+  reverse proxy on another address all callers share the part of that proxy. REST takes a body of at
+  most 1 MiB, MCP HTTP of at most 20 MiB (`tests/test_door_limits.py`).
+- The TLS handshake of `mm http-serve` runs in the thread of its connection, not in the accept loop.
+- A proposal that an API key staged names the credentials behind that key (`ProposerParty`), so every
+  server of the workspace applies the key rule, also one that does not know the key store
+  (`tests/test_proposal_names_the_party.py`).
+- The rule for a folder that nobody named holds for the default REST application
+  (`mind_mem.api.rest:app`) and for a relative `MIND_MEM_WORKSPACE` too. That application is built at
+  its first use, so an import of the module chooses no workspace and changes no variable. A folder
+  counts as one with memory by the header rule of the parser, for a corpus file with a byte order mark
+  and for a name such as `DECISIONS.MD` too, and also when it holds a search index
+  (`tests/test_workspace_registry.py`).
 
 ### Added
 
@@ -67,15 +84,18 @@ All notable changes to MIND-Mem are documented in this file.
   It is checked against the published NIST ACVP vectors for that parameter set
   (`tests/test_slh_dsa_vectors.py`, `tests/test_slh_dsa_properties.py`).
 
+### Fixed
+
+- `mm install openclaw` and `mm install-all` replace the copy of the hook in
+  `~/.openclaw/hooks/mind-mem/` with the one of the package and keep the old file as a backup.
+  **Action:** run one of them once after an update. An update of the package does not change that copy.
+- The Claude Code hook commands quote a Windows path so that each shell of Windows reads it as one word.
 - `mm audit-pinned` checks the selected configuration without starting the memory store in the current folder
   (`test_audit_pinned_checks_the_selected_config_without_a_store`).
-
 - The benchmark now sets both home variables for each child. Install tests use a temporary profile on all platforms
   (`test_both_profile_paths_select_the_control_home`, `test_install_uses_a_temporary_profile`).
-
 - Release preflight accepts a public card for an earlier package when only the package fields and scope date differ
   (`test_previous_package_card_passes_preflight`, `test_package_lag_does_not_mask_card_drift`, `test_identical_stale_package_cards_fail_preflight`).
-
 - Recall and vector search now share one list of valid settings. Both warn only about unknown keys
   (`test_all_recall_reads_are_known`, `test_recall_warnings_only_name_unknown_keys`).
 
@@ -113,12 +133,6 @@ commands check more at their entry points: read the entries with **Action** befo
   the command exits 1. **After an update, run `mm trust <folder>` once for each workspace that you
   use as the current folder**, or set `MIND_MEM_WORKSPACE` to its absolute path
   (`tests/test_workspace_registry.py`).
-- The same rule holds for the default REST application (`mind_mem.api.rest:app`) and for a relative
-  `MIND_MEM_WORKSPACE`. That application is built at its first use, so an import of the module
-  chooses no workspace and changes no variable. A folder counts as one with memory by the header
-  rule of the parser, for a corpus file with a byte order mark and for a name such as
-  `DECISIONS.MD` too, and also when it holds a search index
-  (`tests/test_workspace_registry.py`).
 - `mm install-all` writes the workspace into the Claude Code hook commands
   (`mm status --workspace <path>`) and replaces its older commands. It keeps the other keys and the
   `env` of the OpenClaw entry and sets `MIND_MEM_WORKSPACE` there.
@@ -131,17 +145,8 @@ commands check more at their entry points: read the entries with **Action** befo
 - A loopback server without a token (`mind-mem-mcp`, `mm serve`, `mm http-serve`, `mm view`,
   `mm ingest-serve`) serves only requests addressed to its own loopback name and port
   (`tests/test_door_host_rule.py`).
-- Every HTTP server limits the time of a whole request head and of a whole request body to 30 seconds
-  each (120 seconds for the body on MCP HTTP). A few bytes now and then do not start the clock again
-  (`tests/test_door_time_and_places.py`, `tests/test_uvicorn_door_limits.py`).
-- A stdlib HTTP server holds at most 128 connections, REST and MCP HTTP at most 512. On a bind beyond
-  loopback one peer address (for IPv6 its /64 network) gets at most a quarter of them. Behind a
-  reverse proxy on another address all callers share the part of that proxy. REST takes a body of at
-  most 1 MiB, MCP HTTP of at most 20 MiB (`tests/test_door_limits.py`).
-- The TLS handshake of `mm http-serve` runs in the thread of its connection, not in the accept loop.
-- A proposal that an API key staged names the credentials behind that key (`ProposerParty`), so every
-  server of the workspace applies the key rule, also one that does not know the key store
-  (`tests/test_proposal_names_the_party.py`).
+- Each stdlib HTTP server waits at most 30 seconds for the next bytes of a client and holds at most
+  128 connections. The REST server takes a body of at most 1 MiB (`tests/test_door_limits.py`).
 
 ### Fixed
 
@@ -191,11 +196,6 @@ commands check more at their entry points: read the entries with **Action** befo
 - The OpenClaw hook starts the capture module of the installed package with an argument list
   (`python3 -P -m mind_mem.capture <workspace>`), follows `auto_capture`, and does nothing
   without an absolute workspace path (`tests/test_openclaw_hook.py`).
-  `mm install openclaw` and `mm install-all` replace the copy of the hook in
-  `~/.openclaw/hooks/mind-mem/` with the one of the package and keep the old file as a backup.
-  **After an update, run one of them once**: an update of the package does not change that copy.
-- The Claude Code hook commands quote a Windows path so that each shell of Windows reads it as one
-  word.
 - The health line of the session-start hook and of the OpenClaw hook prints a known mode, a date
   and counts, and `unknown` for any other value (`tests/test_session_start_line.py`).
 - The in-process `transformers` backend loads weights and settings of a model, not its code files.
