@@ -316,6 +316,7 @@ def test_a_key_folder_above_a_sealed_file_stops_the_rotation(ws: Path, salt: str
         manager.rotate_key(NEXT)
     assert _files(ws) == before
     shutil.rmtree(keys)
+    EncryptionManager(str(ws), GOOD, accept=True).accept_files()
     assert _opens(ws, GOOD) == list(ALL)
 
 
