@@ -202,7 +202,7 @@ def log_retrieval(
 
         mem_ids = [r.get("_id", "") for r in results if r.get("_id")]
         scores = [r.get("score", 0) for r in results]
-        qhash = hashlib.sha256(query.encode()).hexdigest()[:16]
+        qhash = hashlib.sha256(query.encode("utf-8", "surrogatepass")).hexdigest()[:16]
         credits = {r["_id"]: r["feedback_credit"] for r in results if r.get("_id") and isinstance(r.get("feedback_credit"), dict)}
 
         conn.execute(
@@ -383,7 +383,7 @@ def record_hard_negatives(
     try:
         conn = _connect(workspace)
         conn.executescript(_SCHEMA_SQL)
-        qhash = hashlib.sha256(query.encode()).hexdigest()[:16]
+        qhash = hashlib.sha256(query.encode("utf-8", "surrogatepass")).hexdigest()[:16]
 
         for cand in candidates:
             bm25 = cand.get("score", 0)

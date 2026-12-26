@@ -12,7 +12,7 @@ import os
 import socket
 import sqlite3
 from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import ThreadingHTTPServer
 from importlib.resources import files
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -84,7 +84,7 @@ class ViewerState:
         return [{**_jsonable_block(block), "score": score} for score, _order, block in scored[:limit]]
 
 
-class ViewerHandler(TimedRequests, BaseHTTPRequestHandler):
+class ViewerHandler(TimedRequests):
     """Strict GET-only handler; assigned ``state`` by factory."""
 
     server_version = "mind-mem-viewer/1"

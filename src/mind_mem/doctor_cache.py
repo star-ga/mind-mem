@@ -186,5 +186,6 @@ def failed_checks(report: dict[str, Any], *, rebuild_failed: bool = False) -> li
         "fts_index_empty": report.get("fts_index_empty", False),
         "cache_rows_without_index_meta": report.get("cache_rows_without_index_meta", 0) > 0,
         "vocabularies": not report.get("vocabularies", {}).get("ok", True),
+        "api_key_reserved_names": "api_key_reserved_names" in report,
     }
     return [name for name, failed in checks.items() if failed]

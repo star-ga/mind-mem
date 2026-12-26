@@ -101,9 +101,11 @@ def query_hash(query: str) -> str:
     the text: the envelope already carries the query verbatim, so the
     record commits to the question without restating it. Length-prefixed
     and NUL-transparent for the same reason as the served set — a query is
-    arbitrary user input and must never be able to break its own hash.
+    arbitrary user input and must never be able to break its own hash: a lone
+    surrogate (a byte of a command line that is not UTF-8) is hashed as its own
+    three bytes.
     """
-    raw = str(query).encode("utf-8")
+    raw = str(query).encode("utf-8", "surrogatepass")
     return hashlib.sha256(QUERY_TAG + _u32be(len(raw)) + raw).hexdigest()
 
 

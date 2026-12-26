@@ -20,11 +20,13 @@ surface below them in trace output.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, cast
 
 from fastmcp import FastMCP
+from fastmcp.server.middleware import Middleware
 
 from mind_mem import __version__
+from mind_mem.data_marking import DATA_NOTE
 from mind_mem.mcp import resources as _resources
 from mind_mem.mcp.infra import anon_http
 from mind_mem.mcp.infra.http_auth import (
@@ -33,6 +35,7 @@ from mind_mem.mcp.infra.http_auth import (
     _check_token,
     auth_is_configured,
     check_token_strength,
+    live_token_map,
 )
 from mind_mem.mcp.infra.raised_errors import RaisedErrorText
 from mind_mem.mcp.infra.workspace import _workspace
@@ -119,15 +122,39 @@ from mind_mem.observability import get_logger
 _log = get_logger("mcp_server")
 
 
+def _noted(item: Any) -> Any:
+    """*item* of a listing, with the data note at the end of its description."""
+    description = item.description or ""
+    if DATA_NOTE in description:
+        return item
+    return item.model_copy(update={"description": f"{description.rstrip()}\n\n{DATA_NOTE}".lstrip()})
+
+
+class DataNote(Middleware):
+    """Each tool and resource that a client is offered says that stored text in its reply is data.
+
+    Added where the surface is listed, so a tool registered later has the note with no list to keep.
+    """
+
+    async def on_list_tools(self, context: Any, call_next: Any) -> Any:
+        return [_noted(tool) for tool in await call_next(context)]
+
+    async def on_list_resources(self, context: Any, call_next: Any) -> Any:
+        return [_noted(resource) for resource in await call_next(context)]
+
+    async def on_list_resource_templates(self, context: Any, call_next: Any) -> Any:
+        return [_noted(template) for template in await call_next(context)]
+
+
 mcp = FastMCP(
     name="mind-mem",
     version=__version__,
     instructions=(
         "Mind-Mem: persistent, auditable, contradiction-safe memory for coding agents. "
         "Use recall to search memory. Use propose_update to suggest changes (never writes "
-        "directly to source of truth). All proposals go through human review."
+        f"directly to source of truth). All proposals go through human review. {DATA_NOTE}"
     ),
-    middleware=[RaisedErrorText()],
+    middleware=[RaisedErrorText(), DataNote()],
 )
 
 
@@ -205,8 +232,8 @@ def _enforce_http_auth_or_localhost(host: str, allow_unauthenticated_localhost: 
     The pre-v3.7.0 behaviour logged a warning and started anyway, leaving
     every mutating MCP tool reachable from any client that could reach
     the listening socket. The contract now: either the transport can
-    really verify a credential (a non-empty ``MIND_MEM_TOKEN`` or
-    ``MIND_MEM_ADMIN_TOKEN``, asked via :func:`_http_auth_is_enforceable`),
+    really verify a credential (an active ``MIND_MEM_TOKENS``/``MIND_MEM_TOKEN``
+    or ``MIND_MEM_ADMIN_TOKEN`` entry, asked via :func:`_http_auth_is_enforceable`),
     or the operator passes ``--allow-unauthenticated-localhost`` AND binds
     to a loopback interface. Anything else exits non-zero before the
     listener opens.
@@ -228,7 +255,7 @@ def _enforce_http_auth_or_localhost(host: str, allow_unauthenticated_localhost: 
     if not allow_unauthenticated_localhost:
         raise SystemExit(
             "mind-mem-mcp: refusing to start HTTP transport without authentication.\n"
-            "  Set a non-empty MIND_MEM_TOKEN or MIND_MEM_ADMIN_TOKEN,\n"
+            "  Set a non-empty MIND_MEM_TOKEN, MIND_MEM_TOKENS or MIND_MEM_ADMIN_TOKEN,\n"
             "  or pass --allow-unauthenticated-localhost (binds 127.0.0.1 only).\n"
             "  OIDC_ISSUER/OIDC_AUDIENCE configure the REST API only — the MCP\n"
             "  transport cannot verify JWTs, so they do not count as auth here."
@@ -242,7 +269,7 @@ def _enforce_http_auth_or_localhost(host: str, allow_unauthenticated_localhost: 
     if auth_is_configured():
         raise SystemExit(
             "mind-mem-mcp: refusing anonymous HTTP transport with REST-only authentication configured.\n"
-            "  Set a non-empty MIND_MEM_TOKEN or MIND_MEM_ADMIN_TOKEN for MCP,\n"
+            "  Set a non-empty MIND_MEM_TOKEN, MIND_MEM_TOKENS or MIND_MEM_ADMIN_TOKEN for MCP,\n"
             "  or remove the REST credential configuration before opting into anonymous loopback access."
         )
 
@@ -371,7 +398,7 @@ def main() -> None:
         auth_tokens = _build_http_auth_tokens()
         from starlette.middleware import Middleware
 
-        from mind_mem.asgi_connections import MCP_BODY_BYTES, MCP_BODY_SECS, bounded_http_protocol
+        from mind_mem.asgi_connections import MCP_BODY_BYTES, MCP_BODY_SECS, uvicorn_options
         from mind_mem.door_limits import BodyLimit
 
         guards: list[Any] = [Middleware(BodyLimit, max_bytes=MCP_BODY_BYTES, seconds=MCP_BODY_SECS)]
@@ -389,7 +416,8 @@ def main() -> None:
         else:
             from fastmcp.server.auth import StaticTokenVerifier
 
-            mcp.auth = StaticTokenVerifier(tokens=auth_tokens)
+            # The verifier asks the active set at each request, so a rotation and an expiry reach this door too.
+            mcp.auth = StaticTokenVerifier(tokens=cast(dict[str, Any], live_token_map()))
             _log.info("mcp_auth_enforced", mode="static_token", token_count=len(auth_tokens))
         # ``--transport http`` must actually serve Streamable HTTP. It used
         # to hand FastMCP the deprecated ``sse`` transport, which serves a
@@ -398,8 +426,7 @@ def main() -> None:
         # 404 on /mcp, so a remote mind-mem was reachable from Claude Code
         # and from nothing else.
         with anon_http.serving(anonymous=not auth_tokens):  # no token: every call refused under an ACL
-            limits = {"http": bounded_http_protocol(args.host)}
-            mcp.run(transport="http", host=args.host, port=args.port, middleware=guards, uvicorn_config=limits)
+            mcp.run(transport="http", host=args.host, port=args.port, middleware=guards, uvicorn_config=uvicorn_options(args.host))
     else:
         mcp.run()
 

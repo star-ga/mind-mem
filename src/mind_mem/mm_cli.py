@@ -3040,9 +3040,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     import sqlite3 as _sqlite3
 
     from .doctor_cache import aside_report, failed_checks, index_build_command, is_store_workspace, rebuild, store_health, store_parity
+    from .key_lineage import reserved_name_report
 
     ws = _workspace()
-    report: dict[str, Any] = {"workspace": ws, "actions": [], **aside_report(ws)}
+    report: dict[str, Any] = {"workspace": ws, "actions": [], **aside_report(ws), **reserved_name_report()}
     sq_path = _os.path.join(ws, ".mind-mem-index", "recall.db")
     # Always: count PG vs SQLite blocks if both backends are wired.
     try:
@@ -3259,9 +3260,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 def _cmd_token_rotate(args: argparse.Namespace) -> int:
     """Mint a new federation/HTTP transport token and emit the rotation hint.
 
-    Token rotation primitive (roadmap v4.0.x federation hardening). The
-    HTTP transport reads ``MIND_MEM_TOKENS`` (comma-separated) on every
-    request after the server process receives an environment update. This
+    Token rotation primitive (roadmap v4.0.x federation hardening). Every
+    server door reads ``MIND_MEM_TOKENS`` (comma-separated), and while it is
+    set none reads ``MIND_MEM_TOKEN`` (:mod:`mind_mem.credentials`). This
     command emits expiry-bearing entries for retiring credentials, so the
     grace window is enforced server-side. The command itself cannot update an
     already-running server's process environment.
@@ -3271,8 +3272,8 @@ def _cmd_token_rotate(args: argparse.Namespace) -> int:
         ``shell``      — the export statement the operator pastes to
                           ROTATE NOW (appends new token; keeps old(s)
                           for the grace window)
-        ``shell_final`` — the export statement after the grace window
-                          (drops the previous tokens)
+        ``shell_final`` — the statements for after the grace window
+                          (drop the previous tokens, in both variables)
         ``configured_tokens_after_rotate`` — raw expiry-bearing entries used
                           by ``shell``
         ``grace_seconds`` — the configured / default grace window
@@ -3301,11 +3302,8 @@ def _cmd_token_rotate(args: argparse.Namespace) -> int:
     current_multi = _os.environ.get("MIND_MEM_TOKENS", "").strip()
     current_single = _os.environ.get("MIND_MEM_TOKEN", "").strip()
 
-    existing: list[str] = []
-    if current_multi:
-        existing = [t.strip() for t in current_multi.split(",") if t.strip()]
-    elif current_single:
-        existing = [current_single]
+    # The list the doors read now: MIND_MEM_TOKENS, else MIND_MEM_TOKEN, each comma-separated.
+    existing = [t.strip() for t in (current_multi or current_single).split(",") if t.strip()]
 
     # Rotation set: new token canonical FIRST. Retiring credentials receive a
     # deadline no later than the requested grace period. Existing earlier
@@ -3339,19 +3337,22 @@ def _cmd_token_rotate(args: argparse.Namespace) -> int:
         "configured_tokens_after_rotate": configured_set,
         "grace_seconds": grace_seconds,
         "shell": f"export MIND_MEM_TOKENS={_shlex.quote(','.join(configured_set))}",
-        "shell_final": f"export MIND_MEM_TOKENS={_shlex.quote(','.join(final_set))}",
+        "shell_final": f"export MIND_MEM_TOKENS={_shlex.quote(','.join(final_set))}; unset MIND_MEM_TOKEN",
         "instructions": (
-            "1. Apply the 'shell' export in the server process environment "
-            "to authorise the new token "
-            "while old tokens stay valid through the grace window.  "
+            "1. Apply the 'shell' export in the environment of every server "
+            "process: mm http-serve, the REST API (mm serve), MCP HTTP "
+            "(mind-mem-mcp --transport http), gRPC and the ingest webhook "
+            "(mm ingest-serve) all read this one set, and while "
+            "MIND_MEM_TOKENS is set none of them reads MIND_MEM_TOKEN. Old "
+            "tokens stay valid through the grace window.  "
             "2. Distribute the new_token to clients.  "
-            "3. After grace_seconds, apply 'shell_final' in that same "
-            "server environment to drop the old tokens.  A child `mm "
-            "token rotate` process cannot update an already-running "
-            "server's environment; reconfigure or restart the server "
-            "process as required.  The HTTP transport reads "
-            "MIND_MEM_TOKENS on each request after the process receives "
-            "the change."
+            "3. After grace_seconds, apply 'shell_final' in the same "
+            "environments: it drops the old tokens and unsets "
+            "MIND_MEM_TOKEN.  A child `mm token rotate` process cannot update "
+            "an already-running server's environment; reconfigure or restart "
+            "each server process as required.  "
+            "4. MIND_MEM_ADMIN_TOKEN is not rotated by this command: replace "
+            "it to retire an admin token."
         ),
     }
     print(_json.dumps(report, indent=2))

@@ -179,7 +179,7 @@ def query_fingerprint(query: str) -> str:
     feedback time, and the only one a caller on the deterministic recall
     path may compute at all (see :func:`make_query_id`, which reads a clock).
     """
-    return hashlib.sha256(query.encode("utf-8")).hexdigest()[:12]
+    return hashlib.sha256(query.encode("utf-8", "surrogatepass")).hexdigest()[:12]
 
 
 def fingerprint_of(query_id: str) -> str:

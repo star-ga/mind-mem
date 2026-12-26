@@ -25,7 +25,8 @@ import sqlite3
 from contextlib import closing
 from typing import Any, Optional
 
-from .approval_identity import ADMIN_PRINCIPAL, identity_of
+from .approval_identity import ADMIN_PRINCIPAL, identity_of, is_reserved_principal
+from .sqlite_uri import read_only_uri
 
 
 def recorded_issuers(stored: str | None) -> frozenset[str]:
@@ -51,6 +52,31 @@ def _stored_issuers(*names: str) -> list[frozenset[str]]:
         return [frozenset() for _ in names]
     with closing(sqlite3.connect(db_path)) as conn:
         return [issuers_of(conn, name) for name in names]
+
+
+def reserved_name_report() -> dict[str, Any]:
+    """What ``mm doctor`` says of the key store of this server: the keys in use whose name is reserved.
+
+    Such a key is from before the rule on names, and it signs in as nobody.
+    Empty with no store or no such key; the store is only read.
+    """
+    db_path = os.environ.get("MIND_MEM_API_KEY_DB")
+    if not db_path or not os.path.exists(db_path):
+        return {}
+    try:
+        with closing(sqlite3.connect(read_only_uri(db_path), uri=True)) as conn:
+            rows = conn.execute("SELECT key_id, agent_id FROM api_keys WHERE revoked = 0 ORDER BY created_at, key_id").fetchall()
+    except sqlite3.Error as exc:
+        advice = "the file that MIND_MEM_API_KEY_DB names is no readable key store"
+        return {"api_key_reserved_names": {"keys": [], "error": type(exc).__name__, "advice": advice}}
+    keys = [{"key_id": key_id, "agent_id": agent_id} for key_id, agent_id in rows if is_reserved_principal(agent_id)]
+    if not keys:
+        return {}
+    advice = (
+        "no server accepts these keys: a reserved name is the name of a static token. Issue each holder a key with another name "
+        "(`python3 -m mind_mem.api.issue_key --agent-id NAME`), then revoke these (`DELETE /v1/admin/api_keys/KEY_ID`)."
+    )
+    return {"api_key_reserved_names": {"keys": keys, "advice": advice}}
 
 
 def party_record(principal: str) -> str:

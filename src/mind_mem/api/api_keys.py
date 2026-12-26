@@ -21,6 +21,9 @@ from typing import Any
 
 from mind_mem.approval_identity import identity_of, is_reserved_principal
 from mind_mem.key_lineage import issuers_of, recorded_issuers
+from mind_mem.observability import get_logger
+
+_log = get_logger("api_keys")
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -33,6 +36,10 @@ _RAW_KEY_BYTES = 32  # 256-bit entropy → 64 hex chars after prefix
 
 class KeyRevokedError(ValueError):
     """The operation needs a key that is not revoked."""
+
+
+class ReservedKeyNameError(ValueError):
+    """The stored name of the key is a reserved name: a key from before :meth:`APIKeyStore.create` refused them."""
 
 
 # ---------------------------------------------------------------------------
@@ -127,8 +134,10 @@ class APIKeyStore:
     def verify(self, raw_key: str) -> dict[str, Any] | None:
         """Return the agent record for *raw_key*, or ``None`` if invalid.
 
-        Returns ``None`` when the key does not exist, has been revoked,
-        or has passed its expiry date.
+        Returns ``None`` when the key does not exist, has been revoked, has
+        passed its expiry date, or holds a reserved name: it would sign in as
+        the static principal of that name. The log names such a key, and
+        ``mm doctor`` lists them.
         """
         key_hash = _sha256(raw_key)
         now = datetime.now(timezone.utc).isoformat()
@@ -148,6 +157,9 @@ class APIKeyStore:
                 conn.close()
 
         if row is None:
+            return None
+        if is_reserved_principal(row[1]):
+            _log.warning("api_key_reserved_name", key_id=row[0], hint="issue a key with another name, then revoke this one")
             return None
         return {
             "key_id": row[0],
@@ -253,6 +265,8 @@ class APIKeyStore:
         Raises:
             KeyError: When *old_key_id* does not exist.
             KeyRevokedError: When it was revoked: a revoked key stays out.
+            ReservedKeyNameError: When its name is reserved: the new key
+                would be refused as the old one is.
         """
         issuers = self._party_of(issued_by)
         prefix = _LIVE_PREFIX if self._production else _TEST_PREFIX
@@ -275,6 +289,8 @@ class APIKeyStore:
                 agent_id, scopes_json, revoked, stored = row
                 if revoked:
                     raise KeyRevokedError(f"API key is revoked: {old_key_id}")
+                if is_reserved_principal(agent_id):
+                    raise ReservedKeyNameError(f"API key has a reserved name: {old_key_id}; create a key with another name, then revoke it")
 
                 # Insert new key and revoke old key atomically.
                 conn.execute(
