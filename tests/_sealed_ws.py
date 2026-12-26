@@ -25,6 +25,7 @@ __all__ = [
     "backup",
     "extra",
     "fewer_rounds",
+    "forget",
     "make",
     "other_keys",
     "read",
@@ -46,6 +47,15 @@ def fewer_rounds(monkeypatch) -> None:
         return hashlib.pbkdf2_hmac("sha256", passphrase.encode("utf-8"), salt, 10, dklen=32)
 
     monkeypatch.setattr(encryption, "_pbkdf2", few)
+
+
+def forget(ws: Path) -> None:
+    """This account never saw a list of the workspace *ws*: a test puts another one at the path, or a list of another release."""
+    try:
+        from mind_mem.workspace_registry import state_file
+    except ImportError:  # a tree with no such record
+        return
+    Path(state_file(str(ws), "sealed")).unlink(missing_ok=True)
 
 
 def backup(ws: Path, name: str = "b.tar.gz") -> str:

@@ -46,6 +46,7 @@ from .corpus_registry import (
 from .file_share import open_text, replace_file
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .sealed_window import note_write
 from .value_lines import VALUE_LINE
 
 
@@ -607,6 +608,7 @@ def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
+        note_write(path, tmp_path)
         replace_file(tmp_path, path)
         fire("after_replace")
     except Exception:

@@ -12,7 +12,6 @@ import json
 import os
 from typing import Any
 
-from .sealed_list import LIST
 from .sealed_set import KEYS_DIR
 
 __all__ = ["add_seal_parser", "cmd_seal"]
@@ -21,6 +20,7 @@ _SAID = {
     "changed": "has other sealed bytes, and is listed with them",
     "new": "was not on the list, and is listed now",
     "plain": "is plain text now, and is off the list",
+    "linked": "is a link now, and is off the list",
     "gone": "is gone, and is off the list",
     "closed": "does not open with the keys at hand, and stays refused",
 }
@@ -44,15 +44,22 @@ def add_seal_parser(subparsers: Any) -> argparse.ArgumentParser:
 
 
 def _manager(workspace: str, *, accept: bool) -> Any:
-    """The keys of *workspace*. Raises ``StoreRefused`` with the cause, as the start of a store does."""
+    """The keys of *workspace*. Raises ``StoreRefused`` with the cause, as the start of a store does.
+
+    With *accept* the list may be gone, damaged or older: the start of the store refuses then, and the owner has the word.
+    """
     from .block_store_encrypted import EncryptedBlockStore, _passphrase, get_block_store
     from .encryption import EncryptionManager
     from .storage.refusal import StoreRefused
 
-    word, there = _passphrase(), os.path.join(workspace, KEYS_DIR, "salt")
-    if accept and word and os.path.isfile(there) and not os.path.isfile(os.path.join(workspace, LIST)):
-        return EncryptionManager(workspace, word, accept=True)  # the start of the store refuses when the list is gone
-    store = get_block_store(workspace)
+    word = _passphrase()
+    try:
+        store = get_block_store(workspace)
+    except StoreRefused as exc:
+        opens = word and os.path.isfile(os.path.join(workspace, KEYS_DIR, "salt"))
+        if not accept or not opens or exc.cause not in ("sealed_files_changed", "decrypt_failed"):
+            raise
+        return EncryptionManager(workspace, str(word), accept=True)
     if not isinstance(store, EncryptedBlockStore):
         need = "the sealed files cannot be checked: set MIND_MEM_ENCRYPTION_PASSPHRASE"
         raise StoreRefused(need, cause="passphrase_missing", workspace=workspace)

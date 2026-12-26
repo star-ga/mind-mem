@@ -14,7 +14,7 @@ from pathlib import Path
 
 import pytest
 from _restore_scope import restoring
-from _sealed_ws import GOOD, KEYS, NEXT, fewer_rounds
+from _sealed_ws import GOOD, KEYS, NEXT, fewer_rounds, forget
 from _stops import stops_at
 
 from mind_mem import encryption, sealed_list
@@ -202,6 +202,7 @@ def old(ws: Path) -> Path:
     for rel in (DECISIONS, TASKS):
         (ws / rel).write_bytes(encryption._seal_with(manager._pair, _text(rel).encode()))
     shutil.rmtree(ws / os.path.dirname(LIST))
+    forget(ws)
     return ws
 
 

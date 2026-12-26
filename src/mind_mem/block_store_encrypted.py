@@ -51,6 +51,7 @@ from .file_share import open_bytes
 from .key_guard import window
 from .observability import get_logger
 from .sealed_set import OutsideTheSet, sealable_files
+from .sealed_window import writes_to
 from .storage.refusal import StoreRefused, cause_of_start
 
 _log = get_logger("block_store_encrypted")
@@ -358,7 +359,8 @@ class EncryptedBlockStore(InnerCreateMixin):
             if is_sealed:
                 self._em.decrypt_file_in_place(target, window=True)
             try:
-                yield
+                with writes_to(self._em._files, [target] if seal_after else []):  # the list takes only what this window writes
+                    yield
             finally:
                 if seal_after and (not os.path.isfile(target) or self._em.encrypt_file(target) == "empty"):
                     self._em._files.forget(target)  # nothing is left to seal

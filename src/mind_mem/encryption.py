@@ -62,6 +62,7 @@ from .salt_file import OTHER_START_WAIT, SALT_SIZE, load_or_make
 from .sealed_list import SealedList, path_in
 from .sealed_list_whole import accept as accept_list
 from .sealed_list_whole import begin
+from .sealed_names import fold
 from .sealed_presence import refuse_if_data_key_lost
 from .sealed_record import (  # noqa: F401 - re-exported
     _MAC_SIZE,
@@ -546,7 +547,7 @@ class EncryptionManager:
 
     def record_for(self, path: str, plaintext: bytes) -> bytes:
         """The sealed bytes of *plaintext* for the file *path*: with the path under the MAC when the list names such files."""
-        return self.encrypt(plaintext, self._files.name(path))
+        return self.encrypt(plaintext, self._files.name_to_bind(path))
 
     def put(self, path: str, record: bytes, now: bytes) -> None:
         """Replace the file *path*, which holds *now*, by *record* (:meth:`record_for`), and list it. The caller holds its lock."""
@@ -559,7 +560,7 @@ class EncryptionManager:
             with open_bytes(path) as handle:
                 data = handle.read()
             name = path_in(self.workspace, path)
-            if name is None or self.form_of(data) != "with its path" or self.bound_path(data) == name:
+            if name is None or self.form_of(data) != "with its path" or fold(self.bound_path(data) or "") == fold(name):
                 return False
             _replace_corpus_file(path, self.record_for(path, self.decrypt(data)))
             return True
@@ -580,6 +581,7 @@ class EncryptionManager:
         """
         resolved = os.path.realpath(file_path)
         with sealing(self, resolved):  # held-aware: inside an undo window that holds this lock it does not wait for it
+            self._files.refuse_a_link(file_path)
             _reject_oversized_file(resolved, _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE)
             with open_bytes(resolved) as f:
                 plaintext = f.read()
@@ -625,10 +627,11 @@ class EncryptionManager:
         """
         resolved = os.path.realpath(file_path)
         with sealing(self, resolved):
+            self._files.refuse_a_link(file_path)
             plaintext = self.decrypt_file(resolved)
             if not self.is_encrypted(resolved):
                 return
-            with self._files.opening(resolved, window=window):
+            with self._files.opening(resolved, plaintext, window=window):
                 _replace_corpus_file(resolved, plaintext)
 
         _log.info("file_decrypted", path=file_path)

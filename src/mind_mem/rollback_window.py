@@ -18,10 +18,11 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import Any
 
 from .mind_filelock import LockTimeout
+from .sealed_window import writes_to
 
 
 @contextmanager
@@ -94,7 +95,8 @@ def unsealed(ws: str, paths: Iterable[str]) -> Iterator[None]:
             os.makedirs(os.path.dirname(marks[path]), exist_ok=True)
             open(marks[path], "w", encoding="utf-8").close()
             em.decrypt_file_in_place(path, window=True)  # its lock is the window's: encryption takes it through the held-aware file_lock
-        yield
+        with writes_to(em._files, sealed) if sealed else nullcontext():
+            yield
     finally:
         for path in sealed:
             if not os.path.isfile(path) or em.encrypt_file(path) == "empty":

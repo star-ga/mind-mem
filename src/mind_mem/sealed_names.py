@@ -1,0 +1,83 @@
+# Copyright 2026 STARGA, Inc.
+"""The names of files in the list of the sealed files (:mod:`mind_mem.sealed_list`).
+
+A name is the path below the workspace with ``/`` between its parts, in the spelling of the disk. A file has two names here:
+the one that a program asks for, and the one that is left when each link is followed. They differ when a link stands on the
+way, and a link in the place of a listed file is a change like any other.
+
+One name can have two spellings in Unicode (``é`` as one letter, or as ``e`` and an accent). Linux keeps two such files
+apart, and macOS and some sync programs change one into the other. So the spelling of the disk is kept, and two names are
+compared in form NFC.
+"""
+
+from __future__ import annotations
+
+import os
+import unicodedata
+
+__all__ = ["asked_in", "fold", "is_linked", "on_disk", "path_in"]
+
+_NOT_LISTED = "intelligence/applied/"
+
+
+def fold(name: str, ignores_case: bool = False) -> str:
+    """The form in which two spellings of one name are equal."""
+    same = unicodedata.normalize("NFC", name)
+    return same.casefold() if ignores_case else same
+
+
+def _listable(rel: str) -> str | None:
+    """*rel*, or ``None`` for a path that no list names: in a state folder of the root, or in a snapshot."""
+    rel = rel.replace(os.sep, "/")
+    return None if rel.startswith((".", _NOT_LISTED)) else rel
+
+
+def path_in(root: str, path: str) -> str | None:
+    """The name of the file that *path* leads to, below the workspace *root* (a real path). ``None`` when no list names it."""
+    real = os.path.realpath(path)
+    return _listable(real[len(root) + 1 :]) if real.startswith(root + os.sep) else None
+
+
+def asked_in(root: str, path: str, above: set[str]) -> str | None:
+    """The name of *path* as it was asked for: no link below *root* is followed. ``None`` as for :func:`path_in`.
+
+    *above* keeps the other spellings of *root* itself that were met (a link above the workspace), so each is resolved once.
+    """
+    asked = os.path.abspath(path)
+    for given in (root, *above):
+        if asked.startswith(given + os.sep):
+            return _listable(asked[len(given) + 1 :])
+    folder = os.path.dirname(asked)
+    while os.path.dirname(folder) != folder:
+        if os.path.realpath(folder) == root:
+            above.add(folder)
+            return _listable(asked[len(folder) + 1 :])
+        folder = os.path.dirname(folder)
+    return None
+
+
+def on_disk(root: str, rel: str) -> str:
+    """The path of the listed file *rel*: as the list spells it, or as the disk does when only that spelling is there."""
+    path = os.path.join(root, *rel.split("/"))
+    if rel.isascii() or os.path.lexists(path):
+        return path
+    folder = root
+    for part in rel.split("/"):
+        try:
+            names = [part] if os.path.lexists(os.path.join(folder, part)) else os.listdir(folder)
+        except OSError:
+            return path
+        there = next((name for name in names if fold(name) == fold(part)), None)
+        if there is None:
+            return path
+        folder = os.path.join(folder, there)
+    return folder
+
+
+def is_linked(root: str, path: str) -> bool:
+    """True when *path*, which is below *root*, or a folder on the way to it is a link."""
+    while path != root and len(path) > len(root):
+        if os.path.islink(path):
+            return True
+        path = os.path.dirname(path)
+    return False

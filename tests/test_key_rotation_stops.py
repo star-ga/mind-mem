@@ -12,7 +12,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 import pytest
-from _sealed_ws import GOOD, KEYS, NEXT, SEALED
+from _sealed_ws import GOOD, KEYS, NEXT, SEALED, forget
 from _stops import stops_at
 from test_key_rotation import ALL, THIRD, _clean, _opens, needs_fork, ws  # noqa: F401 - the fixture
 
@@ -30,6 +30,7 @@ def _stopped(ws: Path, when: Callable[[Path], bool]) -> None:  # noqa: F811
         at += 1
         shutil.rmtree(ws)
         shutil.copytree(start, ws)
+        forget(ws)
         assert stops_at(lambda: EncryptionManager(str(ws), GOOD).rotate_key(NEXT), at), "the rotation never stood at that moment"
         if when(ws):
             break

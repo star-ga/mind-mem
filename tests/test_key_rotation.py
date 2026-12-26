@@ -8,7 +8,7 @@ import shutil
 from pathlib import Path
 
 import pytest
-from _sealed_ws import GOOD, KEYS, NEXT, SEALED, backup, fewer_rounds, make, text
+from _sealed_ws import GOOD, KEYS, NEXT, SEALED, backup, fewer_rounds, forget, make, text
 from _stops import full_disk_at, stops_at
 
 from mind_mem import encryption, key_guard, key_rotation
@@ -63,6 +63,7 @@ def test_after_a_stop_at_any_moment_every_file_opens(ws: Path, tmp_path: Path) -
         moment += 1
         shutil.rmtree(copy, ignore_errors=True)
         shutil.copytree(ws, copy)
+        forget(copy)
         if not stops_at(lambda: EncryptionManager(str(copy), GOOD).rotate_key(NEXT, _paths(copy)), moment):
             break
         for lock in copy.rglob("*.lock"):
@@ -90,6 +91,7 @@ def test_a_start_that_ends_a_rotation_can_stop_at_any_moment_too(ws: Path, tmp_p
     for at in range(1, 400):
         shutil.rmtree(half, ignore_errors=True)
         shutil.copytree(ws, half)
+        forget(half)
         assert stops_at(lambda: EncryptionManager(str(half), GOOD).rotate_key(NEXT), at), "no stop left files under both keys"
         if 0 < sum((half / rel).read_bytes() != (ws / rel).read_bytes() for rel in ALL) < len(ALL):
             break
@@ -98,6 +100,7 @@ def test_a_start_that_ends_a_rotation_can_stop_at_any_moment_too(ws: Path, tmp_p
         moment += 1
         shutil.rmtree(copy, ignore_errors=True)
         shutil.copytree(half, copy)
+        forget(copy)
         if not stops_at(lambda: EncryptionManager(str(copy), NEXT), moment):
             break
         for lock in copy.rglob("*.lock"):
@@ -113,6 +116,7 @@ def test_a_full_disk_at_any_change_loses_nothing(ws: Path, tmp_path: Path, monke
         at += 1
         shutil.rmtree(copy, ignore_errors=True)
         shutil.copytree(ws, copy)
+        forget(copy)
         manager = EncryptionManager(str(copy), GOOD)
         with monkeypatch.context() as patch:
             seen = full_disk_at(patch, at)
@@ -305,6 +309,7 @@ def test_a_key_folder_above_a_sealed_file_stops_the_rotation(ws: Path, salt: str
     manager = EncryptionManager(str(ws), GOOD)
     if listed == "with no list":
         shutil.rmtree(ws / ".mind-mem-sealed")
+        forget(ws)
         manager = EncryptionManager(str(ws), GOOD, accept=True)
     before = _files(ws)
     with pytest.raises(RuntimeError, match=f"{SEALED[1]}.*{KEYS} away"):

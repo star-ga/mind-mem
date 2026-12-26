@@ -41,7 +41,7 @@ from .key_guard import KeysBusy, wait_for_the_keys
 from .observability import get_logger, metrics
 from .path_redact import public_cause
 from .preimage import id_set_digest as _id_digest
-from .restore_files import RestoreStopped, restoring, write_file
+from .restore_files import RestoreStopped, is_the_same, restoring, write_file
 from .restore_plan import RestorePlan, plan_restore
 from .sealed_set import KEYS_DIR
 from .storage.corpus_files import cli_door, start_reader
@@ -389,6 +389,7 @@ def _restore(tar: tarfile.TarFile, plan: RestorePlan, archive: str, archive_dige
     ):
         plan.put_keys(force)
         written: list[str] = []
+        same: list[str] = []
         for member in members.write:
             dest = os.path.join(ws, member.name)
             if plan.skips(member.name):
@@ -401,6 +402,8 @@ def _restore(tar: tarfile.TarFile, plan: RestorePlan, archive: str, archive_dige
                 skipped += 1
                 if not force:
                     conflicts.append(member.name)
+                if member in members.sealed and is_the_same(tar, member, dest):
+                    same.append(dest)
                 continue
             if member.isdir():
                 os.makedirs(dest, exist_ok=True)
@@ -408,7 +411,7 @@ def _restore(tar: tarfile.TarFile, plan: RestorePlan, archive: str, archive_dige
                 write_file(tar, member, plan)
                 written.append(dest)
             restored += 1
-        list_restored(ws, written)
+        list_restored(ws, written, same)
 
         admission = receipt.entry_id
 

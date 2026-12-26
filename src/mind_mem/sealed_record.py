@@ -58,13 +58,13 @@ def _path_key(mac_key: bytes) -> bytes:
 
 
 def _with_path(path: str, plaintext: bytes) -> bytes:
-    name = path.encode("utf-8")
+    name = path.encode("utf-8", "surrogateescape")  # a file system can hold a name that is no UTF-8
     return struct.pack(">H", len(name)) + name + plaintext
 
 
 def _split_path(held: bytes) -> tuple[bytes, str]:
     end = 2 + struct.unpack(">H", held[:2])[0]
-    return held[end:], held[2:end].decode("utf-8")
+    return held[end:], held[2:end].decode("utf-8", "surrogateescape")
 
 
 def _seal_with(pair: tuple[bytes, bytes], plaintext: bytes, path: str | None = None) -> bytes:

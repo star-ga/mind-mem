@@ -58,14 +58,17 @@ def _unique(paths: Iterable[str]) -> list[str]:
     return list(dict.fromkeys(os.path.realpath(path) for path in paths))
 
 
-def _stage(manager: EncryptionManager, path: str, pending: Pending) -> tuple[bytes, str] | None:
-    """Write the new seal of *path* beside it: the bytes that it was made from and the new file. None when nothing is to do."""
+def _stage(manager: EncryptionManager, path: str, pending: Pending, *, any_text: bool = False) -> tuple[bytes, str] | None:
+    """Write the new seal of *path* beside it: the bytes that it was made from and the new file. None when nothing is to do.
+
+    With *any_text* a plain text is taken as it is: the file was plain and on no list when the rotation began.
+    """
     from .encryption import _form_with, _seal_with, has_magic
 
     with open_bytes(path) as handle:
         data = handle.read()
     plain, bound = manager._open(data) if has_magic(data) else (data, None)
-    if (why := manager._files.problem(path, data, bound)) is not None:
+    if not (any_text and not has_magic(data)) and (why := manager._files.problem(path, data, bound)) is not None:
         raise ValueError(f"{why}: a new seal would make it look like yours")
     if _form_with(pending.new[0], data) is not None:
         return None  # it was replaced before the stop
@@ -130,15 +133,18 @@ def _earlier_stop(keys_dir: str) -> str:
     )
 
 
-def _replace_all(manager: EncryptionManager, staged: dict[str, tuple[bytes, str]], pending: Pending) -> None:
-    """Put each staged file in its place. A file that somebody wrote since is staged again: that write is not lost."""
+def _replace_all(manager: EncryptionManager, staged: dict[str, tuple[bytes, str]], pending: Pending, plain: set[str]) -> None:
+    """Put each staged file in its place. A file that somebody wrote since is staged again: that write is not lost.
+
+    *plain*: the files that were plain and on no list.
+    """
     for path, (source, fresh) in sorted(staged.items()):
         with FileLock(path):
             with open_bytes(path) as handle:
                 changed = handle.read() != source
             if changed:
                 _drop([fresh])
-                again = _stage(manager, path, pending)
+                again = _stage(manager, path, pending, any_text=path in plain)
                 if again is None:
                     continue
                 fresh = again[1]
@@ -154,13 +160,15 @@ def _finish(
     manager: EncryptionManager, passphrase: str, pending: Pending, staged: dict[str, tuple[bytes, str]], files: Iterable[str]
 ) -> None:
     """Steps 4 and 5. ``salt.next`` is on the disk. *files*: each file of the rotation, also one that a first run replaced."""
-    from .encryption import _write_key_material
+    from .encryption import _write_key_material, has_magic
 
     keys_dir = manager._keys_dir
     if manager._pair != pending.new:
         manager._others = [pending.new]  # the list opens under both passphrases until the new salt is there
+    listed = manager._files.listed()
+    plain = {path for path, (data, _fresh) in staged.items() if not has_magic(data) and manager._files.name(path) not in listed}
     manager._files.expect({path: _digest_of(fresh) for path, (_data, fresh) in staged.items()})
-    _replace_all(manager, staged, pending)
+    _replace_all(manager, staged, pending, plain)
     for folder in sorted({os.path.dirname(path) for path in files}):
         flush_folder(folder, strict=True)  # each new file is on the disk before the new salt is, or the salt is not written
     _write_key_material(os.path.join(keys_dir, "salt"), pending.salt)
@@ -200,7 +208,8 @@ def _files_to_seal(manager: EncryptionManager, named: list[str] | None) -> tuple
         walk = walked(root)
     except Unreadable as exc:
         raise RuntimeError(f"key rotation refused: {exc}; nothing was written") from exc
-    if missed := not_reached(manager, walk, manager._files.listed()):
+    listed = manager._files.listed()
+    if missed := not_reached(manager, walk, listed):
         raise RuntimeError(
             "key rotation refused: these sealed files cannot be sealed again, and no passphrase would open them after it; nothing "
             f"was written: {names_of(missed)}"
@@ -213,6 +222,8 @@ def _files_to_seal(manager: EncryptionManager, named: list[str] | None) -> tuple
             "key rotation refused: these sealed files are not among the files that it was given, and no passphrase would open "
             "them after it; nothing was written: " + ", ".join(os.path.relpath(path, root) for path in missing)
         )
+    # A listed file in plain text: a write stopped while it was open, and it is sealed now. Any other one refuses at its look.
+    named = _unique([*named, *(path for path in listed.values() if os.path.isfile(path))])
     _drop(temps)  # each one is a second copy of a file that is there
     return named, [path for path in named if not path.startswith(root + os.sep)]
 
