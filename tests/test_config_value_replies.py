@@ -56,6 +56,7 @@ ALONE = (
     "block_store.dsn",
     "governance_mode",
     "recall.backend",
+    "recall.llm_rerank",
     "recall.abstention.default_use",
     "v4.provenance.fields",
     "v4.provenance.policy",

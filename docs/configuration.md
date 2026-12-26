@@ -24,7 +24,6 @@ separately with their required fields.
     "vector_weight": 1.0,
     "vector_enabled": false,
     "vector_model": "all-MiniLM-L6-v2",
-    "onnx_backend": false,
     "provider": "local",
     "model": "all-MiniLM-L6-v2",
     "index_path": ".mind-mem-vectors",
@@ -350,14 +349,14 @@ The `recall` section controls the search and retrieval engine. All keys are nest
 | --- | --- | --- | --- |
 | `recall.backend` | string | `"bm25"` | Recall backend to use. Determines the primary search strategy. See Backend Values below. |
 
-When `init_workspace.py` creates the config, it sets `recall.backend` to `"bm25"`. The MCP server and CLI resolve the backend at query time: CLI flag takes precedence over config, which takes precedence over the default.
+When `init_workspace.py` creates the config, it sets `recall.backend` to `"bm25"`. The loader in `_recall_core._load_backend` uses scan when the key is missing. scan, tfidf, and bm25 are the same in-memory engine: the loader returns no separate object for them. An unknown spelling logs `unknown_recall_backend` and still uses that engine. `hybrid` is not one of the loader's known names. On a markdown store the loader warns and uses the in-memory engine. On a postgres block store it delegates this value to the store. Reciprocal Rank Fusion is `hybrid_recall.py`, selected by the CLI and MCP `backend` argument (and by that postgres delegation), not by writing `hybrid` into a markdown workspace file. The MCP server and CLI still resolve an explicit backend argument ahead of the file.
 
 | Backend Value | Description | Dependencies |
 | --- | --- | --- |
-| `"scan"` / `"tfidf"` / `"bm25"` | In-memory BM25 full-text search. O(corpus) per query. Zero external dependencies. | None |
+| `"scan"` / `"tfidf"` / `"bm25"` | In-memory BM25 full-text search. O(corpus) per query. Zero external dependencies. The init file writes `bm25`; a missing key is scan. Same engine either way. | None |
 | `"sqlite"` | SQLite FTS5 index. O(log N) per query. Requires running `reindex` first to build the index. | None (stdlib sqlite3) |
-| `"hybrid"` | BM25 + Vector search with Reciprocal Rank Fusion. Falls back to BM25-only if vector dependencies are missing. | `sentence-transformers` |
-| `"vector"` | Vector-only semantic search. Requires embedding model. | `sentence-transformers` |
+| `"hybrid"` | RRF across BM25 and vector when the CLI or MCP `backend` argument is `hybrid`, or when a postgres block store delegates this config value. On a markdown store the config value is not a known loader name, so the loader warns and uses the in-memory engine. The RRF object falls back to BM25-only when vector dependencies are missing. | `sentence-transformers` |
+| `"vector"` | Vector-only semantic search. Requires embedding model. Returns no backend when `recall_vector` cannot be imported, and the caller uses the in-memory engine. | `sentence-transformers` |
 
 ### RRF Fusion
 
@@ -365,9 +364,9 @@ These settings control Reciprocal Rank Fusion when `backend` is `"hybrid"`. RRF 
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `recall.rrf_k` | int | `60` | RRF smoothing constant. Higher values give more weight to lower-ranked results, reducing the dominance of top positions. |
-| `recall.bm25_weight` | float | `1.0` | Weight multiplier for the BM25 result list in RRF fusion. |
-| `recall.vector_weight` | float | `1.0` | Weight multiplier for the vector result list in RRF fusion. |
+| `recall.rrf_k` | int | `60` | RRF smoothing constant. Higher values give more weight to lower-ranked results, reducing the dominance of top positions. `HybridBackend` drops a present value that is not numeric and positive, then uses 60. `init_workspace.load_config` clamps a numeric value to 1–200 and replaces a non-numeric value with 60. |
+| `recall.bm25_weight` | float | `1.0` | Weight multiplier for the BM25 result list in RRF fusion. Same two readers as `rrf_k`: the hybrid constructor drops a non-numeric or non-positive value and uses 1.0; `load_config` clamps to 0–10. |
+| `recall.vector_weight` | float | `1.0` | Weight multiplier for the vector result list in RRF fusion. Same wrong-value behaviour as `bm25_weight`. |
 
 ### Result Filtering
 
@@ -386,7 +385,7 @@ These settings control the vector/embedding-based search component.
 | --- | --- | --- | --- |
 | `recall.vector_enabled` | bool | `false` | Enable the vector search backend. When `false`, hybrid mode falls back to BM25-only. |
 | `recall.vector_model` | string | `"all-MiniLM-L6-v2"` | Embedding model name for the hybrid backend. Used by `HybridBackend`. |
-| `recall.onnx_backend` | bool | `false` | Use ONNX runtime for local embedding inference instead of PyTorch. |
+| `recall.onnx_backend` | string | absent | Read by `VectorBackend._embed_for_provider` (`recall_vector.py`). The missing-key value inside that call is `True`. Only the string `llama_cpp` (compared case-insensitively) inserts llama.cpp before fastembed. A boolean, including `true` and `false`, does not select a runtime. Fastembed, which is the ONNX embedder, is attempted either way. Any other string leaves the chain unchanged. |
 | `recall.ollama_url` | string | `""` | Ollama endpoint for `embed_ollama` (v4.3.1). Accepts `host:port` or a full `http[s]://` URL. Precedence: this key > `OLLAMA_HOST` env var > `http://localhost:11434`. Lets a fleet node use a central Ollama server. |
 
 ### Vector Provider Settings
@@ -440,6 +439,21 @@ Optional neural reranking stage that rescores BM25 results using a cross-encoder
 | `recall.cross_encoder.enabled` | bool | `false` | Enable cross-encoder reranking. |
 | `recall.cross_encoder.model` | string | `"cross-encoder/ms-marco-MiniLM-L-6-v2"` | Hugging Face model name for cross-encoder scoring. |
 | `recall.cross_encoder.blend_weight` | float | `0.6` | Blend factor between cross-encoder and original BM25 scores. `0.6` = 60% cross-encoder + 40% BM25. |
+| `recall.cross_encoder.top_k` | int | the request limit | How many cross-encoder hits are kept. Absent uses the request `limit` (`_recall_core.py` and `hybrid_recall.py`). |
+| `recall.llm_rerank` | bool | `false` | When truthy, `_recall_core.py` reranks with a local model call. Any truthy value turns the block on, not only literal `true`. A false value skips it. |
+| `recall.llm_rerank_url` | string | absent | Full generate endpoint. Absent uses `recall.ollama_url`, then `OLLAMA_HOST`, then `http://localhost:11434`, plus `/api/generate`. Read only when `llm_rerank` is truthy. |
+| `recall.llm_rerank_model` | string | `"qwen3-coder:30b"` | Model tag for that rerank call. Read only when `llm_rerank` is truthy. |
+| `recall.llm_rerank_weight` | float | `0.3` | Blend weight for that rerank. `float()` raises `ValueError` on a non-numeric value, and that happens only when `llm_rerank` is truthy. |
+| `recall.rerank_depth` | int | absent | How many fused candidates the reranker may see. Absent, a non-int, or a value `<= 0` uses `min(50, 5 * limit)`. The result is then `max(limit, min(depth, 200))`. |
+| `recall.namespace_properties` | object | searchable / inherit-global | Retrieval reachability declarations. `init_workspace` writes `searchable` and `inherit-global` for `defaults`, `workspace`, `shared`, and `agents/*`. A non-object raises `ValueError`. |
+| `recall.strict_hybrid` | bool | `false` | When truthy, an empty BM25 arm raises instead of degrading to single-arm RRF. `bool()` is the test, so any truthy value turns it on. |
+| `recall.auto_build_index` | bool | `false` | When truthy, the first hybrid recall builds a missing FTS5 index. Any truthy value turns it on. The scan and the index rank differently, which is why the default is off. |
+| `recall.query_expansion.enabled` | bool | `false` | When truthy, hybrid search expands the query and fuses the variants. Any truthy value turns it on. |
+| `recall.query_expansion.auto_enable` | bool | `true` | When the enabled flag is off, multi-hop and temporal queries still expand unless this is a real false value. A missing key is treated as true. A non-empty string does not turn it off. |
+| `recall.query_expansion.llm.enabled` | bool | `false` | When truthy, expansion may call a model. Any truthy value turns that call on. A non-object `query_expansion` section is treated as empty. |
+| `recall.retrieval.query_decomposition.enabled` | bool | `false` | When truthy, hybrid search splits a query and fuses the parts. Any truthy value turns it on. A non-object section is treated as empty. |
+| `recall.retrieval.query_decomposition.auto_enable` | bool | `true` | When the enabled flag is off, a multi-hop query still decomposes unless this is a real false value. A missing key is treated as true. |
+| `recall.retrieval.query_decomposition.max_subqueries` | int | `4` | Cap on decomposed parts. `int()` raises `ValueError` on a non-numeric value, and that error is caught so search continues on the original query. |
 
 ---
 
@@ -472,13 +486,13 @@ The built-in categories (infrastructure, security, database, api, testing, etc.)
 
 ## Prompts
 
-Reserved prompt override slots for future LLM-powered compression and extraction steps. Currently these keys are placeholders defined in `mind-mem.example.json`. When non-empty, they override the default system prompts used by the corresponding module.
+These three keys are named here and not read yet. No module reads them from `mind-mem.json`. They do not replace a built-in prompt.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `prompts.observation_compress` | string | `""` | Custom system prompt for the observation compression layer (`observation_compress.py`). When empty, the built-in `COMPRESS_SYSTEM_PROMPT` is used. |
-| `prompts.entity_extract` | string | `""` | Custom system prompt for entity extraction. |
-| `prompts.category_distill` | string | `""` | Custom system prompt for category distillation. |
+| `prompts.observation_compress` | string | not read yet | Nothing reads this key. Listed under code owed. |
+| `prompts.entity_extract` | string | not read yet | Nothing reads this key. Listed under code owed. |
+| `prompts.category_distill` | string | not read yet | Nothing reads this key. Listed under code owed. |
 
 ---
 
@@ -492,6 +506,7 @@ Controls the LLM used for memory extraction from transcripts and text. Added mul
 | `extraction.model` | string | `"qwen3.5:9b"` | Model identifier. For Ollama: the model tag (for example `mind-mem:4b` or `qwen3.5:9b`). For vLLM / OpenAI-compat: the served model name. For llama-cpp: absolute path to the GGUF file. |
 | `extraction.backend` | string | `"auto"` | LLM backend. See Backend Values below. |
 | `extraction.ollama_url` | string | `""` | Ollama endpoint for extraction (v4.3.1). Accepts `host:port` or a full `http[s]://` URL. Precedence: this key > `OLLAMA_HOST` env var > `http://localhost:11434`. |
+| `extraction.enrich_on_recall` | bool | `false` | `llm_extractor.py` reads this with a truthiness test. Any truthy value runs recall enrichment. A false value skips it. Missing uses false. |
 
 Recall enrichment additionally requires `extraction.enrich_on_recall: true`
 (default `false`). It validates bounded entity/fact fields and closed category
@@ -636,7 +651,7 @@ queued events the drain has written (`applied`) are visible through the
 
 ## Limits
 
-Controls MCP server numeric limits for result caps, timeouts, and rate limiting. All values are integers. Missing keys fall back to their defaults.
+Controls MCP server numeric limits for result caps, timeouts, and rate limiting. All values are integers. Missing keys fall back to their defaults. A value `int()` cannot parse is left at the default (`mcp/infra/config.py` `_get_limits`).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -661,6 +676,14 @@ Controls MCP server numeric limits for result caps, timeouts, and rate limiting.
   }
 }
 ```
+
+---
+
+## Quality gate
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `quality_gate.mode` | string | `"advisory"` | Read by `mcp/infra/config.py` `_get_quality_gate_mode`. Valid values are `off`, `advisory`, and `strict`. Any other value is replaced with `advisory`. |
 
 ---
 
@@ -954,8 +977,8 @@ unreachable (fail-open).
 | --- | --- | --- | --- |
 | `cache.enabled` | boolean | `true` | Set to `false` to bypass the cache entirely (useful for debugging recall changes). |
 | `cache.redis_url` | string \| null | `null` | Optional Redis connection URL (e.g. `"redis://localhost:6379/0"`). When `null`, cache entries stay in the in-process LRU; Redis is not required for cache correctness. |
-| `cache.ttl_seconds` | integer | `300` | How long an entry keeps occupying a slot. A **memory** bound, not a freshness one: freshness comes from the governed-ledger head in the cache key (below), which retires an entry the moment the corpus it was computed against moves. |
-| `cache.lru_max_entries` | integer | `1024` | Max entries in the in-process LRU. Each entry is the serialized recall payload (~2-20KB typical). |
+| `cache.ttl_seconds` | integer | `3600` | How long an entry keeps occupying a slot. The constant is `_DEFAULT_TTL_SECONDS` in `recall_cache.py`, and the MCP recall path uses the same number when the key is missing. A **memory** bound, not a freshness one: freshness comes from the governed-ledger head in the cache key (below), which retires an entry the moment the corpus it was computed against moves. `int()` raises `ValueError` on a non-numeric value. A value `<= 0` stores the entry with no expiry. |
+| `cache.lru_max_entries` | integer | not read yet | Nothing reads this key. The in-process cap is the hardcoded `_LRU_MAX_ENTRIES` of 1024 in `recall_cache.py`. Listed under code owed. |
 | `cache.anticipation.enabled` | boolean | `false` | Group J anticipation cache: answer a recall from the local bundle store, with no store round-trip, when the novel-term gate says the local bundles can plausibly answer it. Off by default — an anticipation-served recall reads a bundle rather than the corpus, so it carries **no `RECALL_ATTEST`**; it may carry a V2 local serving receipt bound to the captured request context. |
 | `cache.anticipation.novel_ratio_threshold` | float | `0.45` | Suppress the local hit above this share of query stems the bundles do not hold. Strict: a ratio exactly at the threshold is served. |
 | `cache.anticipation.min_corpus_stems` | integer | `200` | Distinct cached stems required before the ratio is trusted at all. Below this floor every query falls through to the store, so a cold cache resolves in the safe direction. |
@@ -1004,6 +1027,8 @@ now frees memory promptly; it is no longer what makes the cache correct.
   }
 }
 ```
+
+The `ttl_seconds` value 300 in that example is an explicit override of the 3600 default. `lru_max_entries` in the example is not read.
 
 The REDIS_URL can also be supplied via the `MIND_MEM_REDIS_URL`
 environment variable, which takes precedence over the config file
@@ -1377,8 +1402,8 @@ Requires the optional `otel` extra: `pip install "mind-mem[otel]"`.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `observability.otel_endpoint` | string \| null | `null` | OTLP gRPC endpoint for OpenTelemetry traces (e.g. `"http://jaeger:4317"`). When `null`, a NoOp tracer is used (zero overhead). |
-| `observability.prom_port` | integer | `9090` | TCP port for the Prometheus metrics HTTP server started by `init_prometheus()`. Set to `0` to disable. |
+| `observability.otel_endpoint` | string \| null | not read yet | Nothing reads this key from `mind-mem.json`. `telemetry.init_tracing` takes an `endpoint` argument. Listed under code owed. |
+| `observability.prom_port` | integer | not read yet | Nothing reads this key from `mind-mem.json`. `telemetry.init_prometheus` takes a `port` argument and its own default is 9090. Listed under code owed. |
 
 ### Enabling Tracing at Runtime
 
@@ -1673,3 +1698,71 @@ and are flattened to a single line (a newline in one would otherwise forge a
 block field). An event with no usable text, or with text over 1 MiB, is
 refused and counted rather than written. Invisible-Unicode codepoints are
 stripped on the way in (`ingest.sanitize_codepoints`, on by default).
+
+---
+
+## Other v4 flags
+
+A v4 flag is on only when `v4.<name>` is an object and `enabled` is the literal boolean `true` (`feature_flags._flag_is_on`). A bare `true`, a truthy string, or any other shape reads as off. Absence is off. The kill-switch set is empty, so none of these rows are default-on. Enabling an unimplemented flag raises `UnimplementedCapabilityError`. A flag that ships ungated still refuses when enabled, and the capability it names already runs with no flag in the path. That refusal is not a claim that the capability is absent.
+
+These rows are the declared flags that do not already have a section on this page. `redaction`, `compliance_export`, `provenance`, `backpressure`, `multi_modal`, `llm_noise_profile`, and `ingest_serve` stay in those sections. `tenant_kms` stays in the encryption backup text.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `v4.cognitive_kernel.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.surprise_retrieval.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.block_kinds.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.lint.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.world_staleness.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.maintenance_layout.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.bootstrap_corpus.enabled` | bool | `false` | Wired. Absent is off. `mind-mem-bootstrap` exits 2 when this is off. |
+| `v4.pq.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.hnsw_kind_index.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.federation.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.embedding_pipeline.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.kind_summaries.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.self_editing.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.granularity_align.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.observability.enabled` | bool | `false` | Wired. This is the v4 flag, not `observability.otel_endpoint`. Absent is off. |
+| `v4.logging_context.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.block_metadata.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.circuit_breaker.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.vocabulary.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.entity_observations.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.core_export.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.mind_kernels.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.trajectory.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.context_budget.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.retrieval_metrics.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.online_training.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.health.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.long_context_recall.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.fusion.enabled` | bool | `false` | Unimplemented, and the capability ships ungated in `hybrid_recall.py`. Enabling the key refuses. It does not turn fusion off. |
+| `v4.streaming_recall.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.chat.enabled` | bool | `false` | Unimplemented, and the capability ships ungated in `chat_memory.py`. Enabling the key refuses. It does not turn chat off. |
+| `v4.prompt_schema.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.idle_ingest.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.contradiction_states.enabled` | bool | `false` | Unimplemented, and the capability ships ungated in `contradiction_detector.py`. Enabling the key refuses. |
+| `v4.self_heal.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.viewer.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.contradiction_stream.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.rust_hot_path.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.embedding_fallback.enabled` | bool | `false` | Unimplemented, and the capability ships ungated in `v4/embedding_pipeline.py`. Enabling the key refuses. |
+| `v4.time_bounded_recall.enabled` | bool | `false` | Unimplemented, and the capability ships ungated in `_recall_temporal.py`. Enabling the key refuses. Setting it false does not lift the bound. |
+| `v4.evidence.enabled` | bool | `false` | Unimplemented, and the capability ships ungated in `evidence_objects.py`. Enabling the key refuses. |
+| `v4.tenant_chains.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.contraindicates_edges.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.typed_edges.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+
+---
+
+## code owed
+
+These keys are named on this page and nothing reads them. The rows stay. Do not treat a value here as a change in behaviour.
+
+- `cache.lru_max_entries`
+- `prompts.observation_compress`
+- `prompts.entity_extract`
+- `prompts.category_distill`
+- `observability.otel_endpoint`
+- `observability.prom_port`
