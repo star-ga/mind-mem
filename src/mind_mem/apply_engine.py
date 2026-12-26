@@ -47,7 +47,7 @@ from .approval_identity import (
 )
 from .backup_restore import WAL  # noqa: F401 — re-exported
 from .block_cas import ensure_unchanged, read_for_write, write_unchanged
-from .block_parser import get_by_id, parse_blocks, parse_file
+from .block_parser import get_by_id, parse_blocks
 from .block_store import (
     SNAPSHOT_FILES,
     _atomic_write,
@@ -297,12 +297,9 @@ def _safe_resolve(ws, rel_path):
 # ═══════════════════════════════════════════════
 
 
-def find_proposal(ws, proposal_id, *, sealed=False, started=False):
-    """Find a proposal block by ProposalId across all proposed files; with *sealed* a sealed one is opened with its key.
-
-    *started*: the caller has just started the store of *ws*, so it is not started a second time.
-    """
-    read = parse_file if started else start_reader(ws)  # a failed encrypted start refuses before any read
+def find_proposal(ws, proposal_id, *, sealed=False):
+    """Find a proposal block by ProposalId across all proposed files; with *sealed* a sealed one is opened with its key."""
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     read = blocks_reader(read) if sealed else read
     for pfile in PROPOSED_FILES:
         path = os.path.join(ws, pfile)

@@ -146,6 +146,7 @@ def _reject_locked(ws: str, proposal_id: str, reason: str) -> Rejection:
     from .apply_engine import _mark_proposal_status, find_proposal
     from .compliance.reason_screen import LateRefusal, screen_reason
     from .live_changes import applied_and_not_undone, landed_changes
+    from .storage.corpus_files import starts_once
 
     settled = _settle(ws, proposal_id)
     if settled.pending:
@@ -155,7 +156,8 @@ def _reject_locked(ws: str, proposal_id: str, reason: str) -> Rejection:
             settled=settled.notes,
         )
     store = _store_of(ws)  # it starts first: a failed encrypted start refuses before any read
-    proposal, source_file = find_proposal(ws, proposal_id, started=True)
+    with starts_once(ws):
+        proposal, source_file = find_proposal(ws, proposal_id)
     if not proposal or not source_file:
         return Rejection(error=f"proposal not found: {proposal_id}", settled=settled.notes)
     status = str(proposal.get("Status", "")).strip().lower()
