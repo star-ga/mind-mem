@@ -219,16 +219,6 @@
   "count": 1,
   "reason": "copies a corpus file INTO a snapshot folder (the source is only read)"
  },
- "src/mind_mem/block_store_encrypted.py::EncryptedBlockStore._parse_maybe_encrypted::os.fdopen": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "temporary plaintext file for one parse, removed after"
- },
- "src/mind_mem/block_store_encrypted.py::EncryptedBlockStore._parse_maybe_encrypted::os.remove": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "temporary plaintext file for one parse, removed after"
- },
  "src/mind_mem/block_store_postgres.py::PostgresBlockStore.snapshot::open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -338,10 +328,5 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "restore with --force: a copy of the access list goes into the aside folder"
- },
- "src/mind_mem/restore_plan.py::RestorePlan.move_aside::replace_file": {
-  "class": "OPERATOR_REWIND",
-  "count": 1,
-  "reason": "restore with --force: a present file is moved whole into the aside folder before it would be closed or written over"
  }
 }

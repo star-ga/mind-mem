@@ -713,7 +713,7 @@ def recover_chain(
                     f"refusing to re-anchor {store_path!r}: reviewed sha256 pin {expected} "
                     f"does not match the in-lock survey {survey.sha256}; nothing was written"
                 )
-        if survey.records == 0:
+        if survey.records == 0 and not survey.is_damaged:  # a cut first line is a history too, and it stops each write
             raise ChainRecoveryRefused(f"refusing to re-anchor {store_path!r}: the store holds no evidence record to archive")
         if not survey.is_damaged:
             raise ChainRecoveryRefused(

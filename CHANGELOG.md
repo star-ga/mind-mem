@@ -121,6 +121,9 @@ finished removed every row, and on a Markdown store it removed the files that th
   pending rotation that no file waits for blocks no other one. **Action:** a caller
   that passes a list must name every sealed file of the workspace, or pass no list
   ([details](docs/configuration.md#change-the-passphrase)).
+- A read of a sealed file keeps the opened text in memory. It was written to a file in the
+  folder for temporary files, and a program that was killed in the read left it there. `mm doctor`
+  removes such files of an earlier version when they are older than an hour, and says how many.
 - `mm audit-model` reads each pickle file as an unpickler reads it: every opcode with
   the length of its argument, the names on the stack and in the memo, and the stream
   inside a file that `torch.save` wrote. The check passes only imports on a list of
@@ -254,6 +257,8 @@ finished removed every row, and on a Markdown store it removed the files that th
 
 ### Fixed
 
+- `mm chain recover --confirm` seals a ledger whose first line was cut by a power loss. It refused, and no
+  write was possible until the file was moved away by hand (`tests/test_evidence_chain_recovery.py`).
 - A vault write never changes a file of the store of a workspace above the
   target or of the workspace that the door serves. `mm vault write` and the MCP
   tool `vault_sync` refuse a target in a directory that such a store owns (the

@@ -551,9 +551,12 @@ class TestTheLedger:
 
 
 class TestTheCommandLine:
-    def test_mm_compliance_detectors_lists_the_registry(self, capsys: pytest.CaptureFixture[str]) -> None:
+    def test_mm_compliance_detectors_lists_the_registry(
+        self, capsys: pytest.CaptureFixture[str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         from mind_mem import mm_cli
 
+        monkeypatch.chdir(tmp_path)  # the folder of the test run holds kernels, and nobody took it as a workspace
         assert mm_cli.main(["compliance", "detectors", "--json"]) == 0
         payload = json.loads(capsys.readouterr().out)
         assert {row["name"] for row in payload["detectors"]} >= set(SHIPPED_DETECTORS)

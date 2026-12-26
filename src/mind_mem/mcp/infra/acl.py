@@ -543,6 +543,7 @@ _S = StoreReader("schema")
 STAGING_STORE_READERS: dict[str, dict[str, StoreReader]] = {
     "recall_outcome": {
         "mind_mem.calibration._init_calibration_schema": _S,
+        "mind_mem.workspace_registry._holds_index": _S,  # names the table to leave it out of its look
         "mind_mem.outcome_actors.init_outcome_schema": _S,
         "mind_mem.outcome_actors._has_verified_column": _S,
         "mind_mem.outcome_store.record_outcome": _W,

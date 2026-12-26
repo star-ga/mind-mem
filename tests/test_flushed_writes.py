@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import errno
 import os
 import shutil
 from collections.abc import Callable
@@ -97,3 +98,27 @@ def test_a_forced_restore_flushes_each_file_and_each_move(ws: Path, tmp_path: Pa
     for at, (kind, path, _to) in enumerate(seen):
         if kind == "folder" and ".mind-mem-aside" in path:
             assert ("flush", os.path.dirname(path), "") in seen[at:], path
+
+
+@pytest.mark.skipif(os.name != "posix", reason="the names of a folder are flushed on POSIX")
+@pytest.mark.parametrize("links", [True, False], ids=["two names", "a file system with one name for a file"])
+def test_a_file_that_goes_aside_has_its_new_name_on_the_disk_before_the_old_one_goes(tmp_path: Path, monkeypatch, links: bool) -> None:
+    from mind_mem import restore_plan
+
+    here, there = tmp_path / "here", tmp_path / "aside" / "here"
+    there.parent.mkdir()
+    here.write_text("the text", encoding="utf-8")
+    steps: list[str] = []
+    real_remove, real_flush = os.remove, restore_plan.flush_folder
+
+    def refused(*_args: object) -> None:
+        raise OSError(errno.EPERM, "no second name")
+
+    monkeypatch.setattr(os, "remove", lambda path: (steps.append("old name goes"), real_remove(path)))
+    monkeypatch.setattr(restore_plan, "flush_folder", lambda folder: (steps.append(f"flush {Path(folder).name}"), real_flush(folder)))
+    if not links:
+        monkeypatch.setattr(os, "link", refused)
+    restore_plan._move(str(here), str(there))
+    assert there.read_text(encoding="utf-8") == "the text" and not here.exists()
+    if links:
+        assert steps == ["flush aside", "old name goes", f"flush {tmp_path.name}"]

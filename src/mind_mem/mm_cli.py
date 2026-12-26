@@ -3052,12 +3052,14 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     from .doctor_cache import aside_report, failed_checks, index_build_command, is_store_workspace, rebuild, store_health, store_parity
     from .key_lineage import reserved_name_report
     from .sealed_list_whole import health_of
-    from .store_modes import close_store
+    from .store_modes import close_store, drop_opened_copies
 
     ws = _workspace()
     report: dict[str, Any] = {"workspace": ws, "actions": [], **aside_report(ws), **reserved_name_report()}
     if modes := close_store(ws).as_dict():
         report["actions"].append({"file_modes": modes})
+    if dropped := drop_opened_copies():
+        report["actions"].append({"opened_copies_removed": dropped})
     sq_path = _os.path.join(ws, ".mind-mem-index", "recall.db")
     # Always: count PG vs SQLite blocks if both backends are wired.
     try:
@@ -3484,7 +3486,7 @@ def _chain_store_path(args: argparse.Namespace) -> str:
 def _print_damage_census(survey: Any, store: str, limit: int = 20) -> None:
     """Print what a survey found, in line order, most useful facts first."""
     print(f"store: {store}")
-    if survey.records == 0:
+    if survey.records == 0 and not survey.is_damaged:
         print("  no evidence record found")
         return
     print(f"  records:  {survey.records} ({survey.byte_size} bytes, sha256 {survey.sha256})")

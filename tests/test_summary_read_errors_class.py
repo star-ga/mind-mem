@@ -341,14 +341,16 @@ def test_every_reader_on_the_three_paths_is_driven_by_a_case() -> None:
 
 
 def test_no_reader_turns_a_read_error_into_a_value() -> None:
-    """No reader uses an os.path check that hides an error or catches more than a missing file."""
+    """No reader uses an os.path check that hides an error or catches more than a missing file. The refusal of a text is none."""
     for module, funcs in READERS.items():
         for name in funcs:
             assert not _calls(getattr(module, name)) & _SWALLOWING, f"{name} uses an os.path check that hides errors"
             for node in ast.walk(_tree(getattr(module, name))):
                 if isinstance(node, ast.ExceptHandler):
                     caught = ast.unparse(node.type) if node.type is not None else "BaseException"
-                    assert caught in {"FileNotFoundError", "json.JSONDecodeError", "FileExistsError"}, f"{name} catches {caught}"
+                    assert caught in {"FileNotFoundError", "json.JSONDecodeError", "FileExistsError", "TextRefused"}, (
+                        f"{name} catches {caught}"
+                    )
 
 
 def test_an_empty_day_file_gets_the_header(env: dict[str, str]) -> None:

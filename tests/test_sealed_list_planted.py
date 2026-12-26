@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import tempfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -250,3 +251,52 @@ def test_a_walk_knows_the_temporary_file_of_a_sealed_write(tmp_path: Path) -> No
     handle, path = create_beside(tmp_path / "DECISIONS.md", prefix=sealed_walk.TEMP_PREFIX)
     os.close(handle)
     assert sealed_walk._TEMP.fullmatch(os.path.basename(path))
+
+
+# -- a read that is stopped --------------------------------------------------------------------------------------------------------
+
+
+def test_a_read_writes_the_opened_text_to_no_file(ws: Path, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    """A program that is killed in a read leaves what it wrote: so it writes nothing."""
+    store = get_block_store(str(ws))
+    before = {block["_id"]: block for block in store.get_all()}
+    opened: list[object] = []
+    real = os.open
+
+    def seen(path, flags, *args, **kwargs):
+        if flags & (os.O_WRONLY | os.O_RDWR) and not str(path).endswith(".lock"):
+            opened.append(path)
+        return real(path, flags, *args, **kwargs)
+
+    monkeypatch.setattr(tempfile, "mkstemp", lambda **_more: pytest.fail("a read made a temporary file"))
+    monkeypatch.setattr(os, "open", seen)
+    assert {block["_id"]: block for block in store.get_all()} == before and set(before) == ALL_IDS
+    assert store.get_by_id(IDS[DECISIONS])["Statement"] == "the first plank"
+    assert opened == []
+
+
+@pytest.mark.parametrize("ending", ["\r\n", "\r"])
+def test_a_sealed_text_with_other_line_ends_reads_as_a_plain_one(ws: Path, ending: str) -> None:  # noqa: F811
+    path = ws / TASKS
+    EncryptionManager(str(ws), GOOD).decrypt_file_in_place(str(path))
+    path.write_bytes(_text(TASKS, "é second").replace("\n", ending).encode())
+    plain = {b["_id"]: b for b in get_block_store(str(ws)).get_all()}[IDS[TASKS]]
+    EncryptionManager(str(ws), GOOD).encrypt_file(str(path))
+    assert has_magic(path.read_bytes())
+    assert {b["_id"]: b for b in get_block_store(str(ws)).get_all()}[IDS[TASKS]] == plain
+
+
+def test_doctor_removes_the_copies_that_stopped_reads_of_an_earlier_version_left(ws: Path, tmp_path: Path, monkeypatch) -> None:  # noqa: F811
+    from mind_mem.store_modes import drop_opened_copies
+
+    folder = tmp_path / "temp"
+    folder.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(folder))
+    names = (".mm-decrypt-ab12cd_9.md", ".mm-decrypt-new00000.md", ".mm-decrypt-notes.md", "notes.md")
+    for name in names:
+        (folder / name).write_text("plain", encoding="utf-8")
+        if "new" not in name:
+            os.utime(folder / name, (1, 1))
+    (folder / ".mm-decrypt-link0000.md").symlink_to(folder / "notes.md")
+    assert drop_opened_copies() == 1 and drop_opened_copies() == 0
+    assert {entry.name for entry in folder.iterdir()} == {*names[1:], ".mm-decrypt-link0000.md"}

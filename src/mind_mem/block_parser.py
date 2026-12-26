@@ -678,11 +678,11 @@ def parse_file(filepath: str, *, strict: bool = False) -> list[dict]:
     # — catastrophic, invisible recall loss for any mature workspace.
     with open_text(filepath, errors="replace") as f:
         content = f.read()
-    return _parse_content(content, filepath, strict=strict)
+    return parse_text(content, filepath, strict=strict)
 
 
-def _parse_content(content: str, filepath: str, *, strict: bool = False) -> list[dict]:
-    """The body of :func:`parse_file` for the text already read from *filepath*."""
+def parse_text(content: str, filepath: str, *, strict: bool = False) -> list[dict]:
+    """The blocks of *content*, the text that a caller read or opened from *filepath*: the body of :func:`parse_file`."""
     if len(content) > MAX_PARSE_SIZE:
         # Over the (generous) DoS guard: truncate ONLY at a real block boundary, LOUD — never silently lose memory.
         original_len = len(content)

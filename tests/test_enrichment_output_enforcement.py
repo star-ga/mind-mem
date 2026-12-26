@@ -65,7 +65,7 @@ def model(monkeypatch, facts, entities=None):
 
     def query(prompt, *args, **kwargs):
         calls.append(prompt)
-        return json.dumps(facts if prompt.startswith("Extract factual") else entities or [])
+        return json.dumps(facts if "Extract factual" in prompt else entities or [])
 
     monkeypatch.setattr(llm, "_query_llm", query)
     return calls

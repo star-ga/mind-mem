@@ -176,7 +176,7 @@ Apply a staged proposal. `dry_run` defaults to true. This call sets it false, wh
 {
   "tool": "approve_apply",
   "arguments": {
-    "proposal_id": "P-20261226-001",
+    "proposal_id": "P-20260215-001",
     "dry_run": false,
     "proposal_digest": "0f3c1b5e7a9d2c4e6f8091a2b3c4d5e6"
   }

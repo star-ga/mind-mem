@@ -8,8 +8,12 @@ user's. An entry that is open to its group but to nobody else was set that way b
 
 from __future__ import annotations
 
+import contextlib
 import os
+import re
 import stat
+import tempfile
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass, field
 from typing import Any
@@ -17,7 +21,7 @@ from typing import Any
 from .corpus_registry import BACKUP_DIRS, BACKUP_FILES, SNAPSHOT_DIRS
 from .memory_index import INDEX_FILENAME, LOG_FILENAME, is_generated
 
-__all__ = ["ModeReport", "close_store"]
+__all__ = ["ModeReport", "close_store", "drop_opened_copies"]
 
 #: What mind-mem keeps in a workspace beside the entries whose name starts with ``.mind-mem``.
 _ENTRIES = frozenset(BACKUP_DIRS + SNAPSHOT_DIRS + BACKUP_FILES) | {
@@ -111,6 +115,29 @@ def _repair(root: str, names: Iterator[str], report: ModeReport) -> None:
             continue
         except OSError:
             report.failed.append(path)
+
+
+#: What a read of a sealed file wrote the opened text to, up to 5.0.6. A read that was stopped left it there.
+_OPENED_COPY = re.compile(r"\.mm-decrypt-[a-z0-9_]{8}\.md")
+_AN_HOUR = 3600
+
+
+def drop_opened_copies() -> int:
+    """Remove the plain copies of sealed files that stopped reads of 5.0.6 and older left in the folder for temporary files.
+
+    Only regular files of this user that are older than an hour: a running program of that version needs its own.
+    """
+    dropped = 0
+    with os.scandir(tempfile.gettempdir()) as entries:
+        for entry in entries:
+            if not _OPENED_COPY.fullmatch(entry.name) or not entry.is_file(follow_symlinks=False):
+                continue
+            with contextlib.suppress(OSError):
+                held = entry.stat(follow_symlinks=False)
+                if time.time() - held.st_mtime > _AN_HOUR and (os.name != "posix" or held.st_uid == os.getuid()):
+                    os.unlink(entry.path)
+                    dropped += 1
+    return dropped
 
 
 def close_store(workspace: str) -> ModeReport:

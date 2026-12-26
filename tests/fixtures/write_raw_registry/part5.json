@@ -104,11 +104,6 @@
   "count": 1,
   "reason": "the key file of the recall cache in the home folder of the user"
  },
- "src/mind_mem/restore_plan.py::RestorePlan._move_list::replace_file": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "restore with --force: the list of the sealed files goes aside with the files and their keys"
- },
  "src/mind_mem/sealed_mark.py::keep::os.fdopen": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -163,5 +158,25 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "puts a folder on the user's list of workspaces, a file in the home of the user"
+ },
+ "src/mind_mem/restore_plan.py::_move::os.link": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "restore with --force: the list of the sealed files goes aside with the files and their keys"
+ },
+ "src/mind_mem/restore_plan.py::_move::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "restore with --force: the list of the sealed files goes aside with the files and their keys"
+ },
+ "src/mind_mem/restore_plan.py::_move::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "restore with --force: the list of the sealed files goes aside with the files and their keys"
+ },
+ "src/mind_mem/store_modes.py::drop_opened_copies::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "removes the plain copies that a stopped read of 5.0.6 or older left in the folder for temporary files; no file of a workspace"
  }
 }

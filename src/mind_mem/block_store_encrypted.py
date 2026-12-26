@@ -44,7 +44,7 @@ from contextlib import contextmanager, suppress
 from typing import Any, Iterator, Optional, cast
 
 from .admission import require_admission, require_delete_admission, require_restore_admission
-from .block_parser import get_active, get_by_id, parse_file
+from .block_parser import get_active, get_by_id, parse_file, parse_text
 from .block_provenance import extract_provenance
 from .block_store import BlockStore, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
 from .file_share import open_bytes
@@ -385,7 +385,7 @@ class EncryptedBlockStore(InnerCreateMixin):
     def _parse_maybe_encrypted(self, fpath: str) -> list[dict[str, Any]]:
         """Parse *fpath*, transparently decrypting on the fly.
 
-        Uses a tempfile only for ciphertext, so a plaintext file costs what it costs the inner store.
+        The opened text of a sealed file stays in memory. A plaintext file costs what it costs the inner store.
         """
         from .encryption import _MAGIC, has_magic
 
@@ -421,19 +421,9 @@ class EncryptedBlockStore(InnerCreateMixin):
                 workspace=self._workspace,
             ) from exc
 
-        # Write to a tempfile so parse_file can read it; the temp is unlinked immediately after parse.
-        import tempfile
-
-        tmp_fd, tmp_path = tempfile.mkstemp(suffix=".md", prefix=".mm-decrypt-")
-        try:
-            with os.fdopen(tmp_fd, "wb") as fh:
-                fh.write(plaintext)
-            return parse_file(tmp_path)
-        finally:
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
+        # From memory: a program that is killed in the middle of a read leaves no plain text in a file.
+        text = plaintext.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+        return parse_text(text, fpath)
 
 
 # ---------------------------------------------------------------------------

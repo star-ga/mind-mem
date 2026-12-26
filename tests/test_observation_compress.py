@@ -18,6 +18,7 @@ from unittest.mock import MagicMock
 import pytest
 
 # ── import the module under test ──────────────────────────────────────
+from mind_mem.data_marking import DATA_PREAMBLE, mark
 from mind_mem.observation_compress import (
     _CATEGORY_PROMPTS,
     COMPRESS_SYSTEM_PROMPT,
@@ -63,7 +64,7 @@ class TestCategoryPrompts:
         fn = _make_llm_fn()
         compress_context("ctx", "q?", fn, query_type=category)
         messages = fn.call_args[0][0]
-        assert messages[0]["content"] == _CATEGORY_PROMPTS[category]
+        assert messages[0]["content"] == f"{_CATEGORY_PROMPTS[category]}\n\n{DATA_PREAMBLE}"
 
     def test_adversarial_prompt_contains_evidence_found(self):
         assert "EVIDENCE_FOUND" in _CATEGORY_PROMPTS["adversarial"]
@@ -99,13 +100,13 @@ class TestDefaultQueryType:
         fn = _make_llm_fn()
         compress_context("ctx", "q?", fn, query_type=None)
         messages = fn.call_args[0][0]
-        assert messages[0]["content"] == COMPRESS_SYSTEM_PROMPT
+        assert messages[0]["content"] == f"{COMPRESS_SYSTEM_PROMPT}\n\n{DATA_PREAMBLE}"
 
     def test_omitted_query_type_uses_default_prompt(self):
         fn = _make_llm_fn()
         compress_context("ctx", "q?", fn)
         messages = fn.call_args[0][0]
-        assert messages[0]["content"] == COMPRESS_SYSTEM_PROMPT
+        assert messages[0]["content"] == f"{COMPRESS_SYSTEM_PROMPT}\n\n{DATA_PREAMBLE}"
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -119,7 +120,7 @@ class TestUnknownQueryType:
         fn = _make_llm_fn()
         compress_context("ctx", "q?", fn, query_type=qtype)
         messages = fn.call_args[0][0]
-        assert messages[0]["content"] == COMPRESS_SYSTEM_PROMPT
+        assert messages[0]["content"] == f"{COMPRESS_SYSTEM_PROMPT}\n\n{DATA_PREAMBLE}"
 
 
 # ══════════════════════════════════════════════════════════════════════
@@ -201,7 +202,7 @@ class TestTemplateRendering:
         fn = _make_llm_fn()
         compress_context("CTX_BLOCK", "Q_BLOCK", fn)
         user_content = fn.call_args[0][0][1]["content"]
-        expected = COMPRESS_USER_TEMPLATE.format(question="Q_BLOCK", context="CTX_BLOCK")
+        expected = COMPRESS_USER_TEMPLATE.format(question="Q_BLOCK", context=mark("CTX_BLOCK"))
         assert user_content == expected
 
 

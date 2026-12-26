@@ -292,7 +292,9 @@ def test_a_link_at_a_final_name_is_not_written_through(tmp_path: Path, monkeypat
         (clone / name).unlink(missing_ok=True)
     canaries = _plant(tmp_path, [str(clone / name) for name in reports])
     for module in ("intel_scan", "validate_py"):
-        done = subprocess.run([sys.executable, "-m", f"mind_mem.{module}", str(clone)], capture_output=True, text=True, timeout=120)
+        done = subprocess.run(
+            [sys.executable, "-m", f"mind_mem.{module}", str(clone)], capture_output=True, text=True, encoding="utf-8", timeout=120
+        )
         assert "Traceback" not in done.stderr, done.stderr
     _assert_untouched(canaries)
     for name in reports[:2]:

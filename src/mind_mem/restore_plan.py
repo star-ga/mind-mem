@@ -36,6 +36,25 @@ __all__ = ["RestorePlan", "key_folders", "plan_restore"]
 _log = get_logger("restore_plan")
 
 
+def _move(here: str, there: str) -> None:
+    """Move the file *here* to the free name *there*: the new name is on the disk before the old one goes.
+
+    A power loss leaves both names or one, never none. Where a file cannot have two names it is renamed, and flushed after.
+    """
+    if os.name == "posix" and not os.path.islink(here):
+        try:
+            os.link(here, there)
+        except OSError:  # this file system gives a file one name
+            pass
+        else:
+            flush_folder(os.path.dirname(there))
+            os.remove(here)
+            flush_folder(os.path.dirname(here))
+            return
+    replace_file(here, there)
+    flush_move(here, there)
+
+
 @dataclass
 class RestorePlan:
     """The decision of :func:`plan_restore`. :meth:`put_keys_back` and :meth:`put_keys` carry it out."""
@@ -98,8 +117,7 @@ class RestorePlan:
         here, there = os.path.join(self.workspace, LIST), os.path.join(self.aside_folder(), LIST)
         if os.path.isfile(here):
             make_folders(os.path.dirname(there))
-            replace_file(here, there)
-            flush_move(here, there)
+            _move(here, there)
 
     def _save_present_keys(self) -> None:
         from .encryption import _write_key_material
@@ -148,9 +166,7 @@ class RestorePlan:
         while os.path.lexists(free):  # a writer made the file again after the first one moved
             number += 1
             free = f"{stem}.{number}{ending}"
-        here = os.path.join(self.workspace, rel)
-        replace_file(here, free)
-        flush_move(here, free)  # else a power loss after the next write of this name takes the moved text away
+        _move(os.path.join(self.workspace, rel), free)
 
     def is_kept(self, rel: str) -> bool:
         """True when the file *rel*, which is here now, goes aside before a member is written over it."""

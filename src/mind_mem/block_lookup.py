@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Optional
 
-from .block_parser import _ENTITY_ID_RE, BLOCK_HEADER_RE, _parse_content, get_by_id
+from .block_parser import _ENTITY_ID_RE, BLOCK_HEADER_RE, get_by_id, parse_text
 from .file_share import open_text
 
 
@@ -25,7 +25,7 @@ def get_by_id_in_file(filepath: str, block_id: str) -> dict | None:
         content = f.read()
     if f"[{block_id}]" not in content:
         return None
-    return get_by_id(_parse_content(content, filepath), block_id)
+    return get_by_id(parse_text(content, filepath), block_id)
 
 
 def _locate_block_in_text(text: str, block_id: str) -> Optional[tuple[int, int, str]]:
