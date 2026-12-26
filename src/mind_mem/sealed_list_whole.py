@@ -14,10 +14,11 @@ from .backup_keys import names_of
 from .file_share import open_bytes
 from .mind_filelock import FileLock, LockTimeout
 from .observability import get_logger
+from .path_redact import public_cause
 from .sealed_file import Entries
 from .sealed_list import LIST_GONE, SealedList, digest, path_in
 from .sealed_names import fold, is_linked, on_disk
-from .sealed_walk import Unreadable, not_reached, walked
+from .sealed_walk import Unreadable, Walk, not_reached, walked
 
 __all__ = ["accept", "after_restore", "begin", "differences"]
 
@@ -30,10 +31,19 @@ def _all_sealed(files_of: SealedList, listed: dict[str, str]) -> list[str]:
     Raises:
         Unreadable: a path cannot be read, or a sealed file is there and the walk did not meet it (*listed*: name -> path).
     """
-    walk = walked(files_of._root)
-    if missed := not_reached(files_of._manager, walk, listed):
+    walk, missed = _walked(files_of, listed)
+    if missed:
         raise Unreadable(f"these files were not read: {names_of(missed)}")
     return walk.sealed
+
+
+def _walked(files_of: SealedList, listed: dict[str, str]) -> tuple[Walk, list[str]]:
+    """The walk through the workspace, and what it did not meet (:func:`~mind_mem.sealed_walk.not_reached`)."""
+    try:
+        walk = walked(files_of._root)
+        return walk, not_reached(files_of._manager, walk, listed)
+    except OSError as exc:
+        raise Unreadable(public_cause(exc)) from exc
 
 
 def begin(files_of: SealedList, *, new_workspace: bool) -> None:
@@ -49,8 +59,8 @@ def begin(files_of: SealedList, *, new_workspace: bool) -> None:
         return  # another start made it in the meantime
     try:
         found, listed_before, closed = _opened(files_of, [] if new_workspace else _all_sealed(files_of, {}))
-    except (OSError, Unreadable) as exc:
-        return _not_made(files_of, f"{exc}. Let this user read them: the next start makes the list")
+    except Unreadable as exc:
+        return _not_made(files_of, f"{exc.why}. Let this user read them: the next start makes the list")
     if listed_before:
         files_of._refuse(LIST_GONE.format(repr(listed_before[0])))
     if closed:
@@ -62,7 +72,7 @@ def begin(files_of: SealedList, *, new_workspace: bool) -> None:
             if not files_of.exists():
                 files_of._save(_entries_of(found), 0)
     except (OSError, LockTimeout) as exc:  # a workspace that this user cannot write, or a lock that a stopped program left
-        return _not_made(files_of, f"{type(exc).__name__}: {exc}")
+        return _not_made(files_of, public_cause(exc))
     if found:
         _log.warning(
             "sealed_files_listed_for_the_first_time",
@@ -101,8 +111,8 @@ def after_restore(files_of: SealedList, written: list[str], same: list[str]) -> 
     try:
         found, bound, closed = _opened(files_of, _all_sealed(files_of, {}))
         why = f"no key at hand opens {names_of(closed)}" if closed else ""
-    except (OSError, Unreadable) as exc:
-        found, bound, why = {}, [], str(exc)
+    except Unreadable as exc:
+        found, bound, why = {}, [], exc.why
     never = sealed_mark.highest(files_of._root) is None
     if never:
         entries = {**{rel: value for rel, value in found.items() if rel not in bound}, **entries}
@@ -122,8 +132,11 @@ def _opened(files_of: SealedList, files: Iterable[str]) -> tuple[dict[str, str],
         rel = path_in(files_of._root, path)
         if rel is None:
             continue
-        with open_bytes(path) as handle:
-            data = handle.read()
+        try:
+            with open_bytes(path) as handle:
+                data = handle.read()
+        except OSError as exc:
+            raise Unreadable(f"{rel} cannot be read ({type(exc).__name__})") from exc
         form = files_of._manager.form_of(data)
         if form is None:
             closed.append(rel)
@@ -156,8 +169,8 @@ def accept(files_of: SealedList) -> dict[str, list[str]]:
         there_now = {rel: on_disk(files_of._root, rel) for rel in old}  # a link has the word of the owner too
         files = _all_sealed(files_of, {rel: path for rel, path in there_now.items() if not is_linked(files_of._root, path)})
         found, _bound, closed = _opened(files_of, files)
-    except (OSError, Unreadable) as exc:
-        files_of._stop(f"{exc}. Nothing was accepted: let this user read them, then run it again")
+    except Unreadable as exc:
+        files_of._stop(f"{exc.why}. Nothing was accepted: let this user read them, then run it again")
     if closed and not found:  # the word of somebody without the passphrase is no word of the owner
         why = f"no key at hand opens a sealed file ({closed[0]!r}), and nothing was accepted: set the passphrase of these files"
         files_of._stop(why, cause="decrypt_failed")
@@ -188,10 +201,9 @@ def differences(files_of: SealedList) -> list[str]:
         return [f"there is no list of the sealed files yet, so no change is noticed: {files_of.not_made or 'the next start makes it'}"]
     paths = files_of.listed()
     try:
-        walk = walked(files_of._root)
-        said = not_reached(files_of._manager, walk, paths)
-    except (OSError, Unreadable) as exc:
-        files_of._stop(f"{exc}. Let this user read them, then run it again")
+        walk, said = _walked(files_of, paths)
+    except Unreadable as exc:
+        files_of._stop(f"{exc.why}. Let this user read them, then run it again")
     paths.update({rel: path for path in walk.sealed if (rel := files_of.name(path)) is not None and rel not in paths})
     for rel, path in sorted(paths.items()):
         if is_linked(files_of._root, path):

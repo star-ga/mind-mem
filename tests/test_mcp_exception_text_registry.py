@@ -80,8 +80,16 @@ LOCAL_FILE = "names the config or the binding file and a parser position; the re
 ANOTHER_DOOR = "a handler of the HTTP server or its start; reached only by the import of its credential check, no tool calls it"
 DATABASE = "written to the log, or raised as SchemaBusyError with fixed words, the schema name and the limits"
 
+UNREAD = (
+    "Unreadable.why names a path below the workspace and the kind of the error, for the log and a command line; a door answers with a code"
+)
+
 #: The same for each module below the tools: ``file::function`` -> (uses, reason).
 KEPT_BELOW: dict[str, tuple[int, str]] = {
+    "sealed_list_whole.py::accept": (1, UNREAD),
+    "sealed_list_whole.py::after_restore": (1, UNREAD),
+    "sealed_list_whole.py::begin": (1, UNREAD),
+    "sealed_list_whole.py::differences": (1, UNREAD),
     "pickle_scan.py::problems_of": (1, "UnreadablePickle holds fixed words, the name of an opcode and a number"),
     "_recall_core.py::_hybrid_blocks": (1, "VectorIndexStale.leg_reason is a fixed word"),
     "_recall_core.py::recall": (1, "VectorIndexStale.leg_reason is a fixed word"),

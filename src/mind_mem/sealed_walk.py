@@ -32,7 +32,11 @@ _TEMP = re.compile(r".+\.[0-9a-f]{16}\.rotate\.tmp|\.enc-[a-z0-9_]{8}\.tmp")
 
 
 class Unreadable(RuntimeError):
-    """A file or a folder cannot be read, so nobody knows whether it holds a sealed file."""
+    """A file or a folder cannot be read, so nobody knows whether it holds a sealed file. ``why`` names it, relative."""
+
+    def __init__(self, why: str) -> None:
+        super().__init__(why)
+        self.why = why
 
 
 @dataclass(frozen=True)
