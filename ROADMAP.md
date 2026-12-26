@@ -868,7 +868,9 @@ a completed live-corpus run or approval of extracted edges.
       2026-09-07.** The four named relation classes now have predicates:
       `member_of` (person ↔ organization), `justified_by` (decision ↔
       rationale), `owned_by` (commitment ↔ owner), `evidenced_by` (claim ↔
-      evidence). Vocabulary 10 → 14.
+      evidence). Vocabulary 10 → 14. The live enum also includes
+      `same_as` (governed entity equivalence). The comment in
+      `knowledge_graph.py` records the later stamp `gs1-9c14774a8026`.
 
       The item's own precondition — "version the vocabulary *before* scaling
       ingestion, so pre-widening blocks stay distinguishable" — was checked
@@ -899,8 +901,12 @@ its refresh loop is autonomous by design, which is exactly the property our
 HITL gate deliberately refuses.
 
 - **Status:** Wiring landed 2026-07-27 (ingestion, fusion, read-path gate,
-  ACL). Open: the live-corpus backfill run + predicate-vocabulary widening,
-  both gated on the yield numbers the backfill prints.
+  ACL). Predicate widening shipped: `Predicate` in `knowledge_graph.py`
+  holds the ten topology names plus `member_of`, `justified_by`,
+  `owned_by`, `evidenced_by`, and `same_as`. The widening item records
+  the historical stamp `gs1-e62938f0b27e`; the enum comment records the
+  later stamp `gs1-9c14774a8026` after `same_as`. Open: the live-corpus
+  backfill (`mm graph-backfill`, then `retrieval.kg_fusion`).
 
 ### v3.2.x trailing fixes (4 items, deliberately deferred)
 

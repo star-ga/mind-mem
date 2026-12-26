@@ -105,3 +105,16 @@ def test_edge_grounded_chat_keeps_non_graph_hits() -> None:
     assert "625 lines" in item
     assert "non-graph recall hits" in item
     assert "answer only from those" in item
+
+
+def test_predicate_widening_shipped_and_backfill_stays_open() -> None:
+    body = between(read("src/mind_mem/knowledge_graph.py"), "class Predicate(str, Enum):", "def from_str")
+    names = [line.split("=")[0].strip() for line in body.splitlines() if '= "' in line]
+    assert names[-5:] == ["MEMBER_OF", "JUSTIFIED_BY", "OWNED_BY", "EVIDENCED_BY", "SAME_AS"]
+    assert len(names) == 15
+    assert "gs1-9c14774a8026" in read("src/mind_mem/knowledge_graph.py")
+    status = between(read("ROADMAP.md"), "- **Status:** Wiring landed", "### v3.2.x trailing")
+    assert "predicate-vocabulary widening" not in status
+    assert "same_as" in status
+    assert "live-corpus backfill" in status
+    assert "- [ ] **Run the backfill over the live corpus**" in read("ROADMAP.md")
