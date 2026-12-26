@@ -45,6 +45,7 @@ import os
 import struct
 import sys
 import threading
+from dataclasses import replace
 from datetime import date
 from typing import Any, Iterator, cast
 from uuid import uuid4
@@ -63,7 +64,7 @@ from .recall import (
     get_block_type,
     get_excerpt,
 )
-from .recall_conditions import READ_ON_CAP, RecallConditions, next_width, read_bound_marker
+from .recall_conditions import READ_ON_CAP, VECTOR_CANDIDATE_CAP, RecallConditions, next_width, read_bound_marker
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 
 # Import helpers from recall.py
@@ -1353,7 +1354,8 @@ class VectorBackend(RecallBackend):
             if conditions is not None:
                 results = self._search_conditions(workspace, query, limit, active_only, conditions, scoring_instant)
             else:
-                results = self._search_provider(workspace, query, limit, active_only, scoring_instant)
+                asked = min(limit, VECTOR_CANDIDATE_CAP)
+                results = self._search_provider(workspace, query, asked, active_only, scoring_instant)
 
             metrics.inc("vector_searches")
             metrics.inc("vector_results", len(results))
@@ -1448,7 +1450,7 @@ class VectorBackend(RecallBackend):
             degraded = marker or degraded
             read += len(batch)
             rows = [{**dict.fromkeys(_FILTER_FIELDS, ""), **row} for row in conditions.may_enter(batch)]
-            rows = conditions.keep_hits(current_rows(rows, workspace, allow=conditions.allow))
+            rows = conditions.keep_hits(current_rows(rows, workspace, allow=conditions.allow, active_only=active_only))
             kept += [{k: v for k, v in row.items() if v != "" or k not in _FILTER_FIELDS} for row in rows]
             if len(kept) >= limit:
                 break
@@ -1493,6 +1495,8 @@ class VectorBackend(RecallBackend):
         if not emb:
             _log.warning("pg_vector_search_embed_unavailable_bm25_only", query=query)
             return []
+        if active_only:
+            conditions = replace(conditions or RecallConditions(), active_only=True)
         pushed = {} if conditions is None else {"conditions": conditions}
         blocks = store.vector_search(emb, limit=limit, **pushed)
         return [_pg_block_to_hit(block, block.get("_score", 0.0)) for block in blocks]
@@ -1833,7 +1837,7 @@ def search_batch(
         return results  # each row was read from its block already
     from .search_exits import current_rows
 
-    rows = current_rows(results, workspace)
+    rows = current_rows(results, workspace, active_only=active_only)
     if getattr(results, "more", False) and len(rows) < len(results):
         from ._recall_core import _marked_more
 
@@ -2184,7 +2188,9 @@ def main():
             sys.exit(1)
 
         try:
-            results = current_rows(backend.search(workspace, args.query, args.limit, args.active_only), workspace)
+            results = current_rows(
+                backend.search(workspace, args.query, args.limit, args.active_only), workspace, active_only=args.active_only
+            )
         except Exception as e:
             print(f"recall_vector: search failed: {e}", file=sys.stderr)
             sys.exit(1)

@@ -297,6 +297,29 @@ All notable changes to MIND-Mem are documented in this file.
   (`test_previous_package_card_passes_preflight`, `test_package_lag_does_not_mask_card_drift`, `test_identical_stale_package_cards_fail_preflight`).
 - Recall and vector search now share one list of valid settings. Both warn only about unknown keys
   (`test_all_recall_reads_are_known`, `test_recall_warnings_only_name_unknown_keys`).
+- `active_only` had no effect on the PostgreSQL store: a list or a search returned superseded,
+  completed and unstated blocks too. The list of the store now holds the blocks whose Status is
+  `active`, as the Markdown store does. A search (text and vector, with or without a replica) serves
+  `active`, `todo`, `doing` and `open`, as the SQLite index does, and applies this before its limit.
+  A slot with one replaced and one active block is no longer refused as doubly occupied
+  (`tests/test_active_only_across_stores.py`).
+- A `Date` with a time behind it (`2026-03-15T10:00`, also with seconds, `Z` or an offset) counted as
+  undated, so every date filter left the block out. It counts as that day, on all stores. An index
+  learns the day of its old rows at its next build (`tests/test_record_day_with_time.py`).
+- The per-type and per-source caps removed matches of a recall that has a filter (`since`, `until`,
+  `lifecycle`, `event_id`, `min_maturity`). Such a recall applies neither cap
+  (`tests/test_filtered_search_has_no_caps.py`).
+- A vector search gave about 40 nearest rows of a PostgreSQL store, and the fusion asked each leg for at
+  most 200, whatever limit the caller gave. The candidates follow the limit, at most 10,000. A PostgreSQL
+  read tells the vector index how many rows it has to give. With conditions, or for more than 1,000
+  rows, it compares each vector
+  (`tests/test_vector_candidates_follow_limit.py`).
+- The text search of a PostgreSQL store returned quarantined rows, and a sharded store
+  ignored `active_only` and the filters of a recall
+  (`tests/test_postgres_text_search_status.py`).
+- A block that was replaced after the last index build was still served under `active_only`, by
+  `recall()`, the hybrid search and the MCP recall of the text index
+  (`tests/test_index_rows_active_only.py`).
 
 ## [5.0.6] - 2026-12-25
 

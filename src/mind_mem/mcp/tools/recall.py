@@ -1249,6 +1249,10 @@ def _recall_impl_uncached(
                         agent_id=agent_id,
                         namespace_manager=NamespaceManager(ws, agent_id=agent_id),
                     )
+                if active_only:  # an index row can be older than its block
+                    from mind_mem.search_exits import current_rows
+
+                    results = current_rows(results, ws, active_only=True)
                 used_backend = "sqlite"
             else:
                 results = recall_engine(

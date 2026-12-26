@@ -43,7 +43,7 @@ from .error_codes import DailyTokenCapExceeded
 from .observability import get_logger, metrics, timed
 from .operator_text import index_build_hint
 from .path_redact import config_number, config_value
-from .recall_conditions import RecallConditions, read_on
+from .recall_conditions import VECTOR_CANDIDATE_CAP, RecallConditions, read_on
 from .request_context import bind_current
 from .retrieval_trace import current_trace, is_trace_enabled
 from .retrieval_trace import step as _record_step
@@ -1083,6 +1083,7 @@ class HybridBackend:
         _depth = rerank_depth if rerank_depth is not None else resolve_rerank_depth(self._config, limit)
         _ce_active = self._cross_encoder_active(_qt())
         _leg_k = max(retrieve_wide_k, _depth) if _ce_active else retrieve_wide_k
+        _leg_k = max(_leg_k, min(limit, VECTOR_CANDIDATE_CAP))
         validity_on = self._validity_enabled(workspace)
 
         with timed("hybrid_search"):
@@ -1347,7 +1348,7 @@ class HybridBackend:
                     from .dedup import DedupConfig, deduplicate_results
 
                     dc = DedupConfig(dedup_cfg if isinstance(dedup_cfg, dict) else None)
-                    result = deduplicate_results(result, config=dc)
+                    result = deduplicate_results(result, config=dc, capped=conditions is None or not conditions.filtered)
                 except Exception as e:
                     _log.warning("hybrid_dedup_failed", error=str(e))
 
@@ -1359,7 +1360,7 @@ class HybridBackend:
             from .search_exits import current_rows
             from .sqlite_index import _supersession_view
 
-            result = current_rows(_supersession_view(workspace, result, agent_id), workspace, checked=result)
+            result = current_rows(_supersession_view(workspace, result, agent_id), workspace, checked=result, active_only=active_only)
 
             # Final slice so callers never receive more than they asked for.
             # Validity must sort the full fused pool first; otherwise a stale
@@ -1437,6 +1438,7 @@ class HybridBackend:
         # WAL-mode and safe for concurrent reads, and the vector
         # backend is read-only at query time. Single-query callers
         # take the in-line path to avoid pool-spinup overhead.
+        retrieve_wide_k = max(retrieve_wide_k, min(limit, VECTOR_CANDIDATE_CAP))
         per_query_results: list[list[dict]] = []
         if len(queries) <= 1:
             for q in queries:
@@ -2197,7 +2199,7 @@ class HybridBackend:
                 def _step(width: int, again: bool) -> tuple[list[dict], int, bool]:
                     wider = {"return_k": width} if again else {}
                     hits = query_index(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, **kwargs, **wider)
-                    rows = current_rows(hits, workspace)  # the scan below reads the corpus itself
+                    rows = current_rows(hits, workspace, active_only=bool(kwargs.get("active_only")))
                     return rows, len(rows), getattr(hits, "more", False) and len(rows) < len(hits)
 
                 return read_on(_step, limit, min(want, limit), "bm25")
@@ -2320,7 +2322,7 @@ class HybridBackend:
             # Fallback: VectorBackend.search
             backend = recall_vector.VectorBackend(self._config)
             hits = backend.search(workspace, query, limit=limit, active_only=active_only, scoring_instant=scoring_instant)
-            return list(search_exits.current_rows(hits, workspace))
+            return list(search_exits.current_rows(hits, workspace, active_only=active_only))
         except ImportError as exc:
             _log.warning("vector_search_import_failed")
             raise VectorLegError("import_failed") from exc

@@ -27,11 +27,12 @@ if TYPE_CHECKING:
 from .admissibility import is_admissible_status
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .block_create import undo_landing_on_error
+from .block_parser import DAY_SQL_PATTERN
 from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
 from .deleted_journal_pg import JOURNAL_INSERT, MIGRATION_JOURNAL_KEY, deleted_blocks_ddl, migrate_deleted_journal
 from .operator_text import redact_pool_log
-from .recall_conditions import READ_ON_CAP, RecallConditions
+from .recall_conditions import ACTIVE_ONLY_STATUSES, VECTOR_CANDIDATE_CAP, RecallConditions
 from .rollback_rows import before_row_delete, write_row
 from .schema_state_pg import is_lock_failure, migration_key, read_schema_state, run_schema_step
 from .schema_step import schema_step_is_off
@@ -692,6 +693,9 @@ def _ddl_pgvector(
 #: ASCII whitespace ``btrim`` strips, matching ``str.strip()``'s ASCII set.
 _STATUS_TRIM_CHARS: Final = " \t\n\r\v\f"
 
+#: A row's Status as ``block_parser.get_active`` compares it; the parameter is :data:`_STATUS_TRIM_CHARS`.
+_STATUS_SQL: Final = "lower(btrim(COALESCE(metadata->>'Status', ''), %s))"
+
 #: ``schema_migrations.version`` for the backfill that derives
 #: ``blocks.active`` from the block's Status. The table has existed since
 #: v3.2.0 for exactly this ("enables safe future ALTER TABLE migrations")
@@ -773,17 +777,29 @@ def _row_to_block(row: dict[str, Any]) -> dict[str, Any]:
     return block
 
 
-#: The day at the start of a ``Date`` field, as ``block_parser.canonical_day`` finds it.
-_DAY_PATTERN: Final = r"\m([0-9]{4}[-/][0-9]{2}[-/][0-9]{2})\M"
+#: The most rows that one read of the vector index can be asked for (the server's bound of ``hnsw.ef_search``).
+_INDEX_ROWS: Final = 1000
+#: From this version of the extension on, an index read goes on until the limit is met.
+_READS_ON: Final = "{0,8}"
 
 
-def _nearest_sql(conditions: RecallConditions | None) -> str:
-    """The order of a vector query. A conditioned one compares every row that meets the conditions.
+def _nearest_sql(cur: Any, conditions: RecallConditions | None, asked: int) -> str:
+    """The order of a vector query for *asked* rows, after its transaction was told how many the index has to give.
 
-    The vector index gives its nearest few rows and the server applies the WHERE clause to those, so
-    it loses each match behind them. The ``+ 0`` keeps the query away from that index.
+    By default the index hands on 40 rows, whatever the limit is. A query with
+    conditions, or for more rows than an index read can give, compares every
+    row: the index loses each match behind its own bound. The ``+ 0`` keeps the
+    query away from that index.
     """
-    return "embedding <=> %s::vector" if conditions is None else "(embedding <=> %s::vector) + 0"
+    if conditions is not None or asked > _INDEX_ROWS:
+        return "(embedding <=> %s::vector) + 0"
+    cur.execute("SELECT set_config('hnsw.ef_search', %s, true)", (str(max(asked, 40)),))
+    cur.execute(  # rows that are not served do not use up the limit
+        "SELECT set_config('hnsw.iterative_scan', 'strict_order', true) FROM pg_extension"
+        " WHERE extname = 'vector' AND (string_to_array(split_part(extversion, '-', 1), '.')::int[])[1:2] >= %s::int[]",
+        (_READS_ON,),
+    )
+    return "embedding <=> %s::vector"
 
 
 def _embedding_to_pg(embedding: list[float]) -> str:
@@ -1152,24 +1168,20 @@ class PostgresBlockStore(PostgresCreateMixin):
     # ─── Read surface ─────────────────────────────────────────────────────────
 
     def get_all(self, *, active_only: bool = False) -> list[dict[str, Any]]:
-        """Return all blocks, optionally filtered to active rows."""
+        """Return all blocks; ``active_only`` keeps the admissible ones whose Status is ``active``."""
         self._ensure_readable()
         pool = self._get_pool()
         psycopg, _ = _require_psycopg()
-        if active_only:
-            sql = _sql(
-                self._schema,
-                "SELECT id, file_path, content, metadata, created_at, updated_at, active FROM {s}.blocks WHERE active = TRUE ORDER BY id",
-            )
-        else:
-            sql = _sql(
-                self._schema,
-                "SELECT id, file_path, content, metadata, created_at, updated_at, active FROM {s}.blocks ORDER BY id",
-            )
+        where = f" WHERE active AND {_STATUS_SQL} = 'active'" if active_only else ""
+        params = (_STATUS_TRIM_CHARS,) if active_only else ()
+        sql = _sql(
+            self._schema,
+            "SELECT id, file_path, content, metadata, created_at, updated_at, active FROM {s}.blocks" + where + " ORDER BY id",
+        )
         try:
             with pool.connection() as conn:
                 with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
-                    cur.execute(sql)
+                    cur.execute(sql, params)
                     return [_row_to_block(dict(r)) for r in cur.fetchall()]
         except Exception as exc:
             raise BlockStoreError(f"get_all failed: {exc}") from exc
@@ -1194,18 +1206,18 @@ class PostgresBlockStore(PostgresCreateMixin):
         except Exception as exc:
             raise BlockStoreError(f"get_by_id failed: {exc}") from exc
 
-    def search(self, query: str, *, limit: int = 10) -> list[dict[str, Any]]:
+    def search(self, query: str, *, limit: int = 10, conditions: RecallConditions | None = None) -> list[dict[str, Any]]:
         """Full-text search over content + Statement metadata field.
 
         Uses ``plainto_tsquery`` when the ``pg_trgm`` / text search
         index exists. Falls back to ``ILIKE`` when Postgres raises an
-        error (e.g., the text index is missing on a fresh schema).
+        error (e.g., the text index is missing on a fresh schema). Serves
+        active rows only, as :meth:`hybrid_search` does.
         """
         self._ensure_readable()
         pool = self._get_pool()
         psycopg, _ = _require_psycopg()
-        fts_sql = _sql(
-            self._schema,
+        fts_sql = (
             "SELECT id, file_path, content, metadata, created_at, updated_at, active,"
             "       ts_rank("
             "           to_tsvector('english', content || ' '"
@@ -1213,29 +1225,29 @@ class PostgresBlockStore(PostgresCreateMixin):
             "           plainto_tsquery('english', %s)"
             "       ) AS rank"
             " FROM {s}.blocks"
-            " WHERE to_tsvector('english', content || ' '"
+            " WHERE active AND to_tsvector('english', content || ' '"
             "           || COALESCE(metadata->>'Statement', ''))"
-            "       @@ plainto_tsquery('english', %s)"
+            "       @@ plainto_tsquery('english', %s){where}"
             " ORDER BY rank DESC"
-            " LIMIT %s",
+            " LIMIT %s"
         )
-        ilike_sql = _sql(
-            self._schema,
+        ilike_sql = (
             "SELECT id, file_path, content, metadata, created_at, updated_at, active"
             " FROM {s}.blocks"
-            " WHERE content ILIKE %s OR metadata->>'Statement' ILIKE %s"
-            " LIMIT %s",
+            " WHERE active AND (content ILIKE %s OR metadata->>'Statement' ILIKE %s){where}"
+            " LIMIT %s"
         )
         try:
             with pool.connection() as conn:
                 with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+                    where, bound = self._conditions_sql(conn.cursor(), conditions)
                     try:
-                        cur.execute(fts_sql, (query, query, limit))
+                        cur.execute(_sql(self._schema, fts_sql.replace("{where}", where)), (query, query, *bound, limit))
                     except Exception:
                         # Roll back the failed statement and fall back to ILIKE.
                         conn.rollback()
                         pattern = f"%{query}%"
-                        cur.execute(ilike_sql, (pattern, pattern, limit))
+                        cur.execute(_sql(self._schema, ilike_sql.replace("{where}", where)), (pattern, pattern, *bound, limit))
                     return [_row_to_block(dict(r)) for r in cur.fetchall()]
         except Exception as exc:
             raise BlockStoreError(f"search failed: {exc}") from exc
@@ -1277,10 +1289,10 @@ class PostgresBlockStore(PostgresCreateMixin):
         psycopg, _ = _require_psycopg()
 
         # Bound caller-controlled values so a runaway agent can't trigger
-        # an OOM via huge candidate_pool / limit values. The caps are
-        # generous (5x default) but finite. Enforced before SQL.
-        limit = min(int(limit), 200 if conditions is None else READ_ON_CAP)
-        candidate_pool = min(int(candidate_pool), 500 if conditions is None else READ_ON_CAP)
+        # an OOM via huge candidate_pool / limit values. Enforced before SQL.
+        # Each half reads at least as many candidates as the caller asks for.
+        limit = min(int(limit), VECTOR_CANDIDATE_CAP)
+        candidate_pool = min(max(int(candidate_pool), limit), VECTOR_CANDIDATE_CAP)
 
         # Treat None and empty list distinctly: empty-list is a caller bug
         # (likely an embedder regression) and should fail loudly rather
@@ -1339,7 +1351,7 @@ class PostgresBlockStore(PostgresCreateMixin):
                     if do_vector:
                         if emb_lit is None:
                             raise BlockStoreError("vector execution requires a validated embedding literal")
-                        nearest = _nearest_sql(conditions)
+                        nearest = _nearest_sql(cur, conditions, candidate_pool)
                         cur.execute(
                             _sql(self._schema, cos_sql.replace("{where}", where).replace("{nearest}", nearest)),
                             (emb_lit, *bound, emb_lit, candidate_pool),
@@ -1425,9 +1437,9 @@ class PostgresBlockStore(PostgresCreateMixin):
         """The *conditions* as a SQL fragment for a WHERE clause of ``blocks`` plus its parameters; empty for none.
         The fragment is made of constants of this function only: each value of the caller is a parameter.
 
-        The date, the lifecycle and the event id are compared in SQL, as the filters of ``recall()`` compare
-        them. The source file and the maturity are decisions of Python code, so it decides on the distinct
-        values first and the query gets the names that passed.
+        The date, the lifecycle, the event id and ``active_only`` are compared in SQL, as the filters of
+        ``recall()`` and the SQLite index compare them. The source file and the maturity are decisions of
+        Python code, so it decides on the distinct values first and the query gets the names that passed.
         """
         if conditions is None:
             return "", []
@@ -1435,17 +1447,20 @@ class PostgresBlockStore(PostgresCreateMixin):
         bound: list[Any] = []
         if conditions.since is not None or conditions.until is not None:
             parts.append(" AND jsonb_typeof(metadata->'Date') = 'string' AND substring(metadata->>'Date' from %s) IS NOT NULL")
-            bound.append(_DAY_PATTERN)
+            bound.append(DAY_SQL_PATTERN)
             for bound_day, operator in ((conditions.since, ">="), (conditions.until, "<=")):
                 if bound_day:
                     parts.append(" AND replace(substring(metadata->>'Date' from %s), '/', '-') COLLATE \"C\" " + operator + " %s")
-                    bound += [_DAY_PATTERN, bound_day]
+                    bound += [DAY_SQL_PATTERN, bound_day]
         if conditions.lifecycle is not None:
             parts.append(" AND lower(btrim(COALESCE(NULLIF(NULLIF(metadata->>'Lifecycle', ''), '[]'), 'durable'), %s)) = %s")
             bound += [_STATUS_TRIM_CHARS, conditions.lifecycle.strip().lower()]
         if conditions.event_id is not None:
             parts.append(" AND lower(btrim(COALESCE(NULLIF(metadata->>'EventId', '[]'), ''), %s)) = %s")
             bound += [_STATUS_TRIM_CHARS, conditions.event_id.strip().lower()]
+        if conditions.active_only:
+            parts.append(" AND " + _STATUS_SQL + " = ANY(%s)")  # a constant of this module
+            bound += [_STATUS_TRIM_CHARS, list(ACTIVE_ONLY_STATUSES)]
         if conditions.readable is not None:
             cur.execute(_sql(self._schema, "SELECT DISTINCT file_path FROM {s}.blocks WHERE active"))
             parts.append(" AND file_path = ANY(%s)")
@@ -1487,7 +1502,7 @@ class PostgresBlockStore(PostgresCreateMixin):
             return []
         if len(query_embedding) != self._embedding_dim:
             raise BlockStoreError(f"query_embedding dim mismatch: got {len(query_embedding)}, schema expects {self._embedding_dim}")
-        limit = min(int(limit), 200 if conditions is None else READ_ON_CAP)
+        limit = min(int(limit), VECTOR_CANDIDATE_CAP)
         cos_sql = (
             "SELECT id, file_path, content, metadata, created_at, updated_at, active,"
             "       (embedding <=> %s::vector) AS dist"
@@ -1503,7 +1518,7 @@ class PostgresBlockStore(PostgresCreateMixin):
                 with conn.cursor() as plain:
                     where, bound = self._conditions_sql(plain, conditions)
                 with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
-                    nearest = _nearest_sql(conditions)
+                    nearest = _nearest_sql(cur, conditions, limit)
                     cur.execute(
                         _sql(self._schema, cos_sql.replace("{where}", where).replace("{nearest}", nearest)),
                         (emb_lit, *bound, emb_lit, limit),

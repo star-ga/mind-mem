@@ -66,6 +66,13 @@ BLOCK_HEADER_RE = re.compile(r"^\[([A-Z]+-[^\]]+)\]\s*$")
 _DATE_RE = re.compile(r"\b(\d{4}[-/]\d{2}[-/]\d{2})\b")
 
 
+#: What may follow a day in a ``Date`` field with no word boundary between them: a time of day.
+_TIME_AHEAD = r"(?=[Tt][0-9]{2}:[0-9]{2})"
+_DAY_RE = re.compile(r"\b(\d{4}[-/]\d{2}[-/]\d{2})(?:\b|" + _TIME_AHEAD + ")")
+#: The same rule as :data:`_DAY_RE` in the pattern syntax of PostgreSQL.
+DAY_SQL_PATTERN = r"\m([0-9]{4}[-/][0-9]{2}[-/][0-9]{2})(?:\M|" + _TIME_AHEAD + ")"
+
+
 def canonical_day(raw: object) -> str:
     """The leading calendar day of *raw* as ``YYYY-MM-DD``, or "" if there is none.
 
@@ -88,7 +95,7 @@ def canonical_day(raw: object) -> str:
     """
     if not isinstance(raw, str):
         return ""
-    m = _DATE_RE.search(raw)
+    m = _DAY_RE.search(raw)
     if not m:
         return ""
     return m.group(1).replace("/", "-")

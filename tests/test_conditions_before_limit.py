@@ -176,7 +176,7 @@ def test_the_fusion_finds_a_block_that_only_the_vector_leg_knows(tmp_path, monke
     assert _ids(hits) == WANTED
 
 
-@pytest.mark.parametrize("condition", [c for c in CONDITIONS if c != "active_only"])
+@pytest.mark.parametrize("condition", CONDITIONS)
 @pytest.mark.parametrize("words", (True, False), ids=("text", "vector"))
 def test_the_database_finds_each_block_that_meets_the_condition(database, monkeypatch, words, condition) -> None:
     root, store = database

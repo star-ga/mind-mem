@@ -16,17 +16,33 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
 
+from .enums import TaskStatus
 from .observability import get_logger, metrics
 
-__all__ = ["FILTER_NAMES", "READ_ON_CAP", "RecallConditions", "next_width", "read_bound_marker", "read_on"]
+__all__ = [
+    "ACTIVE_ONLY_STATUSES",
+    "FILTER_NAMES",
+    "READ_ON_CAP",
+    "VECTOR_CANDIDATE_CAP",
+    "RecallConditions",
+    "next_width",
+    "read_bound_marker",
+    "read_on",
+]
 
 _log = get_logger("recall_conditions")
 
 #: The filter arguments of ``recall()``.
 FILTER_NAMES = ("since", "until", "lifecycle", "event_id", "min_maturity")
 
+#: The statuses, stripped and case-folded, that an ``active_only`` search of an index or a database serves.
+ACTIVE_ONLY_STATUSES: tuple[str, ...] = ("active", TaskStatus.TODO.value, TaskStatus.DOING.value, "open")
+
 #: The most rows that one leg reads for one answer.
 READ_ON_CAP = 10_000
+
+#: The most candidates that a vector search reads for one caller, whatever limit it asks for.
+VECTOR_CANDIDATE_CAP = READ_ON_CAP
 
 _FIRST_STEP = 200
 _GROWTH = 4
@@ -45,6 +61,8 @@ class RecallConditions:
     readable: Callable[[str], bool] | None = None
     #: Statuses that this one call admits too, as in ``admission.admit_read``.
     allow: frozenset[str] = frozenset()
+    #: Only blocks of :data:`ACTIVE_ONLY_STATUSES`. A database applies it in its query.
+    active_only: bool = False
 
     @property
     def filters(self) -> dict[str, Any]:

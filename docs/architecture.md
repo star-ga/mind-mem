@@ -291,6 +291,7 @@ Autonomous memory enrichment engine. Scans for missing cross-references, broken 
 
 ### Search Deduplication (`dedup.py`)
 4-layer post-retrieval dedup: best-chunk-per-source, cosine similarity dedup (>0.85), type diversity capping, and per-source chunk limiting.
+A recall with a filter (`since`, `until`, `lifecycle`, `event_id`, `min_maturity`) applies neither of the last two caps, so no match of the filter is cut.
 
 ### Smart Chunker (`smart_chunker.py`)
 Content-aware chunking at semantic boundaries (headers, paragraphs, code blocks) instead of fixed character counts. Format-specific splitting for markdown, code, and prose.

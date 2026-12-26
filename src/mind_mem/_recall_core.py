@@ -11,6 +11,7 @@ import re
 import sys
 from abc import ABC, abstractmethod
 from collections import Counter
+from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING, Any, Callable, Mapping, cast
 
@@ -496,21 +497,23 @@ class PostgresRecallBackend(RecallBackend):
         store holds further rows.
 
         Delegates to ``PostgresBlockStore.hybrid_search`` (BM25 + optional
-        pgvector). ``active_only`` is implicit: ``hybrid_search`` filters
-        on ``WHERE active`` server-side, so every hit is already active.
-        Returns ``[]`` for an empty query (mirrors the BM25/vector paths).
+        pgvector). ``active_only`` goes with the conditions, so each leg applies
+        it in its SQL. Returns ``[]`` for an empty query (mirrors the BM25/vector paths).
         """
         if not query or not query.strip():
             return []
         from .storage import get_block_store
 
         store = get_block_store(workspace, config=self._config)
+        if active_only:
+            conditions = replace(conditions or RecallConditions(), active_only=True)
         # PostgresBlockStore (and its replicated variant) expose
         # hybrid_search; fall back to plain full-text search() if not.
         if hasattr(store, "hybrid_search"):
             blocks = self._hybrid_blocks(store, query, limit, conditions)
         else:  # pragma: no cover — defensive; PG stores always have it
-            blocks = store.search(query, limit=limit)
+            pushed = {} if conditions is None else {"conditions": conditions}
+            blocks = store.search(query, limit=limit, **pushed)
         hits: list[dict[str, Any]] = []
         for block in blocks:
             # hybrid_search annotates each block with ``_score`` (RRF);
@@ -519,8 +522,7 @@ class PostgresRecallBackend(RecallBackend):
             if score is None:
                 score = 1.0 / (len(hits) + 1)
             hits.append(_pg_block_to_hit(block, score))
-        # One leg reads at most ``_POOL`` rows of an unconditioned query, whatever the limit is.
-        more = len(hits) >= (limit if conditions is not None else min(limit, self._POOL))
+        more = len(hits) >= limit
         marker = getattr(blocks, "degraded", None)
         if marker is None:
             return _marked_more(hits) if more else hits
@@ -1687,7 +1689,7 @@ def recall(
                 agent_id=agent_id,
                 namespace_manager=ns_manager,
             )
-            hits = current_rows(hits, workspace, allow=_admission_allow)
+            hits = current_rows(hits, workspace, allow=_admission_allow, active_only=active_only)
             hits, floored = _enter_search_hits(hits, _get_config(workspace))
             hits = _apply_validity_and_resort(
                 hits,
@@ -1769,7 +1771,7 @@ def recall(
                     if _execution_backend == "vector":
                         from .search_exits import current_rows
 
-                        backend_hits = current_rows(backend_hits, workspace, allow=_admission_allow)
+                        backend_hits = current_rows(backend_hits, workspace, allow=_admission_allow, active_only=active_only)
                     backend_hits, floored = _enter_search_hits(backend_hits, _backend_config)
                     backend_hits = _apply_validity_and_resort(
                         backend_hits,
@@ -3052,7 +3054,8 @@ def recall(
 
             dc = DedupConfig(dedup_cfg)
             pre_dedup = len(deduped)
-            deduped = deduplicate_results(deduped, config=dc)
+            unfiltered = not RecallConditions(since, until, lifecycle, event_id, min_maturity).filtered
+            deduped = deduplicate_results(deduped, config=dc, capped=unfiltered)
             _stage_counts["dedup_filter"] = pre_dedup - len(deduped)
         except Exception as e:
             _log.warning("dedup_filter_failed", error=str(e))
@@ -3515,7 +3518,7 @@ def main():
             if backend != "scan":  # rows of an index or a custom backend: ``recall()`` did not check them
                 from .search_exits import current_rows
 
-                results = current_rows(results, workspace)
+                results = current_rows(results, workspace, active_only=args.active_only)
 
         # Reuse the pre-retrieval coordinates; no post-ranking workspace reread can create a mixed row.
         from .mcp.infra.constants import MCP_SCHEMA_VERSION
