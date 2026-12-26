@@ -43,7 +43,7 @@ Package is a flat `src/mind_mem/` — there is no `governance/` subpackage.
 |---|---|---|
 | MCP server entry | `src/mind_mem/mcp_server.py` | 107 tools across recall / write / governance / observability / audit. |
 | Native MCP integration (69 clients) | `src/mind_mem/hook_installer.py`, `src/mind_mem/client_registry_data.py` | `mm install-all` covers the 69 registry clients, of which 41 get an automatic native MCP entry (Claude Code, Claude Desktop, Codex CLI, Gemini CLI, GitHub Copilot CLI, Cursor, Windsurf, Zed, OpenClaw, VS Code and more), 22 get printed manual MCP steps, 6 get an instruction or hook file only. Each entry's path, format and key are checked against the client's documentation (source table in `docs/client-integrations.md`); `mm uninstall-all` restores a file's original bytes or deletes a file mind-mem created. |
-| Multi-backend LLM extractor | `src/mind_mem/llm_extractor.py` | ollama / openai-compatible / vLLM / exllamav2 backends selected by `backend="auto"`. |
+| Multi-backend LLM extractor | `src/mind_mem/llm_extractor.py` | `backend="auto"` tries ollama, mindllm, vllm, openai-compatible, llama-cpp, then transformers. The missing-key model is `qwen3.5:9b`. |
 | Model provenance (audit / sign / verify) | `src/mind_mem/model_provenance.py`, `src/mind_mem/mcp/tools/model.py` | `audit_model_tool`, `sign_model_tool`, `verify_model_tool` are in the shipped tool surface — no feature flag — with 28 tests and their own `Audit Pinned Models` workflow. This row said "not yet shipped" while all three were counted in the tool badge. |
 
 ### MIND scoring kernels
@@ -61,7 +61,7 @@ Kernel sources live in `mind/` (repo root), not `kernels/`.
 | Component | Source | Notes |
 |---|---|---|
 | `star-ga/mind-mem-4b` (v4.1.1) | `docs/mind-mem-4b-setup.md` / [HF model card](https://huggingface.co/star-ga/mind-mem-4b) | Q4_K_M @ 2.7GB via Ollama; reported 133/133 eval (111 main + 22 held-out, two using inference-time anchors). Trained on 83 MCP tools; the current server exposes 107 MCP tools. This is not a new independent evaluation. |
-| Backend dispatcher | `src/mind_mem/llm_extractor.py` | `mind-mem.json` → `{"backend": "ollama", "model": "mind-mem:4b"}`. |
+| Backend dispatcher | `src/mind_mem/llm_extractor.py` | Missing keys use `backend` `auto` and `model` `qwen3.5:9b`. Set `backend` to `ollama` and `model` to `mind-mem:4b` when that local tag is wanted. |
 
 ## Experimental (in-tree, behind feature flags)
 

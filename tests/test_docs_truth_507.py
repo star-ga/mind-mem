@@ -347,3 +347,15 @@ def test_mcp_pages_use_the_tool_argument_names() -> None:
     assert "P-20260215-001" in examples
     assert "fts_index_exists" in examples
     assert "include_metadata` defaults to false" in examples
+
+
+def test_status_extractor_names_the_auto_backends() -> None:
+    extractor = read("src/mind_mem/llm_extractor.py")
+    order = '["ollama", "mindllm", "vllm", "openai-compatible", "llama-cpp", "transformers"]'
+    assert order in extractor
+    assert '"model": "qwen3.5:9b"' in extractor
+    assert '"backend": "auto"' in extractor
+    status = read("docs/status.md")
+    assert "exllamav2" not in status
+    assert "ollama, mindllm, vllm, openai-compatible, llama-cpp, then transformers" in status
+    assert "Missing keys use `backend` `auto` and `model` `qwen3.5:9b`" in status
