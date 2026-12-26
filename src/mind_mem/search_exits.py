@@ -18,6 +18,7 @@ from collections.abc import Mapping, Sequence
 from typing import Any
 
 from .observability import get_logger, metrics
+from .recall_conditions import ACTIVE_ONLY_STATUSES
 from .storage.corpus_files import starts_once
 
 __all__ = ["current_rows"]
@@ -38,6 +39,7 @@ def current_rows(
     *,
     allow: frozenset[str] = frozenset(),
     checked: Sequence[Mapping[str, Any]] = (),
+    active_only: bool = False,
 ) -> list[dict[str, Any]]:
     """The *rows* of an index leg whose block may be served now, with its current fields, in the same order.
 
@@ -51,6 +53,8 @@ def current_rows(
         workspace: The workspace that holds the source files.
         allow: Statuses that this one call admits too, as in :func:`mind_mem.admission.admit_read`.
         checked: Rows that already passed: a row of the same block is kept as it is and costs no read.
+        active_only: Keep only the rows whose block still has an active status. An index row can be
+            older than its block.
 
     Returns:
         The kept rows. A degradation marker on *rows* is carried over.
@@ -89,9 +93,16 @@ def current_rows(
         except Exception as exc:  # fail closed: what cannot be checked is not shown
             pass_refusal(exc)
             _log.warning("search_exit_source_withheld", source=source, rows=len(group), error_type=type(exc).__name__)
+    if active_only:
+        served = {place: row for place, row in served.items() if _is_active(row)}
     metrics.inc("search_exit_rows_withheld", len(rows) - len(served))
 
     return _project_recall_carrier(rows, mark_textless([served[place] for place in sorted(served)]))
+
+
+def _is_active(row: Mapping[str, Any]) -> bool:
+    """Whether the status of *row* is one that an ``active_only`` search serves."""
+    return str(row.get("status", "")).strip().lower() in ACTIVE_ONLY_STATUSES
 
 
 def _source_of(row: Mapping[str, Any]) -> Any:

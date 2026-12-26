@@ -1360,7 +1360,7 @@ class HybridBackend:
             from .search_exits import current_rows
             from .sqlite_index import _supersession_view
 
-            result = current_rows(_supersession_view(workspace, result, agent_id), workspace, checked=result)
+            result = current_rows(_supersession_view(workspace, result, agent_id), workspace, checked=result, active_only=active_only)
 
             # Final slice so callers never receive more than they asked for.
             # Validity must sort the full fused pool first; otherwise a stale
@@ -2199,7 +2199,7 @@ class HybridBackend:
                 def _step(width: int, again: bool) -> tuple[list[dict], int, bool]:
                     wider = {"return_k": width} if again else {}
                     hits = query_index(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, **kwargs, **wider)
-                    rows = current_rows(hits, workspace)  # the scan below reads the corpus itself
+                    rows = current_rows(hits, workspace, active_only=bool(kwargs.get("active_only")))
                     return rows, len(rows), getattr(hits, "more", False) and len(rows) < len(hits)
 
                 return read_on(_step, limit, min(want, limit), "bm25")
@@ -2322,7 +2322,7 @@ class HybridBackend:
             # Fallback: VectorBackend.search
             backend = recall_vector.VectorBackend(self._config)
             hits = backend.search(workspace, query, limit=limit, active_only=active_only, scoring_instant=scoring_instant)
-            return list(search_exits.current_rows(hits, workspace))
+            return list(search_exits.current_rows(hits, workspace, active_only=active_only))
         except ImportError as exc:
             _log.warning("vector_search_import_failed")
             raise VectorLegError("import_failed") from exc

@@ -1689,7 +1689,7 @@ def recall(
                 agent_id=agent_id,
                 namespace_manager=ns_manager,
             )
-            hits = current_rows(hits, workspace, allow=_admission_allow)
+            hits = current_rows(hits, workspace, allow=_admission_allow, active_only=active_only)
             hits, floored = _enter_search_hits(hits, _get_config(workspace))
             hits = _apply_validity_and_resort(
                 hits,
@@ -1771,7 +1771,7 @@ def recall(
                     if _execution_backend == "vector":
                         from .search_exits import current_rows
 
-                        backend_hits = current_rows(backend_hits, workspace, allow=_admission_allow)
+                        backend_hits = current_rows(backend_hits, workspace, allow=_admission_allow, active_only=active_only)
                     backend_hits, floored = _enter_search_hits(backend_hits, _backend_config)
                     backend_hits = _apply_validity_and_resort(
                         backend_hits,
@@ -3518,7 +3518,7 @@ def main():
             if backend != "scan":  # rows of an index or a custom backend: ``recall()`` did not check them
                 from .search_exits import current_rows
 
-                results = current_rows(results, workspace)
+                results = current_rows(results, workspace, active_only=args.active_only)
 
         # Reuse the pre-retrieval coordinates; no post-ranking workspace reread can create a mixed row.
         from .mcp.infra.constants import MCP_SCHEMA_VERSION

@@ -1447,7 +1447,7 @@ class VectorBackend(RecallBackend):
             degraded = marker or degraded
             read += len(batch)
             rows = [{**dict.fromkeys(_FILTER_FIELDS, ""), **row} for row in conditions.may_enter(batch)]
-            rows = conditions.keep_hits(current_rows(rows, workspace, allow=conditions.allow))
+            rows = conditions.keep_hits(current_rows(rows, workspace, allow=conditions.allow, active_only=active_only))
             kept += [{k: v for k, v in row.items() if v != "" or k not in _FILTER_FIELDS} for row in rows]
             if len(kept) >= limit:
                 break
@@ -1834,7 +1834,7 @@ def search_batch(
         return results  # each row was read from its block already
     from .search_exits import current_rows
 
-    rows = current_rows(results, workspace)
+    rows = current_rows(results, workspace, active_only=active_only)
     if getattr(results, "more", False) and len(rows) < len(results):
         from ._recall_core import _marked_more
 
@@ -2185,7 +2185,9 @@ def main():
             sys.exit(1)
 
         try:
-            results = current_rows(backend.search(workspace, args.query, args.limit, args.active_only), workspace)
+            results = current_rows(
+                backend.search(workspace, args.query, args.limit, args.active_only), workspace, active_only=args.active_only
+            )
         except Exception as e:
             print(f"recall_vector: search failed: {e}", file=sys.stderr)
             sys.exit(1)

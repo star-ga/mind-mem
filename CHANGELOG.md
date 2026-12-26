@@ -117,6 +117,9 @@ All notable changes to MIND-Mem are documented in this file.
 - The text search of a PostgreSQL store returned quarantined rows, and a sharded store
   ignored `active_only` and the filters of a recall
   (`tests/test_postgres_text_search_status.py`).
+- A block that was replaced after the last index build was still served under `active_only`, by
+  `recall()`, the hybrid search and the MCP recall of the text index
+  (`tests/test_index_rows_active_only.py`).
 
 ## [5.0.6] - 2026-12-25
 
