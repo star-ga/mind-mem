@@ -53,6 +53,7 @@ from typing import Any, Iterable
 from ..admission import require_admission, require_delete_admission, require_restore_admission
 from ..block_provenance import extract_provenance
 from ..block_store import BlockStoreError, ShardedCreateMixin, resolve_snapshot_target, undo_landing_on_error, validate_snap_id
+from ..private_files import make_dirs
 from ..recall_conditions import RecallConditions
 
 _log = logging.getLogger("mind_mem.storage.sharded_pg")
@@ -388,7 +389,7 @@ class ShardedPostgresBlockStore(ShardedCreateMixin):
             else:
                 shard_dir = os.path.join(snap_dir, f"shard-{idx:02d}")
                 shard_id = None
-                os.makedirs(shard_dir, exist_ok=True)
+                make_dirs(shard_dir)
             try:
                 manifests[str(idx)] = store.snapshot(shard_dir, snap_id=shard_id, files_touched=files_touched)
             except Exception as exc:

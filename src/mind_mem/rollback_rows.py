@@ -27,6 +27,7 @@ from typing import Any
 
 from ._fault_points import fire
 from .path_redact import public_cause
+from .private_files import OWNER_FOLDER, make_dirs
 
 #: Seconds an apply waits for another apply on the same database.
 APPLY_LOCK_WAIT = 120.0
@@ -51,12 +52,12 @@ def create_snapshot(ws: str, ts: str, files_touched: Sequence[str] | None = None
 
     store = apply_engine._store_for(ws)
     applied = os.path.join(ws, "intelligence/applied")
-    os.makedirs(applied, exist_ok=True)
+    make_dirs(applied)
     for n in range(1, MAX_SNAPSHOT_IDS + 1):
         snap_id = ts if n == 1 else f"{ts}-{n}"
         snap_dir = os.path.join(applied, snap_id)
         try:
-            os.mkdir(snap_dir)
+            os.mkdir(snap_dir, mode=OWNER_FOLDER)
         except FileExistsError:
             continue
         if not _claim_snapshot_row(store, snap_id):

@@ -50,6 +50,7 @@ from .file_share import open_text, replace_file
 from .landed_text import note_texts, note_whole_file
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .private_files import make_dirs, owner_only
 from .sealed_window import note_write
 from .value_lines import VALUE_LINE
 
@@ -214,7 +215,7 @@ def _safe_copy(src: str, dst: str) -> None:
     open("w") truncates the inode in-place, corrupting both the workspace
     file and its hardlinked snapshot copy.
     """
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    make_dirs(os.path.dirname(dst))
     shutil.copy2(src, dst)
 
 
@@ -298,7 +299,7 @@ def _build_manifest(snap_dir: str, files: list[str], cleanup_inventory: dict[str
     payload: dict[str, Any] = {"files": normalized, "version": 2}
     if cleanup_inventory:
         payload["cleanup_inventory"] = cleanup_inventory
-    with open(manifest_path, "w", encoding="utf-8") as fh:
+    with open(manifest_path, "w", encoding="utf-8", opener=owner_only) as fh:
         json.dump(payload, fh)
 
 
@@ -421,7 +422,7 @@ def _carry_ledgers_into(ws: str, live_dir: str, staged_dir: str) -> None:
             continue
         seen.add(identity)
         staged_path = os.path.join(staged_dir, os.path.relpath(live_path, live_dir))
-        os.makedirs(os.path.dirname(staged_path), exist_ok=True)
+        make_dirs(os.path.dirname(staged_path))
         shutil.copy2(live_path, staged_path)
 
 
@@ -607,7 +608,7 @@ def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
     Inside an apply the records this write changes are noted first (:mod:`mind_mem.apply_writes`)."""
     changes = note_file_write(path, text, stamp)  # every caller holds the file's lock: apply journal line (fsynced), then write ids
     dir_name = os.path.dirname(path) or "."
-    os.makedirs(dir_name, exist_ok=True)
+    make_dirs(dir_name)
     fd, tmp_path = tempfile.mkstemp(dir=dir_name, suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
@@ -635,13 +636,13 @@ def _record_deletion(workspace: str, block_id: str, content: str) -> None:
     converge on the same recovery journal.
     """
     log_path = os.path.join(workspace, "memory", "deleted_blocks.jsonl")
-    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    make_dirs(os.path.dirname(log_path))
     entry = {
         "block_id": block_id,
         "deleted_at": datetime.now(timezone.utc).isoformat(),
         "content": content,
     }
-    with FileLock(log_path), open(log_path, "a", encoding="utf-8") as f:  # the lock memory_ops.delete_memory_item takes
+    with FileLock(log_path), open(log_path, "a", encoding="utf-8", opener=owner_only) as f:  # the lock memory_ops.delete_memory_item takes
         f.write(json.dumps(entry, default=str) + "\n")
 
 
@@ -1031,7 +1032,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         # Ensure the workspace directory exists so FileLock can create
         # its .lock sidecar — first-run on a fresh workspace would
         # otherwise fail when the parent directory is absent.
-        os.makedirs(self._workspace, exist_ok=True)
+        make_dirs(self._workspace)
         effective_timeout = 0.0 if not blocking else timeout
         return FileLock(self._lock_target, timeout=effective_timeout)
 
@@ -1071,7 +1072,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
             )
 
         rendered = _render_block(block)
-        os.makedirs(os.path.dirname(target), exist_ok=True)
+        make_dirs(os.path.dirname(target))
 
         with FileLock(target):
             existing_text = _read_corpus_for_edit(target) if os.path.isfile(target) else ""
@@ -1223,7 +1224,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         """
         ws = self._workspace
         snap_dir = self._snapshot_dir(snap_dir, snap_id)
-        os.makedirs(snap_dir, exist_ok=True)
+        make_dirs(snap_dir)
         snapshot_rewind.mark_started(snap_dir)
 
         manifest_files: list[str] = []
@@ -1357,7 +1358,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                     continue
                 safe_manifest.append(rel_posix)
                 if os.path.exists(src):  # nosec — src is the resolved absolute path returned by _safe_child_path; path traversal already rejected above
-                    os.makedirs(os.path.dirname(dst), exist_ok=True)  # nosec — dst validated by _safe_child_path
+                    make_dirs(os.path.dirname(dst))  # nosec — dst validated by _safe_child_path
                     with FileLock(dst):  # an explicit rewind (OPERATOR_REWIND): no door write lands in it unnamed
                         shutil.copy2(src, dst)  # nosec — both src and dst validated by _safe_child_path
                     note_whole_file(dst)

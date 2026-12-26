@@ -36,6 +36,7 @@ from typing import Any, Optional
 
 from .observability import get_logger
 from .path_redact import public_cause
+from .private_files import make_dirs, owner_only
 
 _log = get_logger("ledger_anchor")
 
@@ -80,7 +81,7 @@ class AnchorHistory:
             raise ValueError("path must be a non-empty string")
         self._path = os.path.abspath(path)
         parent = os.path.dirname(self._path) or "."
-        os.makedirs(parent, exist_ok=True)
+        make_dirs(parent)
         self._lock = threading.RLock()
 
     @property
@@ -109,7 +110,7 @@ class AnchorHistory:
             status=status,
         )
         with self._lock:
-            with open(self._path, "a", encoding="utf-8") as fh:
+            with open(self._path, "a", encoding="utf-8", opener=owner_only) as fh:
                 fh.write(json.dumps(entry.as_dict(), separators=(",", ":")) + "\n")
                 fh.flush()
                 os.fsync(fh.fileno())

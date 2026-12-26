@@ -52,6 +52,7 @@ from collections.abc import Callable, Iterable, Sequence
 from pathlib import Path
 
 from ..observability import get_logger
+from ..private_files import connect_private
 from .feature_flags import require_enabled
 
 _log = get_logger("v4.embedding_pipeline")
@@ -192,7 +193,7 @@ def _content_from_index_db(db: Path, ids: list[str]) -> dict[str, str]:
     """Content rows from a caller-populated ``blocks(id, content)`` table."""
     if not db.is_file():
         return {}
-    with contextlib.closing(sqlite3.connect(db, timeout=30)) as conn:
+    with contextlib.closing(connect_private(db, timeout=30)) as conn:
         if not _table_exists(conn, "blocks"):
             return {}
         placeholders = ",".join("?" * len(ids))
@@ -212,7 +213,7 @@ def _content_from_recall_db(db: Path, ids: list[str]) -> dict[str, str]:
     """Block text rebuilt from the v3 recall index (``blocks.json_blob``)."""
     if not db.is_file():
         return {}
-    with contextlib.closing(sqlite3.connect(db, timeout=30)) as conn:
+    with contextlib.closing(connect_private(db, timeout=30)) as conn:
         if not _table_exists(conn, "blocks"):
             return {}
         placeholders = ",".join("?" * len(ids))

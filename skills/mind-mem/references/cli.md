@@ -40,7 +40,7 @@ Conventions that hold for every command:
 | [`mm trust`](#mm-trust) | Take a folder as a workspace of yours, so that mm serves it as the current folder. |
 | [`mm index`](#mm-index) | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | [`mm usage`](#mm-usage) | Model-call token counts per day (local ledger; no egress). |
-| [`mm tool-run`](#mm-tool-run) | Run a command; keep its large output out of context, print a summary+handle. |
+| [`mm tool-run`](#mm-tool-run) | Run a command; keep its large output out of context, print a summary+handle. Keys and passwords of a known shape are masked. |
 | [`mm tool-recall`](#mm-tool-recall) | Print the full stored output for a tool-run handle. |
 | [`mm migrate-store`](#mm-migrate-store) | Migrate the workspace block corpus between storage backends. |
 | [`mm migrate`](#mm-migrate) | Run a workspace layout migration. |
@@ -50,7 +50,7 @@ Conventions that hold for every command:
 | [`mm install-all`](#mm-install-all) | Auto-detect + configure every installed AI coding client. |
 | [`mm uninstall-all`](#mm-uninstall-all) | Remove the mind-mem MCP entry, hooks and instructions from every detected (or named) AI client; the rest is kept. |
 | [`mm install-model`](#mm-install-model) | Download `mind-mem-4b` GGUF (~2.7 GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent. |
-| [`mm doctor`](#mm-doctor) | Diagnose workspace state (block-store parity, recall-log schema drift). Add --rebuild-cache or --migrate-recall-log to actually repair. |
+| [`mm doctor`](#mm-doctor) | Diagnose workspace state (block-store parity, recall-log schema drift) and close store files that other accounts can open. Add --rebuild-cache or --migrate-recall-log to repair the rest. |
 | [`mm token`](#mm-token) | Federation/HTTP transport token management (rotation primitive). |
 | [`mm import`](#mm-import) | Import memory from another system into the corpus (local dumps and note directories). |
 | [`mm kinds`](#mm-kinds) | v4 block-kind taxonomy (requires v4.block_kinds in mind-mem.json). |
@@ -453,7 +453,7 @@ mm usage --json
 
 ## mm tool-run
 
-Run a command; keep its large output out of context, print a summary+handle.
+Run a command; keep its large output out of context, print a summary+handle. Keys and passwords of a known shape are masked.
 
 ```text
 mm tool-run -- <command...>
@@ -574,7 +574,7 @@ mm install <agent> [--dry-run] [--force]
 | --- | --- |
 | `<agent>` | Agent key: claude-code, codex, opencode, gemini, cursor, windsurf, aider, openclaw, nanoclaw, nemoclaw, continue, cline, roo, zed, copilot, cody, qodo. |
 | `--dry-run` | - |
-| `--force` | Overwrite existing config instead of non-destructive merge. |
+| `--force` | Replace the mind-mem block or entry of an earlier install; your own text and settings stay. |
 
 Example:
 
@@ -594,7 +594,7 @@ mm install-all [--agent AGENT] [--dry-run] [--force] [--no-mcp]
 | --- | --- |
 | `--agent` | Restrict installation to these named agents. Repeat flag for multiple. Default = auto-detect every installed client. |
 | `--dry-run` | - |
-| `--force` | - |
+| `--force` | Replace the mind-mem block or entry of an earlier install; your own text and settings stay. |
 | `--no-mcp` | Skip native MCP server registration. Default: write both the text hook AND the MCP registration for every agent with an MCP config file (see `mm detect` and docs/client-integrations.md); clients without one get printed manual steps. |
 
 Example:
@@ -646,7 +646,7 @@ mm install-model --dry-run
 
 ## mm doctor
 
-Diagnose workspace state (block-store parity, recall-log schema drift). Add --rebuild-cache or --migrate-recall-log to actually repair.
+Diagnose workspace state (block-store parity, recall-log schema drift) and close store files that other accounts can open. Add --rebuild-cache or --migrate-recall-log to repair the rest.
 
 ```text
 mm doctor [--rebuild-cache] [--migrate-recall-log] [--repair-served-ledger]
@@ -670,7 +670,7 @@ Federation/HTTP transport token management (rotation primitive).
 
 ### mm token rotate
 
-Mint a new token and emit expiry-bearing exports (apply them to the server process environment). Every server door (`mm http-serve`, REST, MCP HTTP, gRPC, `mm ingest-serve`) reads the set; the final statement also unsets `MIND_MEM_TOKEN`. `MIND_MEM_ADMIN_TOKEN` is not rotated by this command.
+Mint a new token and emit expiry-bearing exports (apply them to the server process environment).
 
 ```text
 mm token rotate [--length LENGTH] [--grace-seconds GRACE_SECONDS]
@@ -764,7 +764,7 @@ Vault sync subcommands.
 
 ### mm vault scan
 
-Walk a vault and print parsed blocks.
+Walk a vault and print parsed blocks. Links out of the vault, pipes, devices and notes over 1 MiB are left out and named on stderr.
 
 ```text
 mm vault scan <vault_root> [--sync-dirs SYNC_DIRS]

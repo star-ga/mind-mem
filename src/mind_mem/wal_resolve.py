@@ -31,6 +31,7 @@ from typing import Any
 from .journal_check import entry_refusal, why_refused
 from .mind_filelock import FileLock
 from .path_redact import public_cause
+from .private_files import make_dirs, owner_only
 
 
 def _locked(ws: str, step: Callable[[], Any]) -> tuple[bool, Any]:
@@ -144,10 +145,10 @@ def _resolved(entry_path: str, entry: dict[str, Any]) -> None:
     """Close *entry*: the entry and its copy move to ``resolved/<id>/`` (kept, not deleted)."""
     folder = os.path.dirname(entry_path)
     dest = os.path.join(folder, "resolved", str(entry.get("id")))
-    os.makedirs(dest, exist_ok=True)
+    make_dirs(dest)
     if entry.get("backup") and os.path.isfile(os.path.join(folder, str(entry["backup"]))):
         shutil.move(os.path.join(folder, str(entry["backup"])), os.path.join(dest, str(entry["backup"])))
-    with open(os.path.join(dest, "entry.json"), "w", encoding="utf-8") as handle:
+    with open(os.path.join(dest, "entry.json"), "w", encoding="utf-8", opener=owner_only) as handle:
         json.dump({**entry, "status": "resolved"}, handle, indent=2)
     os.remove(entry_path)
 
@@ -194,7 +195,7 @@ def _resolve_journal(ws: str, path: str) -> tuple[bool, str]:
     if not os.path.islink(path):  # a link moves as a link: the file behind it is not written
         set_status(path, "resolved_keep_live")
     dest = os.path.join(os.path.dirname(path), "resolved", os.path.basename(path))
-    os.makedirs(dest, exist_ok=True)
+    make_dirs(dest)
     shutil.move(path, os.path.join(dest, "journal.jsonl"))
     return True, f"journal {os.path.basename(path)} closed; every record is kept as it is now; the journal is under resolved/"
 

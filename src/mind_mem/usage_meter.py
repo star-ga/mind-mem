@@ -68,6 +68,7 @@ from .cognitive_forget import estimate_tokens
 from .error_codes import DailyTokenCapExceeded
 from .file_share import read_text, replace_file
 from .observability import get_logger
+from .private_files import make_dirs
 
 _log = get_logger("usage_meter")
 
@@ -278,7 +279,7 @@ def _write_ledger(workspace: str, days: Mapping[str, DayUsage]) -> str:
     path = ledger_path(workspace)
     kept = dict(sorted(days.items())[-RETENTION_DAYS:])
     payload = {"version": LEDGER_VERSION, "days": {d: u.as_dict() for d, u in kept.items()}}
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    make_dirs(os.path.dirname(path))
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".usage-", suffix=".tmp")
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:

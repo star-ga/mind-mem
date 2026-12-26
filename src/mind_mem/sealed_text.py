@@ -17,6 +17,8 @@ import contextlib
 import os
 from typing import Any
 
+from .private_files import owner_only
+
 __all__ = ["append_text", "blocks_reader", "open_sealed", "removed", "rewrite_text", "sealed_key", "text_of", "write_text"]
 
 
@@ -164,7 +166,7 @@ def append_text(path: str, text: str, *, seal_with: Any = None) -> None:
     """
     key = sealed_key(path)
     if key is None and seal_with is None:
-        with open(path, "a", encoding="utf-8") as handle:
+        with open(path, "a", encoding="utf-8", opener=owner_only) as handle:
             handle.write(text)
         return
     if key is None:
@@ -183,7 +185,7 @@ def write_text(path: str, text: str) -> None:
     from .mind_filelock import FileLock
 
     if sealed_key(path) is None:
-        with open(path, "w", encoding="utf-8") as handle:
+        with open(path, "w", encoding="utf-8", opener=owner_only) as handle:
             handle.write(text)
         return
     with FileLock(path):

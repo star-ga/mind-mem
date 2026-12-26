@@ -25,6 +25,7 @@ from .key_guard import FILE_WAIT, KeysBusy, exclusive
 from .landed_text import note_whole_file
 from .lock_owner import named
 from .mind_filelock import FileLock, LockTimeout
+from .private_files import owner_only
 from .restore_plan import RestorePlan, key_folders
 from .sealed_file import LIST
 from .sealed_set import KEYS_DIR
@@ -103,7 +104,7 @@ def write_file(tar: tarfile.TarFile, member: tarfile.TarInfo, plan: RestorePlan)
         return
     fresh = os.path.join(os.path.dirname(dest), f".restore-{secrets.token_hex(8)}.tmp")
     try:
-        with source, open(fresh, "xb") as handle:
+        with source, open(fresh, "xb", opener=owner_only) as handle:
             shutil.copyfileobj(source, handle)
             handle.flush()
             os.fsync(handle.fileno())  # else a power loss after the rename can leave an empty file

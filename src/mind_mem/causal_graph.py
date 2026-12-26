@@ -28,6 +28,7 @@ from collections import deque
 from .admission import OP_WRITE, require_admission
 from .observability import get_logger, metrics
 from .preimage import checked_join
+from .private_files import connect_private, make_dirs
 
 _log = get_logger("causal_graph")
 
@@ -76,8 +77,8 @@ def _db_path(workspace: str) -> str:
 
 def _connect(workspace: str) -> sqlite3.Connection:
     path = _db_path(workspace)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    conn = sqlite3.connect(path, timeout=5)
+    make_dirs(os.path.dirname(path))
+    conn = connect_private(path, timeout=5)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("PRAGMA busy_timeout=3000")

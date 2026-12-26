@@ -34,7 +34,7 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm trust` | Take a folder as a workspace of yours, so that mm serves it as the current folder. |
 | `mm index` | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | `mm usage` | Model-call token counts per day (local ledger; no egress). |
-| `mm tool-run` | Run a command; keep its large output out of context, print a summary+handle. |
+| `mm tool-run` | Run a command; keep its large output out of context, print a summary+handle. Keys and passwords of a known shape are masked. |
 | `mm tool-recall` | Print the full stored output for a tool-run handle. |
 | `mm migrate-store` | Migrate the workspace block corpus between storage backends. |
 | `mm migrate` | Run a workspace layout migration. |
@@ -44,7 +44,7 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm install-all` | Auto-detect + configure every installed AI coding client. |
 | `mm uninstall-all` | Remove the mind-mem MCP entry, hooks and instructions from every detected (or named) AI client; the rest is kept. |
 | `mm install-model` | Download `mind-mem-4b` GGUF (~2.7 GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent. |
-| `mm doctor` | Diagnose workspace state (block-store parity, recall-log schema drift). Add --rebuild-cache or --migrate-recall-log to actually repair. |
+| `mm doctor` | Diagnose workspace state (block-store parity, recall-log schema drift) and close store files that other accounts can open. Add --rebuild-cache or --migrate-recall-log to repair the rest. |
 | `mm token` | Federation/HTTP transport token management (rotation primitive). |
 | `mm import` | Import memory from another system into the corpus (local dumps and note directories). |
 | `mm kinds` | v4 block-kind taxonomy (requires v4.block_kinds in mind-mem.json). |
@@ -781,7 +781,10 @@ backfill` first.
 
 ### `mm vault scan <vault_root>`
 
-Walk a Markdown vault and print all parsed blocks as JSON.
+Walk a Markdown vault and print all parsed blocks as JSON. It reads regular files
+of the vault only: a link that leads out of the vault, a pipe or a device, and a
+note over 1 MiB are left out and named on stderr. `--sync-dirs` limits the scan to
+some folders; a scan reads at most 50,000 notes and 256 MiB.
 
 ### `mm vault write <vault_root> <relative_path>`
 

@@ -60,6 +60,7 @@ from pathlib import Path
 from typing import Any
 
 from .file_share import read_text, replace_file
+from .private_files import make_dirs
 
 # Reasons returned in ``GateDecision.reason``. Strings (not enums) so
 # they round-trip through JSON cleanly.
@@ -130,7 +131,7 @@ def _atomic_write_json(path: Path, payload: Any) -> None:
     rather than a second, weaker writer. Serialisation is unchanged
     (``indent=2, sort_keys=True`` + trailing newline): the same bytes.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
+    make_dirs(path.parent)
     fd, tmp = tempfile.mkstemp(prefix=".gate.", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:

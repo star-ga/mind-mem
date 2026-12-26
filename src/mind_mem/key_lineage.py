@@ -26,6 +26,7 @@ from contextlib import closing
 from typing import Any, Optional
 
 from .approval_identity import ADMIN_PRINCIPAL, identity_of, is_reserved_principal
+from .private_files import connect_private
 from .sqlite_uri import read_only_uri
 
 
@@ -50,7 +51,7 @@ def _stored_issuers(*names: str) -> list[frozenset[str]]:
     db_path = os.environ.get("MIND_MEM_API_KEY_DB")
     if not db_path or not os.path.exists(db_path):
         return [frozenset() for _ in names]
-    with closing(sqlite3.connect(db_path)) as conn:
+    with closing(connect_private(db_path)) as conn:
         return [issuers_of(conn, name) for name in names]
 
 

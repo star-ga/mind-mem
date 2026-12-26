@@ -22,6 +22,7 @@ from typing import Any
 from mind_mem.approval_identity import identity_of, is_reserved_principal
 from mind_mem.key_lineage import issuers_of, recorded_issuers
 from mind_mem.observability import get_logger
+from mind_mem.private_files import connect_private, make_dirs
 
 _log = get_logger("api_keys")
 
@@ -66,7 +67,7 @@ class APIKeyStore:
         self._db_path = db_path
         self._production = production
         self._lock = threading.Lock()
-        os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
+        make_dirs(os.path.dirname(os.path.abspath(db_path)))
         self._init_db()
 
     # ------------------------------------------------------------------
@@ -324,7 +325,7 @@ class APIKeyStore:
     # ------------------------------------------------------------------
 
     def _connect(self) -> sqlite3.Connection:
-        conn = sqlite3.connect(self._db_path, check_same_thread=False)
+        conn = connect_private(self._db_path, check_same_thread=False)
         conn.execute("PRAGMA journal_mode=WAL")
         return conn
 

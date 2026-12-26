@@ -132,7 +132,7 @@ DIRECT: dict[str, Callable[[str], Any]] = {
     "validate_py.py:_check_cross_refs": lambda ws: _mod("validate_py").Validator(ws)._check_cross_refs(),
     "validate_py.py:_check_file_structure": lambda ws: _mod("validate_py").Validator(ws)._check_file_structure(),
     "validate_py.py:_check_proposed_fingerprints": lambda ws: _mod("validate_py").Validator(ws)._check_proposed_fingerprints(),
-    "agent_bridge.py:scan": lambda ws: _mod("agent_bridge").VaultBridge(vault_root=ws).scan(),
+    "tree_files.py:read_inside": lambda ws: _mod("agent_bridge").VaultBridge(vault_root=ws).scan(),
 }
 #: Rows with no direct call of their own: a helper of a store, or a nested function whose starter is named.
 HELPERS: dict[str, str] = {

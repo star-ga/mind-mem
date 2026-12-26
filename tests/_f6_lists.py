@@ -123,6 +123,7 @@ READER_ROWS: dict[str, str] = {
 _INDEX_CALLERS = (
     "answer_facts.py:event_date",
     "bench/eval_adapters.py:_build_vector_index",
+    "client_yaml_read.py:_added",
     "fact_slots.py:_full_dates",
     "llm_extractor.py:validate_extraction_output",
     "mind_ffi.py:top_k_mask_py",
@@ -228,6 +229,6 @@ RAW_OPEN_ROWS: dict[str, str] = {
     "validate_py.py:_check_file_structure": _R,
     "validate_py.py:_check_proposed_fingerprints": _R,
     "entity_ingest.py:load_existing_entities": _R,
-    "agent_bridge.py:scan": "mm vault scan with the workspace as the vault: a raw read after the mm door start",
+    "tree_files.py:read_inside": "mm vault scan with the workspace as the vault: a raw read after the mm door start",
     "backup_restore.py:backup_workspace": "a backup member: the archive copies the bytes as they are, after the start",
 }

@@ -32,6 +32,7 @@ from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
 from .deleted_journal_pg import JOURNAL_INSERT, MIGRATION_JOURNAL_KEY, deleted_blocks_ddl, migrate_deleted_journal
 from .operator_text import redact_pool_log
+from .private_files import make_dirs, owner_only
 from .recall_conditions import ACTIVE_ONLY_STATUSES, VECTOR_CANDIDATE_CAP, RecallConditions
 from .rollback_rows import before_row_delete, write_row
 from .schema_state_pg import is_lock_failure, migration_key, read_schema_state, run_schema_step
@@ -1733,9 +1734,9 @@ class PostgresBlockStore(PostgresCreateMixin):
         # filesystem: that is the point, and creating a directory anyway
         # would put the cross-host deployment back where it started.
         if snap_dir is not None:
-            os.makedirs(snap_dir, exist_ok=True)
+            make_dirs(snap_dir)
             manifest_path = os.path.join(snap_dir, "MANIFEST.json")
-            with open(manifest_path, "w", encoding="utf-8") as fh:
+            with open(manifest_path, "w", encoding="utf-8", opener=owner_only) as fh:
                 json.dump(manifest, fh)
 
         _log.info("postgres_block_store_snapshot", extra={"snap_id": snap_id, "block_count": manifest["rows"]})

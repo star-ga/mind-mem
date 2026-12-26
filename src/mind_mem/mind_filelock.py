@@ -393,7 +393,7 @@ class FileLock:
         """
         for last_attempt in (False, True):
             try:
-                return os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+                return os.open(self.lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
             except FileExistsError:
                 return None
             except OSError as exc:

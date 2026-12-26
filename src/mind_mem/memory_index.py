@@ -40,7 +40,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .file_share import read_text, replace_file
+from .file_share import atomic_write, read_text
+from .private_files import make_dirs
 
 __all__ = [
     "INDEX_FILENAME",
@@ -251,6 +252,17 @@ def _render_log(blocks: list[dict[str, Any]]) -> str:
 # ---------------------------------------------------------------------------
 
 
+def is_generated(path: str) -> bool:
+    """True when *path* is a regular file that this module wrote: its first lines carry the marker."""
+    try:
+        if os.path.islink(path) or not os.path.isfile(path):
+            return False
+        with open(path, encoding="utf-8", errors="replace") as handle:
+            return _GENERATED_MARKER in handle.read(4096)
+    except OSError:
+        return False
+
+
 def _write_if_changed(path: str, content: str) -> bool:
     """Atomically write *content* to *path*; return True when it changed.
 
@@ -263,10 +275,7 @@ def _write_if_changed(path: str, content: str) -> bool:
             return False
     except (OSError, UnicodeDecodeError):
         pass  # missing or unreadable — (re)write below
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        fh.write(content)
-    replace_file(tmp, path)  # atomic on POSIX + Windows
+    atomic_write(path, content)
     return True
 
 
@@ -306,7 +315,7 @@ def generate_index(
     blocks = iter_active_blocks(workspace, config=config)
 
     target = os.path.realpath(out_dir) if out_dir else os.path.realpath(workspace)
-    os.makedirs(target, exist_ok=True)
+    make_dirs(target)
     index_path = os.path.join(target, INDEX_FILENAME)
     log_path = os.path.join(target, LOG_FILENAME)
 

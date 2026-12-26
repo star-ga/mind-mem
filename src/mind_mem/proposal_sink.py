@@ -38,7 +38,8 @@ from typing import Any
 
 from .approval_identity import PARTY_FIELD, PROPOSER_FIELD, proposer_stamp
 from .block_parser import parse_blocks
-from .file_share import replace_file
+from .file_share import atomic_write
+from .private_files import owner_only
 from .sealed_text import open_sealed, rewrite_text, sealed_key
 
 __all__ = ["stage_proposal_block", "stamped_block", "stamped_signal_block", "write_proposal_status"]
@@ -125,7 +126,7 @@ def stage_proposal_block(path: str, block_text: str) -> str:
         rewrite_text(path, before + written, key)
         return written
     written = ("\n" if _ends_mid_line(path) else "") + stamped
-    with open(path, "a", encoding="utf-8") as handle:
+    with open(path, "a", encoding="utf-8", opener=owner_only) as handle:
         handle.write(written)
     return written
 
@@ -227,10 +228,7 @@ def write_proposal_status(
     if key is not None:
         rewrite_text(path, after, key)  # reads back as written, or raises
         return
-    tmp_path = path + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as handle:
-        handle.write(after)
-    replace_file(tmp_path, path)
+    atomic_write(path, after)
     with open(path, encoding="utf-8") as handle:
         landed = handle.read()
     if landed != after:

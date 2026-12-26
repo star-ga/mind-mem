@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from .observability import get_logger
+from .private_files import make_dirs, owner_only
 
 _log = get_logger("snapshot_rewind")
 
@@ -246,7 +247,7 @@ class SnapshotUnproven(RuntimeError):
 def mark_started(snap_dir: str) -> None:
     from .block_store import _safe_child_path
 
-    with open(_safe_child_path(snap_dir, STARTED), "w", encoding="utf-8") as handle:
+    with open(_safe_child_path(snap_dir, STARTED), "w", encoding="utf-8", opener=owner_only) as handle:
         handle.write("This snapshot is not complete.\n")
 
 
@@ -304,7 +305,7 @@ def carry_unlisted(live_dir: str, staged_dir: str) -> None:
             staged = os.path.join(staged_dir, rel)
             if os.path.lexists(staged):
                 continue
-            os.makedirs(os.path.dirname(staged), exist_ok=True)
+            make_dirs(os.path.dirname(staged))
             shutil.copy2(live, staged, follow_symlinks=False)
             kept.append(rel)
     if kept:

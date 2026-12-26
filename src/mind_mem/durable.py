@@ -10,6 +10,8 @@ from __future__ import annotations
 import errno
 import os
 
+from .private_files import make_dirs
+
 __all__ = ["flush_file", "flush_folder", "flush_move", "make_folders"]
 
 #: What a file system answers that has no flush for a folder. Each other error is a failure of the disk.
@@ -44,13 +46,13 @@ def flush_file(path: str) -> None:
         os.close(handle)
 
 
-def make_folders(path: str, mode: int = 0o777) -> None:
-    """``os.makedirs(path, mode, exist_ok=True)``, and the name of each folder that it makes is flushed."""
+def make_folders(path: str) -> None:
+    """:func:`~mind_mem.private_files.make_dirs`, and the name of each folder that it makes is flushed."""
     made, above = [], os.path.abspath(path)
     while not os.path.isdir(above):
         made.append(above)
         above = os.path.dirname(above)
-    os.makedirs(path, mode=mode, exist_ok=True)
+    make_dirs(path)
     for folder in made:
         flush_folder(os.path.dirname(folder))
 

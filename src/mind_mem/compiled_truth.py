@@ -54,6 +54,7 @@ from datetime import datetime, timezone
 
 from .admission import OP_WRITE, require_admission
 from .observability import get_logger, metrics
+from .private_files import make_dirs
 from .sealed_text import write_text
 from .storage.corpus_files import cli_door
 
@@ -144,7 +145,7 @@ class CompiledTruthPage:
 # ---------------------------------------------------------------------------
 
 _FRONTMATTER_RE = re.compile(
-    r"^---\s*\n(.*?)\n---\s*\n",
+    r"^---[ \t\r]*\n(.*?)\n---[ \t\r]*\n",  # not ``\s``: a run of line ends that two parts can share takes quadratic time
     re.DOTALL,
 )
 
@@ -499,7 +500,7 @@ def save_truth_page(workspace: str, page: CompiledTruthPage) -> str:
     from .governance_gate import get_gate  # noqa: PLC0415 — the gate imports half the package
 
     dir_path = os.path.join(workspace, _COMPILED_DIR)
-    os.makedirs(dir_path, exist_ok=True)
+    make_dirs(dir_path)
 
     # Same guard on the WRITE side: an unchecked entity_id here meant an
     # arbitrary `.md` file anywhere on the host could be overwritten.

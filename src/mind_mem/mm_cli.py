@@ -31,9 +31,10 @@ import sys
 from pathlib import Path
 from typing import Any, Final, Mapping, Optional, Sequence, cast
 
-from mind_mem.file_share import read_text
+from mind_mem.file_share import atomic_write, read_text
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
 from mind_mem.operator_text import redact_dsn, redact_one_dsn
+from mind_mem.private_files import make_dirs, owner_only
 from mind_mem.terminal_text import styled, write_exact
 
 # --------------------------------------------------------------------------- Workspace resolution (mirrors mcp_server._workspace)
@@ -580,7 +581,14 @@ def _cmd_vault_scan(args: argparse.Namespace) -> int:
 
     bridge = VaultBridge(vault_root=args.vault_root)
     sync_dirs = args.sync_dirs or None
-    blocks = bridge.scan(sync_dirs=sync_dirs)
+    skipped: list[Any] = []
+    try:
+        blocks = bridge.scan(sync_dirs=sync_dirs, skipped=skipped)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"mm vault scan: {str(exc).replace('sync_dirs', '--sync-dirs')}", file=sys.stderr)
+        return 1
+    for entry in skipped:
+        print(f"mm vault scan: left out {entry.path!r} ({entry.reason})", file=sys.stderr)
     print(json.dumps([b.as_dict() for b in blocks], indent=2, default=str))
     return 0
 
@@ -811,9 +819,9 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
         receipt["embeddings"]["error_sample"] = embed_errors[:10]
 
     rec_dir = os.path.join(ws, "memory", "migrations")
-    os.makedirs(rec_dir, exist_ok=True)
+    make_dirs(rec_dir)
     rec_path = os.path.join(rec_dir, f"{ts}-{args.from_backend}-to-{args.to_backend}.json")
-    with open(rec_path, "w", encoding="utf-8") as fh:
+    with open(rec_path, "w", encoding="utf-8", opener=owner_only) as fh:
         json.dump(receipt, fh, indent=2)
     receipt["receipt_path"] = rec_path
     print(json.dumps(receipt, indent=2))
@@ -822,6 +830,7 @@ def _cmd_migrate_store(args: argparse.Namespace) -> int:
 
 def _cmd_install(args: argparse.Namespace) -> int:
     """Install mind-mem config for a single named agent."""
+    from mind_mem.client_config_io import printable_result
     from mind_mem.hook_installer import install_config
 
     ws = _workspace()
@@ -830,7 +839,7 @@ def _cmd_install(args: argparse.Namespace) -> int:
     except ValueError as exc:
         print(json.dumps({"error": str(exc)}, indent=2))
         return 1
-    print(json.dumps(result, indent=2))
+    print(json.dumps(printable_result(result), indent=2))
     return 0
 
 
@@ -978,10 +987,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
     modelfile_body = (
         f'FROM "{dest}"\nPARAMETER temperature 0.6\nPARAMETER top_p 0.95\nPARAMETER num_ctx 8192\nPARAMETER stop "<|im_end|>"\n'
     )
-    modelfile_tmp = modelfile + ".part"
-    with open(modelfile_tmp, "w", encoding="utf-8") as fh:
-        fh.write(modelfile_body)
-    os.replace(modelfile_tmp, modelfile)  # atomic; no half-file race
+    atomic_write(modelfile, modelfile_body, new_mode=None)  # the model runner may be another account: as ``open`` makes it
     output["modelfile"] = modelfile
 
     # 4. Ollama import — args.name and modelfile are validated above;
@@ -1051,6 +1057,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
 
 def _cmd_install_all(args: argparse.Namespace) -> int:
     """Auto-detect installed AI clients and configure all of them."""
+    from mind_mem.client_config_io import printable_result
     from mind_mem.hook_installer import detect_installed_agents, install_all
 
     ws = _workspace()
@@ -1066,7 +1073,7 @@ def _cmd_install_all(args: argparse.Namespace) -> int:
     summary: dict[str, Any] = {
         "workspace": ws,
         "agents": agents if agents is not None else detect_installed_agents(ws),
-        "results": results,
+        "results": [printable_result(r) for r in results],
         "summary": {
             "written": sum(1 for r in results if r.get("written")),
             "merged": sum(1 for r in results if r.get("merged")),
@@ -1081,6 +1088,7 @@ def _cmd_install_all(args: argparse.Namespace) -> int:
 
 def _cmd_uninstall_all(args: argparse.Namespace) -> int:
     """Remove what ``install-all`` wrote from each named or detected client."""
+    from mind_mem.client_config_io import printable_result
     from mind_mem.hook_installer import detect_installed_agents, uninstall_all
     from mind_mem.workspace_registry import selected_path
 
@@ -1091,7 +1099,7 @@ def _cmd_uninstall_all(args: argparse.Namespace) -> int:
     summary: dict[str, Any] = {
         "workspace": ws,
         "agents": agents if agents is not None else detect_installed_agents(ws),
-        "results": results,
+        "results": [printable_result(r) for r in results],
         "summary": {
             "removed": sum(1 for r in results if r.get("removed") or r.get("hook", {}).get("removed")),
             "errored": errored,
@@ -1943,12 +1951,15 @@ def _tls_keyfile_password() -> str | None:
 
 
 def _cmd_serve(args: argparse.Namespace) -> int:
+    from mind_mem.workspace_registry import served_workspace
+
+    ws = served_workspace()  # first: the import of the REST module puts the current folder into MIND_MEM_WORKSPACE
     from mind_mem.api.rest import run
 
     run(
         host=args.host,
         port=args.port,
-        workspace=_workspace(),
+        workspace=ws,
         allow_unauthenticated_localhost=args.allow_unauthenticated_localhost,
         tls_certfile=args.tls_certfile,
         tls_keyfile=args.tls_keyfile,
@@ -1961,8 +1972,9 @@ def _cmd_serve(args: argparse.Namespace) -> int:
 def _cmd_http_serve(args: argparse.Namespace) -> int:
     """Launch the v3.9 stdlib HTTP transport. Blocks until SIGINT."""
     from mind_mem.http_transport import serve_http
+    from mind_mem.workspace_registry import served_workspace
 
-    ws = _workspace()
+    ws = served_workspace()
     scheme = "https" if args.tls_certfile else "http"
     print(f"mind-mem http-serve: workspace={ws} bind={scheme}://{args.host}:{args.port}")
     thread, stop = serve_http(
@@ -1986,9 +1998,10 @@ def _cmd_http_serve(args: argparse.Namespace) -> int:
 def _cmd_view(args: argparse.Namespace) -> int:
     """Launch the read-only local memory/graph viewer."""
     from mind_mem.viewer import serve
+    from mind_mem.workspace_registry import served_workspace
 
     try:
-        serve(_workspace(), args.host, args.port, args.agent_id)
+        serve(served_workspace(), args.host, args.port, args.agent_id)
     except ValueError as exc:
         print(f"mm view: {exc}", file=sys.stderr)
         return 64
@@ -2959,14 +2972,7 @@ def config_set(config_path: str, key: str, value: Any) -> dict[str, Any]:
 
     previous = _get_in(config, path)
     updated = _set_in(config, path, value)
-    from mind_mem.file_share import replace_file
-
-    tmp_path = abs_path + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as handle:
-        handle.write(json.dumps(updated, indent=2, sort_keys=True) + "\n")
-        handle.flush()
-        os.fsync(handle.fileno())
-    replace_file(tmp_path, abs_path)
+    atomic_write(abs_path, json.dumps(updated, indent=2, sort_keys=True) + "\n", fsync=True)
 
     spec_hash: Optional[str] = None
     rebound = False
@@ -3019,7 +3025,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
     `mm doctor` (no flag) → reports drift and repairs none of it: no DDL
     and no write go to Postgres (no schema step), and no row of the cache
-    changes. Add a flag to actually repair.
+    changes. Add a flag to actually repair. One repair needs no flag: a
+    folder or file of the store that other accounts of the machine can open
+    is closed to them, and `actions` in the report names it.
 
     --rebuild-cache: on a block-store (Postgres) workspace, rebuild the
     SQLite recall cache from the store with the index builder reindex runs.
@@ -3044,9 +3052,12 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
     from .doctor_cache import aside_report, failed_checks, index_build_command, is_store_workspace, rebuild, store_health, store_parity
     from .key_lineage import reserved_name_report
+    from .store_modes import close_store
 
     ws = _workspace()
     report: dict[str, Any] = {"workspace": ws, "actions": [], **aside_report(ws), **reserved_name_report()}
+    if modes := close_store(ws).as_dict():
+        report["actions"].append({"file_modes": modes})
     sq_path = _os.path.join(ws, ".mind-mem-index", "recall.db")
     # Always: count PG vs SQLite blocks if both backends are wired.
     try:
@@ -4567,7 +4578,7 @@ def build_parser() -> argparse.ArgumentParser:
     # tool-run / tool-recall — context-offload for large command output (§5)
     p_toolrun = sub.add_parser(
         "tool-run",
-        help="Run a command; keep its large output out of context, print a summary+handle.",
+        help="Run a command; keep its large output out of context, print a summary+handle. Keys and passwords of a known shape are masked.",
     )
     p_toolrun.add_argument(
         "command",
@@ -4667,7 +4678,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_install.add_argument(
         "--force",
         action="store_true",
-        help="Overwrite existing config instead of non-destructive merge.",
+        help="Replace the mind-mem block or entry of an earlier install; your own text and settings stay.",
     )
     p_install.set_defaults(func=_cmd_install)
 
@@ -4682,7 +4693,11 @@ def build_parser() -> argparse.ArgumentParser:
         help=("Restrict installation to these named agents. Repeat flag for multiple. Default = auto-detect every installed client."),
     )
     p_install_all.add_argument("--dry-run", action="store_true")
-    p_install_all.add_argument("--force", action="store_true")
+    p_install_all.add_argument(
+        "--force",
+        action="store_true",
+        help="Replace the mind-mem block or entry of an earlier install; your own text and settings stay.",
+    )
     p_install_all.add_argument(
         "--no-mcp",
         action="store_true",
@@ -4741,9 +4756,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_doctor = sub.add_parser(
         "doctor",
         help=(
-            "Diagnose workspace state (block-store parity, recall-log "
-            "schema drift). Add --rebuild-cache or --migrate-recall-log "
-            "to actually repair."
+            "Diagnose workspace state (block-store parity, recall-log schema drift) and close store files that other accounts "
+            "can open. Add --rebuild-cache or --migrate-recall-log to repair the rest."
         ),
     )
     p_doctor.add_argument(
@@ -4907,7 +4921,13 @@ def build_parser() -> argparse.ArgumentParser:
     p_vault = sub.add_parser("vault", help="Vault sync subcommands.")
     vsub = p_vault.add_subparsers(dest="vault_cmd", required=True)
 
-    v_scan = vsub.add_parser("scan", help="Walk a vault and print parsed blocks.")
+    v_scan = vsub.add_parser(
+        "scan",
+        help=(
+            "Walk a vault and print parsed blocks. Links out of the vault, pipes, devices and notes over 1 MiB are left out "
+            "and named on stderr."
+        ),
+    )
     v_scan.add_argument("vault_root")
     v_scan.add_argument(
         "--sync-dirs",

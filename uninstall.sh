@@ -126,7 +126,17 @@ if dry:
     print(f"would remove the mind-mem entry from {path}")
     sys.exit(0)
 target = os.path.realpath(path)
-shutil.copy2(target, f"{target}.bak-mind-mem-uninstall-{time.strftime('%Y%m%d-%H%M%S')}")
+# The backup name can be guessed: create it exclusively, so a file or a link that has the name is never written to.
+stamp = f"{target}.bak-mind-mem-uninstall-{time.strftime('%Y%m%d-%H%M%S')}"
+backup, n = stamp, 1
+while True:
+    try:
+        with open(target, "rb") as source, open(backup, "xb", opener=lambda p, f: os.open(p, f, 0o600)) as copy:
+            shutil.copyfileobj(source, copy)
+        break
+    except FileExistsError:
+        backup, n = f"{stamp}-{n}", n + 1
+shutil.copystat(target, backup)
 fd, tmp = tempfile.mkstemp(prefix=".mind-mem-", dir=os.path.dirname(target) or ".")
 with os.fdopen(fd, "w", encoding="utf-8") as fh:
     fh.write(new)

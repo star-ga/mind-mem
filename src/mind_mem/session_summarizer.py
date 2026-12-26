@@ -39,6 +39,7 @@ from .capture import append_signals
 from .enums import INITIAL_STATUS, IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .private_files import make_dirs
 from .sealed_text import append_text, blocks_reader, text_of
 from .secret_text import privacy_filter
 from .storage.corpus_files import cli_door, start_reader
@@ -382,7 +383,7 @@ def write_summary(
     from .compliance.text_screen import TextRefused, TextScreen
     from .governance_gate import get_gate
 
-    os.makedirs(summary_dir, exist_ok=True)  # here, not above: a dry run creates no folder
+    make_dirs(summary_dir)  # here, not above: a dry run creates no folder
     with FileLock(summary_file):
         if t_hash in (day_text := _read_text(summary_file)):
             _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)

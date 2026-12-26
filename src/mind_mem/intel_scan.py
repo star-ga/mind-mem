@@ -26,10 +26,11 @@ from .admissibility import admit_workspace_blocks
 from .block_create import BlockStoreError, verify_text_block
 from .derivation_sources import derived_from_field
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
-from .file_share import open_text, read_text, replace_file
+from .file_share import atomic_write, open_text, read_text
 from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
 from .path_redact import public_cause
+from .private_files import make_dirs, owner_only
 from .proposal_fingerprint import compute as compute_fingerprint
 from .proposal_fingerprint import staged_already
 from .proposal_sink import stage_proposal_block
@@ -169,8 +170,8 @@ def read_derived(ws, filename):
 def write_derived(ws, filename, text):
     """Replace a derived artefact at its non-corpus location."""
     path = derived_path(ws, filename)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    with open(path, "w", encoding="utf-8") as handle:
+    make_dirs(os.path.dirname(path))
+    with open(path, "w", encoding="utf-8", opener=owner_only) as handle:
         handle.write(text)
     return path
 
@@ -234,12 +235,8 @@ def load_intel_state(ws):
 def save_intel_state(ws, state):
     """Save intel-state.json atomically (write to temp, then rename), under a file lock: one scanner writes at a time."""
     path = f"{ws}/memory/intel-state.json"
-    tmp_path = path + ".tmp"
     with FileLock(path):
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(state, f, indent=2, default=str)
-            f.write("\n")
-        replace_file(tmp_path, path)
+        atomic_write(path, json.dumps(state, indent=2, default=str) + "\n")
 
 
 # ═══════════════════════════════════════════════
@@ -739,9 +736,9 @@ def generate_snapshot(data, ws, report):
     }
 
     snap_dir = f"{ws}/intelligence/state/snapshots"
-    os.makedirs(snap_dir, exist_ok=True)
+    make_dirs(snap_dir)
     snap_path = f"{snap_dir}/S-{today}.json"
-    with open(snap_path, "w", encoding="utf-8") as f:
+    with open(snap_path, "w", encoding="utf-8", opener=owner_only) as f:
         json.dump(snapshot, f, indent=2)
         f.write("\n")
 
@@ -1179,7 +1176,7 @@ def generate_proposals(contradictions, drift_signals, ws, intel_state, report):
     file, so the id it reads as highest is still the highest when it writes.
     """
     proposed_dir = os.path.join(ws, "intelligence/proposed")
-    os.makedirs(proposed_dir, exist_ok=True)
+    make_dirs(proposed_dir)
     with FileLock(os.path.join(proposed_dir, "EDITS_PROPOSED.md")):
         return _generate_proposals(contradictions, drift_signals, ws, intel_state, report)
 
@@ -1492,7 +1489,7 @@ def _finalize_report(ws, report) -> None:
     report.lines.append("=" * 50)
 
     report_path = f"{ws}/maintenance/intel-report.txt"
-    with open(report_path, "w", encoding="utf-8") as f:
+    with open(report_path, "w", encoding="utf-8", opener=owner_only) as f:
         f.write(report.text() + "\n")
 
     print(report.text())

@@ -14,14 +14,18 @@ import argparse
 import hashlib
 import json
 import os
+import sqlite3
+import stat
 import sys
-from contextlib import suppress
-from itertools import chain
+from collections.abc import Iterator
+from contextlib import closing, suppress
+from pathlib import Path
 from typing import Any
 
 from .block_create import BlockStoreError
 from .corpus_registry import BACKUP_DIRS, BACKUP_FILES
 from .operator_text import command_hint
+from .private_files import owner_only
 
 __all__ = [
     "REGISTRY_ENV",
@@ -31,17 +35,32 @@ __all__ = [
     "forget",
     "holds_memory",
     "is_registered",
+    "late_refusal",
     "names_current_folder",
     "register",
     "require",
     "require_argument",
     "selected_path",
     "selected_workspace",
+    "served_workspace",
     "state_file",
 ]
 
 #: Another folder for the list, an absolute path.
 REGISTRY_ENV = "MIND_MEM_WORKSPACE_REGISTRY"
+
+#: More names than this under the memory folders and the folder counts without a read: a link can lead to any tree.
+_WALK_LIMIT = 100_000
+
+#: Where the compiled pages lie (:mod:`mind_mem.compiled_truth`), as :func:`mind_mem.archive_members.fold` writes it.
+_PAGES = "entities/compiled/"
+
+#: The tables of ``recall.db`` that a search fills in a folder with no memory in it.
+_STATISTICS = frozenset({"retrieval_log", "calibration_feedback", "recall_outcome", "co_retrieval", "hard_negatives"})
+
+
+#: The current folders that a server of this process took as its workspace with nobody naming them.
+_unnamed: set[str] = set()
 
 
 class WorkspaceNotRegistered(BlockStoreError):
@@ -82,7 +101,7 @@ def register(path: str) -> None:
     """Put the folder *path* on the list."""
     entry = _entry(path)
     os.makedirs(os.path.dirname(entry), mode=0o700, exist_ok=True)
-    with open(entry, "w", encoding="utf-8", errors="surrogateescape") as handle:
+    with open(entry, "w", encoding="utf-8", errors="surrogateescape", opener=owner_only) as handle:
         handle.write(os.path.realpath(path) + "\n")
 
 
@@ -93,42 +112,95 @@ def forget(path: str) -> None:
 
 
 def _holds_block(path: str) -> bool:
-    """True when the parser finds a block header in the Markdown file *path*, or when it is sealed or not readable."""
-    from .block_parser import BLOCK_HEADER_RE, without_mark
-    from .file_share import open_text
+    """True when the parser gives a block of the Markdown file *path*, or when it is sealed or does not parse.
+
+    The read is :func:`mind_mem.block_parser.parse_file`, the one that serves the file, so no byte form is
+    memory to a reader and nothing to this rule. A name that is no regular file counts and is not opened.
+    """
+    from .block_parser import parse_file
     from .storage.corpus_files import has_seal
 
     try:
-        with open_text(path, errors="replace") as handle:
-            lines = chain((without_mark(handle.readline()),), handle)
-            return any(BLOCK_HEADER_RE.match(line) for line in lines) or has_seal(path)
-    except OSError:
+        if not stat.S_ISREG(os.stat(path).st_mode):
+            return True
+        return bool(parse_file(path)) or has_seal(path)
+    except (OSError, ValueError):
         return True
 
 
-def _holds_index(folder: str) -> bool:
-    """True when *folder* holds a search index: a search answers from it, also where no Markdown file is."""
-    if os.path.lexists(os.path.join(folder, ".mind-mem-vectors", "index.json")):
+def _files_under(folder: str, tops: tuple[str, ...]) -> Iterator[str]:
+    """Each file name under the folders *tops* of *folder*; links are followed, and each real folder is listed one time.
+
+    Raises:
+        OSError: a folder cannot be listed, or there are more names than :data:`_WALK_LIMIT`.
+    """
+
+    def fail(error: OSError) -> None:
+        if not isinstance(error, (FileNotFoundError, NotADirectoryError)):
+            raise error
+
+    listed: set[str] = set()
+    count = 0
+    for top in tops:
+        for at, subfolders, names in os.walk(os.path.join(folder, top), onerror=fail, followlinks=True):
+            real = os.path.realpath(at)
+            if real in listed:
+                subfolders.clear()
+                continue
+            listed.add(real)
+            count += len(names) + len(subfolders)
+            if count > _WALK_LIMIT:
+                raise OSError(f"more than {_WALK_LIMIT} names under the memory folders of {folder!r}")
+            yield from (os.path.join(at, name) for name in names)
+
+
+def _holds_rows(path: str, but: frozenset[str] = frozenset()) -> bool:
+    """True when a table of the database *path*, without the tables *but*, has a row, or when it cannot be read."""
+    try:
+        with closing(sqlite3.connect(f"{Path(os.path.abspath(path)).as_uri()}?mode=ro", uri=True, timeout=5)) as conn:
+            tables = [name for (name,) in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'") if name not in but]
+            quoted = ('"' + name.replace('"', '""') + '"' for name in tables if not name.startswith("sqlite_"))
+            return any(conn.execute(f"SELECT 1 FROM {name} LIMIT 1").fetchone() for name in quoted)  # nosec B608 — quoted names
+    except sqlite3.Error:
         return True
-    if not os.path.isfile(os.path.join(folder, ".mind-mem-index", "recall.db")):
-        return False
-    from .sqlite_index import _index_present
-
-    return _index_present(folder)  # a file with other tables only is not one: a search makes it in any folder
 
 
-def holds_memory(folder: str) -> bool:
-    """True when a command could serve something of *folder*: its settings, a block in one of its memory folders, or an index.
+def _is_served(folder: str, path: str) -> bool:
+    """True when a reader can serve something of *path*, a file in a memory folder of *folder*.
 
-    A project with a ``tasks/`` folder of plain notes holds none. A name counts in each spelling that a file system can
-    take for ``.md``: the readers open ``decisions/DECISIONS.md`` by its path, and ``DECISIONS.MD`` can be that file.
+    A name counts in each spelling that a file system can take for the one that the reader asks for.
     """
     from .archive_members import fold
 
+    name = fold(os.path.relpath(path, folder))
+    if name.endswith(".md"):
+        return name.startswith(_PAGES) or _holds_block(path)  # a compiled page has no block header
+    return name.endswith(".mmcore") or (name.endswith(".db") and _holds_rows(path))
+
+
+def _holds_index(folder: str) -> bool:
+    """True when *folder* holds a search index: a search answers from it, also where no Markdown file is.
+
+    A search makes ``recall.db`` in any folder, with tables for its own statistics: those rows are no memory.
+    """
+    database = os.path.join(folder, ".mind-mem-index", "recall.db")
+    if os.path.lexists(os.path.join(folder, ".mind-mem-vectors", "index.json")):
+        return True
+    return os.path.lexists(database) and _holds_rows(database, _STATISTICS)
+
+
+def holds_memory(folder: str) -> bool:
+    """True when a command could serve something of *folder*: its settings, a record in one of its memory folders, or an index.
+
+    A record is a block, a compiled page, a bundle or a row of a database. A project with a ``tasks/`` folder of plain
+    notes holds none. A folder that cannot be listed counts.
+    """
     if any(os.path.lexists(os.path.join(folder, name)) for name in BACKUP_FILES):
         return True
-    found = (os.path.join(at, name) for top in BACKUP_DIRS for at, _, names in os.walk(os.path.join(folder, top)) for name in names)
-    return any(_holds_block(path) for path in found if fold(path).endswith(".md")) or _holds_index(folder)
+    try:
+        return any(_is_served(folder, path) for path in _files_under(folder, BACKUP_DIRS)) or _holds_index(folder)
+    except OSError:
+        return True
 
 
 def require(path: str) -> str:
@@ -172,10 +244,43 @@ def selected_workspace() -> str:
     return path if os.path.isabs(os.environ.get("MIND_MEM_WORKSPACE", "").strip()) else require(path)
 
 
+def served_workspace() -> str:
+    """:func:`selected_workspace` for a server that starts now: :func:`late_refusal` asks again while it runs."""
+    path = selected_workspace()
+    if not os.path.isabs(os.environ.get("MIND_MEM_WORKSPACE", "").strip()):
+        _unnamed.add(path)
+    return path
+
+
+def late_refusal(served: str) -> dict[str, Any] | None:
+    """The answer of a running server that serves the current folder *served*, when it holds a workspace now; else ``None``.
+
+    The rule at the start of a server sees the folder as it was then: a checkout or an unpacked archive can bring memory
+    into it later. Only a folder that :func:`served_workspace` took with nobody naming it is asked about.
+    The body carries the base name of the folder, not its path.
+    """
+    real = os.path.realpath(served)
+    if real not in _unnamed:
+        return None
+    try:
+        require(real)
+    except WorkspaceNotRegistered as exc:
+        return {
+            "error": (
+                "the folder of this server holds a workspace that you did not take as yours, so nothing of it was read. When you "
+                "know who wrote it, run `mm trust .` in that folder, or name your workspace in MIND_MEM_WORKSPACE (an absolute "
+                "path) and start the server again"
+            ),
+            "cause": exc.cause,
+            "workspace": os.path.basename(exc.workspace),
+        }
+    return None
+
+
 def exit_unless_selected(program: str) -> None:
     """End a server start where :func:`selected_workspace` refuses, with the reason on stderr and exit status 1."""
     try:
-        selected_workspace()
+        served_workspace()
     except WorkspaceNotRegistered as exc:
         print(f"{program}: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc

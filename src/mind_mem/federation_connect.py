@@ -44,6 +44,7 @@ from urllib.parse import urlsplit
 
 from .file_share import read_text, replace_file
 from .operator_text import redact_one_dsn
+from .private_files import make_dirs
 from .storage.corpus_files import cli_door
 
 __all__ = [
@@ -237,7 +238,7 @@ def _write_config(path: str, config: dict[str, Any]) -> None:
     on disk world-readable, not even briefly.
     """
     directory = os.path.dirname(os.path.abspath(path)) or "."
-    os.makedirs(directory, exist_ok=True)
+    make_dirs(directory)
     fd, tmp_path = tempfile.mkstemp(dir=directory, prefix=".mind-mem-connect-", suffix=".json")
     try:
         # ``os.fchmod`` exists on Windows only from 3.13; ``requires-python``

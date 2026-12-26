@@ -11,6 +11,8 @@ from datetime import datetime, timezone
 from types import TracebackType
 from typing import Any, Optional
 
+from ..private_files import connect_private, make_dirs
+
 #: Terminal status for a run whose store went away before ``complete_run``.
 #: Distinct from ``"running"`` (in flight) and from ``"completed"``.
 INTERRUPTED_STATUS = "interrupted"
@@ -109,8 +111,8 @@ class HistoryStore:
     """
 
     def __init__(self, db_path: str) -> None:
-        os.makedirs(os.path.dirname(db_path) or ".", exist_ok=True)
-        self._conn = sqlite3.connect(db_path, check_same_thread=False)
+        make_dirs(os.path.dirname(db_path) or ".")
+        self._conn = connect_private(db_path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         self._conn.executescript(_SCHEMA)
         # Runs this store opened and has not closed. Handed to the

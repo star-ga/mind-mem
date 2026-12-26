@@ -6,7 +6,7 @@
  },
  "src/mind_mem/client_hooks.py::uninstall_config::os.unlink": {
   "class": "NON_CORPUS",
-  "count": 2,
+  "count": 3,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
  "src/mind_mem/file_share.py::replace_file::os.replace": {
@@ -104,11 +104,6 @@
   "count": 2,
   "reason": "removes a private key file that the file system left readable by others or that got no public file, not a corpus record file"
  },
- "src/mind_mem/write_ids.py::stamp::replace_file": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "write-id sidecar map under .mind-mem-wal/wid (temp file and replace)"
- },
  "src/mind_mem/sealed_presence.py::_read_header::os.open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -144,12 +139,7 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/vector_sqlite_generation.py::_write_meta::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
- },
- "src/mind_mem/vector_sqlite_generation.py::_write_meta::replace_file": {
+ "src/mind_mem/vector_sqlite_generation.py::_write_meta::atomic_write": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"

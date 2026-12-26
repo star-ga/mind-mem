@@ -59,6 +59,7 @@ not silent.
 
 from __future__ import annotations
 
+import contextlib
 import errno
 import hashlib
 import json
@@ -71,10 +72,11 @@ from http.server import HTTPServer
 from typing import Any, Callable, Final, Iterable, Mapping, Optional
 
 from .door_limits import BoundedThreadingMixIn
-from .file_share import read_text, replace_file
+from .file_share import atomic_write, read_text, replace_file, stage_file
 from .ingest_landing import collect_duplicates, land_once
 from .ingest_webhook import WebhookSetup, build_webhook_handler, require_safe_bind
 from .path_redact import public_cause
+from .private_files import make_dirs, owner_only
 
 _log = logging.getLogger("mind_mem.ingestion_pipeline")
 
@@ -195,7 +197,7 @@ class WriteAheadLog:
 
     def __init__(self, path: str) -> None:
         self._path = os.path.abspath(path)
-        os.makedirs(os.path.dirname(self._path), exist_ok=True)
+        make_dirs(os.path.dirname(self._path))
         self._lock = threading.RLock()
 
     @property
@@ -207,7 +209,7 @@ class WriteAheadLog:
         with self._lock:
             if self._size() + len(line) > self.max_bytes:
                 raise OSError(errno.EFBIG, "the ingest log is at its size limit until a drain pass applies it")
-            with open(self._path, "a", encoding="utf-8") as fh:
+            with open(self._path, "a", encoding="utf-8", opener=owner_only) as fh:
                 fh.write(line)
                 fh.flush()
                 os.fsync(fh.fileno())
@@ -229,14 +231,15 @@ class WriteAheadLog:
             if not self.applied_count() or self._size() <= self.compact_bytes:
                 return
             pending = self.pending()
-            tmp = self._path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as fh:
-                for event in pending:
-                    fh.write(json.dumps(event, separators=(",", ":"), default=str) + "\n")
-                fh.flush()
-                os.fsync(fh.fileno())
-            self._set_applied(0)
-            replace_file(tmp, self._path)
+            kept = "".join(json.dumps(event, separators=(",", ":"), default=str) + "\n" for event in pending)
+            staged = stage_file(self._path, kept, fsync=True)
+            try:
+                self._set_applied(0)
+                replace_file(staged, self._path)
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    os.unlink(staged)
+                raise
 
     def replay(self) -> list[dict]:
         if not os.path.isfile(self._path):
@@ -295,17 +298,12 @@ class WriteAheadLog:
             return self._set_applied(self.applied_count() + max(0, int(count)))
 
     def _set_applied(self, offset: int) -> int:
-        tmp = self.checkpoint_path + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(str(offset))
-            fh.flush()
-            os.fsync(fh.fileno())
-        replace_file(tmp, self.checkpoint_path)
+        atomic_write(self.checkpoint_path, str(offset), fsync=True)
         return offset
 
     def truncate(self) -> None:
         with self._lock:
-            with open(self._path, "w", encoding="utf-8"):
+            with open(self._path, "w", encoding="utf-8", opener=owner_only):
                 pass
             # The checkpoint is an offset INTO this file. Leaving it
             # behind after emptying the log would make ``pending()``

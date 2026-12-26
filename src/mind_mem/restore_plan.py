@@ -97,7 +97,7 @@ class RestorePlan:
         """The list of the sealed files goes aside with them: it opens with their keys, and the files of the archive get a new one."""
         here, there = os.path.join(self.workspace, LIST), os.path.join(self.aside_folder(), LIST)
         if os.path.isfile(here):
-            make_folders(os.path.dirname(there), 0o700)
+            make_folders(os.path.dirname(there))
             replace_file(here, there)
             flush_move(here, there)
 
@@ -107,7 +107,7 @@ class RestorePlan:
         for folder, files in self.replaced.items():
             where = os.path.join(self.aside_folder(), folder, KEYS_DIR)
             if files:
-                make_folders(where, 0o700)
+                make_folders(where)
             for name, data in files.items():
                 _write_key_material(os.path.join(where, name), data)
 
@@ -116,7 +116,7 @@ class RestorePlan:
 
         for folder, files in self.keys.items():
             where = os.path.join(self.workspace, folder, KEYS_DIR)
-            make_folders(where, 0o700)
+            make_folders(where)
             for name in key_files(os.path.join(self.workspace, folder)).keys() - files.keys():
                 os.remove(os.path.join(where, name))  # an old previous salt: it is aside, and opens nothing here
             for name in sorted(files, key=lambda name: name == "salt"):  # the salt last: with it the folder counts

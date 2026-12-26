@@ -20,6 +20,7 @@ from datetime import datetime
 
 from .file_share import read_text
 from .observability import get_logger
+from .private_files import owner_only
 from .write_ids import ensure_wal_dir
 
 _log = get_logger("backup_restore")
@@ -72,7 +73,7 @@ class WAL:
             shutil.copy2(target_path, backup_path)
             entry["backup"] = f"{entry_id}.backup"
 
-        with open(entry_path, "w", encoding="utf-8") as f:
+        with open(entry_path, "w", encoding="utf-8", opener=owner_only) as f:
             json.dump(entry, f, indent=2)
         return entry_id
 
@@ -83,7 +84,7 @@ class WAL:
             with open(entry_path, "r", encoding="utf-8") as f:
                 entry = json.load(f)
             entry["status"] = "committed"
-            with open(entry_path, "w", encoding="utf-8") as f:
+            with open(entry_path, "w", encoding="utf-8", opener=owner_only) as f:
                 json.dump(entry, f, indent=2)
             # Clean up backup file
             backup = entry.get("backup")

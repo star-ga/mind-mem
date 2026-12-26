@@ -38,6 +38,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Iterable, Mapping, Optional
 
+from .private_files import make_dirs, owner_only
+
 # ---------------------------------------------------------------------------
 # Signal taxonomy
 # ---------------------------------------------------------------------------
@@ -280,7 +282,7 @@ class SignalStore:
 
     def __init__(self, path: str) -> None:
         self._path = os.path.abspath(path)
-        os.makedirs(os.path.dirname(self._path), exist_ok=True)
+        make_dirs(os.path.dirname(self._path))
         self._lock = threading.RLock()
         self._seen_ids: set[str] = set()
         if os.path.isfile(self._path):
@@ -343,7 +345,7 @@ class SignalStore:
                 similarity=float(similarity),
                 metadata=dict(metadata or {}),
             )
-            with open(self._path, "a", encoding="utf-8") as fh:
+            with open(self._path, "a", encoding="utf-8", opener=owner_only) as fh:
                 fh.write(json.dumps(record.to_dict(), separators=(",", ":")) + "\n")
                 fh.flush()
                 os.fsync(fh.fileno())

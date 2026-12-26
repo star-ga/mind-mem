@@ -28,9 +28,10 @@ import sys
 from typing import Any
 
 from . import __version__ as _pkg_version
-from .file_share import read_text
+from .file_share import OWNER_ONLY, read_text
 from .observability import get_logger
 from .operator_text import command_hint
+from .private_files import OWNER_FOLDER, make_dirs, owner_only
 from .spec_binding import SpecBindingManager, record_arming
 from .workspace_registry import is_registered, register
 
@@ -395,7 +396,7 @@ def init(
     for d in DIRS:
         path = os.path.join(ws, d)
         if not os.path.isdir(path):
-            os.makedirs(path, mode=0o700, exist_ok=True)
+            make_dirs(path)
             created.append(f"dir:  {d}/")
 
     # Copy templates (never overwrite)
@@ -411,8 +412,9 @@ def init(
             # reported a successful init.
             created.append(f"{MISSING_MARKER}{target_rel}")
             continue
-        os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)
+        make_dirs(os.path.dirname(target))
         shutil.copy2(src, target)
+        os.chmod(target, OWNER_ONLY)  # the copy has the mode of the installed template, which everybody can read
         created.append(f"file: {target_rel}")
 
     # Copy maintenance scripts (never overwrite)
@@ -430,6 +432,7 @@ def init(
             created.append(f"{MISSING_MARKER}maintenance/{script}")
             continue
         shutil.copy2(src, dst)
+        os.chmod(dst, OWNER_FOLDER if script.endswith(".sh") else OWNER_ONLY)
         if script == "validate.sh":
             # Bake THIS interpreter into the workspace's forwarder. The workspace
             # was created by an interpreter that can import mind_mem; the `python3`
@@ -445,7 +448,7 @@ def init(
                 # which silently disables the baked interpreter entirely.
                 _marker = 'PY_BAKED="@MIND_MEM_PYTHON@"'
                 if _marker in _shim:
-                    with open(dst, "w", encoding="utf-8") as fh:
+                    with open(dst, "w", encoding="utf-8", opener=owner_only) as fh:
                         fh.write(_shim.replace(_marker, f'PY_BAKED="{sys.executable}"', 1))
             except OSError:
                 # Never fail an init over the convenience substitution -- the
@@ -459,7 +462,7 @@ def init(
     config_path = os.path.join(ws, "mind-mem.json")
     wrote_config = not os.path.exists(config_path)
     if wrote_config:
-        with open(config_path, "w", encoding="utf-8") as f:
+        with open(config_path, "w", encoding="utf-8", opener=owner_only) as f:
             json.dump(config, f, indent=2)
             f.write("\n")
         os.chmod(config_path, 0o600)
@@ -515,7 +518,7 @@ def init(
     # Create empty weekly summary placeholder
     placeholder = os.path.join(ws, "summaries/weekly/.gitkeep")
     if not os.path.exists(placeholder):
-        with open(placeholder, "w", encoding="utf-8") as f:
+        with open(placeholder, "w", encoding="utf-8", opener=owner_only) as f:
             pass
 
     return created, skipped

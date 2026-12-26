@@ -16,6 +16,8 @@ import os
 import shutil
 from datetime import datetime, timezone
 
+from .private_files import make_dirs, owner_only
+
 #: Names tried per archived file (the file name, then ``-2`` .. ``-<n>``).
 MAX_ARCHIVE_NAMES = 1000
 
@@ -38,10 +40,10 @@ def move_to_staging(file_path: str, staging_root: str, error_text: str | None = 
     """Move *file_path* under *staging_root*/<ts>/ without replacing a file there. Returns the new path."""
     ts = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     target_dir = os.path.join(staging_root, ts)
-    os.makedirs(target_dir, exist_ok=True)
+    make_dirs(target_dir)
     target = claim_name(target_dir, os.path.basename(file_path))
     shutil.move(file_path, target)  # replaces only the empty file this call claimed
     if error_text is not None:
-        with open(claim_name(target_dir, os.path.basename(target) + ".error.txt"), "w", encoding="utf-8") as fh:
+        with open(claim_name(target_dir, os.path.basename(target) + ".error.txt"), "w", encoding="utf-8", opener=owner_only) as fh:
             fh.write(error_text)
     return target

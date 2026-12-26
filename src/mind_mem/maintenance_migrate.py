@@ -47,6 +47,7 @@ from typing import Literal
 from .file_share import read_text
 from .observability import get_logger
 from .path_redact import public_cause
+from .private_files import make_dirs
 
 Category = Literal["tracked", "append-only"]
 
@@ -134,8 +135,8 @@ def migrate_maintenance(ws: str, *, verbose: bool = True) -> dict[Category, int]
 
     tracked_dir = os.path.join(base, "tracked")
     append_dir = os.path.join(base, "append-only")
-    os.makedirs(tracked_dir, exist_ok=True)
-    os.makedirs(append_dir, exist_ok=True)
+    make_dirs(tracked_dir)
+    make_dirs(append_dir)
 
     # Move every top-level file that ISN'T already a tracked/ or
     # append-only/ subdir entry.

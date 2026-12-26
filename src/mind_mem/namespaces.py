@@ -53,6 +53,7 @@ from .acl_file import create_acl_file, default_acl, first_report_of_invalid, loa
 from .approval_identity import acl_entry_name
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .private_files import make_dirs, owner_only
 from .sealed_text import append_text, text_of
 from .storage.corpus_files import cli_door, start_reader
 
@@ -313,7 +314,7 @@ class NamespaceManager:
         for d in NAMESPACE_DIRS:
             path = os.path.join(ns_root, d)
             if not os.path.isdir(path):
-                os.makedirs(path, exist_ok=True)
+                make_dirs(path)
                 created.append(path)
         return created
 
@@ -423,10 +424,10 @@ def init_multi_agent_workspace(workspace: str, agents: list[str] | None = None) 
 
     # Init shared ledger
     ledger_dir = os.path.join(workspace, "shared", "intelligence")
-    os.makedirs(ledger_dir, exist_ok=True)
+    make_dirs(ledger_dir)
     ledger_path = os.path.join(ledger_dir, "LEDGER.md")
     if not os.path.isfile(ledger_path):
-        with open(ledger_path, "w", encoding="utf-8") as f:
+        with open(ledger_path, "w", encoding="utf-8", opener=owner_only) as f:
             f.write("# Shared Fact Ledger\n\nCross-agent facts pending review.\n\n")
         result["shared"].append(ledger_path)
 

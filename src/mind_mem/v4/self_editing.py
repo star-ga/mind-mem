@@ -58,6 +58,7 @@ from pathlib import Path
 
 from ..approval_identity import PARTY_FIELD, PROPOSER_FIELD, proposer_stamp, require_approval, resolve_approver, stamp_record
 from ..observability import get_logger
+from ..private_files import connect_private, make_dirs
 from .feature_flags import require_enabled
 
 __all__ = [
@@ -146,8 +147,8 @@ def ensure_edit_schema(workspace: str | Path) -> None:
     require_enabled(FLAG)
     db = Path(workspace) / "index.db"
     if not db.parent.is_dir():
-        db.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+        make_dirs(db.parent)
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         conn.executescript(_SCHEMA_SQL)
         present = {row[1] for row in conn.execute("PRAGMA table_info(block_edits)")}
         for column in ("proposed_by", "proposer_party"):  # older rows stay NULL: legacy
@@ -187,7 +188,7 @@ def propose_edit(
     # recall(..., as_of=…) reads that None as "this block has no recorded
     # edits" and serves today's content as historical.
     old_content = _current_block_content(workspace, block_id)
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if old_content is None:
             # Legacy fallback: the v4 index.db ``blocks`` table. Nothing in
             # this package inserts rows there, so it is normally empty —
@@ -245,7 +246,7 @@ def _edit_stamp(workspace: str | Path, edit_id: int) -> tuple[bool, str | None, 
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return False, None, None
-    with closing(sqlite3.connect(db, timeout=10)) as conn, conn:
+    with closing(connect_private(db, timeout=10)) as conn, conn:
         if not _table_exists(conn, "block_edits"):
             return False, None, None
         present = {r[1] for r in conn.execute("PRAGMA table_info(block_edits)")}
@@ -267,7 +268,7 @@ def _transition_edit(
     if not db.is_file():
         return None
     now = _dt.datetime.now(_dt.timezone.utc).isoformat()
-    with closing(sqlite3.connect(db, timeout=10)) as conn, conn:
+    with closing(connect_private(db, timeout=10)) as conn, conn:
         if not _table_exists(conn, "block_edits"):
             return None
         cursor = conn.execute(
@@ -291,7 +292,7 @@ def get_edit(workspace: str | Path, edit_id: int) -> Edit | None:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return None
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _table_exists(conn, "block_edits"):
             return None
         row = conn.execute(
@@ -313,7 +314,7 @@ def list_pending_edits(workspace: str | Path, *, limit: int = 100) -> list[Edit]
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return []
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _table_exists(conn, "block_edits"):
             return []
         rows = conn.execute(
@@ -335,7 +336,7 @@ def list_edit_history(workspace: str | Path, block_id: str) -> list[Edit]:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return []
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _table_exists(conn, "block_edits"):
             return []
         rows = conn.execute(

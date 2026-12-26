@@ -19,6 +19,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 from .door_guard import LOOPBACK_HOSTS, is_own_request
 from .door_limits import BoundedThreadingMixIn, TimedRequests
+from .workspace_registry import late_refusal
 
 MAX_BLOCKS = 10_000
 MAX_QUERY = 256
@@ -162,6 +163,8 @@ class ViewerHandler(TimedRequests):
                 self._asset(parsed.path)
             elif parsed.path == "/app.js" or parsed.path == "/style.css":
                 self._asset(parsed.path)
+            elif parsed.path.startswith("/api/") and (unnamed := late_refusal(self.state.workspace)) is not None:
+                self._reject(HTTPStatus.FORBIDDEN, unnamed["error"])
             elif parsed.path == "/api/blocks":
                 limit = int(self._query(parsed.query, "limit", 3) or "50")
                 if not 1 <= limit <= MAX_LIMIT:

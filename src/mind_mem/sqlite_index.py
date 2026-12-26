@@ -50,6 +50,7 @@ from .extractor import extract_facts
 from .index_day_heal import heal_undated_rows
 from .observability import get_logger, metrics
 from .preimage import checked_join
+from .private_files import connect_private, make_dirs
 from .recall import (
     _BLOCK_ID_RE,
     _QUERY_TYPE_PARAMS,
@@ -230,12 +231,12 @@ def _connect(workspace: str, readonly: bool = False) -> sqlite3.Connection:
     pooling with read/write separation (#466).
     """
     path = _db_path(workspace)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    make_dirs(os.path.dirname(path))
     if readonly:
         uri = f"file:{path}?mode=ro"
         conn = sqlite3.connect(uri, uri=True)
     else:
-        conn = sqlite3.connect(path)
+        conn = connect_private(path)
     if not readonly:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
@@ -323,7 +324,7 @@ def _get_conn_manager(workspace: str) -> ConnectionManager:
     mutual recursion.
     """
     path = _db_path(workspace)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    make_dirs(os.path.dirname(path))
     pinned: ConnectionManager | None = getattr(_pinned, "mgrs", {}).get(path)
     if pinned is not None and os.path.isfile(path):
         return pinned  # this thread holds a lease on it; do not swap it mid-query

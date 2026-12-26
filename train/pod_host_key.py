@@ -17,6 +17,7 @@ import hashlib
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -59,9 +60,14 @@ def pin_host(ip: str, port: int, *, fresh: bool = False) -> None:
     keys = keys or ([" ".join([name, *named])] if named else _scan(ip, port, name))
     said = [f"host key of {name}: {line.split()[1]} {_fingerprint(line.split()[2])}" for line in keys]
     KNOWN_HOSTS.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    part = KNOWN_HOSTS.with_name(KNOWN_HOSTS.name + ".part")
-    part.write_text("\n".join([*(line for line in lines if line.split()[:1] != [name]), *keys]) + "\n", encoding="utf-8")
-    os.replace(part, KNOWN_HOSTS)
+    fd, part = tempfile.mkstemp(prefix=f".{KNOWN_HOSTS.name}.", suffix=".tmp", dir=KNOWN_HOSTS.parent)  # a new file, never a link
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write("\n".join([*(line for line in lines if line.split()[:1] != [name]), *keys]) + "\n")
+        os.replace(part, KNOWN_HOSTS)
+    finally:
+        if os.path.exists(part):
+            os.unlink(part)
     print("\n".join(said), file=sys.stderr)
 
 

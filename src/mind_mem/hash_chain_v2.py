@@ -42,9 +42,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Iterator, Optional
 
-from .file_share import read_text, replace_file
+from .file_share import atomic_write, read_text
 from .path_redact import public_cause
 from .preimage import preimage
+from .private_files import connect_private, make_dirs, owner_only
 from .sqlite_wal import enable_wal
 
 # Genesis sentinel — 128 zeros (SHA3-512 produces 128 hex chars)
@@ -84,31 +85,20 @@ def head_path(db_path: str) -> str:
 
 
 def write_head(db_path: str, head: str) -> None:
-    """Replace the head sidecar in one step — temp file, then ``os.replace``.
+    """Replace the head sidecar in one step — temp file, then ``os.replace`` (:func:`~mind_mem.file_share.atomic_write`).
 
     ``open(path, "w")`` truncates first and writes second, so between
     those two the seal on disk is zero-length. A blank seal is not a
     neutral value — :func:`read_head` reports it as an OVERWRITTEN seal,
     which would convict an untouched chain — so the rename is atomic and
-    no reader ever observes a partial one. The temp name carries the pid: a crashed writer's file is never renamed.
+    no reader ever observes a partial one. Each write has its own temporary file: a crashed writer's file is never renamed.
 
     Durability is NOT claimed: neither the SQLite commit nor this replace
     is fsync-paired with the other, so a power loss can leave the seal one
     row behind the chain. :func:`verify_head` admits exactly that lag and
     nothing else — see its docstring for why no removal can forge it.
     """
-    final = head_path(db_path)
-    tmp = f"{final}.{os.getpid()}.tmp"
-    try:
-        with open(tmp, "w", encoding="utf-8") as handle:
-            handle.write(head + "\n")
-        replace_file(tmp, final)
-    finally:
-        if os.path.exists(tmp):
-            try:
-                os.remove(tmp)
-            except OSError:  # pragma: no cover - the replace already consumed it
-                pass
+    atomic_write(head_path(db_path), head + "\n")
 
 
 def _seal_tail(conn: sqlite3.Connection, db_path: str) -> None:
@@ -325,7 +315,7 @@ class HashChainV2:
         self._lock = threading.RLock()
         self._readonly = bool(readonly)
         if not self._readonly:
-            os.makedirs(os.path.dirname(self._db_path), exist_ok=True)
+            make_dirs(os.path.dirname(self._db_path))
             self._init_db()
 
     @classmethod
@@ -355,7 +345,7 @@ class HashChainV2:
             uri = f"file:{self._db_path}?mode=ro"
             conn = sqlite3.connect(uri, uri=True, timeout=30.0)
         else:
-            conn = sqlite3.connect(self._db_path, timeout=30.0, isolation_level="DEFERRED")
+            conn = connect_private(self._db_path, timeout=30.0, isolation_level="DEFERRED")
         conn.row_factory = sqlite3.Row
         if not self._readonly:
             enable_wal(conn)  # a first switch by several processes at once is retried, not refused
@@ -607,7 +597,7 @@ class HashChainV2:
         with self._session() as conn:
             rows = conn.execute("SELECT * FROM hash_chain ORDER BY rowid ASC").fetchall()
 
-        with open(output_path, "w", encoding="utf-8") as fh:
+        with open(output_path, "w", encoding="utf-8", opener=owner_only) as fh:
             for row in rows:
                 entry = _row_to_entry(row)
                 fh.write(

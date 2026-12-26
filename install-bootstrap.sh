@@ -133,7 +133,7 @@ ok "Installed mind-mem $INSTALLED_VERSION"
 
 # ───────────────────────── workspace bootstrap ──────────────────────
 
-mkdir -p "$WORKSPACE"
+[ -d "$WORKSPACE" ] || (umask 077; mkdir -p "$WORKSPACE")  # a new workspace is for its owner only
 if [ ! -f "$WORKSPACE/mind-mem.json" ]; then
     info "Bootstrapping workspace at $WORKSPACE"
     if command -v mind-mem-init >/dev/null 2>&1; then
@@ -150,10 +150,10 @@ fi
 
 if [ "$SKIP_CLIENT_HOOKS" = "0" ] && command -v mm >/dev/null 2>&1; then
     info "Wiring MCP clients (Claude Code, Claude Desktop, Cursor, ...)"
-    if mm install-all --force >/dev/null 2>&1; then
+    if mm install-all >/dev/null 2>&1; then
         ok "MCP client hooks installed"
     else
-        warn "Some client hooks could not be installed. Run 'mm install-all --force' manually."
+        warn "Some client hooks could not be installed. Run 'mm install-all' manually."
     fi
 fi
 

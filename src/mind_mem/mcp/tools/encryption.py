@@ -22,6 +22,7 @@ import json
 import os
 
 from ...audit_context import current_agent
+from ...private_files import make_dirs, owner_only
 from ...sealed_set import check_in_set, check_to_open
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
@@ -73,7 +74,7 @@ def _append_decrypt_audit(ws: str, path: str, *, mode: str) -> None:
     log_dir = os.path.join(ws, "memory")
     log_path = os.path.join(log_dir, "decrypted_files.jsonl")
     try:
-        os.makedirs(log_dir, exist_ok=True)
+        make_dirs(log_dir)
         actor = _current_actor()
         record = {
             "ts": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -84,7 +85,7 @@ def _append_decrypt_audit(ws: str, path: str, *, mode: str) -> None:
         # O_APPEND keeps the trail atomic with respect to concurrent
         # decrypt calls; ``chattr +a`` on the file then makes the
         # append-only property OS-enforced (T-007).
-        with open(log_path, "a", encoding="utf-8") as f:
+        with open(log_path, "a", encoding="utf-8", opener=owner_only) as f:
             f.write(json.dumps(record, sort_keys=True) + "\n")
         # Owner-only: this trail records which sensitive files were
         # decrypted and by whom — a recon/repudiation leak if world-readable

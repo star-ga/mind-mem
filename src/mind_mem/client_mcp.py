@@ -102,7 +102,8 @@ def mcp_server_spec(workspace: str) -> dict[str, Any]:
 def refused_result(agent: str, path: str, snippet: Any, reason: str) -> dict:
     """Nothing written; ``content`` is the stanza to paste, ``reason`` why."""
     text = json.dumps(snippet, indent=2) if isinstance(snippet, dict) else snippet
-    return {"agent": agent, "path": path, "written": False, "content": text, "merged": False, "skipped": True, "reason": reason}
+    result = {"agent": agent, "path": path, "written": False, "content": text, "merged": False, "skipped": True, "reason": reason}
+    return {**result, "entry": text}
 
 
 def _snippet(spec: AgentSpec, workspace: str, srv: dict[str, Any]) -> str:
@@ -133,6 +134,12 @@ def _targets(spec: AgentSpec, workspace: str) -> list[tuple[str, bool]]:
 
 
 def _install_one(spec: AgentSpec, path: str, workspace: str, srv: dict[str, Any], *, dry_run: bool, force: bool) -> dict:
+    """Write the entry into *path*; ``entry`` of the result is what a command may print of it."""
+    result = _merge_one(spec, path, workspace, srv, dry_run=dry_run, force=force)
+    return {**result, "entry": _snippet(spec, workspace, srv)}
+
+
+def _merge_one(spec: AgentSpec, path: str, workspace: str, srv: dict[str, Any], *, dry_run: bool, force: bool) -> dict:
     agent, fmt = spec.name, spec.mcp_fmt
     if fmt == "mcp-json-opencode":
         from mind_mem.opencode_config import install_opencode_mcp  # noqa: PLC0415
@@ -194,6 +201,7 @@ def install_mcp_config(agent: str, workspace: str, *, dry_run: bool = False, for
                 "skipped": True,
                 "reason": "manual setup required",
                 "content": steps,
+                "entry": steps,
             }
         return {"agent": agent, "skipped": True, "reason": NO_MCP_REASON, "written": False}
     if not spec.supported_here():

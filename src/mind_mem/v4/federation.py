@@ -59,6 +59,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
+from ..private_files import connect_private, make_dirs
 from .feature_flags import require_enabled
 
 __all__ = [
@@ -225,8 +226,8 @@ def ensure_federation_schema(workspace: str | Path) -> None:
     require_enabled(FLAG)
     db = Path(workspace) / "index.db"
     if not db.parent.is_dir():
-        db.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+        make_dirs(db.parent)
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         conn.executescript(_SCHEMA_SQL)
         conn.commit()
 
@@ -246,7 +247,7 @@ def get_version_vector(workspace: str | Path, block_id: str) -> dict[str, int]:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return {}
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _table_exists(conn, "block_tier_vclock"):
             return {}
         rows = conn.execute(
@@ -269,7 +270,7 @@ def list_conflicts(workspace: str | Path, *, limit: int = 100) -> list[ConflictR
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return []
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _table_exists(conn, "tier_conflict_log"):
             return []
         rows = conn.execute(
@@ -306,7 +307,7 @@ def record_agent_write(workspace: str | Path, block_id: str, agent_id: str) -> i
     ensure_federation_schema(workspace)
     db = Path(workspace) / "index.db"
     now = _dt.datetime.now(_dt.timezone.utc).isoformat()
-    with closing(sqlite3.connect(db, timeout=10)) as conn, conn:
+    with closing(connect_private(db, timeout=10)) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         row = conn.execute(
             "SELECT version FROM block_tier_vclock WHERE block_id = ? AND agent_id = ?",
@@ -454,7 +455,7 @@ def resolve_conflict(
         raise ValueError(f"unrecognised MergeStrategy: {strategy!r}")
 
     now = _dt.datetime.now(_dt.timezone.utc).isoformat()
-    with closing(sqlite3.connect(db, timeout=10)) as conn, conn:
+    with closing(connect_private(db, timeout=10)) as conn, conn:
         # FP-3 + FP-8: pin the UPDATE to one specific rowid (so stale
         # open rows for the same block but a different version pair are
         # not collateral-damaged), inside BEGIN IMMEDIATE so two
@@ -593,7 +594,7 @@ def _log_conflict(workspace: str | Path, report: ConflictReport) -> int | None:
     ensure_federation_schema(workspace)
     db = Path(workspace) / "index.db"
     now = _dt.datetime.now(_dt.timezone.utc).isoformat()
-    with closing(sqlite3.connect(db, timeout=10)) as conn, conn:
+    with closing(connect_private(db, timeout=10)) as conn, conn:
         conn.execute("BEGIN IMMEDIATE")
         existing = conn.execute(
             "SELECT rowid FROM tier_conflict_log WHERE block_id = ? AND resolution IS NULL "
@@ -642,7 +643,7 @@ def _find_open_conflict_rowid(
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return None
-    with closing(sqlite3.connect(db, timeout=10)) as conn, conn:
+    with closing(connect_private(db, timeout=10)) as conn, conn:
         row = conn.execute(
             "SELECT rowid FROM tier_conflict_log "
             "WHERE block_id = ? AND resolution IS NULL "
@@ -674,7 +675,7 @@ def _pick_last_writer(
     125, ``block_tier_vclock.last_seen_at``).
     """
     db = Path(workspace) / "index.db"
-    with closing(sqlite3.connect(db, timeout=10)) as conn, conn:
+    with closing(connect_private(db, timeout=10)) as conn, conn:
         rows = conn.execute(
             "SELECT agent_id, version, last_seen_at FROM block_tier_vclock WHERE block_id = ? AND agent_id IN (?, ?)",
             (block_id, report.left_agent, report.right_agent),

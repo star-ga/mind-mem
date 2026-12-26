@@ -36,6 +36,7 @@ from .consensus_vote import Vote, reach_consensus, resolve_consensus_config
 from .file_share import read_text
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .private_files import make_dirs
 from .sealed_text import append_text, text_of
 from .storage.corpus_files import start_reader
 
@@ -422,7 +423,7 @@ def generate_resolution_proposals(workspace: str, resolutions: list[dict] | None
         return 0
 
     proposed_dir = os.path.join(ws, "intelligence", "proposed")
-    os.makedirs(proposed_dir, exist_ok=True)
+    make_dirs(proposed_dir)
     proposed_path = os.path.join(proposed_dir, "RESOLUTIONS_PROPOSED.md")
 
     now = datetime.now()

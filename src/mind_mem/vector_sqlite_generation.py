@@ -20,7 +20,7 @@ from datetime import datetime
 from typing import Any
 from uuid import uuid4
 
-from .file_share import read_text, replace_file
+from .file_share import atomic_write, read_text
 from .observability import get_logger
 from .vector_guard import guard_rebuild
 from .vector_provenance import (
@@ -41,7 +41,9 @@ _log = get_logger("vector_sqlite_generation")
 TABLES = ("vec_blocks", "vec_blocks_b")
 #: The most neighbours that one query of a ``vec0`` table may ask for.
 _VEC0_MAX_K = 4096
-_META_FILE = re.compile(r"vec_meta(\.[0-9a-f]{32})?\.json(\.tmp)?")
+#: A metadata file and what an interrupted write of one left: ``.tmp`` after the name (earlier versions), or the
+#: temporary name of :func:`mind_mem.file_share.create_beside`.
+_META_FILE = re.compile(r"vec_meta(\.[0-9a-f]{32})?\.json(\.tmp)?|\.vec_meta(\.[0-9a-f]{32})?\.json\.\w+\.tmp")
 
 
 def meta_path(workspace: str, generation: str) -> str:
@@ -91,10 +93,7 @@ def _load_meta(workspace: str, generation: str) -> dict:
 
 
 def _write_meta(path: str, meta: dict) -> None:
-    tmp_path = path + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as handle:
-        json.dump(meta, handle)
-    replace_file(tmp_path, path)
+    atomic_write(path, json.dumps(meta))
 
 
 def _drop_old_meta_files(workspace: str, keep: set[str]) -> None:
