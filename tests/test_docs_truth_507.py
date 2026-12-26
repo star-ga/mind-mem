@@ -51,3 +51,21 @@ def test_sdk_publication_separates_npm_from_a_go_pseudo_version() -> None:
     status = read("docs/status.md")
     assert "registry publication pending" in status
     assert "tagged SDK release pending" in status
+
+
+def test_four_b_retrain_is_deferred() -> None:
+    card = read("train/HF_MODEL_CARD_v4.md")
+    assert "base_model: Qwen/Qwen3.5-4B" in card
+    assert "83 tools" in card
+    corpus = read("train/source-corpus.md")
+    assert "PREPARATION_ONLY" in corpus
+    assert "independent_evaluation: NOT_ESTABLISHED" in corpus
+    assert "107-symbol" in corpus
+    status = read("docs/status.md")
+    assert "Deferred until after the Pure-MIND port" in status
+    road = read("ROADMAP.md")
+    assert "in progress since early October" not in road
+    heading = between(road, "### Model — retrained `mind-mem-4b`", "### Governance — content-category")
+    assert "deferred until after the Pure-MIND port" in heading
+    assert "Qwen/Qwen3.5-4B" in heading
+    assert "100% on every gate" in heading

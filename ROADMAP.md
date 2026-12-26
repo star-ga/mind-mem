@@ -183,9 +183,9 @@ the original reproduction re-run against the fixed tree.
   is now a contradiction, and `propose_update` returns a `contradicts` list naming the
   committed block (present only when one exists). Test: `tests/test_contradiction_changed_fact.py`.
 
-### Model — retrained `mind-mem-4b` (1 item, in progress since early October 2026)
+### Model — retrained `mind-mem-4b` (1 item, deferred until after the Pure-MIND port)
 
-- [~] **Retrain `mind-mem-4b` on a newer base model.** In progress since early October 2026 as a full fine-tune of a newer 4B open-weight base. The base checkpoint's identity and licence are recorded in the model card and the training manifest. Acceptance rule: 100% on every gate and every benchmark under the fairness rules. The held-out split is scored only as an aggregate. Every number is reported three ways (full, dev, held-out), with the official answer key as the headline. No benchmark label reaches the model at runtime. No change is kept if it lowers the held-out score or any other gate. The published weights are a full fine-tune of the previous 4B base built against an earlier tree, so they describe a tool
+- [~] **Retrain `mind-mem-4b` on a newer base model.** Deferred until after the Pure-MIND port. The published weights remain the v4.1.1 full fine-tune of Qwen/Qwen3.5-4B, trained on 83 tools (`train/HF_MODEL_CARD_v4.md`). The current server exposes 107 tools. `train/source-corpus.md` is a source-only preparation inventory (`PREPARATION_ONLY`, `independent_evaluation: NOT_ESTABLISHED`) of that surface and is not a training run. A newer base is not asserted as available. Acceptance rule: 100% on every gate and every benchmark under the fairness rules. The held-out split is scored only as an aggregate. Every number is reported three ways (full, dev, held-out), with the official answer key as the headline. No benchmark label reaches the model at runtime. No change is kept if it lowers the held-out score or any other gate. The published weights are a full fine-tune of the previous 4B base built against an earlier tree, so they describe a tool
   surface that has since moved. Several planned features depend on a model trained
   against the current surface. Full fine-tune (not QLoRA), corpus regenerated from a
   current checkout; pipeline already in-tree under `train/`. On ship: regenerate the
