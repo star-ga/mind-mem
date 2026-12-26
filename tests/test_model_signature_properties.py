@@ -122,6 +122,8 @@ BAD_SIGNATURE_FILES = {
     "the SLH-DSA signature missing": _drop(SLH_DSA),
     "a third algorithm": lambda d: d["signatures"].__setitem__("Ed25519", "AAAA"),
     "an extra field": lambda d: d.__setitem__("note", "x"),
+    "no profile": lambda d: d.__delitem__("profile"),
+    "a weaker profile": lambda d: d.__setitem__("profile", "ml-dsa-65"),
     "the v1 schema": lambda d: d.__setitem__("schema", "mind-mem/model-signature/v1"),
     "upper-case hex": lambda d: d.__setitem__("manifest_sha256", d["manifest_sha256"].upper()),
     "base64 with a space": lambda d: d["signatures"].__setitem__(ML_DSA, " " + d["signatures"][ML_DSA]),
@@ -177,6 +179,13 @@ def test_a_file_over_the_limit_is_refused_before_it_is_parsed(signed: Path, name
 
 def test_a_manifest_that_is_not_utf8_is_bad_format(signed: Path) -> None:
     (signed / MANIFEST_FILENAME).write_bytes(b"\xff\xfe  a\n")
+    assert verify_model(signed).error_kind == "bad_format"
+
+
+def test_a_public_key_file_of_another_profile_is_bad_format(signed: Path) -> None:
+    doc = _doc(signed, PUBKEY_FILENAME)
+    doc["profile"] = "ed25519"
+    _put(signed, doc, PUBKEY_FILENAME)
     assert verify_model(signed).error_kind == "bad_format"
 
 

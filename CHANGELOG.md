@@ -13,7 +13,8 @@ All notable changes to MIND-Mem are documented in this file.
   key given to `--key-file` or `--pubkey`, fails with `retired_algorithm` and the
   command to sign it again. The old files are kept; a folder signed again lists
   them as ordinary files. The signature is `MODEL_SIGNATURE.json` and the public
-  key `MODEL_PUBKEY.json`, both read strictly (exact fields and lengths, a size
+  key `MODEL_PUBKEY.json`; both name the profile
+  `pqc-hybrid-ml-dsa-87-slh-dsa-256s` and are read strictly (exact fields and lengths, a size
   limit before the read, no duplicate field), so anything else is `bad_format`
   and never a pass. A checkpoint with no signature is `unsigned`. Both
   signatures are always checked and the report names each result. A key taken

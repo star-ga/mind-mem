@@ -102,7 +102,7 @@ class TestKeys:
 class TestSignModel:
     def test_writes_the_three_files(self, signed: Path, one_signing_key: dict[str, bytes]) -> None:  # noqa: F811
         doc = json.loads((signed / SIGNATURE_FILENAME).read_text(encoding="utf-8"))
-        assert set(doc) == {"schema", "manifest_sha256", "key_id", "signatures"}
+        assert set(doc) == {"schema", "profile", "manifest_sha256", "key_id", "signatures"}
         assert doc["schema"] == "mind-mem/model-signature/v2"
         assert doc["key_id"] == key_id(public_keys_from_seeds(one_signing_key))
         # Raw FIPS 204 and FIPS 205 bytes under the base64, so any other tool can check them.

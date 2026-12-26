@@ -3,9 +3,10 @@
 
 Three JSON files sit beside ``MODEL_MANIFEST.txt``::
 
-    MODEL_SIGNATURE.json  {"schema": "mind-mem/model-signature/v2", "manifest_sha256": hex,
+    MODEL_SIGNATURE.json  {"schema": "mind-mem/model-signature/v2", "profile": PROFILE, "manifest_sha256": hex,
                            "key_id": hex, "signatures": {"ML-DSA-87": b64, "SLH-DSA-SHAKE-256s": b64}}
-    MODEL_PUBKEY.json     {"schema": "mind-mem/model-public-key/v2", "keys": {<the same two names>: b64}}
+    MODEL_PUBKEY.json     {"schema": "mind-mem/model-public-key/v2", "profile": PROFILE,
+                           "keys": {<the same two names>: b64}}
 
 and the signer keeps a private key file (mode 0600, created exclusively)::
 
@@ -42,6 +43,8 @@ SIGNATURE_SCHEMA = "mind-mem/model-signature/v2"
 PUBKEY_SCHEMA = "mind-mem/model-public-key/v2"
 PRIVATE_SCHEMA = "mind-mem/model-private-key/v2"
 CONTEXT = b"mind-mem/model-manifest/v2"
+#: The signature profile, by the name that ``mindc verify`` prints for the same pair: both must verify.
+PROFILE = "pqc-hybrid-ml-dsa-87-slh-dsa-256s"
 
 ML_DSA, SLH_DSA = "ML-DSA-87", "SLH-DSA-SHAKE-256s"
 ALGORITHMS = (ML_DSA, SLH_DSA)
@@ -142,7 +145,8 @@ def canonical(obj: dict[str, Any]) -> bytes:
 
 
 def public_key_document(keys: dict[str, bytes]) -> dict[str, Any]:
-    return {"schema": PUBKEY_SCHEMA, "keys": {alg: base64.b64encode(keys[alg]).decode("ascii") for alg in ALGORITHMS}}
+    encoded = {alg: base64.b64encode(keys[alg]).decode("ascii") for alg in ALGORITHMS}
+    return {"schema": PUBKEY_SCHEMA, "profile": PROFILE, "keys": encoded}
 
 
 def key_id(keys: dict[str, bytes]) -> str:
@@ -150,17 +154,24 @@ def key_id(keys: dict[str, bytes]) -> str:
     return hashlib.sha256(canonical(public_key_document(keys))).hexdigest()
 
 
+def _check_profile(obj: dict[str, Any], name: str) -> None:
+    if obj["profile"] != PROFILE:
+        raise FormatError(f"{name} does not name the signature profile {PROFILE!r}")
+
+
 def parse_public_key(data: bytes, name: str = PUBKEY_FILENAME) -> dict[str, bytes]:
     obj = parse_json(data, name)
-    _exact_keys(obj, {"schema", "keys"}, name)
+    _exact_keys(obj, {"schema", "profile", "keys"}, name)
     if obj["schema"] != PUBKEY_SCHEMA:
         raise FormatError(f"{name} does not have the schema {PUBKEY_SCHEMA!r}")
+    _check_profile(obj, name)
     return _per_algorithm(obj["keys"], PUBLIC_KEY_BYTES, f"{name} keys")
 
 
 def signature_document(manifest_sha256: str, keys: dict[str, bytes], signatures: dict[str, bytes]) -> dict[str, Any]:
     return {
         "schema": SIGNATURE_SCHEMA,
+        "profile": PROFILE,
         "manifest_sha256": manifest_sha256,
         "key_id": key_id(keys),
         "signatures": {alg: base64.b64encode(signatures[alg]).decode("ascii") for alg in ALGORITHMS},
@@ -170,9 +181,10 @@ def signature_document(manifest_sha256: str, keys: dict[str, bytes], signatures:
 def parse_signature(data: bytes, name: str = SIGNATURE_FILENAME) -> tuple[str, str, dict[str, bytes]]:
     """(manifest_sha256, key_id, signatures) from a signature file."""
     obj = parse_json(data, name)
-    _exact_keys(obj, {"schema", "manifest_sha256", "key_id", "signatures"}, name)
+    _exact_keys(obj, {"schema", "profile", "manifest_sha256", "key_id", "signatures"}, name)
     if obj["schema"] != SIGNATURE_SCHEMA:
         raise FormatError(f"{name} does not have the schema {SIGNATURE_SCHEMA!r}")
+    _check_profile(obj, name)
     manifest_sha = _hex64(obj["manifest_sha256"], f"{name} manifest_sha256")
     kid = _hex64(obj["key_id"], f"{name} key_id")
     return manifest_sha, kid, _per_algorithm(obj["signatures"], SIGNATURE_BYTES, f"{name} signatures")

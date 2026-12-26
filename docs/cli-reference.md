@@ -452,7 +452,8 @@ mm verify-model ./ckpt --pubkey ~/keys/release.pub.json
 Beside the files, the checkpoint gets `MODEL_MANIFEST.txt` (one `sha256sum -c` line per file),
 `MODEL_SIGNATURE.json` and `MODEL_PUBKEY.json`. Both signatures are over the manifest bytes, in pure
 mode with the context `mind-mem/model-manifest/v2`, and are stored as the raw FIPS 204 and FIPS 205
-bytes in base64, so other tools can check them.
+bytes in base64, so other tools can check them. Both files name the signature profile
+`pqc-hybrid-ml-dsa-87-slh-dsa-256s`; a file with another profile is `bad_format`.
 
 A checkpoint is valid only when both signatures verify. `mm verify-model` checks the files' format,
 then the manifest against the files, then both signatures, and names the result of each. Its error
