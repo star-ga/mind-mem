@@ -5500,7 +5500,7 @@ def build_parser() -> argparse.ArgumentParser:
             "are broken loads zero records, so `mind-mem-verify` can only say "
             "'compromised'; `survey` says how much and where, and `recover` seals the "
             "damaged history and starts a new segment anchored to its sha256. No stored "
-            "hash is ever rewritten. Subcommands: survey, recover."
+            "hash is ever rewritten. Subcommands: survey, verify-archive, witness, recover."
         ),
     )
     chain_sub = p_chain.add_subparsers(dest="chain_action", required=True)

@@ -72,7 +72,7 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm config` | Read/write mind-mem.json. `config set` writes the key and re-attests .spec_binding.json in one step, so a setting change is not read back by GovernanceGate as config tampering. |
 | `mm audit-pinned` | Run the seven-check audit (and optional two-signature verify) on every entry in audit_pinned_models of mind-mem.json. Designed for release CI — non-zero exit on any HIGH finding or verify failure. |
 | `mm anchor` | Report corpus blocks that no write scope ever landed, and (with --apply) admit them under a restamp batch. The repair for the unanchored_blocks row of `mind-mem-verify`; content is rewritten unchanged and no status is minted, so anchoring cannot escalate a block. |
-| `mm chain` | Evidence-chain damage census and re-anchor recovery. A store whose links are broken loads zero records, so `mind-mem-verify` can only say 'compromised'; `survey` says how much and where, and `recover` seals the damaged history and starts a new segment anchored to its sha256. No stored hash is ever rewritten. Subcommands: survey, recover. |
+| `mm chain` | Evidence-chain damage census and re-anchor recovery. A store whose links are broken loads zero records, so `mind-mem-verify` can only say 'compromised'; `survey` says how much and where, and `recover` seals the damaged history and starts a new segment anchored to its sha256. No stored hash is ever rewritten. Subcommands: survey, verify-archive, witness, recover. |
 | `mm mic` | MIND IR graph serialization (mic@2 text + mic-b binary). Subcommands: convert, inspect. |
 | `mm inspect` | Print full block fields and provenance tree for a block ID. |
 | `mm explain` | Show per-stage retrieval scores (BM25 → vector → RRF → rerank) for a query. |
@@ -638,8 +638,8 @@ break, `EvidenceChain` loads **zero** records — the loader stops at the first
 record it cannot trust rather than pass a verified prefix off as the history —
 and every governed write is then refused, because appending to a chain with no
 trustworthy tail would root a second chain at the genesis hash behind the
-untrusted one. `mind-mem-verify` can only report "compromised"; these two
-commands say how much, where, and what to do about it.
+untrusted one. `mind-mem-verify` can only report "compromised". The command
+has four subcommands: `survey`, `verify-archive`, `witness`, and `recover`.
 
 Recovery **never repairs**. No stored hash is rewritten, no record is dropped
 or reordered. The damaged file is archived intact and a new chain is started
@@ -668,6 +668,36 @@ a CI gate; **0** when intact; **3** when there is no store.
 mm chain survey                      # the workspace's own chain
 mm chain survey --store /tmp/copy.jsonl --limit 0 --json
 ```
+
+### `mm chain verify-archive [workspace] [--store PATH] [--json]`
+
+Re-hash every archive a recovery anchor attests and compare it with the
+sha256 that anchor recorded. Writes nothing. Exits 1 when an archive is
+missing, unreadable, or altered, and when the store has no anchors.
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `workspace` | `.` | Workspace path. |
+| `--store` | empty | Check this JSONL file instead of `<workspace>/memory/evidence_chain.jsonl`. |
+| `--json` | off | Emit machine-readable JSON. |
+
+### `mm chain witness [workspace] --anchor-id ID --anchor-hash HEX [--entries N] [--authority A] [--trust-assumption TEXT] [--confirm] [--json]`
+
+Fix a legacy recovery anchor's companion boundary under explicit operator
+authority. Prints the witness and its digest. Writes nothing until that
+digest is pinned in `mind-mem.json` and `--confirm` is given.
+
+| Flag | Default | Description |
+|------|---------|-------------|
+| `workspace` | `.` | Workspace path. |
+| `--store` | empty | Act on this JSONL file instead of the workspace ledger. |
+| `--anchor-id` | required | The exact anchor evidence id. |
+| `--anchor-hash` | required | The exact anchor evidence hash. |
+| `--entries` | current chain length | Companion prefix length the boundary fixes. |
+| `--authority` | `operator` | Authority the witness records. |
+| `--trust-assumption` | `fixes the boundary under operator authority; restores no historic trust` | The explicit assumption, recorded verbatim. |
+| `--confirm` | off | Append the attestation. Requires the digest already pinned. |
+| `--json` | off | Emit machine-readable JSON. |
 
 ### `mm chain recover [workspace] [--store PATH] --confirm [--expect-sha256 HEX] [--actor A] [--reason R]`
 

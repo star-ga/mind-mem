@@ -48,7 +48,7 @@ Conventions that hold for every command:
 | [`mm install`](#mm-install) | Configure mind-mem for one named AI coding client. |
 | [`mm install-all`](#mm-install-all) | Auto-detect + configure every installed AI coding client. |
 | [`mm uninstall-all`](#mm-uninstall-all) | Remove the mind-mem MCP entry, hooks and instructions from every detected (or named) AI client; the rest is kept. |
-| [`mm install-model`](#mm-install-model) | Download `mind-mem-4b` GGUF (~2.5GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent. |
+| [`mm install-model`](#mm-install-model) | Download `mind-mem-4b` GGUF (~2.7 GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent. |
 | [`mm doctor`](#mm-doctor) | Diagnose workspace state (block-store parity, recall-log schema drift). Add --rebuild-cache or --migrate-recall-log to actually repair. |
 | [`mm token`](#mm-token) | Federation/HTTP transport token management (rotation primitive). |
 | [`mm import`](#mm-import) | Import memory from another system into the corpus (local dumps and note directories). |
@@ -78,7 +78,7 @@ Conventions that hold for every command:
 | [`mm config`](#mm-config) | Read/write mind-mem.json. `config set` writes the key and re-attests .spec_binding.json in one step, so a setting change is not read back by GovernanceGate as config tampering. |
 | [`mm audit-pinned`](#mm-audit-pinned) | Run the seven-check audit (and optional two-signature verify) on every entry in audit_pinned_models of mind-mem.json. Designed for release CI — non-zero exit on any HIGH finding or verify failure. |
 | [`mm anchor`](#mm-anchor) | Report corpus blocks that no write scope ever landed, and (with --apply) admit them under a restamp batch. The repair for the unanchored_blocks row of `mind-mem-verify`; content is rewritten unchanged and no status is minted, so anchoring cannot escalate a block. |
-| [`mm chain`](#mm-chain) | Evidence-chain damage census and re-anchor recovery. A store whose links are broken loads zero records, so `mind-mem-verify` can only say 'compromised'; `survey` says how much and where, and `recover` seals the damaged history and starts a new segment anchored to its sha256. No stored hash is ever rewritten. Subcommands: survey, recover. |
+| [`mm chain`](#mm-chain) | Evidence-chain damage census and re-anchor recovery. A store whose links are broken loads zero records, so `mind-mem-verify` can only say 'compromised'; `survey` says how much and where, and `recover` seals the damaged history and starts a new segment anchored to its sha256. No stored hash is ever rewritten. Subcommands: survey, verify-archive, witness, recover. |
 | [`mm mic`](#mm-mic) | MIND IR graph serialization (mic@2 text + mic-b binary). Subcommands: convert, inspect. |
 | [`mm inspect`](#mm-inspect) | Print full block fields and provenance tree for a block ID. |
 | [`mm explain`](#mm-explain) | Show per-stage retrieval scores (BM25 → vector → RRF → rerank) for a query. |
@@ -603,7 +603,7 @@ mm uninstall-all --dry-run --agent cursor
 
 ## mm install-model
 
-Download `mind-mem-4b` GGUF (~2.5GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent.
+Download `mind-mem-4b` GGUF (~2.7 GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent.
 
 ```text
 mm install-model [--model MODEL] [--name NAME] [--dest DEST] [--keep-alive KEEP_ALIVE] [--dry-run]
@@ -1447,7 +1447,7 @@ mm anchor "$MIND_MEM_WORKSPACE" --json
 
 ## mm chain
 
-Evidence-chain damage census and re-anchor recovery. A store whose links are broken loads zero records, so `mind-mem-verify` can only say 'compromised'; `survey` says how much and where, and `recover` seals the damaged history and starts a new segment anchored to its sha256. No stored hash is ever rewritten. Subcommands: survey, recover.
+Evidence-chain damage census and re-anchor recovery. A store whose links are broken loads zero records, so `mind-mem-verify` can only say 'compromised'; `survey` says how much and where, and `recover` seals the damaged history and starts a new segment anchored to its sha256. No stored hash is ever rewritten. Subcommands: survey, verify-archive, witness, recover.
 
 ### mm chain survey
 

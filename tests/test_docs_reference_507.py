@@ -95,3 +95,61 @@ def test_declared_flags_except_the_encryption_key_are_named() -> None:
     text = CONFIG.read_text(encoding="utf-8")
     missing = [name for name in ALL_V4_FLAGS if name != "tenant_kms" and f"v4.{name}" not in text]
     assert not missing, missing
+
+
+def _parsers_with_children():
+    """Yield ``(dotted name, help, child names)`` for every nested command."""
+    import argparse
+
+    from mind_mem.mm_cli import build_parser
+
+    found: list[tuple[str, str, list[str]]] = []
+
+    def walk(parser: argparse.ArgumentParser, path: list[str]) -> None:
+        for action in parser._actions:
+            if not isinstance(action, argparse._SubParsersAction):
+                continue
+            helps = {choice.dest: choice.help or "" for choice in action._choices_actions}
+            for name, child in action.choices.items():
+                kids = _child_names(child)
+                found.append((" ".join([*path, name]), helps.get(name, ""), kids))
+                walk(child, [*path, name])
+
+    walk(build_parser(), [])
+    return found
+
+
+def _child_names(parser: object) -> list[str]:
+    import argparse
+
+    for action in parser._actions:  # type: ignore[attr-defined]
+        if isinstance(action, argparse._SubParsersAction):
+            return list(action.choices)
+    return []
+
+
+def _listed_subcommands(help_text: str) -> list[str]:
+    if "Subcommands:" not in help_text:
+        return []
+    tail = help_text.split("Subcommands:", 1)[1]
+    clause = tail.split(".", 1)[0]
+    return re.findall(r"[A-Za-z0-9][A-Za-z0-9_-]*", clause)
+
+
+def test_subcommand_help_lists_every_child() -> None:
+    gaps = []
+    for name, help_text, children in _parsers_with_children():
+        if not children or "Subcommands:" not in help_text:
+            continue
+        listed = _listed_subcommands(help_text)
+        if set(listed) != set(children):
+            gaps.append((name, listed, children))
+    assert not gaps, gaps
+
+
+def test_chain_section_names_every_child() -> None:
+    doc = (ROOT / "docs" / "cli-reference.md").read_text(encoding="utf-8")
+    section = doc.split("## Evidence-chain subcommands", 1)[1].split("\n## ", 1)[0]
+    children = [kids for name, _help, kids in _parsers_with_children() if name == "chain"][0]
+    missing = [name for name in children if name not in section]
+    assert not missing, missing
