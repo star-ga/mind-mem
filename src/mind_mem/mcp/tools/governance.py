@@ -236,6 +236,11 @@ def propose_update(
     the field absent — there is no default, because stamping ``agent`` on
     an untagged proposal would invent a claim the caller never made.
 
+    Characters that a reader does not see (Unicode tag characters, zero-width
+    and bidi controls) are removed from the statement, the rationale, the tags
+    and the purpose, and ``hidden_characters_removed`` counts them. A name
+    that holds one is refused.
+
     Corrections: ``supersedes=<decision id>`` (``decision`` only) says the
     statement replaces that live decision. Instead of a SIGNALS.md entry it
     stages a ``supersede_decision`` proposal in
@@ -252,6 +257,7 @@ def propose_update(
     except ValueError as exc:
         return json.dumps({"error": str(exc), "field": "actor_id"})
 
+    from mind_mem import hidden_text
     from mind_mem.block_provenance import (
         CONTENT_SOURCE_PARAM,
         CONTENT_SOURCES,
@@ -259,6 +265,15 @@ def propose_update(
         PROVENANCE_FIELDS,
         clean_provenance_value,
     )
+    from mind_mem.codepoint_sanitize import sanitize_codepoints, sanitize_enabled_for_workspace
+
+    removed: dict[str, int] = {}
+    if sanitize_enabled_for_workspace(ws):
+        identity = {"actor_id": actor_id, "actor_role": actor_role, "session_id": session_id, "tool_id": tool_id, "supersedes": supersedes}
+        if named := hidden_text.places(identity):  # a name is refused, never rewritten into another one
+            return json.dumps({"error": f"the proposal holds {hidden_text.said(named)}", "field": next(iter(named))})
+        removed = hidden_text.places({"statement": statement, "rationale": rationale, "tags": tags, "purpose": purpose})
+        statement, rationale, tags, purpose = (sanitize_codepoints(text) for text in (statement, rationale, tags, purpose))
 
     provenance_in = {
         "actor_id": actor_id,
@@ -568,7 +583,7 @@ def propose_update(
     statement = statement[:500]
 
     if supersedes:
-        return _stage_supersede(ws, supersedes, statement, rationale, raw_tags, provenance)
+        return _stage_supersede(ws, supersedes, statement, rationale, raw_tags, provenance, removed)
 
     signal = {
         "line": 0,
@@ -604,6 +619,8 @@ def propose_update(
         "safety": "This signal is in SIGNALS.md only. It has NOT been written to DECISIONS.md or TASKS.md.",
     }
     response.update(landing_reply(landing))
+    if removed:
+        response["hidden_characters_removed"] = removed
     if provenance:
         response["provenance_attached"] = sorted(provenance)
     contradicts = _committed_contradictions(ws, {"Statement": statement})
@@ -630,6 +647,7 @@ def _stage_supersede(
     rationale: str,
     tags: list[str],
     provenance: dict[str, str],
+    removed: dict[str, int],
 ) -> str:
     """Stage ``supersede_decision`` for a screened correction; the MCP envelope.
 
@@ -663,6 +681,8 @@ def _stage_supersede(
         "next_step": f"Review, then approve_apply('{proposal['ProposalId']}', dry_run=False).",
         "safety": f"Staged only. {target} stays active until approve_apply retires it.",
     }
+    if removed:
+        response["hidden_characters_removed"] = removed
     if provenance:
         response["provenance_attached"] = sorted(provenance)
     contradicts = _committed_contradictions(ws, proposal)

@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""The checks that can refuse an apply after its proposal is valid: duplicate, backlog, cooldown, pause, contradiction, ACL.
+"""The checks that can refuse an apply after its proposal is valid: hidden text, duplicate, backlog, cooldown, pause, contradiction, ACL.
 
 :func:`gate_refusal` runs once per apply, inside the apply locks, on the
 proposal that was read inside them. Up to 5.0.6 the checks ran before the lock
@@ -14,6 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from . import hidden_text
 from .path_redact import public_cause
 from .storage.corpus_files import pass_refusal
 
@@ -22,6 +23,9 @@ CONTRADICTIONS = "Blocked: contradictions detected"
 
 def gate_refusal(ws: str, proposal: dict[str, Any], *, dry_run: bool = False, agent_id: str | None = None) -> str | None:
     """Why *proposal* may not be applied now, or ``None``. Prints each result, as the apply transcript always did."""
+    if refusal := hidden_text.refusal(ws, proposal):
+        print(f"  FAIL: {refusal}")
+        return refusal
     return _hardening_refusal(ws, proposal, dry_run) or _contradiction_refusal(ws, proposal) or _acl_refusal(ws, proposal, agent_id)
 
 
