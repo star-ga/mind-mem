@@ -121,14 +121,6 @@ Minimal config:
   "context_core": {
     "cores_dir": "memory/cores"
   },
-  "vault": {
-    "path": "/path/to/obsidian/vault",
-    "sync_dirs": ["decisions", "entities", "projects", "daily"],
-    "exclude": [".obsidian", ".trash", "templates"],
-    "reverse_sync": true,
-    "conflict_policy": "vault_wins",
-    "sync_interval_minutes": 5
-  },
   "memory_mesh": {
     "enabled": false,
     "peers": []
@@ -140,6 +132,8 @@ Minimal config:
   }
 }
 ```
+
+`mm vault scan <vault_root>` prints parsed notes. `mm vault write` writes one note. A `vault` object in `mind-mem.json` is not read.
 
 ### LLM backend selection (v3.1.0)
 

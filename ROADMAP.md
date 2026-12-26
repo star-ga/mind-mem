@@ -1504,7 +1504,9 @@ _Rationale: model endpoints + retrieval backends are infrastructure — they nee
 
 ---
 
-## v2.7.0 — Universal Agent Bridge + Vault Sync ✅ Released 2026-04-13 — all boxes checked in v2.8.0
+## v2.7.0 — Universal Agent Bridge + Vault Sync — released 2026-04-13
+
+The agent-bridge verbs below are the ones `mm_cli.py` registers. The vault rows are open: `mm vault` registers `scan` and `write`.
 
 > Theme: MIND-Mem becomes the shared memory layer for **every** coding agent — not just MCP-capable ones.
 > Any CLI agent (Claude Code, codex, gemini, Cursor, Windsurf, Aider) reads and writes
@@ -1517,15 +1519,15 @@ _Rationale: model endpoints + retrieval backends are infrastructure — they nee
 
 **Problem:** MCP-capable agents (Claude Code, other MCP-native runtimes) already have MIND-Mem access. Non-MCP agents (codex, gemini CLI, Cursor, Windsurf, Aider) have zero memory — every session starts blank. The `mm` CLI bridges this gap.
 
-- [x] **`mm` unified CLI** — single binary (`~/.local/bin/mm`) wrapping all MIND-Mem operations:
+- [x] **`mm` unified CLI** — single binary (`~/.local/bin/mm`). Registered examples:
   ```
-  mm recall "query"                    # search memory (BM25F+vector hybrid)
-  mm capture "text" --type decision    # store new block
-  mm context "topic"                   # generate token-budgeted context blob for prompt injection
-  mm scan                              # reindex workspace
-  mm status                            # index stats, last scan, health
-  mm inject --agent codex              # output context formatted for specific agent's system prompt
-  mm hook install --agent <name>       # install agent-specific hooks/config
+  mm recall "query"
+  mm context "topic"
+  mm status
+  mm inject --agent codex "query"
+  mm install claude-code
+  mm vault scan /path/to/vault
+  mm vault write /path/to/vault note.md
   ```
 - [x] **Agent-specific formatters** — `mm inject` outputs context in the format each agent expects:
   - Claude Code: `CLAUDE.md` snippet injection
@@ -1541,20 +1543,22 @@ _Rationale: model endpoints + retrieval backends are infrastructure — they nee
   3. Recall open tasks
   4. Pack within configurable token budget (default 2000 tokens)
   5. Output as structured markdown ready for system prompt
-- [x] **Post-session capture** — `mm capture --stdin` reads session transcript from stdin, extracts:
+- [ ] **Post-session capture** — `mm capture --stdin` reads session transcript from stdin, extracts:
   - New decisions, corrections, preferences
   - Entity mentions (projects, people, tools)
   - Task state changes
   - Runs entity extraction + dedup before storage
+  **Missing:** `mm_cli.py` registers no `capture` verb. `hooks/session-end.sh` runs `python3 -m mind_mem.capture` when `auto_capture` is true. That module is a different door from this stdin subcommand.
 - [x] **Shell integration** — optional shell hooks for automatic context injection:
   ```bash
   # .bashrc / .zshrc
   export MIND_MEM_WORKSPACE=~/.mind-mem/workspace
-  alias codex='mm inject --agent codex --quiet && codex'
-  alias gemini='mm inject --agent gemini --quiet && gemini'
+  # mm inject needs a query. Session start uses mm status and mm resume-on-start.
+  mm status
+  mm resume-on-start
   ```
-- [x] **Agent config installer** — `mm hook install --agent claude-code` writes:
-  - Claude Code: `~/.claude/settings.json` hooks (SessionStart + PostToolUse + Stop)
+- [x] **Agent config installer** — `mm install claude-code` writes:
+  - Claude Code: `~/.claude/settings.json` hooks (SessionStart runs `mm status` and `mm resume-on-start`; Stop runs `mm status`)
   - codex: `AGENTS.md` with memory recall instructions
   - gemini: `.gemini/settings.json` system instruction with recall context
   - Cursor: `.cursorrules` with memory-aware preamble
@@ -1565,22 +1569,26 @@ _Rationale: model endpoints + retrieval backends are infrastructure — they nee
 
 **Problem:** Obsidian (and similar PKM tools) provide visual graph navigation, backlinks, and manual curation that MIND-Mem doesn't. MIND-Mem provides hybrid retrieval, governance, and agent-accessible MCP that Obsidian doesn't. Users shouldn't have to choose.
 
-- [x] **Vault scanner** — `mm vault sync /path/to/obsidian/vault`:
+- [ ] **Vault scanner** — `mm vault sync /path/to/obsidian/vault`:
   - Reads all `.md` files in vault
   - Detects block types from frontmatter/headers (decisions, entities, tasks, notes)
   - Indexes into MIND-Mem with `source: vault` provenance tag
   - Respects `.obsidian/` and `.trash/` exclusions
   - Incremental: only re-indexes files modified since last sync (mtime-based)
-- [x] **Reverse sync** — MIND-Mem → vault:
+  **Missing:** there is no `mm vault sync` verb. `mm vault scan` (`_cmd_vault_scan`) walks markdown and prints JSON. It does not index, and it stores no mtime cursor. `VaultBridge` skips `.obsidian`, `.trash`, and `templates` as hardcoded excludes.
+- [~] **Reverse sync** — MIND-Mem → vault:
   - New decisions/entities created via `mm capture` or MCP get written back to vault as `.md` files
   - Maintains Obsidian-compatible frontmatter (tags, aliases, created, modified)
   - Creates `[[wikilinks]]` for entity cross-references
   - Respects vault folder structure (configurable mapping: decisions/ → vault/decisions/, etc.)
-- [x] **Conflict resolution** — when both sides modify the same block:
+  **Present:** `mm vault write` and MCP `vault_sync` each write one block. `include_links` can append a `## Links` section of wikilinks.
+  **Missing:** automatic write-back, folder mapping, and a conflict policy. `mm capture` is the open item above.
+- [ ] **Conflict resolution** — when both sides modify the same block:
   - Vault wins for manual edits (human curation > agent writes)
   - MIND-Mem wins for governance decisions (contradictions, drift alerts)
   - Conflicts logged with both versions preserved
-- [x] **Vault config** — in `mind-mem.json`:
+  **Missing:** `src/` has no reader of `conflict_policy`, `vault_wins`, or a vault conflict log.
+- [ ] **Vault config** — in `mind-mem.json`:
   ```json
   {
     "vault": {
@@ -1593,10 +1601,16 @@ _Rationale: model endpoints + retrieval backends are infrastructure — they nee
     }
   }
   ```
-- [x] **`mm vault status`** — last sync time, files indexed, pending reverse writes, conflicts
-- [x] **`mm vault watch`** — filesystem watcher (inotify/fsevents) for real-time sync
-- [x] **`vault_sync` MCP tool** — trigger sync from any MCP-connected agent
-- [x] **Obsidian plugin (future)** — native Obsidian plugin that calls `mm` directly for in-editor recall
+  **Missing:** `init_workspace` does not write a `vault` section, and `src/` does not read `path`, `sync_dirs`, `exclude`, `reverse_sync`, `conflict_policy`, or `sync_interval_minutes` from `mind-mem.json`.
+- [ ] **`mm vault status`** — last sync time, files indexed, pending reverse writes, conflicts.
+  **Missing:** the `vault` subcommands are `scan` and `write`.
+- [ ] **`mm vault watch`** — filesystem watcher (inotify/fsevents) for real-time sync.
+  **Missing:** there is no `watch` subcommand.
+- [~] **`vault_sync` MCP tool** — trigger sync from any MCP-connected agent.
+  **Present:** `vault_sync(vault_root, block_id, relative_path, body, ...)` writes one block. `vault_scan` returns parsed notes.
+  **Missing:** neither tool walks the vault into the block store or runs the scanner row above.
+- [ ] **Obsidian plugin (future)** — native Obsidian plugin that calls `mm` directly for in-editor recall.
+  **Missing:** this tree has no Obsidian plugin.
 
 **Estimated:** ~1200 lines (mm CLI + formatters) + ~800 lines (vault sync). New dependency: `watchdog` (optional, for `vault watch`). No breaking changes.
 

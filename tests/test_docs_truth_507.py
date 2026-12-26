@@ -234,3 +234,34 @@ def test_live_tier_ladder_matches_default_policies() -> None:
     assert "`24 * 7`" in section
     assert "MemoryTier.VERIFIED" in section
     assert "- [ ] **Ebbinghaus strength decay**" in section
+
+
+def test_vault_sync_status_and_watch_stay_open() -> None:
+    cli = read("src/mind_mem/mm_cli.py")
+    window = between(cli, 'sub.add_parser("vault"', "p_lineage = sub.add_parser")
+    assert 'add_parser(\n        "scan"' in window or 'add_parser("scan"' in window
+    assert '"write"' in window
+    assert '"status"' not in window
+    assert '"watch"' not in window
+    assert '"sync"' not in window
+    assert "def _cmd_vault_scan" in cli
+    assert "def vault_sync(" in read("src/mind_mem/mcp/tools/agent.py")
+    assert "conflict_policy" not in read("src/mind_mem/init_workspace.py")
+    section = between(read("ROADMAP.md"), "## v2.7.0", "## v3.0.0")
+    assert "all boxes checked" not in section
+    assert "- [ ] **Vault scanner**" in section
+    assert "- [ ] **`mm vault status`**" in section
+    assert "- [ ] **`mm vault watch`**" in section
+    assert "- [ ] **Obsidian plugin" in section
+    assert "- [~] **`vault_sync` MCP tool**" in section
+    assert "- [ ] **Post-session capture**" in section
+    assert "mm capture --stdin" in section
+    assert "mm hook install" not in section
+    assert "--quiet" not in section
+    reference = between(read("docs/cli-reference.md"), "## Vault subcommands", "## Skill subcommands")
+    assert "`mm vault scan" in reference
+    assert "`mm vault write" in reference
+    assert "vault status" not in reference
+    setup = read("docs/setup.md")
+    assert '"conflict_policy"' not in setup
+    assert "mm vault scan" in setup
