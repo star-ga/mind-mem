@@ -153,3 +153,102 @@ def test_chain_section_names_every_child() -> None:
     children = [kids for name, _help, kids in _parsers_with_children() if name == "chain"][0]
     missing = [name for name in children if name not in section]
     assert not missing, missing
+
+
+def _registered_tools() -> set[str]:
+    """Names passed to ``mcp.tool(...)`` under the tool package."""
+    import ast
+
+    names: set[str] = set()
+    root = ROOT / "src" / "mind_mem"
+    files = sorted((root / "mcp" / "tools").glob("*.py"))
+    monolith = root / "mcp_server.py"
+    if monolith.exists():
+        files.append(monolith)
+    for path in files:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        for node in ast.walk(tree):
+            call = isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+            if call and node.func.attr == "tool" and node.args:
+                arg = node.args[0]
+                if isinstance(arg, ast.Name):
+                    names.add(arg.id)
+                elif isinstance(arg, ast.Attribute):
+                    names.add(arg.attr)
+    return names
+
+
+def _tool_table_rows(text: str) -> list[tuple[str, str]]:
+    rows: list[tuple[str, str]] = []
+    in_table = False
+    for line in text.splitlines():
+        if line.startswith("| Tool |"):
+            in_table = True
+            continue
+        if not in_table:
+            continue
+        if line.startswith("| `"):
+            rows.append((line.split("`", 2)[1], line))
+        elif not line.startswith("|"):
+            in_table = False
+    return rows
+
+
+def test_tool_rows_are_registered_or_marked() -> None:
+    registered = _registered_tools()
+    assert registered, "the tool walk saw nothing"
+    text = (ROOT / "docs" / "mcp-integration.md").read_text(encoding="utf-8")
+    unmarked = [name for name, row in _tool_table_rows(text) if name not in registered and "not registered" not in row]
+    assert not unmarked, unmarked
+
+
+def test_link_predicates_match_the_enum() -> None:
+    from mind_mem.knowledge_graph import Predicate
+
+    text = (ROOT / "docs" / "mcp-integration.md").read_text(encoding="utf-8")
+    section = text.split("### KG edge types rendered", 1)[1].split("### ", 1)[0]
+    missing = [item.value for item in Predicate if f"`{item.value}`" not in section]
+    assert not missing, missing
+
+
+def test_vault_link_path_matches_the_helper() -> None:
+    helper = (ROOT / "src" / "mind_mem" / "mcp" / "tools" / "_helpers.py").read_text(encoding="utf-8")
+    assert 'os.path.join(ws, "memory", "knowledge_graph.db")' in helper
+    text = (ROOT / "docs" / "mcp-integration.md").read_text(encoding="utf-8")
+    assert "memory/knowledge_graph.db" in text
+
+
+def test_status_stemmer_matches_the_tokenizer() -> None:
+    source = (ROOT / "src" / "mind_mem" / "_recall_tokenization.py").read_text(encoding="utf-8")
+    assert "Not a full Porter" in source
+    text = (ROOT / "docs" / "status.md").read_text(encoding="utf-8")
+    row = next(line for line in text.splitlines() if "_recall_tokenization.py" in line)
+    assert "simplified" in row
+    assert "Not a full Porter" in row
+
+
+def test_hybrid_row_follows_the_module_line() -> None:
+    opening = (ROOT / "src" / "mind_mem" / "hybrid_recall.py").read_text(encoding="utf-8").splitlines()[1]
+    assert "sqlite-vec" not in opening
+    assert "RRF" in opening
+    text = (ROOT / "docs" / "status.md").read_text(encoding="utf-8")
+    row = next(line for line in text.splitlines() if "hybrid_recall.py" in line)
+    assert "sqlite-vec" not in row
+    assert "RRF" in row
+
+
+def test_client_split_matches_the_registry() -> None:
+    from mind_mem.client_registry import AGENT_REGISTRY
+
+    auto = manual = other = 0
+    for spec in AGENT_REGISTRY.values():
+        if spec.mcp_fmt:
+            auto += 1
+        elif spec.manual:
+            manual += 1
+        else:
+            other += 1
+    text = (ROOT / "docs" / "status.md").read_text(encoding="utf-8")
+    row = next(line for line in text.splitlines() if "registry clients" in line)
+    numbers = [int(item) for item in re.findall(r"\b(\d+)\b", row)]
+    assert numbers[-4:] == [len(AGENT_REGISTRY), auto, manual, other]

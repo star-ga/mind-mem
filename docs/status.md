@@ -10,8 +10,8 @@ Package is a flat `src/mind_mem/` — there is no `core/` subpackage.
 
 | Component | Source | Notes |
 |---|---|---|
-| BM25F retrieval (Porter stemming + RM3 expansion) | `src/mind_mem/recall.py` (+ `_recall_core.py`, `_recall_scoring.py`, `_recall_tokenization.py`) | Per-field weighting; English stemmer baseline. |
-| Hybrid search (BM25 + sqlite-vec + RRF fusion) | `src/mind_mem/hybrid_recall.py` | Reciprocal Rank Fusion across lexical and dense scores. |
+| BM25F retrieval (simplified Porter stemming + RM3 expansion) | `src/mind_mem/recall.py` (+ `_recall_core.py`, `_recall_scoring.py`, `_recall_tokenization.py`) | Per-field weighting. Not a full Porter implementation. |
+| Hybrid search (BM25 + vector + RRF fusion) | `src/mind_mem/hybrid_recall.py` | Reciprocal Rank Fusion across the lexical leg and the vector leg. |
 | Cross-encoder reranking (opt-in) | `src/mind_mem/cross_encoder_reranker.py` | Config-gated; off by default. |
 | 9-type intent router | `src/mind_mem/intent_router.py` | Adaptive confidence weights. |
 | ConnectionManager (WAL read/write split) | `src/mind_mem/connection_manager.py` | Thread-safe SQLite pool. |

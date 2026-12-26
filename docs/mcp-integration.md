@@ -85,24 +85,24 @@ Add to `~/.claude/mcp.json`:
 
 | Tool | Description |
 |------|-------------|
-| `expand_query` | Generate semantically diverse query reformulations with RRF fusion |
-| `smart_chunk` | Split content at semantic boundaries (headers, paragraphs, code blocks) |
-| `chunk_and_index` | Chunk content and add resulting blocks to the index |
-| `deduplicate_results` | Apply 4-layer dedup to search results (per-source, cosine, type, chunk cap) |
-| `dedup_search` | Run recall + automatic deduplication in one call |
+| `expand_query` | not registered. Library function, not an MCP tool. |
+| `smart_chunk` | not registered. Library function, not an MCP tool. |
+| `chunk_and_index` | not registered. Library function, not an MCP tool. |
+| `deduplicate_results` | not registered. Library function, not an MCP tool. |
+| `dedup_search` | not registered. Library function, not an MCP tool. |
 
 ### Knowledge Enrichment Tools
 
 | Tool | Description |
 |------|-------------|
-| `run_dream_cycle` | Run autonomous memory enrichment (scan, repair, consolidate) |
-| `dream_cycle_status` | Check last dream cycle run status and results |
-| `compile_truth` | Compile a truth page for an entity from all known evidence |
-| `get_compiled_truth` | Retrieve a compiled truth page by entity name |
+| `run_dream_cycle` | not registered. The registered tool is `dream_cycle`. |
+| `dream_cycle_status` | not registered. No tool reads a dream-cycle status. |
+| `compile_truth` | not registered. The dispatcher is `compiled_truth`, with actions `load`, `add_evidence`, and `contradictions`. |
+| `get_compiled_truth` | not registered. Use `compiled_truth` action `load`, or `compiled_truth_load`. |
 | `compiled_truth_load` | Load or create a compiled truth page for an entity |
 | `compiled_truth_add_evidence` | Add timestamped evidence to an entity's truth page |
 | `compiled_truth_contradictions` | Detect contradictions in an entity's evidence trail |
-| `list_compiled_truths` | List all compiled truth pages in the workspace |
+| `list_compiled_truths` | not registered. No tool lists compiled truth pages. |
 
 ### Vault Tools
 
@@ -148,7 +148,7 @@ Pass `include_links: true` to `vault_sync`:
 }
 ```
 
-When the workspace `knowledge_graph.db` contains outgoing edges from
+When the workspace `memory/knowledge_graph.db` contains outgoing edges from
 `PRJ-mind-mem`, the written note will include:
 
 ```markdown
@@ -164,9 +164,10 @@ that block is synced.
 
 ### KG edge types rendered
 
-All seven typed predicates are rendered as-is:
+Every `Predicate` value is rendered as-is:
 `authored_by`, `depends_on`, `contradicts`, `supersedes`, `part_of`,
-`mentioned_in`, `related_to`.
+`mentioned_in`, `related_to`, `supports`, `refines`, `derived_from`,
+`member_of`, `justified_by`, `owned_by`, `evidenced_by`, `same_as`.
 
 When multiple edges share the same target slug (e.g. `depends_on` and
 `related_to` both pointing at `prj-sqlite`), only one `[[slug]]` is
@@ -175,7 +176,7 @@ emitted with all predicate labels joined: `depends_on, related_to`.
 ### Without include_links
 
 When `include_links` is `false` (the default) or the workspace has no
-`knowledge_graph.db`, the block is written without a `## Links` section.
+`memory/knowledge_graph.db`, the block is written without a `## Links` section.
 This preserves backward-compatible behavior for vaults that do not use
 Obsidian's graph view.
 
