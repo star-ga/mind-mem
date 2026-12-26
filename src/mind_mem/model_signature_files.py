@@ -72,7 +72,7 @@ def _no_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     out: dict[str, Any] = {}
     for key, value in pairs:
         if key in out:
-            raise FormatError("a field is there twice")
+            raise FormatError("duplicate key: a field is there twice")
         out[key] = value
     return out
 
