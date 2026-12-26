@@ -58,6 +58,32 @@ def test_the_database_gives_as_many_nearest_rows_as_asked(database: Any, limit: 
     assert len(hybrid) == limit
 
 
+@pytest.mark.parametrize(("asked", "index_used"), [(200, True), (1000, True), (1001, False)])
+def test_the_index_reads_up_to_its_bound_and_the_whole_table_is_compared_past_it(database: Any, asked: int, index_used: bool) -> None:
+    from mind_mem.block_store_postgres import _embedding_to_pg, _nearest_sql, _sql
+
+    vector = _embedding_to_pg([1.0] + [0.0] * (database._embedding_dim - 1))
+    with database._get_pool().connection() as conn, conn.cursor() as cur:
+        nearest = _nearest_sql(cur, None, asked)
+        query = "EXPLAIN SELECT id FROM {s}.blocks WHERE active AND embedding IS NOT NULL ORDER BY {n} LIMIT %s".replace("{n}", nearest)
+        cur.execute(_sql(database._schema, query), (vector, asked))
+        plan = "\n".join(str(row[0]) for row in cur.fetchall())
+    assert ("blocks_embedding" in plan) is index_used, plan
+
+
+def test_rows_that_are_not_served_do_not_use_up_the_limit(database: Any) -> None:
+    """The 150 nearest rows are inactive: the 100 rows asked for lie behind them."""
+    from mind_mem.block_store_postgres import _sql
+
+    with database._get_pool().connection() as conn:
+        version = conn.execute("SELECT extversion FROM pg_extension WHERE extname = 'vector'").fetchone()[0]
+        conn.execute(_sql(database._schema, "UPDATE {s}.blocks SET active = FALSE WHERE id < 'D-20260301-150'"))
+    if tuple(int(part) for part in version.split(".")[:2]) < (0, 8):
+        pytest.skip("this version of the extension ends an index read at its bound")
+    found = [row["_id"] for row in database.vector_search([1.0] + [0.0] * (database._embedding_dim - 1), limit=100)]
+    assert len(found) == 100 and min(found) == "D-20260301-150"
+
+
 def test_one_upper_bound_ends_a_very_large_limit(database: Any, monkeypatch: pytest.MonkeyPatch) -> None:
     from mind_mem import block_store_postgres
 

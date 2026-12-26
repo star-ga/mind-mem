@@ -112,7 +112,8 @@ All notable changes to MIND-Mem are documented in this file.
   (`tests/test_filtered_search_has_no_caps.py`).
 - A vector search gave about 40 nearest rows of a PostgreSQL store, and the fusion asked each leg for at
   most 200, whatever limit the caller gave. The candidates follow the limit, at most 10,000. A PostgreSQL
-  read of more than 40 nearest rows compares each vector and does not use the vector index
+  read tells the vector index how many rows it has to give. With conditions, or for more than 1,000
+  rows, it compares each vector
   (`tests/test_vector_candidates_follow_limit.py`).
 - The text search of a PostgreSQL store returned quarantined rows, and a sharded store
   ignored `active_only` and the filters of a recall

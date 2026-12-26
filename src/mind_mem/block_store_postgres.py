@@ -776,19 +776,29 @@ def _row_to_block(row: dict[str, Any]) -> dict[str, Any]:
     return block
 
 
-#: The rows that one read of the vector index hands on with the server's default settings.
-_INDEX_ROWS: Final = 40
+#: The most rows that one read of the vector index can be asked for (the server's bound of ``hnsw.ef_search``).
+_INDEX_ROWS: Final = 1000
+#: From this version of the extension on, an index read goes on until the limit is met.
+_READS_ON: Final = "{0,8}"
 
 
-def _nearest_sql(conditions: RecallConditions | None, asked: int) -> str:
-    """The order of a vector query. One with conditions, or for many rows, compares every row.
+def _nearest_sql(cur: Any, conditions: RecallConditions | None, asked: int) -> str:
+    """The order of a vector query for *asked* rows, after its transaction was told how many the index has to give.
 
-    The vector index gives its nearest few rows and the server applies the WHERE clause to those, so
-    it loses each match behind them and each row past its own bound. The ``+ 0`` keeps the query away
-    from that index.
+    By default the index hands on 40 rows, whatever the limit is. A query with
+    conditions, or for more rows than an index read can give, compares every
+    row: the index loses each match behind its own bound. The ``+ 0`` keeps the
+    query away from that index.
     """
-    by_index = conditions is None and asked <= _INDEX_ROWS
-    return "embedding <=> %s::vector" if by_index else "(embedding <=> %s::vector) + 0"
+    if conditions is not None or asked > _INDEX_ROWS:
+        return "(embedding <=> %s::vector) + 0"
+    cur.execute("SELECT set_config('hnsw.ef_search', %s, true)", (str(max(asked, 40)),))
+    cur.execute(  # rows that are not served do not use up the limit
+        "SELECT set_config('hnsw.iterative_scan', 'strict_order', true) FROM pg_extension"
+        " WHERE extname = 'vector' AND (string_to_array(split_part(extversion, '-', 1), '.')::int[])[1:2] >= %s::int[]",
+        (_READS_ON,),
+    )
+    return "embedding <=> %s::vector"
 
 
 def _embedding_to_pg(embedding: list[float]) -> str:
@@ -1340,7 +1350,7 @@ class PostgresBlockStore(PostgresCreateMixin):
                     if do_vector:
                         if emb_lit is None:
                             raise BlockStoreError("vector execution requires a validated embedding literal")
-                        nearest = _nearest_sql(conditions, limit)
+                        nearest = _nearest_sql(cur, conditions, candidate_pool)
                         cur.execute(
                             _sql(self._schema, cos_sql.replace("{where}", where).replace("{nearest}", nearest)),
                             (emb_lit, *bound, emb_lit, candidate_pool),
@@ -1507,7 +1517,7 @@ class PostgresBlockStore(PostgresCreateMixin):
                 with conn.cursor() as plain:
                     where, bound = self._conditions_sql(plain, conditions)
                 with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
-                    nearest = _nearest_sql(conditions, limit)
+                    nearest = _nearest_sql(cur, conditions, limit)
                     cur.execute(
                         _sql(self._schema, cos_sql.replace("{where}", where).replace("{nearest}", nearest)),
                         (emb_lit, *bound, emb_lit, limit),
