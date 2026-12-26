@@ -126,6 +126,8 @@ All notable changes to MIND-Mem are documented in this file.
   (`tests/test_active_only_index_legs.py`).
 - Under `active_only` the graph boost of the SQLite index added neighbours that the search does not
   serve (`tests/test_active_only_index_legs.py`).
+- The anticipation cache answered a larger limit from a bundle that a smaller limit had cut
+  (`tests/test_anticipation_cache_limit.py`).
 
 ## [5.0.6] - 2026-12-25
 

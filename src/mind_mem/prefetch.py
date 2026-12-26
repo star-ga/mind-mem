@@ -327,6 +327,12 @@ class Bundle:
     origin: str
     generation_identity: str = ""
     documents: tuple[_Document, ...] = field(default_factory=tuple)
+    #: The limit of the search that filled the bundle; None when no limit made it.
+    limit: int | None = None
+
+    def covers(self, limit: int) -> bool:
+        """Whether no document that a search for *limit* rows would give was cut from the bundle."""
+        return self.limit is None or len(self.documents) < self.limit or limit <= self.limit
 
     @property
     def stems(self) -> frozenset[str]:
@@ -404,6 +410,7 @@ class AnticipationCache:
         *,
         head: str | None = None,
         generation_identity: str = "",
+        limit: int | None = None,
     ) -> Bundle | None:
         """Store *hits* as a bundle at the workspace's current chain head.
 
@@ -445,6 +452,7 @@ class AnticipationCache:
             origin=str(origin),
             generation_identity=generation_identity,
             documents=tuple(documents),
+            limit=limit,
         )
         with self._lock:
             generation = self._generation_for(workspace, resolved_head, generation_identity)
@@ -493,7 +501,7 @@ class AnticipationCache:
             )
         with self._lock:
             generation = self._generation_for(workspace, resolved_head, generation_identity)
-            bundles = tuple(generation.values())
+            bundles = tuple(b for b in generation.values() if b.covers(limit))
         documents = tuple(doc for bundle in bundles for doc in bundle.documents)
         if not documents:
             self._count(miss=True)
