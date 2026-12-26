@@ -96,11 +96,11 @@ class ListFile:
             workspace=self._root,
         )
 
-    def _stop(self, why: str) -> NoReturn:
-        """Refuse for something that the word of the owner does not settle: a path that nobody can read."""
+    def _stop(self, why: str, *, cause: str = "workspace_unreadable") -> NoReturn:
+        """Refuse for something that the word of the owner does not settle: a path that nobody can read, or no key."""
         from .storage.refusal import StoreRefused
 
-        raise StoreRefused(why, cause="workspace_unreadable", workspace=self._root)
+        raise StoreRefused(why, cause=cause, workspace=self._root)
 
     # -- the keys ------------------------------------------------------------------------------------------------------
 

@@ -11,13 +11,20 @@ All notable changes to MIND-Mem are documented in this file.
   `sealed_files_changed`. The store took each of them, and after a plain text the next
   write went to the disk in the clear. A list with a MAC (`.mind-mem-sealed/list`) holds
   the digest of each sealed file and a counter, and a file that this version seals
-  carries its path under its MAC. A workspace of an older release opens as before, and
-  its list is made at the first start. A compiled page and a dream-cycle report that are
-  sealed stay sealed when they are written again. **Action:** update every program that
-  uses a sealed workspace together: 5.0.6 refuses a file that this version wrote, and
-  this version refuses one that 5.0.6 wrote after the list was made. When you change
-  sealed files by hand, run `mm seal accept` after it; `mm seal check` shows what
-  changed ([details](docs/configuration.md#a-sealed-file-that-somebody-else-changed)).
+  carries its path under its MAC. A link in the place of a sealed file, a list that is
+  gone and a list that is older are refusals too: a small file in the home of the user
+  keeps that the workspace has a list and the highest counter that was seen. A text in a
+  file that a stopped write left open is taken only when it is a text of that write. A
+  workspace of an older release opens as before, and its list is made at the first
+  start, or later when a file or a folder cannot be read or opened then. A compiled
+  page and a dream-cycle report that are sealed stay sealed when they are written
+  again. **Action:** update every program that uses a sealed workspace together: 5.0.6 refuses a file that this version wrote, and
+  this version refuses one that 5.0.6 wrote after the list was made. When both wrote,
+  neither opens the whole workspace: stop 5.0.6 and run `mm seal accept` with this
+  version, which opens everything. **Action:** when you change, link, rename or remove
+  sealed files by hand, copy a whole workspace back with another program, or make a new
+  sealed workspace in the place of an old one, run `mm seal accept` after it.
+  `mm seal check` shows what changed ([details](docs/configuration.md#a-sealed-file-that-somebody-else-changed)).
 - A file counts as sealed only when a key opens it. `encrypt_file` answered
   `encrypted: true` for a plain text that starts with the six letters of a sealed file,
   and for an empty file. The first one is an error now, and an empty file answers
@@ -36,18 +43,28 @@ All notable changes to MIND-Mem are documented in this file.
   new passphrase ends the rotation. Before, a stop between two files left files that
   no passphrase opened. The rotation now finds the sealed files itself, and refuses
   with nothing written when the list that it is given misses one: such a file was
-  left under a key that no passphrase opened. **Action:** a caller that passes a list
-  must name every sealed file of the workspace, or pass no list
+  left under a key that no passphrase opened. It also refuses, with the name, when a
+  sealed file cannot be reached or lies below a key folder that is not the one of the
+  workspace. The same call in a new process ends a rotation that stopped, and an old
+  pending rotation that no file waits for blocks no other one. **Action:** a caller
+  that passes a list must name every sealed file of the workspace, or pass no list
   ([details](docs/configuration.md#change-the-passphrase)).
 - `mm audit-model` reads each pickle file as an unpickler reads it: every opcode with
   the length of its argument, the names on the stack and in the memo, and the stream
   inside a file that `torch.save` wrote. The check passes only imports on a list of
   known ones (plain values and the classes of a saved trainer configuration), and a
   stream that does not parse to its end does not pass. Before, it looked for a list of
-  forbidden modules and could lose its place in the stream. **Action:** a
-  `training_args.bin` with classes of another library now fails with their names. Look
-  at the names, and delete the file from the checkpoint if you do not need it: no
-  model needs it to load.
+  forbidden modules and could lose its place in the stream. Two forms of a file pass:
+  a stream that starts with the mark of a protocol from 2 on, and a zip archive whose
+  directory is where its end record says. A tar archive, which old loaders open, does
+  not pass, and neither does a file with more than 4,000,000 opcodes or 64 MiB of
+  streams. **Action:** a `training_args.bin` with classes of another library now fails
+  with their names. Look at the names. When you know them, add them with
+  `MIND_MEM_KNOWN_PICKLE_IMPORTS` (`module.name`, with commas between them), or delete
+  the file from the checkpoint if you do not need it: no model needs it to load.
+- A block write to a Markdown workspace and a restore flush each file to the disk
+  before it takes its place, and the folder after it. A power loss could leave an empty
+  corpus file, or take away a file that `--force` had moved aside.
 - `mm sign-model`, `mm verify-model`, `mm audit-pinned` and the model tools now
   sign the manifest with ML-DSA-87 and SLH-DSA-SHAKE-256s (opt-in), and a
   checkpoint is valid only when both signatures verify. Ed25519 is retired: a

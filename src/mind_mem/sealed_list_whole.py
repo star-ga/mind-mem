@@ -159,7 +159,8 @@ def accept(files_of: SealedList) -> dict[str, list[str]]:
     except (OSError, Unreadable) as exc:
         files_of._stop(f"{exc}. Nothing was accepted: let this user read them, then run it again")
     if closed and not found:  # the word of somebody without the passphrase is no word of the owner
-        files_of._refuse(f"no key at hand opens a sealed file ({closed[0]!r}), and nothing was accepted", cause="decrypt_failed")
+        why = f"no key at hand opens a sealed file ({closed[0]!r}), and nothing was accepted: set the passphrase of these files"
+        files_of._stop(why, cause="decrypt_failed")
     files_of._make_folder()
     files_of._save(_entries_of(found), counter)  # before the first new seal: it asks the list for the name
     if moved := [path for path in files if files_of._manager.rebind(path)]:
