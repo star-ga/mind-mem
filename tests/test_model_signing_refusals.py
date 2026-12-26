@@ -140,7 +140,8 @@ def test_a_pinned_key_that_is_not_there_fails(ckpt: Path, tmp_path: Path) -> Non
     ],
     ids=["no key", "key but no verify", "not a boolean", "empty key", "misspelled field"],
 )
-def test_an_entry_that_would_check_less_than_it_says_is_an_error(tmp_path: Path, entry: dict) -> None:
+def test_an_entry_that_would_check_less_than_it_says_is_an_error(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, entry: dict) -> None:
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", str(tmp_path))  # the command opens the workspace first
     config = _config(tmp_path, **entry)
     with pytest.raises(PinnedConfigError):
         load_pinned_models(config)

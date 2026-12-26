@@ -19,7 +19,7 @@ from pathlib import Path
 import pytest
 from _model_signing_speed import make_tiny_checkpoint, one_signing_key  # noqa: F401  (fixture)
 
-from mind_mem import model_signing
+from mind_mem import model_manifest, model_signing
 from mind_mem.model_signature_files import parse_json
 from mind_mem.model_signing import ManifestEntryError, compute_manifest_text, sign_model, verify_model
 
@@ -152,14 +152,14 @@ def test_a_file_that_cannot_be_read_is_an_error_kind(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sign_model(ckpt, one_signing_key)
-    real_open = open
+    real_open = model_manifest.open_regular
 
-    def refuse(path, *args, **kwargs):
+    def refuse(path, **kwargs):
         if str(path).endswith("config.json"):
             raise PermissionError(13, "Permission denied")
-        return real_open(path, *args, **kwargs)
+        return real_open(path, **kwargs)
 
-    monkeypatch.setattr(model_signing, "open", refuse, raising=False)
+    monkeypatch.setattr(model_manifest, "open_regular", refuse)
     result = verify_model(ckpt)
     assert not result.passed and result.error_kind == "unreadable_entry" and "config.json" in (result.error_detail or "")
     with pytest.raises(ManifestEntryError) as caught:
@@ -314,11 +314,9 @@ def test_the_signer_never_writes_through_a_link(ckpt: Path) -> None:
     real = ckpt.parent / "elsewhere.txt"
     real.write_text("keep", encoding="utf-8")
     _link(real, ckpt / "MODEL_MANIFEST.txt")
-    if not hasattr(os, "O_NOFOLLOW"):
-        pytest.skip("no O_NOFOLLOW here")
-    with pytest.raises(ManifestEntryError):
-        model_signing._write(ckpt / "MODEL_MANIFEST.txt", "x")
+    model_signing._write(ckpt / "MODEL_MANIFEST.txt", "x")
     assert real.read_text(encoding="utf-8") == "keep"
+    assert not (ckpt / "MODEL_MANIFEST.txt").is_symlink() and (ckpt / "MODEL_MANIFEST.txt").read_bytes() == b"x"
 
 
 @pytest.mark.parametrize("name", ROOT_NAMES)
