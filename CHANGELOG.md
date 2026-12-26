@@ -77,7 +77,9 @@ All notable changes to MIND-Mem are documented in this file.
   the digest of each sealed file and a counter, and a file that this version seals
   carries its path under its MAC. A link in the place of a sealed file, a list that is
   gone and a list that is older are refusals too: a small file in the home of the user
-  keeps that the workspace has a list and the highest counter that was seen. A text in a
+  keeps that the workspace has a list and the highest counter that was seen. A list that
+  the passphrase did not make is a refusal, also an empty one, and a restore without
+  `--force` does not end a refusal for a file that it leaves in its place. A text in a
   file that a stopped write left open is taken only when it is a text of that write. A
   workspace of an older release opens as before, and its list is made at the first
   start, or later when a file or a folder cannot be read or opened then. A compiled
@@ -121,8 +123,8 @@ All notable changes to MIND-Mem are documented in this file.
   forbidden modules and could lose its place in the stream. Two forms of a file pass:
   a stream that starts with the mark of a protocol from 2 on, and a zip archive whose
   directory is where its end record says. A tar archive, which old loaders open, does
-  not pass, and neither does a file with more than 4,000,000 opcodes or 64 MiB of
-  streams. **Action:** a `training_args.bin` with classes of another library now fails
+  not pass, and neither does a stream that ends before its frame does, or a file with
+  more than 4,000,000 opcodes or 64 MiB of streams. **Action:** a `training_args.bin` with classes of another library now fails
   with their names. Look at the names. When you know them, add them with
   `MIND_MEM_KNOWN_PICKLE_IMPORTS` (`module.name`, with commas between them), or delete
   the file from the checkpoint if you do not need it: no model needs it to load.
