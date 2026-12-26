@@ -20,6 +20,31 @@ from mind_mem.vector_provenance import VectorIndexStale
 BLOCKS = [{"_id": "D-20260101-001", "Statement": "one"}, {"_id": "D-20260101-002", "Statement": "two"}]
 
 
+def test_maturity_select_has_fixed_fields_and_bound_conditions(monkeypatch):
+    import ast
+    import inspect
+    import textwrap
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+
+    from mind_mem.recall_conditions import RecallConditions
+
+    conditions_sql = pg.PostgresBlockStore._conditions_sql
+    tree = ast.parse(textwrap.dedent(inspect.getsource(conditions_sql)))
+    assert not any(isinstance(node, ast.JoinedStr) for node in ast.walk(tree))
+    calls = []
+    monkeypatch.setattr(pg, "_sql", lambda schema, template: template)
+    cursor = Mock()
+    cursor.execute.side_effect = lambda sql, values: calls.append((sql, list(values)))
+    cursor.fetchall.return_value = []
+    conditions = RecallConditions(event_id="event'7", min_maturity=0.5)
+    where, bound = conditions_sql(SimpleNamespace(_schema="blocks"), cursor, conditions)
+    [(sql, values)] = calls
+    assert "metadata->'Maturity', metadata->'Status', metadata->'Lifecycle'" in sql
+    assert "event'7" not in sql and values[-1] == "event'7"
+    assert where.endswith(" AND id = ANY(%s)") and bound == [*values, []]
+
+
 class Stop(BaseException):
     """A process that dies here."""
 

@@ -1450,8 +1450,9 @@ class PostgresBlockStore(PostgresCreateMixin):
             parts.append(" AND file_path = ANY(%s)")
             bound.append([row[0] for row in cur.fetchall() if conditions.readable(row[0])])
         if conditions.min_maturity is not None:
-            fields = "metadata->'Maturity', metadata->'Status', metadata->'Lifecycle'"
-            cur.execute(_sql(self._schema, f"SELECT id, {fields} FROM {{s}}.blocks WHERE active" + "".join(parts)), bound)
+            select = "SELECT id, metadata->'Maturity', metadata->'Status', metadata->'Lifecycle' FROM {s}.blocks WHERE active"
+            query = select + "".join(parts)  # nosec B608 - only fixed predicates and operators vary. All values are bound.
+            cur.execute(_sql(self._schema, query), bound)
             only = RecallConditions(min_maturity=conditions.min_maturity)
             names = ("_id", "Maturity", "Status", "Lifecycle")
             parts.append(" AND id = ANY(%s)")

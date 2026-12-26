@@ -110,7 +110,8 @@ def _drop_old_meta_files(workspace: str, keep: set[str]) -> None:
 def _indexed_blocks(conn: Any, workspace: str, record: dict) -> dict[str, str] | None:
     """``{block id: source file}`` of the live table, or None when there is no live table."""
     try:
-        ids = [row[0] for row in conn.execute(f"SELECT block_id FROM {record['table']}").fetchall()]
+        sql = {"vec_blocks": "SELECT block_id FROM vec_blocks", "vec_blocks_b": "SELECT block_id FROM vec_blocks_b"}
+        ids = [row[0] for row in conn.execute(sql[record["table"]]).fetchall()]
     except sqlite3.OperationalError as exc:
         if "no such table" in str(exc):
             return None
@@ -224,8 +225,12 @@ def _switch(
         other = TABLES[1] if live["table"] == TABLES[0] else TABLES[0]
         conn.execute(f"DROP TABLE IF EXISTS {other}")
         _create_table(conn, other, dimension)
+        insert = {
+            "vec_blocks": "INSERT INTO vec_blocks(block_id, embedding) VALUES (?, ?)",
+            "vec_blocks_b": "INSERT INTO vec_blocks_b(block_id, embedding) VALUES (?, ?)",
+        }[other]
         for block, blob in zip(blocks, blobs):
-            conn.execute(f"INSERT INTO {other}(block_id, embedding) VALUES (?, ?)", (block["_id"], blob))
+            conn.execute(insert, (block["_id"], blob))
         for key, value in (
             ("live_table", other),
             ("generation", generation),
@@ -267,9 +272,15 @@ def _update_cache(
 def _nearest(conn: Any, table: str, blob: bytes, count: int) -> list[tuple[str, float]]:
     """The *count* nearest ``(block_id, distance)`` rows; above the bound of the index, by a plain scan."""
     if count <= _VEC0_MAX_K:
-        sql = f"SELECT block_id, distance FROM {table} WHERE embedding MATCH ? AND k = ? ORDER BY distance"
+        sql = {
+            "vec_blocks": "SELECT block_id, distance FROM vec_blocks WHERE embedding MATCH ? AND k = ? ORDER BY distance",
+            "vec_blocks_b": "SELECT block_id, distance FROM vec_blocks_b WHERE embedding MATCH ? AND k = ? ORDER BY distance",
+        }[table]
     else:
-        sql = f"SELECT block_id, vec_distance_L2(embedding, ?) AS distance FROM {table} ORDER BY distance LIMIT ?"
+        sql = {
+            "vec_blocks": "SELECT block_id, vec_distance_L2(embedding, ?) AS distance FROM vec_blocks ORDER BY distance LIMIT ?",
+            "vec_blocks_b": "SELECT block_id, vec_distance_L2(embedding, ?) AS distance FROM vec_blocks_b ORDER BY distance LIMIT ?",
+        }[table]
     return list(conn.execute(sql, (blob, count)).fetchall())
 
 
