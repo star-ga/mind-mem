@@ -10,6 +10,7 @@ Only the imports of :data:`KNOWN` pass. A list of forbidden modules is never who
 
 from __future__ import annotations
 
+import itertools
 import pickletools
 import re
 import zipfile
@@ -113,7 +114,7 @@ def _pop(stack: list[Any], op: Any) -> None:
         if not stack:
             raise UnreadablePickle(f"{op.name} has no mark")
         stack.pop()
-        before = before[: before.index("mark")]
+        before = list(itertools.takewhile(lambda kind: kind != "mark", before))
     if len(stack) < len(before):
         raise UnreadablePickle(f"{op.name} needs more values than there are")
     del stack[len(stack) - len(before) :]
