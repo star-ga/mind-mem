@@ -241,7 +241,7 @@ COUNTS: dict[str, int] = {
     "sub:mm anchor": 2,
     "sub:mm apply-undo": 2,
     "sub:mm audit-model": 0,
-    "sub:mm audit-pinned": 1,
+    "sub:mm audit-pinned": 0,
     "sub:mm bind": 1,
     "sub:mm chain recover": 1,
     "sub:mm chain survey": 1,

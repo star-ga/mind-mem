@@ -4,6 +4,9 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## Unreleased
 
+- `mm audit-pinned` checks the selected configuration without starting the memory store in the current folder
+  (`test_audit_pinned_checks_the_selected_config_without_a_store`).
+
 - The benchmark now sets both home variables for each child. Install tests use a temporary profile on all platforms
   (`test_both_profile_paths_select_the_control_home`, `test_install_uses_a_temporary_profile`).
 

@@ -5944,7 +5944,7 @@ def _run_auto_update_hook(args: argparse.Namespace) -> None:
 #: request starts the store at its own door).
 _NO_STORE_VERBS: Final = frozenset(
     {"uninstall-all", "install-model", "detect", "self-update", "trust"}
-    | {"audit-model", "sign-model", "verify-model", "mic", "serve", "http-serve"}
+    | {"audit-model", "audit-pinned", "sign-model", "verify-model", "mic", "serve", "http-serve"}
 )
 
 
