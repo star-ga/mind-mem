@@ -74,6 +74,7 @@ def _isolate_ontology_registry():
     against the wrong schema — a failure that would look like a validator bug.
     """
     original = _helpers._ONTOLOGY_REGISTRY
+    _helpers._ONTOLOGY_REGISTRY = None  # a new one: a load changes the object that another test made, not only the name
     yield
     _helpers._ONTOLOGY_REGISTRY = original
 

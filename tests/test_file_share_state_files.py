@@ -317,6 +317,7 @@ SHARED = {
     "memory_index.py::_write_if_changed",
     "mm_cli.py::config_set",
     "model_gate.py::_atomic_write_json",
+    "model_signing.py::_write",
     "online_trainer.py::_write_cursor",
     "proposal_sink.py::write_proposal_status",
     "recall_vector.py::save_local_index",

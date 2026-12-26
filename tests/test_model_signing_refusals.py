@@ -195,7 +195,7 @@ def test_the_mode_that_is_checked_is_the_mode_of_the_file_that_is_read(tmp_path:
 def test_a_pipe_is_refused_at_once(tmp_path: Path) -> None:
     os.mkfifo(tmp_path / "pipe")
     code = f"from mind_mem.model_signature_files import open_regular\nopen_regular({str(tmp_path / 'pipe')!r})"
-    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=60, check=False)
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, encoding="utf-8", timeout=60, check=False)
     assert done.returncode == 1 and "not a regular file" in done.stderr
 
 
@@ -239,7 +239,7 @@ def test_the_model_gate_works_without_the_signature_library(ckpt: Path, tmp_path
         "try:\n    import mind_mem.model_signing\nexcept ImportError as exc:\n    print(exc)\n"
     )
     env = {**os.environ, "HOME": str(tmp_path), "USERPROFILE": str(tmp_path)}
-    done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, check=False, env=env)
+    done = subprocess.run([sys.executable, "-c", code], capture_output=True, encoding="utf-8", timeout=120, check=False, env=env)
     lines = done.stdout.splitlines()
     assert lines[:1] == ["True"] and "cryptography 49 or later" in lines[1], done.stderr
 
