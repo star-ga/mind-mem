@@ -80,7 +80,7 @@ def test_mcp_pages_use_the_tool_argument_names() -> None:
     examples = read("docs/mcp-tool-examples.md")
     for gone in ("kernel_name", "prop-abc123", "bm25f_score", '"alpha"', '"operation"', "0.92"):
         assert gone not in examples
-    assert '"_id"' in examples
+    assert '`_id`' in examples
     assert "0.25" in examples
     assert '"name": "bm25"' in examples
     assert '"receipt_ts"' in examples
