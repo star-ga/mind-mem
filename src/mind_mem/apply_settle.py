@@ -48,6 +48,11 @@ def _still_pending(ws: str, proposal_id: str) -> str:
     return ""
 
 
+def _unreadable(ws: str) -> list[str]:
+    """Journals with no readable header: nobody can say which proposal they belong to."""
+    return [os.path.basename(path) for path in undo_journal.pending(ws) if undo_journal.load(path) is None]
+
+
 def _settle(ws: str, proposal_id: str) -> Settled:
     """The caller holds both apply locks. Without a WAL folder nothing is pending, and none is made."""
     from .write_ahead_log import WAL
@@ -152,11 +157,27 @@ def _reject_locked(ws: str, proposal_id: str, reason: str) -> Rejection:
     if status in ("applied", "rolled_back"):
         error = f"cannot reject proposal in status '{status}'. Use rollback_proposal for applied proposals."
         return Rejection(error=error, current_status=status, settled=settled.notes)
+    own, other = _what_stays(ws, proposal)
+    if own:
+        error = f"rejection refused: {', '.join(own)} is active with the text of this proposal, so an earlier apply landed it. Undo that"
+        error += " apply (`mm wal-status`, or rollback_proposal), or delete the record, then reject again. The proposal is unchanged."
+        return Rejection(error=error, settled=settled.notes)
+    if damaged := _unreadable(ws):
+        error = f"rejection refused: the undo journal {', '.join(damaged)} is unreadable, so it is not known what an earlier apply left;"
+        return Rejection(error=f"{error} {WAL_HINT}. The proposal is unchanged.", settled=settled.notes)
+    notes = settled.notes + tuple(f"{bid} stays active: its text is not the one of this proposal" for bid in other)
     late = LateRefusal()
     stored, refusal, findings = screen_reason(ws, reason, target="reject.reason", late=late)
     if refusal is not None:  # names detectors and a count, never the value
         return Rejection(error=refusal.key, detail=refusal.message, settled=settled.notes)
     if not _mark_proposal_status(source_file, proposal_id, "rejected", reason=stored):
         late.refused()
-        return Rejection(error=NOT_WRITTEN, source_file=source_file, settled=settled.notes)
-    return Rejection(source_file=source_file, stored=stored, findings=findings or {}, settled=settled.notes)
+        return Rejection(error=NOT_WRITTEN, source_file=source_file, settled=notes)
+    return Rejection(source_file=source_file, stored=stored, findings=findings or {}, settled=notes)
+
+
+def _what_stays(ws: str, proposal: dict[str, Any]) -> tuple[list[str], list[str]]:
+    from .apply_create import live_texts
+    from .apply_engine import _store_for
+
+    return live_texts(_store_for(os.path.realpath(ws)), proposal)

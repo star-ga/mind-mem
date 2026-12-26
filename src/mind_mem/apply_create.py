@@ -69,6 +69,33 @@ def taken_new_ids(store: Any, proposal: dict[str, Any]) -> list[str]:
     return taken
 
 
+def live_texts(store: Any, proposal: dict[str, Any]) -> tuple[list[str], list[str]]:
+    """Ids of the new blocks of *proposal* that the store serves: ``(with the text of the proposal, with another text)``."""
+    from .block_parser import BlockTextError, parse_blocks
+    from .enums import is_servable
+
+    own: list[str] = []
+    other: list[str] = []
+    for op in proposal.get("Ops", []):
+        if op.get("op") not in _PATCH_OPS:
+            continue
+        try:
+            blocks = parse_blocks(op.get("new_block") or op.get("patch") or "")
+        except BlockTextError:  # such an op can not have landed
+            continue
+        for block in blocks:
+            stored = get_by_id_current(store, str(block["_id"])) if block.get("_id") else None
+            if stored is None or not (is_servable(stored.get("Status")) or _same(stored.get("Status"), block.get("Status"))):
+                continue
+            fields = [name for name in block if not name.startswith("_") and name != "Status"]
+            (own if all(_same(stored.get(name), block[name]) for name in fields) else other).append(str(block["_id"]))
+    return own, other
+
+
+def _same(left: Any, right: Any) -> bool:
+    return " ".join(str(left).split()).casefold() == " ".join(str(right).split()).casefold()
+
+
 def verified_records(ws: str, proposal: dict[str, Any]) -> list[dict[str, Any]]:
     """``[{"block_id", "record_digest"}]`` for each new block of an applied *proposal*, each read back from the store."""
     from .block_create import verify_readback

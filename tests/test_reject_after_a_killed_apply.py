@@ -168,3 +168,53 @@ def test_a_server_start_settles_a_killed_apply(ws: str) -> None:
     _pid, new_id = _killed_apply(ws, "between_ops")
     settle_at_start(ws)
     assert (_status(ws, new_id), _status(ws, OLD)) == (None, "active")
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_text_that_stays_active_is_never_called_rejected(ws: str) -> None:
+    """The write ids and the journal of the dead apply are gone: nothing can undo it, and its text is served."""
+    import shutil
+
+    pid, new_id = _killed_apply(ws, "between_ops")
+    shutil.rmtree(os.path.join(ws, ".mind-mem-wal"))
+    reply = _reject(pid)
+    assert reply.get("status") == "unchanged" and new_id in reply["error"], reply
+    assert _proposal_status(ws, pid) == "staged" and _status(ws, new_id) == "active"
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_an_unreadable_journal_refuses_the_rejection(ws: str) -> None:
+    pid, _new_id = _stage(ws, OLD, "alpha")
+    folder = os.path.join(ws, ".mind-mem-wal")
+    os.makedirs(folder, exist_ok=True)
+    damaged = os.path.join(folder, "20260101-000000" + undo_journal.SUFFIX)
+    with open(damaged, "w", encoding="utf-8") as handle:
+        handle.write("no journal\n")
+    reply = _reject(pid)
+    assert reply.get("status") == "unchanged" and "unreadable" in reply["error"] and "wal-status" in reply["error"], reply
+    os.remove(damaged)
+    assert _reject(pid).get("status") == "rejected"
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_the_command_line_names_what_the_undo_kept(ws: str, capsys: pytest.CaptureFixture[str]) -> None:
+    from write_class.harness import door
+
+    from mind_mem.mm_cli import main
+
+    pid, new_id = _killed_apply(ws, "between_ops")
+    assert door((ws, "cas", new_id, "later-write"))["ack"]
+    capsys.readouterr()
+    main(["review", "--reject", pid, "--reason", REASON])
+    said = capsys.readouterr()
+    assert new_id in said.out + said.err, said
+
+
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_an_id_that_another_record_holds_does_not_lock_the_proposal(ws: str) -> None:
+    pid, new_id = _stage(ws, OLD, "alpha")
+    path = os.path.join(ws, "decisions", "DECISIONS.md")
+    with open(path, "a", encoding="utf-8") as handle:
+        handle.write(f"\n[{new_id}]\nDate: 2026-12-26\nStatus: active\nStatement: a record of another session\n")
+    reply = _reject(pid)
+    assert reply.get("status") == "rejected" and new_id in str(reply.get("settled")), reply

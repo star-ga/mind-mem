@@ -72,6 +72,9 @@ All notable changes to MIND-Mem are documented in this file.
   approval stored them. **Action:** an approval of a staged proposal that holds such a character is refused. That is also so
   for a joined emoji or a zero-width joiner in a word. Propose the text again, or set
   `ingest.sanitize_codepoints` to `false` (`tests/test_hidden_text_is_shown_and_refused.py`).
+  The list is every character that Unicode names as ignorable, variation selectors too, which can spell a whole
+  text behind one letter. An emoji keeps the one selector that belongs to it. A Han, Mongolian or mathematical
+  character shows its usual form (`tests/test_codepoint_sanitize.py`).
 - The fingerprint of a proposal covers every field of each op. Before, a changed `field`, `item`, `list`, `range` or
   `history` kept it valid. New ones start with `v2-`. A proposal that 5.0.6 or an older release staged keeps its
   fingerprint and can still be approved: `mm review --show` says that its fingerprint does not cover those fields.
@@ -92,6 +95,8 @@ All notable changes to MIND-Mem are documented in this file.
   `reject_proposal` now takes the apply locks: while an apply runs, or when the undo cannot finish, it answers
   `"status": "unchanged"` with the reason, and `settled` names what it undid or kept
   (`tests/test_reject_after_a_killed_apply.py`).
+  When the text of the proposal is still active, for example because the journal is gone or damaged, the
+  rejection is refused and names the record. `mm review` prints what the undo kept.
 - `mind-mem-verify` compares the text of each Markdown record with the digest that its last admitted write
   recorded (`landed_text`, exit code 12), and each `APPLIED_STATE.json` with the one that its apply sealed. Before,
   a decision that was changed in the file after its approval still gave OK. **Action:** an edit by hand in a corpus

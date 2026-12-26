@@ -15,6 +15,12 @@ Stripped classes (union of explicit ranges + Unicode categories):
   smuggling channel).
 - Bidi controls — U+202A-U+202E (embed/override) and U+2066-U+2069
   (isolates), plus U+200E/U+200F/U+061C marks.
+- Every other character that Unicode names as one that a reader does not see
+  (``Default_Ignorable_Code_Point``): the variation selectors U+FE00-U+FE0F and
+  U+E0100-U+E01EF, which can spell a whole text behind one visible letter, the
+  combining grapheme joiner, the Hangul fillers, the Khmer inherent vowels and
+  the Mongolian variation selectors. One U+FE0F behind an emoji, and the one of
+  a keycap such as ``1\\ufe0f\\u20e3``, stays: that is how an emoji is written.
 - All other ``Cf`` (format) and ``Co`` (private-use) category
   codepoints, ``Cs`` surrogates, and ``Cc`` controls **except**
   ``\\t``, ``\\n``, ``\\r``.
@@ -22,7 +28,8 @@ Stripped classes (union of explicit ranges + Unicode categories):
 Preserved: normal whitespace (space/tab/newline/CR), all letters,
 digits, punctuation, symbols and real non-ASCII text (Cyrillic, CJK,
 accented Latin, emoji — emoji ZWJ sequences degrade to their component
-emoji, which is the accepted trade-off for closing the channel).
+emoji, which is the accepted trade-off for closing the channel; a Han, Mongolian or mathematical
+character loses its variation selector and shows its usual form).
 
 Config gate (default **ON**)::
 
@@ -65,27 +72,39 @@ _log = logging.getLogger("mind_mem.codepoint_sanitize")
 # invisibles in those blocks are stripped too. A category cross-check
 # test (tests/test_codepoint_sanitize.py) verifies the pattern covers
 # every Cf/Co/Cs codepoint of the interpreter's own Unicode database.
+#: What one U+FE0F may follow: the symbols and pictures that Unicode gives an emoji form.
+_EMOJI_BASE = (
+    "\u00a9\u00ae\u203c\u2049\u2122\u2139\u2190-\u21ff\u2300-\u23ff\u2460-\u24ff\u25a0-\u27bf"
+    "\u2900-\u297f\u2b00-\u2bff\u3030\u303d\u3297\u3299\U0001f000-\U0001faff"
+)
 _STRIP_PATTERN = re.compile(
-    "["
+    "(?:["
     "\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f"  # Cc except \t \n \r
     "\u00ad"  # SOFT HYPHEN
+    "\u034f"  # COMBINING GRAPHEME JOINER
     "\u0600-\u0605\u061c\u06dd\u070f\u0890\u0891\u08e2"  # Arabic format chars
-    "\u180e"  # MONGOLIAN VOWEL SEPARATOR
+    "\u115f\u1160\u3164\uffa0"  # Hangul fillers
+    "\u17b4\u17b5"  # Khmer inherent vowels
+    "\u180b-\u180f"  # Mongolian variation selectors and vowel separator
     "\u200b-\u200f"  # ZWSP ZWNJ ZWJ LRM RLM
     "\u202a-\u202e"  # bidi embeddings/overrides
     "\u2060-\u206f"  # WORD JOINER, invisible operators, bidi isolates
     "\ud800-\udfff"  # surrogates (Cs)
     "\ue000-\uf8ff"  # Private Use Area (Co)
+    "\ufe00-\ufe0e"  # variation selectors 1 to 15
     "\ufeff"  # ZERO WIDTH NO-BREAK SPACE / BOM
-    "\ufff9-\ufffb"  # interlinear annotation controls
+    "\ufff0-\ufffb"  # ignorable specials, interlinear annotation controls
     "\U000110bd\U000110cd"  # Kaithi number signs
     "\U00013430-\U0001343f"  # Egyptian hieroglyph format controls
     "\U0001bca0-\U0001bca3"  # shorthand format controls
     "\U0001d173-\U0001d17a"  # musical symbol format controls
-    "\U000e0000-\U000e007f"  # tag characters (full block)
+    "\U000e0000-\U000e0fff"  # tag characters, variation selectors 17 to 256, the rest of the ignorable plane part
     "\U000f0000-\U000ffffd"  # Supplementary Private Use Area-A (Co)
     "\U00100000-\U0010fffd"  # Supplementary Private Use Area-B (Co)
-    "]+"
+    "]"
+    f"|(?<![{_EMOJI_BASE}0-9#*])\ufe0f"  # variation selector 16 with no emoji in front
+    "|(?<=[0-9#*])\ufe0f(?!\u20e3)"  # behind a digit it belongs to a keycap only
+    ")+"
 )
 
 _MAX_STRUCTURE_DEPTH = 64

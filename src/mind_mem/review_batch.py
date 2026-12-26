@@ -311,9 +311,11 @@ def _outcome_of(payload: str) -> tuple[bool, str]:
         return False, f"unparseable governance response: {str(payload)[:200]}"
     if not isinstance(parsed, dict):
         return False, f"unexpected governance response: {str(payload)[:200]}"
+    settled = parsed.get("settled")  # what a killed apply left, undone or kept: never dropped on the command line
+    named = f" ({'; '.join(str(note) for note in settled)})" if isinstance(settled, list) and settled else ""
     if "error" in parsed:
-        return False, str(parsed["error"])
-    message = str(parsed.get("message") or parsed.get("status") or "")
+        return False, str(parsed["error"]) + named
+    message = str(parsed.get("message") or parsed.get("status") or "") + named
     if "success" in parsed:
         return bool(parsed["success"]), message
     return parsed.get("status") in {"rejected", "applied"}, message

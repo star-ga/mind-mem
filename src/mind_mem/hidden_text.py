@@ -11,6 +11,7 @@ is on.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterator, Mapping
 from typing import Any
 
@@ -18,22 +19,32 @@ from .codepoint_sanitize import _STRIP_PATTERN, sanitize_codepoints, sanitize_en
 
 _MAX_SHOWN = 8
 _TAG_FIRST, _TAG_LAST = 0xE0020, 0xE007E  # the tag characters that mirror printable ASCII
+#: A run of blanks of other widths looks like a gap and can spell a text. The doors keep it, a review names it.
+_ODD_BLANKS = re.compile("[\u1680\u2000-\u200a\u202f\u205f\u2800]{4,}")
 
 
 def count(text: str) -> int:
-    return len(text) - len(sanitize_codepoints(text))
+    return len(text) - len(_ODD_BLANKS.sub("", sanitize_codepoints(text)))
 
 
 def marked(text: str) -> str:
-    """*text* with each run of hidden characters as ``<hidden: U+200B ...>``; a run of tag characters is spelled out."""
-    return _STRIP_PATTERN.sub(lambda match: _mark(match.group(0)), text)
+    """*text* with each run of hidden characters as ``<hidden: U+200B ...>``; a run that spells ASCII is spelled out."""
+    return _ODD_BLANKS.sub(lambda match: _mark(match.group(0)), _STRIP_PATTERN.sub(lambda match: _mark(match.group(0)), text))
 
 
 def _mark(run: str) -> str:
-    spelled = "".join(chr(ord(char) - 0xE0000) for char in run if _TAG_FIRST <= ord(char) <= _TAG_LAST)
+    spelled = "".join(_letter(ord(char)) for char in run)
     codes = " ".join(f"U+{ord(char):04X}" for char in run[:_MAX_SHOWN])
     codes += f" and {len(run) - _MAX_SHOWN} more" if len(run) > _MAX_SHOWN else ""
     return f"<hidden: {codes}{f', spells {spelled!r}' if spelled else ''}>"
+
+
+def _letter(code: int) -> str:
+    """The ASCII letter that a tag character or a variation selector (as byte 16 to 255) stands for, else nothing."""
+    if _TAG_FIRST <= code <= _TAG_LAST:
+        return chr(code - 0xE0000)
+    byte = code - 0xE0100 + 16
+    return chr(byte) if 0x20 <= byte <= 0x7E else ""
 
 
 def _strings(value: Any, name: str) -> Iterator[tuple[str, str]]:
