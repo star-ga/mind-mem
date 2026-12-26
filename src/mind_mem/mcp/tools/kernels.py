@@ -194,6 +194,11 @@ def compiled_truth_add_evidence(
             error = f"Failed to add evidence: Invalid confidence '{confidence}'; must be one of {sorted(VALID_CONFIDENCE_LEVELS)}"
             return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
 
+        for name, value in (("source", source), ("entity_type", entity_type)):
+            if not value.strip() or len(value.splitlines()) > 1 or any(ord(char) < 32 or ord(char) == 127 for char in value):
+                error = f"Failed to add evidence: {name} must be one line of text with no control character"
+                return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
+
         page = load_truth_page(ws, entity_id)
         now_iso = datetime.now(timezone.utc).isoformat()
 

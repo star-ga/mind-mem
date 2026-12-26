@@ -148,8 +148,37 @@ _FRONTMATTER_RE = re.compile(
 )
 
 _EVIDENCE_HEADER_RE = re.compile(
-    r"^### " r"(\d{4}-\d{2}-\d{2}(?:T[\d:.+Z-]+)?)\s+" r"\[(\w+)\]\s+" r"\(source:\s+(.+?)\)" r"(?:\s+~~SUPERSEDED~~)?\s*$",
+    r"^### " r"(\d{4}-\d{2}-\d{2}(?:T[\d:.+Z-]+)?)\s+" r"\[(\w+)\]\s+" r"\(source:\s+(.+?)\)" r"(\s+~~SUPERSEDED~~)?\s*$",
 )
+_COMPILED_MARKER_RE = re.compile(r"^## Current Understanding[ \t]*$", re.MULTILINE)
+_EVIDENCE_MARKER_RE = re.compile(r"^## Evidence Trail[ \t]*$", re.MULTILINE)
+#: A line of free text that the parser would read as page structure, with the escapes it already has.
+_STRUCTURE_LINE_RE = re.compile(
+    r"^(\\*)(?=[ \t]*(?:## Current Understanding[ \t]*$|## Evidence Trail[ \t]*$"
+    r"|### \d{4}-\d{2}-\d{2}(?:T[\d:.+Z-]+)?\s+\[\w+\]\s+\(source:))",
+    re.MULTILINE,
+)
+
+
+class TruthPageFieldError(ValueError):
+    """A one-line field of a page (type, source, time) that holds a line break or another control character."""
+
+
+def _one_line_field(name: str, value: str) -> str:
+    """*value*, refused when it could start a line of its own in the page."""
+    if len(value.splitlines()) > 1 or any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise TruthPageFieldError(f"{name} must be one line with no control character")
+    return value
+
+
+def _escaped(text: str) -> str:
+    """*text* with a backslash before each line that the parser would read as a heading of the page or of an entry."""
+    lines = text.replace("\r\n", "\n").replace("\r", "\n")  # a text file reads a lone CR back as a line break
+    return _STRUCTURE_LINE_RE.sub(lambda match: "\\" + match.group(1), lines)
+
+
+def _unescaped(text: str) -> str:
+    return _STRUCTURE_LINE_RE.sub(lambda match: match.group(1)[1:], text)
 
 
 # ---------------------------------------------------------------------------
@@ -175,8 +204,8 @@ def format_truth_page(page: CompiledTruthPage) -> str:
     # Frontmatter
     lines.append("---")
     lines.append(f"entity_id: {page.entity_id}")
-    lines.append(f"entity_type: {page.entity_type}")
-    lines.append(f"last_compiled: {page.last_compiled}")
+    lines.append(f"entity_type: {_one_line_field('entity_type', page.entity_type)}")
+    lines.append(f"last_compiled: {_one_line_field('last_compiled', page.last_compiled)}")
     lines.append(f"version: {page.version}")
     lines.append("---")
     lines.append("")
@@ -184,19 +213,20 @@ def format_truth_page(page: CompiledTruthPage) -> str:
     lines.append("")
     lines.append("## Current Understanding")
     lines.append("")
-    lines.append(page.compiled_section.strip())
+    lines.append(_escaped(page.compiled_section.strip()))
     lines.append("")
     lines.append("## Evidence Trail")
     lines.append("")
 
     for entry in page.evidence_entries:
         conf_tag = entry.confidence.upper()
-        header = f"### {entry.timestamp} [{conf_tag}] (source: {entry.source})"
+        time, source = _one_line_field("timestamp", entry.timestamp), _one_line_field("source", entry.source)
+        header = f"### {time} [{conf_tag}] (source: {source})"
         if entry.superseded:
             header += " ~~SUPERSEDED~~"
         lines.append(header)
         lines.append("")
-        lines.append(entry.observation.strip())
+        lines.append(_escaped(entry.observation.strip()))
         lines.append("")
 
     return "\n".join(lines)
@@ -238,18 +268,13 @@ def parse_truth_page(markdown: str) -> CompiledTruthPage:
     compiled_section = ""
     evidence_text = ""
 
-    evidence_marker = "## Evidence Trail"
-    compiled_marker = "## Current Understanding"
-
-    if compiled_marker in body:
-        after_compiled = body.split(compiled_marker, 1)[1]
-        if evidence_marker in after_compiled:
-            compiled_section = after_compiled.split(evidence_marker, 1)[0].strip()
-            evidence_text = after_compiled.split(evidence_marker, 1)[1]
-        else:
-            compiled_section = after_compiled.strip()
-    elif evidence_marker in body:
-        evidence_text = body.split(evidence_marker, 1)[1]
+    if compiled := _COMPILED_MARKER_RE.search(body):
+        body = body[compiled.end() :]
+    trail = _EVIDENCE_MARKER_RE.search(body)  # a heading is a whole line: the words inside a sentence are text
+    if compiled:
+        compiled_section = _unescaped(body[: trail.start()] if trail else body)
+    if trail:
+        evidence_text = body[trail.end() :]
 
     # Strip the heading line from compiled_section if present
     # (the split may leave the heading itself)
@@ -272,14 +297,14 @@ def parse_truth_page(markdown: str) -> CompiledTruthPage:
         def _flush() -> None:
             if pending is None:
                 return
-            first_line, hdr_match = pending
+            _first_line, hdr_match = pending
             entries.append(
                 EvidenceEntry(
                     timestamp=hdr_match.group(1),
                     source=hdr_match.group(3),
-                    observation="".join(pending_body).strip(),
+                    observation=_unescaped("".join(pending_body).strip()),
                     confidence=hdr_match.group(2).lower(),
-                    superseded="~~SUPERSEDED~~" in first_line,
+                    superseded=hdr_match.group(4) is not None,
                 )
             )
 
@@ -428,6 +453,10 @@ def _write_compiled_page(file_path: str, page_id: str, content: str) -> None:
         fh.write(content)
 
 
+def _trail(page: CompiledTruthPage) -> list[tuple[str, str, str, bool]]:
+    return [(entry.timestamp, entry.source.strip(), entry.confidence.lower(), entry.superseded) for entry in page.evidence_entries]
+
+
 def save_truth_page(workspace: str, page: CompiledTruthPage) -> str:
     """Save a compiled truth page to disk, under a governance admission.
 
@@ -479,6 +508,8 @@ def save_truth_page(workspace: str, page: CompiledTruthPage) -> str:
     # it cannot name.
     file_path = _compiled_page_path(workspace, page.entity_id)
     content = format_truth_page(page)
+    if _trail(parse_truth_page(content)) != _trail(page):  # what is read back is what was added: no entry more, less or changed
+        raise TruthPageFieldError("the page would not read back with the same evidence entries; nothing was written")
     page_id = compiled_page_id(page.entity_id)
 
     with get_gate(workspace).admit_artifact(
