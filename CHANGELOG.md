@@ -52,6 +52,44 @@ All notable changes to MIND-Mem are documented in this file.
   the SLH-DSA code is plain Python, so sign on a machine that you control.
   The training corpus and the evaluation prompts for the two model tools now
   name the two signatures.
+- Every file that is replaced whole now goes through a new temporary file with a
+  random name (`file_share.atomic_write`). Before, several writers opened
+  `<name>.tmp` or a similar name, so a link with that name in a cloned or
+  unpacked folder sent the write to another file (`mind-mem-init`,
+  `mm config set`, a vault write and others). A client config backup is created
+  exclusively, so a link with its timestamped name is not written to either.
+  A file that exists keeps its mode. Before, a rewrite gave it the mode of a new
+  file, so a `mind-mem.json` of mode 0600 became readable by others.
+- The folders, databases, ledgers, logs and reports of a store are made for their
+  owner only (folders 0700, files 0600) from the first byte on, whatever the umask
+  is: the search index, `served.jsonl`, `drift.db`, the evidence chain, the
+  snapshots of an apply, category pages, `index.md` and a workspace folder that
+  `mind-mem-init` creates. Before, the search index and others had the mode of the
+  umask, so another account of the machine could read in them what it could not
+  read in the Markdown files. An entry that exists keeps its mode.
+- **Action for a workspace of an earlier version:** run `mm doctor` once. It closes
+  what an earlier version left open, in the workspace and in `~/.mind-mem`, and
+  names it under `actions` in its report. It changes only what mind-mem keeps, not
+  your folder or your other files. To share a store with a group, give the group
+  the rights and others none (`chmod -R g+rwX,o= <entries>`): `mm doctor` leaves
+  such an entry as it is.
+- `mm tool-run` masks keys, tokens and passwords of a known shape as `[REDACTED]`
+  before it stores or prints the output and the command line. **Action** if you
+  need such a value from the output: run the command without `mm tool-run`.
+- A vault scan (`vault_scan`, `mm vault scan`) and an import of a note tree or a
+  bundle read only regular files whose real place is in the folder. A link that
+  leads out of it, a pipe, a device and a note over 1 MiB are left out, and the
+  reply names each one with the reason (`skipped`, `skipped_files`; `mm vault scan`
+  prints them on stderr). A link that stays in the folder is followed as before.
+  **Action** if a vault holds linked notes from another place: scan that place too,
+  or copy the notes; split a note over 1 MiB.
+- One vault scan reads at most 50,000 notes and 256 MiB. Above that it is an error
+  that names the way out, `sync_dirs` (`--sync-dirs`).
+- A note or a compiled page whose header never closes is read in linear time. Before,
+  a long one could hold the server for seconds.
+- A damaged or cut-off `.mmcore` bundle and a dump with a value that JSON readers
+  refuse (nested too deeply, a number of thousands of digits) give the normal error
+  of the command (`mm import`: exit status 3) and no traceback.
 
 ### Added
 
@@ -62,6 +100,50 @@ All notable changes to MIND-Mem are documented in this file.
   about 3.5 s and one verification about 5 ms on one core of a 4-core machine.
   It is checked against the published NIST ACVP vectors for that parameter set
   (`tests/test_slh_dsa_vectors.py`, `tests/test_slh_dsa_properties.py`).
+
+### Changed
+
+- The rule for a folder that nobody named (`mm trust`) reads a corpus file with the
+  parser that serves it, so a byte order mark no longer hides a block from the
+  rule. It also counts a compiled page, a `.mmcore` bundle, a search index and a
+  database with rows, a file whose suffix has another case, and what a link under
+  the memory folders leads to. Files that a search leaves in an empty folder do not
+  count.
+- A running server asks this rule again on each call, when it serves the current
+  folder because `MIND_MEM_WORKSPACE` is not set. **Action** if a call answers
+  `workspace_not_registered`: run `mm trust .` in that folder when you know who
+  wrote the memory in it, or set `MIND_MEM_WORKSPACE` to its absolute path. The
+  installer sets that variable, so an installed server is not concerned.
+- `mm serve` follows the rule at its start, as the other servers do. It did not when
+  `MIND_MEM_WORKSPACE` was not set.
+
+### Fixed
+
+- `mm install` and `mm install-all` with `--force` no longer replace the
+  instruction files of the user. They replace only the mind-mem block of an
+  earlier install or of another workspace, and a block that the user changed
+  stays. `mm uninstall-all` gives back the text that an earlier forced install
+  had replaced, from its backup. The README, the install guide and the
+  bootstrap script no longer use `--force` for a first install.
+- **Action** if you ran `--force` with an earlier version: run
+  `mm uninstall-all`, or copy your text back from the
+  `<file>.bak-mind-mem-*` copy beside the file.
+- The installer refuses a workspace file (for example `AGENTS.md`,
+  `.cursorrules` or `.github/copilot-instructions.md`) when a link in the file
+  or in a parent folder leads outside the workspace. It writes, backs up and
+  uninstalls nothing through such a link. A link that stays inside the
+  workspace, and a link that you made in your home folder (dotfiles), are
+  still followed; uninstall now finds the backups beside the linked file.
+- **Action** if an instruction file in your workspace is a link to a place
+  outside of it: add the block to that file by hand, or move the link.
+- `mm install`, `mm install-all` and `mm uninstall-all`, with and without
+  `--dry-run`, print only mind-mem's own entry, never the client's whole file
+  with the entries and tokens of other servers.
+- **Action** if a script of yours reads `content` from these commands: it now
+  holds mind-mem's entry only, and an uninstall result has no `content`.
+- The commands in `docs/supply-chain-security.md` that check a release name the
+  real bundle file (`<file>.sigstore.json`), the workflow at the tag of the file,
+  and the issuer.
 
 ## [5.0.6] - 2026-12-25
 
