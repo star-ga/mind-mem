@@ -82,6 +82,7 @@ DATABASE = "written to the log, or raised as SchemaBusyError with fixed words, t
 
 #: The same for each module below the tools: ``file::function`` -> (uses, reason).
 KEPT_BELOW: dict[str, tuple[int, str]] = {
+    "pickle_scan.py::problems_of": (1, "UnreadablePickle holds fixed words, the name of an opcode and a number"),
     "_recall_core.py::_hybrid_blocks": (1, "VectorIndexStale.leg_reason is a fixed word"),
     "_recall_core.py::recall": (1, "VectorIndexStale.leg_reason is a fixed word"),
     "_recall_workspace.py::probe_block_count": (3, f"{COMMAND_LINE} (the note of an empty recall on stderr)"),

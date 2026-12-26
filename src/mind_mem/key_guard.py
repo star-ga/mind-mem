@@ -31,7 +31,7 @@ from .key_service import is_lost
 from .lock_owner import named
 from .mind_filelock import FileLock, LockTimeout
 
-__all__ = ["FILE_WAIT", "ROTATION_LOCK", "KeysBusy", "check", "exclusive", "sealing", "wait_for_the_keys", "window"]
+__all__ = ["FILE_WAIT", "ROTATION_LOCK", "KeysBusy", "check", "exclusive", "is_mine", "sealing", "wait_for_the_keys", "window"]
 
 ROTATION_LOCK = "rotation"
 #: How long a writer waits for a restore or a rotation: with no lock in its hand, and with the lock of its file.
@@ -50,6 +50,11 @@ _MINE: ContextVar[frozenset[str]] = ContextVar("mind_mem_key_guard_mine", defaul
 
 class KeysBusy(RuntimeError):
     """A writer or an apply did not end in time: the keys were not changed, and nothing was written."""
+
+
+def is_mine(keys_dir: str) -> bool:
+    """True when this context holds the keys in *keys_dir* itself: a restore, a rotation or a write window runs in it."""
+    return os.path.realpath(keys_dir) in _MINE.get()
 
 
 def _lock_of(keys_dir: str) -> str:

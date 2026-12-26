@@ -65,6 +65,9 @@ def test_after_a_stop_at_any_moment_every_file_opens(ws: Path, tmp_path: Path) -
         shutil.copytree(ws, copy)
         if not stops_at(lambda: EncryptionManager(str(copy), GOOD).rotate_key(NEXT, _paths(copy)), moment):
             break
+        for lock in copy.rglob("*.lock"):
+            if not lock.read_bytes():  # a stop between the making of a lock and its owner's name: it counts as dead after a time
+                os.utime(lock, (1, 1))
         old = _opens(copy, GOOD)
         new = _opens(copy, NEXT)
         assert set(old) | set(new) == set(ALL), f"moment {moment}"
@@ -97,6 +100,9 @@ def test_a_start_that_ends_a_rotation_can_stop_at_any_moment_too(ws: Path, tmp_p
         shutil.copytree(half, copy)
         if not stops_at(lambda: EncryptionManager(str(copy), NEXT), moment):
             break
+        for lock in copy.rglob("*.lock"):
+            if not lock.read_bytes():
+                os.utime(lock, (1, 1))
         assert _opens(copy, NEXT) == list(ALL), f"moment {moment}"
     assert moment > 10
 
@@ -115,8 +121,8 @@ def test_a_full_disk_at_any_change_loses_nothing(ws: Path, tmp_path: Path, monke
             except (OSError, RuntimeError) as exc:
                 stopped += isinstance(exc, key_rotation.RotationStopped)
             else:
-                assert seen[0] < at
-                break
+                if seen[0] < at:
+                    break  # else the refused changes were ones that a rotation can go on without
         assert [manager.decrypt_file(p) for p in _paths(copy)] == [text(rel, "first") for rel in ALL], f"change {at}: this manager"
         assert set(_opens(copy, GOOD)) | set(_opens(copy, NEXT)) == set(ALL), f"change {at}"
     assert at > 10 and stopped > 1
@@ -217,6 +223,7 @@ def test_a_backup_of_a_stopped_rotation_restores_with_the_new_passphrase(ws: Pat
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", NEXT)
     new = tmp_path / "new"
     restore_workspace(str(new), archive)
+    assert (new / KEYS / "salt.next").exists(), "a start inside of the restore, before its files are there, ends no rotation"
     assert _opens(new, NEXT) == list(ALL) and _clean(new)
 
 

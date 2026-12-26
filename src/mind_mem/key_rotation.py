@@ -35,7 +35,7 @@ from typing import TYPE_CHECKING
 
 from .aside import ASIDE_DIR
 from .file_share import open_bytes, replace_file
-from .key_guard import KeysBusy, exclusive
+from .key_guard import KeysBusy, exclusive, is_mine
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 
@@ -374,6 +374,8 @@ def end_a_stopped_one(manager: EncryptionManager) -> None:
         return  # the end of a rotation left it, and the next one takes it away; or this is the old passphrase
     manager._take_keys(manager._passphrase, manager._salt, pending.new)
     manager._others = [pending.old]
+    if is_mine(manager._keys_dir):
+        return  # a restore put these keys in place and its files are still on their way: the next start ends the rotation
     try:
         with exclusive(manager.workspace, [manager._keys_dir], wait=START_WAIT):
             if pending_bytes_of(manager._keys_dir) != data:
