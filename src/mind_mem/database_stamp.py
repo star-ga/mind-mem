@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from .observability import get_logger
 from .storage import _MARKDOWN_BACKENDS, _backend_name, _config_of, get_block_store
+from .storage.corpus_files import pass_refusal
 
 __all__ = ["database_stamp"]
 
@@ -27,5 +28,6 @@ def database_stamp(workspace: str) -> str | None:
         state = getattr(store, "state_stamp", None)
         return None if state is None else str(state())
     except Exception as exc:  # an unnamed state is never cached
+        pass_refusal(exc)
         _log.warning("database_stamp_unavailable", error_type=type(exc).__name__)
         return None
