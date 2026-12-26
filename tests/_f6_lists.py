@@ -229,6 +229,6 @@ RAW_OPEN_ROWS: dict[str, str] = {
     "validate_py.py:_check_file_structure": _R,
     "validate_py.py:_check_proposed_fingerprints": _R,
     "entity_ingest.py:load_existing_entities": _R,
-    "agent_bridge.py:scan": "mm vault scan with the workspace as the vault: a raw read after the mm door start",
+    "tree_files.py:read_inside": "mm vault scan with the workspace as the vault: a raw read after the mm door start",
     "backup_restore.py:backup_workspace": "a backup member: the archive copies the bytes as they are, after the start",
 }

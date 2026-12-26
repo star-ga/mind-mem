@@ -31,6 +31,7 @@ STARTERS: dict[str, str] = {
     "sqlite_index.py:_index_file": "sqlite_index.py:build_index",
     "sqlite_index.py:_file_hash": "sqlite_index.py:build_index",
     "capture.py:plan": "capture.py:land_signals",
+    "tree_files.py:read_inside": "agent_bridge.py:scan",
     "apply_writes.py:note_file_write": "store",
     "block_lookup.py:get_by_id_in_file": "store",
     **{f"validate_py.py:{m}": _VALIDATOR for m in ("_check_blocks", "_check_provenance", "_check_signatures_v11")},

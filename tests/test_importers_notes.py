@@ -179,11 +179,10 @@ class TestNoteTreeLoading:
     def test_chunked_anchor_walk_rejects_symlink_but_default_walk_preserves_compatibility(self, tmp_path: Path) -> None:
         tree = tmp_path / "tree"
         tree.mkdir()
-        target = tmp_path / "outside.md"
-        target.write_text("Valid source sentence. " * 100, encoding="utf-8")
+        (tree / "kept.txt").write_text("Valid source sentence. " * 100, encoding="utf-8")
         link = tree / "link.md"
         try:
-            link.symlink_to(target)
+            link.symlink_to("kept.txt")  # a link that stays in the tree; one that leaves it: test_import_stays_inside.py
         except OSError:
             pytest.skip("symlink creation is unavailable on this platform")
 

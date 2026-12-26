@@ -574,7 +574,14 @@ def _cmd_vault_scan(args: argparse.Namespace) -> int:
 
     bridge = VaultBridge(vault_root=args.vault_root)
     sync_dirs = args.sync_dirs or None
-    blocks = bridge.scan(sync_dirs=sync_dirs)
+    skipped: list[Any] = []
+    try:
+        blocks = bridge.scan(sync_dirs=sync_dirs, skipped=skipped)
+    except (FileNotFoundError, ValueError) as exc:
+        print(f"mm vault scan: {str(exc).replace('sync_dirs', '--sync-dirs')}", file=sys.stderr)
+        return 1
+    for entry in skipped:
+        print(f"mm vault scan: left out {entry.path!r} ({entry.reason})", file=sys.stderr)
     print(json.dumps([b.as_dict() for b in blocks], indent=2, default=str))
     return 0
 

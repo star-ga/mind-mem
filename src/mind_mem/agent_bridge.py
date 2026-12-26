@@ -29,8 +29,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping, Optional
 
+from . import tree_files
 from .data_marking import DATA_PREAMBLE, mark, strip_markers
-from .file_share import atomic_write, read_text
+from .file_share import atomic_write
 from .observability import get_logger
 
 _log = get_logger("agent_bridge")
@@ -247,7 +248,13 @@ class AgentFormatter:
 # ---------------------------------------------------------------------------
 
 
-_FRONTMATTER_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n?", re.DOTALL)
+#: The longest note that a scan reads, and the most notes and bytes of one scan. A vault is filled by other programs too.
+MAX_NOTE_BYTES = 1024 * 1024
+MAX_TREE_FILES = 50_000
+MAX_TREE_BYTES = 256 * 1024 * 1024
+
+#: ``[ \t\r]`` and not ``\s``: a run of line ends that two parts of the pattern can share takes quadratic time.
+_FRONTMATTER_RE = re.compile(r"^---[ \t\r]*\n(.*?)\n---[ \t\r]*\n?", re.DOTALL)
 
 
 def _parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
@@ -368,6 +375,25 @@ def _build_links_section(block_id: str, kg_path: Optional[str]) -> str:
     return "\n".join(lines)
 
 
+def _note(relative_path: str, data: bytes, mtime: float) -> VaultBlock:
+    """The record of one note, from the bytes of its file."""
+    fields, body = _parse_frontmatter(data.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n"))
+    name = _id_from_filename(relative_path)
+    try:
+        modified_at = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat().replace("+00:00", "Z")
+    except (OSError, OverflowError, ValueError):  # a time outside of the calendar, which an archive can carry
+        modified_at = None
+    return VaultBlock(
+        relative_path=relative_path,
+        block_id=fields.get("id") or name,
+        block_type=fields.get("type") or "note",
+        title=fields.get("title") or name,
+        body=body.strip(),
+        frontmatter=fields,
+        modified_at=modified_at,
+    )
+
+
 @dataclass
 class VaultBridge:
     """Forward (vault → mind-mem) + reverse (mind-mem → vault) sync."""
@@ -383,6 +409,7 @@ class VaultBridge:
         self,
         *,
         sync_dirs: Optional[Iterable[str]] = None,
+        skipped: Optional[list[tree_files.Skipped]] = None,
     ) -> list[VaultBlock]:
         """Walk the vault and return :class:`VaultBlock` records.
 
@@ -390,10 +417,13 @@ class VaultBridge:
             sync_dirs: Optional list of vault subdirectories to include. When None, the entire vault (minus :attr:`excludes`) is
                 scanned. An EMPTY list selects nothing, and a name that is not a directory in the vault is an error — a silently
                 dropped sync_dir (a case typo, say) makes a sync of zero notes look exactly like an empty vault.
+            skipped: Takes one entry for each note or folder link that was left out: a link that leads out of the vault, a name
+                that is no regular file, a note over :data:`MAX_NOTE_BYTES`, or one that cannot be read.
 
         Raises:
             FileNotFoundError: vault root missing, or a requested ``sync_dirs`` entry is not a directory in the vault.
-            ValueError: a ``sync_dirs`` entry escapes the vault root.
+            ValueError: a ``sync_dirs`` entry escapes the vault root, or the scan is over :data:`MAX_TREE_FILES` or
+                :data:`MAX_TREE_BYTES`.
         """
         from .storage.corpus_files import start_root
 
@@ -414,52 +444,33 @@ class VaultBridge:
         else:
             roots = [root]
 
+        left_out: list[tree_files.Skipped] = [] if skipped is None else skipped
         out: list[VaultBlock] = []
+        files = size = 0
         for sub_root in roots:
-            for dirpath, dirnames, filenames in os.walk(sub_root):
-                # Pruning excludes saves an awful lot of stat() calls
-                # in vaults with large .obsidian or .trash dirs.
-                dirnames[:] = [d for d in dirnames if d not in self.excludes]
-                for fn in filenames:
-                    if not fn.endswith(".md"):
-                        continue
-                    full = os.path.join(dirpath, fn)
-                    # Normalize to POSIX separators so callers can compare
-                    # against hardcoded "foo/bar.md" regardless of platform.
-                    rel = os.path.relpath(full, root).replace(os.sep, "/")
-                    try:
-                        text = read_text(full, errors="replace")
-                    except OSError as exc:
-                        # Skipping is right (one bad note must not abort a
-                        # vault walk) but silence is not: the note would
-                        # simply never appear in the sync.
-                        _log.warning(
-                            "vault_note_unreadable",
-                            path=rel,
-                            error_type=type(exc).__name__,
-                            error=str(exc),
-                        )
-                        continue
-                    fm, body = _parse_frontmatter(text)
-                    block_id = fm.get("id") or _id_from_filename(full)
-                    block_type = fm.get("type") or "note"
-                    title = fm.get("title") or _id_from_filename(full)
-                    try:
-                        mtime = os.path.getmtime(full)
-                        modified_at = datetime.fromtimestamp(mtime, tz=timezone.utc).isoformat().replace("+00:00", "Z")
-                    except OSError:
-                        modified_at = None
-                    out.append(
-                        VaultBlock(
-                            relative_path=rel,
-                            block_id=block_id,
-                            block_type=block_type,
-                            title=title,
-                            body=body.strip(),
-                            frontmatter=fm,
-                            modified_at=modified_at,
-                        )
+            for full in tree_files.walk(root, ".md", left_out, start=sub_root, excluded=self.excludes):
+                files += 1
+                rel = tree_files.relative(root, full)
+                try:
+                    data, state = tree_files.read_inside(root, full, MAX_NOTE_BYTES)
+                except tree_files.EntryRefused as exc:
+                    left_out.append(tree_files.Skipped(rel, exc.reason))
+                    continue
+                except OSError as exc:
+                    # Skipping is right (one bad note must not abort a vault walk) but silence is not: the note would
+                    # simply never appear in the sync.
+                    _log.warning("vault_note_unreadable", path=rel, error_type=type(exc).__name__, error=str(exc))
+                    left_out.append(tree_files.Skipped(rel, tree_files.UNREADABLE))
+                    continue
+                size += len(data)
+                if files > MAX_TREE_FILES or size > MAX_TREE_BYTES:
+                    raise ValueError(
+                        f"the vault is over the limit of one scan ({MAX_TREE_FILES} notes, {MAX_TREE_BYTES} bytes); "
+                        "scan a part of it: name its folders in sync_dirs"
                     )
+                out.append(_note(rel, data, state.st_mtime))
+        for entry in left_out:
+            _log.warning("vault_entry_skipped", path=entry.path, reason=entry.reason)
         return out
 
     # ------------------------------------------------------------------

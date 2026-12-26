@@ -37,6 +37,7 @@ from ..enums import IngestTier
 from ..observability import get_logger
 from ..preimage import checked_join
 from ..storage.corpus_files import start_reader
+from ..tree_files import Skipped
 from .okf_source import OKF_SYSTEM
 from .quarantine import (
     BATCH_FIELD,
@@ -218,16 +219,21 @@ def load_dump(path: str) -> Any:
         raise ImportParseError(f"dump file is not valid UTF-8: {path}") from exc
     except json.JSONDecodeError as exc:
         raise ImportParseError(f"dump file is not valid JSON ({exc.msg} at line {exc.lineno}): {path}") from exc
+    except RecursionError as exc:
+        raise ImportParseError(f"dump file is nested too deeply: {path}") from exc
+    except ValueError as exc:  # a number with more digits than the interpreter converts
+        raise ImportParseError(f"dump file holds a value that cannot be read ({exc}): {path}") from exc
     except OSError as exc:
         raise ImportParseError(f"cannot read dump file {path}: {exc}") from exc
 
 
-def load_source(system: str, path: str, *, reject_symlinks: bool = False) -> Any:
+def load_source(system: str, path: str, *, reject_symlinks: bool = False, skipped: list[Skipped] | None = None) -> Any:
     """Load the import source for *system* — a JSON dump or a note tree.
 
     One dispatch point so :func:`run_import` stays source-shape agnostic:
     the directory formats get a bounded, deterministic note walk, every
-    other format gets the JSON dump reader.
+    other format gets the JSON dump reader. *skipped* takes one entry for
+    each file of a directory source that was left out.
 
     Raises:
         ImportParseError: the source is missing, the wrong kind of path,
@@ -240,11 +246,11 @@ def load_source(system: str, path: str, *, reject_symlinks: bool = False) -> Any
         # published constant would change what a flag-off build reports.
         from .okf_source import load_okf_bundle
 
-        return load_okf_bundle(path)
+        return load_okf_bundle(path, skipped=skipped)
     if system in DIRECTORY_SYSTEMS:
         from .fs_source import load_note_tree
 
-        return load_note_tree(path, reject_symlinks=reject_symlinks)
+        return load_note_tree(path, reject_symlinks=reject_symlinks, skipped=skipped)
     return load_dump(path)
 
 
@@ -725,6 +731,7 @@ def run_import(
 
     from .parsers import parse_payload, parse_qdrant
 
+    skipped_files: list[Skipped] = []
     if chunk_documents and resolved not in DIRECTORY_SYSTEMS:
         raise ImportParseError("--chunk-documents is supported only for markdown and agentmem note trees")
     if resolved == "qdrant":
@@ -763,7 +770,7 @@ def run_import(
         ):
             raise ImportParseError("Qdrant endpoint options are only valid with --from qdrant")
         source_label = os.path.abspath(path)
-        records = tuple(parse_payload(resolved, load_source(resolved, path, reject_symlinks=chunk_documents)))
+        records = tuple(parse_payload(resolved, load_source(resolved, path, reject_symlinks=chunk_documents, skipped=skipped_files)))
     if chunk_documents:
         # Chunk the source representation first. Sanitizing before this step
         # leaves document_text untouched for anchor verification while the
@@ -855,6 +862,7 @@ def run_import(
         linked_edges=linked,
         batch=batch,
         status=QUARANTINE_STATUS,
+        skipped_files=tuple(skipped_files),
     )
     _log.info("import_completed", extra=result.as_dict())
     return result

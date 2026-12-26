@@ -30,6 +30,7 @@ import io
 import json
 import os
 import tarfile
+import zlib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping, Optional
@@ -264,6 +265,23 @@ def build_core(
     return manifest
 
 
+#: The most bytes after the last entry of an archive: ``tar`` fills its last record with zeros.
+_MAX_PADDING = 1024 * 1024
+
+
+def _read_to_end(archive: tarfile.TarFile) -> None:
+    """Read what follows the last member: only at the end of the stream is the checksum of the archive compared."""
+    left = _MAX_PADDING
+    while archive.fileobj is not None and (chunk := archive.fileobj.read(64 * 1024)):
+        left -= len(chunk)
+        if left < 0:
+            raise CoreLoadError(f"core archive has more than {_MAX_PADDING} bytes after its last entry")
+
+
+#: What :mod:`tarfile` and :mod:`gzip` raise for an archive that is cut off or damaged.
+_DAMAGED = (tarfile.TarError, ArchiveRefused, EOFError, zlib.error, OSError)
+
+
 class CoreLoadError(Exception):
     """Raised when a ``.mmcore`` archive cannot be parsed or fails integrity checks."""
 
@@ -308,7 +326,7 @@ def load_core(
 
     try:
         tf = tarfile.open(path, "r:gz", tarinfo=BoundedMember)
-    except (tarfile.TarError, ArchiveRefused) as exc:
+    except _DAMAGED as exc:
         raise CoreLoadError(f"cannot open core archive: {exc}") from exc
 
     try:
@@ -319,6 +337,7 @@ def load_core(
             if len(members) + 1 > max_entries:
                 raise CoreLoadError(f"core archive has too many entries (> {max_entries})")
             members.append(info)
+        _read_to_end(tf)
         members = [m for m in members if m.isfile()]
         names = [m.name for m in members]
         for name in names:
@@ -335,14 +354,14 @@ def load_core(
             entries[info.name] = reader.read(max_entry_bytes + 1)
             if len(entries[info.name]) > max_entry_bytes:
                 raise CoreLoadError(f"core entry {info.name!r} exceeds {max_entry_bytes} bytes on read (possible size-header lie)")
-    except ArchiveRefused as exc:
+    except _DAMAGED as exc:
         raise CoreLoadError(f"cannot read core archive: {exc}") from exc
     finally:
         tf.close()
 
     try:
         manifest = CoreManifest.from_dict(json.loads(entries[_MANIFEST_ENTRY].decode("utf-8", errors="replace")))
-    except (json.JSONDecodeError, KeyError, ValueError, TypeError) as exc:
+    except (KeyError, ValueError, TypeError, AttributeError, OverflowError, RecursionError) as exc:
         raise CoreLoadError(f"manifest.json is malformed ({type(exc).__name__})") from exc
 
     if manifest.format_version != CORE_FORMAT_VERSION:
@@ -356,10 +375,13 @@ def load_core(
                 f"content hash mismatch: archive payload has been modified (expected {manifest.content_hash[:16]}…, got {recomputed[:16]}…)"
             )
 
-    blocks = _parse_jsonl(entries.get(_BLOCKS_ENTRY))
-    edges = _parse_jsonl(entries.get(_EDGES_ENTRY))
-    retrieval = _parse_json(entries.get(_RETRIEVAL_ENTRY))
-    ontology = _parse_json(entries.get(_ONTOLOGY_ENTRY))
+    try:
+        blocks = _parse_jsonl(entries.get(_BLOCKS_ENTRY))
+        edges = _parse_jsonl(entries.get(_EDGES_ENTRY))
+        retrieval = _parse_json(entries.get(_RETRIEVAL_ENTRY))
+        ontology = _parse_json(entries.get(_ONTOLOGY_ENTRY))
+    except (ValueError, RecursionError) as exc:  # nested too deeply, or a number with more digits than the interpreter converts
+        raise CoreLoadError(f"a payload entry cannot be read ({type(exc).__name__})") from exc
 
     # Manifest ↔ content reconciliation flags a subtle class of
     # tampering where someone hand-rebuilds the archive with consistent

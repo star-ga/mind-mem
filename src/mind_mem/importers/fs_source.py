@@ -17,7 +17,8 @@ Boundaries
 ----------
 The walk is bounded three ways (file count, per-note bytes, total bytes)
 so a hostile or accidentally enormous tree cannot exhaust a small
-runner. Oversized single notes are skipped and logged rather than
+runner. Oversized single notes, pipes, devices and links that lead out of
+the tree are skipped and named in the receipt rather than
 failing the whole import; blowing the file-count or total-byte ceiling
 is an explicit :class:`ImportParseError`.
 """
@@ -30,6 +31,7 @@ import re
 from dataclasses import dataclass
 from typing import Iterable, Mapping
 
+from .. import tree_files
 from ..observability import get_logger
 from .records import ImportParseError
 
@@ -213,8 +215,12 @@ def load_note_tree(
     *,
     excludes: frozenset[str] = DEFAULT_EXCLUDED_DIRS,
     reject_symlinks: bool = False,
+    skipped: list[tree_files.Skipped] | None = None,
 ) -> tuple[SourceNote, ...]:
     """Walk the note tree at *path* and return its notes, sorted by path.
+
+    A link is followed only to a place inside of the tree. *skipped* takes one
+    entry for each note or folder link that was left out, with the reason.
 
     Raises:
         ImportParseError: the path is missing, is not a directory, holds
@@ -224,63 +230,53 @@ def load_note_tree(
             true.
     """
     root = _validate_root(path)
+    left_out: list[tree_files.Skipped] = [] if skipped is None else skipped
     collected: list[SourceNote] = []
     total_bytes = 0
 
-    for dirpath, dirnames, filenames in os.walk(root):
-        dirnames[:] = sorted(d for d in dirnames if d not in excludes and not d.startswith("."))
-        for filename in sorted(filenames):
-            if not filename.endswith(NOTE_EXTENSIONS):
-                continue
-            full = os.path.join(dirpath, filename)
-            if reject_symlinks and os.path.islink(full):
-                relative = os.path.relpath(full, root)
-                raise ImportParseError(f"symlinked note is not supported for anchored chunk import: {relative}")
-            if not os.path.isfile(full):
-                continue
-            size = os.path.getsize(full)
-            if size > MAX_NOTE_BYTES:
-                _log.warning(
-                    "import_note_skipped_oversize",
-                    extra={"file": os.path.relpath(full, root), "bytes": size, "max_bytes": MAX_NOTE_BYTES},
-                )
-                continue
-            if len(collected) >= MAX_TREE_FILES:
-                raise ImportParseError(f"note tree has more than {MAX_TREE_FILES} notes: {path}")
-            try:
-                with open(full, "rb") as handle:
-                    raw_bytes = handle.read(MAX_NOTE_BYTES + 1)
-                if len(raw_bytes) > MAX_NOTE_BYTES:
-                    _log.warning(
-                        "import_note_skipped_oversize",
-                        extra={"file": os.path.relpath(full, root), "bytes": len(raw_bytes), "max_bytes": MAX_NOTE_BYTES},
-                    )
-                    continue
-                total_bytes += len(raw_bytes)
-                if total_bytes > MAX_TREE_BYTES:
-                    raise ImportParseError(f"note tree too large: over {MAX_TREE_BYTES} bytes of notes under {path}")
-                text = raw_bytes.decode("utf-8")
-            except UnicodeDecodeError as exc:
-                raise ImportParseError(f"note is not valid UTF-8: {os.path.relpath(full, root)}") from exc
-            except OSError as exc:
-                raise ImportParseError(f"cannot read note {os.path.relpath(full, root)}: {exc}") from exc
-            normalized = text.replace("\r\n", "\n").replace("\r", "\n")
-            front_matter, body = parse_front_matter(normalized)
-            normalized_body_start = len(normalized) - len(body)
-            raw_body_start = _raw_offset_for_normalized(normalized, text, normalized_body_start)
-            collected.append(
-                SourceNote(
-                    relative_path=os.path.relpath(full, root).replace(os.sep, "/"),
-                    front_matter=front_matter,
-                    body=body,
-                    raw_sha256=hashlib.sha256(raw_bytes).hexdigest(),
-                    raw_body=text[raw_body_start:],
-                    raw_body_start_char=raw_body_start,
-                )
+    for full in tree_files.walk(root, NOTE_EXTENSIONS, left_out, excluded=excludes, hidden=False):
+        relative = tree_files.relative(root, full)
+        if reject_symlinks and os.path.islink(full):
+            raise ImportParseError(f"symlinked note is not supported for anchored chunk import: {relative}")
+        try:
+            raw_bytes, _state = tree_files.read_inside(root, full, MAX_NOTE_BYTES)
+        except tree_files.EntryRefused as exc:
+            left_out.append(tree_files.Skipped(relative, exc.reason))
+            continue
+        except FileNotFoundError:  # a link to nothing, or a file that went away during the walk
+            left_out.append(tree_files.Skipped(relative, tree_files.UNREADABLE))
+            continue
+        except OSError as exc:
+            raise ImportParseError(f"cannot read note {relative}: {exc}") from exc
+        if len(collected) >= MAX_TREE_FILES:
+            raise ImportParseError(f"note tree has more than {MAX_TREE_FILES} notes: {path}")
+        total_bytes += len(raw_bytes)
+        if total_bytes > MAX_TREE_BYTES:
+            raise ImportParseError(f"note tree too large: over {MAX_TREE_BYTES} bytes of notes under {path}")
+        try:
+            text = raw_bytes.decode("utf-8")
+        except UnicodeDecodeError as exc:
+            raise ImportParseError(f"note is not valid UTF-8: {relative}") from exc
+        normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+        front_matter, body = parse_front_matter(normalized)
+        normalized_body_start = len(normalized) - len(body)
+        raw_body_start = _raw_offset_for_normalized(normalized, text, normalized_body_start)
+        collected.append(
+            SourceNote(
+                relative_path=relative,
+                front_matter=front_matter,
+                body=body,
+                raw_sha256=hashlib.sha256(raw_bytes).hexdigest(),
+                raw_body=text[raw_body_start:],
+                raw_body_start_char=raw_body_start,
             )
+        )
 
+    for entry in left_out:
+        _log.warning("import_note_skipped", extra={"file": entry.path, "reason": entry.reason, "max_bytes": MAX_NOTE_BYTES})
     if not collected:
-        raise ImportParseError(f"no markdown notes found under {path} (looked for {', '.join(NOTE_EXTENSIONS)})")
+        named = f"; left out: {tree_files.named(left_out)}" if left_out else ""
+        raise ImportParseError(f"no markdown notes found under {path} (looked for {', '.join(NOTE_EXTENSIONS)}){named}")
     return tuple(sorted(collected, key=lambda note: note.relative_path))
 
 

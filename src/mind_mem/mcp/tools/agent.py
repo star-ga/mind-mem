@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import json
 import os
+from typing import Any
 
 from mind_mem.path_redact import redact_host_paths, supplied_pairs
 
@@ -217,7 +218,8 @@ def vault_scan(vault_root: str, sync_dirs: str = "") -> str:
     dirs = [d.strip() for d in sync_dirs.split(",") if d.strip()] or None
     try:
         bridge = VaultBridge(vault_root=vault_root.strip())
-        blocks = bridge.scan(sync_dirs=dirs)
+        skipped: list[Any] = []
+        blocks = bridge.scan(sync_dirs=dirs, skipped=skipped)
     except (FileNotFoundError, ValueError) as exc:
         # The caller's own spelling of the root, never the resolved host path.
         return json.dumps({"error": redact_host_paths(str(exc), supplied=supplied_pairs(vault_root.strip()))})
@@ -225,6 +227,7 @@ def vault_scan(vault_root: str, sync_dirs: str = "") -> str:
         {
             "vault_root": vault_root,
             "blocks": [b.as_dict() for b in blocks],
+            **({"skipped": [entry._asdict() for entry in skipped]} if skipped else {}),
             "_schema_version": "1.0",
         },
         indent=2,

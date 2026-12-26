@@ -143,7 +143,7 @@ class CompiledTruthPage:
 # ---------------------------------------------------------------------------
 
 _FRONTMATTER_RE = re.compile(
-    r"^---\s*\n(.*?)\n---\s*\n",
+    r"^---[ \t\r]*\n(.*?)\n---[ \t\r]*\n",  # not ``\s``: a run of line ends that two parts can share takes quadratic time
     re.DOTALL,
 )
 
