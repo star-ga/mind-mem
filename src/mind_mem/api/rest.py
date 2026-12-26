@@ -800,6 +800,11 @@ class ApproveApplyRequest(BaseModel):
         description="Proposal ID in format P-YYYYMMDD-NNN",
     )
     dry_run: bool = Field(True, description="Dry-run (True) or commit (False)")
+    proposal_digest: str | None = Field(
+        None,
+        pattern=r"^[0-9a-f]{32}$",
+        description="Digest line of `mm review --show`: another stored proposal is refused",
+    )
 
 
 class RollbackProposalRequest(BaseModel):
@@ -1267,7 +1272,7 @@ def create_app(
         from mind_mem.mcp.tools.governance import approve_apply as _approve_apply
 
         with _acting_as(request):
-            raw = _approve_apply(proposal_id=body.proposal_id, dry_run=body.dry_run)
+            raw = _approve_apply(proposal_id=body.proposal_id, dry_run=body.dry_run, proposal_digest=body.proposal_digest)
         return _parse_tool_json(raw)
 
     @application.post(

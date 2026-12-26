@@ -6,6 +6,8 @@ proposal that was read inside them. Up to 5.0.6 the checks ran before the lock
 was taken, so two approvals that started together both passed the pause and the
 contradiction check before either had landed. A dry run takes no lock and
 changes nothing, so it runs the same checks on what it reads.
+The contradiction check, the long one, is prepared before the lock
+(:mod:`mind_mem.contradiction_verdict`) and runs again here when a text changed since.
 
 A contradiction check that raises proves nothing: the apply is refused.
 """
@@ -63,11 +65,12 @@ def _hardening_refusal(ws: str, proposal: dict[str, Any], dry_run: bool) -> str 
 
 
 def _contradiction_refusal(ws: str, proposal: dict[str, Any]) -> str | None:
-    from .contradiction_detector import check_proposal_contradictions, contradiction_settings
+    from .contradiction_detector import contradiction_settings
+    from .contradiction_verdict import check
 
     print("\n--- Contradiction Check ---")
     try:
-        report = check_proposal_contradictions(ws, proposal)
+        report = check(ws, proposal)  # the verdict from before the lock, when no byte that it was read from has changed
         # only a written ``false`` switches the block off
         blocking = not report["has_contradictions"] or contradiction_settings(ws).get("block_on_detect", True) is not False
     except Exception as exc:  # no verdict is no permission: refused before any write, and the cause is named

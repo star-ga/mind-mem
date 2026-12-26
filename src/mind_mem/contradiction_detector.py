@@ -126,6 +126,15 @@ def _payload_blocks(proposal: dict) -> list[dict]:
 _CLAIM_FIELDS = ("Statement", "Title", "Summary", "Description", "Rationale", "Decision", "Content", "Action", "Details")
 
 
+def _proposal_texts(proposal: dict) -> list[tuple[str, str]]:
+    """``(text, claim)`` for each comparison. A proposal that carries no whole record is compared as a whole too."""
+    claims = [(claim, claim) for claim in _proposal_claims(proposal)]
+    if proposal.get("Statement") or any(block.get("Statement") for block in _payload_blocks(proposal)):
+        return claims
+    whole = _extract_proposal_text(proposal)
+    return [*claims, (whole, _statement(proposal, whole))]
+
+
 def _proposal_claims(proposal: dict) -> list[str]:
     """Each text that the proposal would commit, on its own; empty when it carries none.
 
@@ -490,11 +499,10 @@ def detect_contradictions(
     """
     ws = os.path.abspath(workspace)
     # Compare each claim when the proposal carries one, wherever it carries it.
-    whole = _extract_proposal_text(proposal)
-    texts = [(claim, claim) for claim in _proposal_claims(proposal)] or [(whole, _statement(proposal, whole))]
+    texts = [(text, claim) for text, claim in _proposal_texts(proposal) if text.strip()]
     resolved = _superseded_targets(proposal)
 
-    if not any(text.strip() for text, _claim in texts):
+    if not texts:
         _log.info("empty_proposal_text", proposal_id=proposal.get("ProposalId"))
         return []
 

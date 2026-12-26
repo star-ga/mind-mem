@@ -226,7 +226,9 @@ curl -s -X POST http://127.0.0.1:8080/v1/approve_apply \
   -d '{"proposal_id": "P-20240101-001", "dry_run": true}'
 ```
 
-Set `dry_run: false` to commit.
+Set `dry_run: false` to commit. Set `proposal_digest` to the `Digest` that
+`mm review --show` prints: the approval is refused, and nothing changes, when
+the stored proposal is not the text that was reviewed.
 
 ---
 

@@ -21,6 +21,7 @@ import re as _re_mod
 import sqlite3
 from typing import Any
 
+from mind_mem import contradiction_verdict
 from mind_mem.approval_identity import RollbackRefused, approval_refusal, bound_identity, declared_actor
 from mind_mem.block_parser import get_active, parse_blocks
 from mind_mem.contradiction_summary import contradiction_scan_summary, incomplete_contradiction_summary
@@ -30,6 +31,7 @@ from mind_mem.event_fanout import (
     EVENT_ROLLBACK_EXECUTED,
     emit_event,
 )
+from mind_mem.proposal_fingerprint import checked_digest, expecting, moved_since_shown
 from mind_mem.storage import iter_active_blocks
 from mind_mem.storage.corpus_files import start_reader
 from mind_mem.v4.block_metadata import FLAG as _V4_METADATA_FLAG
@@ -1270,30 +1272,43 @@ def propose_slot_update(
 
 
 @mcp_tool_observe
-def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
-    """Apply a staged proposal from intelligence/proposed/."""
+def approve_apply(proposal_id: str, dry_run: bool = True, proposal_digest: str | None = None) -> str:
+    """Apply a staged proposal from intelligence/proposed/.
+
+    ``proposal_digest`` is the ``Digest`` that ``mm review --show`` prints
+    beside the text (``digest`` in ``mm review --json``). When it is given and
+    the stored proposal has another one, the approval is refused and nothing
+    changes. Without it the approval is for whatever the proposal file holds.
+    """
     ws = _workspace()
 
     import re
 
     if not re.match(r"^P-\d{8}-\d{3}$", proposal_id):
         return json.dumps({"error": f"Invalid proposal ID format: {proposal_id}. Expected P-YYYYMMDD-NNN."})
+    try:
+        shown = checked_digest(proposal_digest)
+    except ValueError as exc:  # our own words and the value that the caller gave
+        return json.dumps({"error": caller_text("invalid_proposal_digest", exc), "proposal_id": proposal_id, "success": False})
+    with expecting(proposal_id, shown), contradiction_verdict.remembering():
+        return _approve_and_report(ws, proposal_id, dry_run)
 
+
+def _approve_and_report(ws: str, proposal_id: str, dry_run: bool) -> str:
     import contextlib
     import io
 
     from mind_mem.apply_create import verified_records
     from mind_mem.apply_engine import _store_for, apply_proposal, find_proposal
     from mind_mem.compliance.provenance_policy import ProvenanceRequired
-    from mind_mem.contradiction_detector import check_proposal_contradictions
 
     _store_for(ws)  # a store that cannot start raises here, before the contradiction check reads the corpus
     contra_report = proposal = None
     try:
         proposal, _source = find_proposal(ws, proposal_id)
         # A self-approval is refused below, before this check can touch any sidecar.
-        if proposal and not approval_refusal(proposal, bound_identity()):
-            contra_report = check_proposal_contradictions(ws, proposal)
+        if proposal and not approval_refusal(proposal, bound_identity()) and not moved_since_shown(proposal_id, proposal):
+            contra_report = contradiction_verdict.check(ws, proposal)
     except Exception as e:
         _log.warning("contradiction_check_failed", error=str(e))
 

@@ -16,12 +16,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import re
 import sys
 import time
 from datetime import datetime, timezone
 from typing import Any, Sequence
 
+from .proposal_fingerprint import checked_digest
 from .review_batch import BatchReport, ReviewBatchError, ReviewDecision, run_batch
 from .review_evidence import gather
 from .review_preview import preview_diff
@@ -31,8 +31,6 @@ from .review_session import read_keys, review_session
 
 __all__ = ["add_review_parser", "cmd_review"]
 
-#: A whole digest of :func:`~mind_mem.proposal_fingerprint.proposal_digest`.
-_DIGEST_RE = re.compile(r"[0-9a-f]{32}")
 EXIT_OK = 0
 EXIT_FAILED = 1
 EXIT_USAGE = 2
@@ -169,9 +167,10 @@ def _decisions_from_flags(args: argparse.Namespace) -> tuple[ReviewDecision, ...
 
 def _shown(at: str, digest: str) -> str:
     """The digest of ``ID@DIGEST``, as ``--show`` prints it."""
-    if at and not _DIGEST_RE.fullmatch(digest):
-        raise ReviewBatchError(f"malformed digest {digest!r}: copy the Digest line of --show")
-    return digest
+    try:
+        return checked_digest(digest if at else None)
+    except ValueError as exc:
+        raise ReviewBatchError(str(exc)) from exc
 
 
 def _interactive(workspace: str, items: Sequence[ReviewItem], *, now_iso: str, started: float) -> int:

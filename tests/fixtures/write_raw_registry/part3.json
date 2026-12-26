@@ -269,7 +269,7 @@
   "count": 1,
   "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder"
  },
- "src/mind_mem/undo_journal.py::seal::shutil.move": {
+ "src/mind_mem/undo_journal.py::shelve::shutil.move": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder"

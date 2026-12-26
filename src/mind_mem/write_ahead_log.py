@@ -101,6 +101,7 @@ class WAL:
         that differs from the copy is never written back: the entry stays
         pending with ``replay_refused`` naming the records. False then.
         """
+        from .journal_check import entry_refusal
         from .wal_legacy import replay_legacy_entry
 
         entry_path = os.path.join(self.wal_dir, f"{entry_id}.json")
@@ -108,6 +109,9 @@ class WAL:
             return False
         with open(entry_path, "r", encoding="utf-8") as f:
             entry = json.load(f)
+        if refused := entry_refusal(entry_path, entry):  # its names are data from disk: nothing is written or removed on them
+            _log.error("wal_rollback_blocked", entry_id=entry_id, reason=refused)
+            return False
         target = os.path.realpath(os.path.join(self.workspace, str(entry.get("target", ""))))
         if not target.startswith(os.path.realpath(self.workspace) + os.sep):
             _log.error("wal_rollback_blocked", entry_id=entry_id, reason="target escapes workspace")
@@ -141,7 +145,7 @@ class WAL:
                 _log.error("wal_entry_unreadable", entry=fname, error=str(exc))
                 continue
             if isinstance(entry, dict) and entry.get("status") == "pending":
-                if self.rollback(str(entry.get("id", fname[:-5]))):
+                if self.rollback(fname[:-5]):  # by its file name: an id in it that names another entry is refused
                     replayed += 1
                 else:
                     failed += 1

@@ -44,7 +44,7 @@ KEPT: dict[str, tuple[int, str]] = {
     "tools/governance.py::propose_update": (6, f"{ARGUMENT}; {POLICY}"),
     "tools/governance.py::_stage_supersede": (1, "names decision ids and a status word"),
     "tools/governance.py::propose_slot_update": (2, POLICY),
-    "tools/governance.py::approve_apply": (1, POLICY),
+    "tools/governance.py::_approve_and_report": (1, POLICY),
     "tools/graph.py::graph_add_edge": (2, ARGUMENT),
     "tools/graph.py::propose_edge": (2, GRAPH),
     "tools/graph.py::approve_edge": (1, GRAPH),

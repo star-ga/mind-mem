@@ -81,11 +81,19 @@ All notable changes to MIND-Mem are documented in this file.
 - `mm review -i` approves the text that it showed: when the proposal changed since, the approval is refused.
   `mm review --show` prints a `Digest`, and `mm review --approve ID@DIGEST` does the same on the command line
   (`tests/test_proposal_fingerprint_and_shown_digest.py`).
+- Each door that approves a staged proposal takes that digest: `proposal_digest` of `approve_apply`, `staged_change`,
+  `POST /v1/approve_apply` and gRPC `approve`, and `--digest` of `python3 -m mind_mem.apply_engine`. An approval, or a dry
+  run, of a proposal with another digest is refused and nothing changes. An empty or malformed digest is refused too.
+  **Action:** an approval by id with no digest trusts the proposal file, as before (`SECURITY.md`). Pass the digest
+  from a program that approves (`tests/test_an_approval_can_name_its_text.py`).
 - Every check that can refuse an apply (duplicate, backlog, cooldown, the 10 minute pause,
   contradiction, ACL, the fingerprint) runs after the apply lock is held, on the proposal that is read
   then. Before, two approvals that started together both passed the pause and the contradiction check, and
   two decisions that contradict each other became active
   (`tests/test_gate_checks_run_under_the_lock.py`).
+  The contradiction check, the long one, runs before the lock on a Markdown workspace. Under the lock its verdict
+  counts only when the proposal, the settings and every corpus file are byte for byte the same; else it runs again
+  (`tests/test_the_long_check_runs_before_the_lock.py`).
 - A contradiction check that cannot run refuses the apply and names the cause. **Action:** `contradiction` in
   `mind-mem.json` must be an object, and only `"block_on_detect": false` switches the block off;
   `null`, `0` or another type does not.
@@ -105,11 +113,22 @@ All notable changes to MIND-Mem are documented in this file.
   When the text of the proposal is still active, for example because the journal is gone or damaged, the
   rejection is refused and names the record. That is also so for a field, a status, a list item or a range that the
   apply changed. `mm review` prints what the undo kept.
+- An undo journal is checked before anything settles it: it must name this workspace, its proposal file and each of its
+  files must lie inside of it, and its snapshot id must be the plain name of a folder. Before, a server start followed a
+  journal that named another workspace and wrote there. A journal that fails changes nothing and stays: `mm wal-status`
+  gives the reason under `refused`. The same is so for a per-op entry of 5.0.3 that names a copy or an entry elsewhere.
+  **Action:** a workspace folder that was moved or copied while an apply was unfinished keeps such a journal. Look at its
+  records and close it with `mm wal-resolve <workspace> <journal> --keep-live`
+  (`tests/test_a_journal_from_disk_is_checked.py`).
 - `mind-mem-verify` compares the text of each Markdown record with the digest that its last admitted write
   recorded (`landed_text`, exit code 12), and each `APPLIED_STATE.json` with the one that its apply sealed. Before,
   a decision that was changed in the file after its approval still gave OK. **Action:** an edit by hand in a corpus
   file fails the check now. `mm anchor` lists the records, and `mm anchor --accept-changed` admits the text that is
-  there. Records from before this release are counted as `not_compared` and pass.
+  there. Records from before this release are counted as `not_compared` and pass. A write that changes more than
+  4096 records at once names each one, in more than one evidence row (`tests/test_a_big_scope_keeps_every_digest.py`).
+  An apply or a rollback that is killed after its writes and before its last evidence row gets that row from the next
+  settling step: its undo journal stays in the WAL folder until the row is written
+  (`tests/test_a_kill_at_the_close_loses_no_digest.py`).
 - A rollback is refused when the sealed state of its apply was changed after the apply. A rollback of an apply of
   an older release runs as before.
 - A backup lists the sha256 of each file, and a restore refuses an archive with a corpus file that differs. An

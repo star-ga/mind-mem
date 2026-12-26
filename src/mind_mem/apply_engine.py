@@ -25,15 +25,16 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Final, Optional
 
-from . import proposal_fingerprint
+from . import contradiction_verdict, proposal_fingerprint
 from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
 from .apply_gates import gate_refusal
+from .apply_restore import restore_snapshot_journal
 from .apply_rollback import rollback_applied
 from .apply_settle import hold_apply_locks, settle_before_apply
 from .apply_state import holding_apply_locks
 from .apply_text_ops import admitted_records, text_op_refusal
-from .apply_undo import commit_apply, restore_snapshot_journal, undo_failed_apply
+from .apply_undo import commit_apply, shelve_committed, undo_failed_apply
 from .apply_writes import with_kept_note, with_pending_note
 from .approval_identity import (
     RollbackRefused,
@@ -1851,6 +1852,9 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
     if refusal:
         print(f"ERROR: {refusal}")
         return False, refusal
+    if refusal := proposal_fingerprint.moved_since_shown(proposal_id, proposal):  # also for a dry run; read again under the lock
+        print(f"ERROR: {refusal}")
+        return False, refusal
     print(f"Type: {proposal.get('Type')}  Risk: {proposal.get('Risk')}  Status: {proposal.get('Status')}")
 
     # 2. Validate proposal
@@ -1878,7 +1882,13 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
         print("\nDry run complete. No changes made.")
         return True, "Dry run OK"
 
-    # Acquire workspace-wide lock to prevent concurrent applies
+    with contradiction_verdict.remembering():
+        contradiction_verdict.prepare(ws, proposal)  # the long check runs before the lock; the one under it reads the texts again
+        return _apply_under_lock(ws, proposal, proposal_id, source_file, who, agent_id)
+
+
+def _apply_under_lock(ws, proposal, proposal_id, source_file, who, agent_id):
+    """Take the workspace-wide lock, which prevents concurrent applies, and run the apply inside it."""
     lock_path = _get_workspace_lock_path(ws)
     lock = FileLock(lock_path, timeout=30.0)
     try:
@@ -2062,13 +2072,15 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approve
                 _done, reply = undo_failed_apply(ws, snap_dir, receipt_path, ["ABORTED: proposal status could not be recorded"], delta, why)
                 raise ApplyAborted(None, reply, stage=STAGE_STATUS)
             fire("after_status")
-            commit_apply(snap_dir)  # the commit point passed: the journal is sealed into the snapshot, never undone by a replay
+            commit_apply(snap_dir)  # the commit point passed: a replay completes the record of this apply and never undoes it
     except ApplyAborted as aborted:
         # The rollback, the receipt, the proposal status and the WAL entry were
         # all handled inside the scope; the exception exists to end the scope
         # truthfully, not to signal unfinished cleanup. Nothing above this line
         # re-raises it, so ApplyAborted never reaches a caller of apply_proposal.
         return False, with_pending_note(ws, with_kept_note(aborted.message))  # kept records, then pending entries, named
+    fire("scope_closed")
+    shelve_committed(snap_dir)
 
     # 7. Generate DIFF text
     # Use actually_modified_files to ensure all touched files are included in diff
@@ -2313,8 +2325,13 @@ if __name__ == "__main__":
     parser.add_argument("proposal_id", nargs="?", help="ProposalId to apply (e.g. P-20260213-002)")
     parser.add_argument("workspace", nargs="?", default=".", help="Workspace path")
     parser.add_argument("--dry-run", action="store_true", help="Validate and show ops without executing")
+    parser.add_argument("--digest", help="Digest line of mm review --show: refuse the apply when the proposal has another one")
     parser.add_argument("--rollback", metavar="TS", help="Rollback to receipt timestamp")
     args = parser.parse_args()
+    try:
+        shown = proposal_fingerprint.checked_digest(args.digest)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     ws = os.path.abspath(args.workspace)
     from .storage.corpus_files import cli_door
@@ -2331,7 +2348,8 @@ if __name__ == "__main__":
         if not args.proposal_id:
             parser.error("proposal_id is required (or use --rollback)")
 
-        with approving_as(local_operator()):  # the operator at this terminal is the operator door
+        # the operator at this terminal is the operator door
+        with approving_as(local_operator()), proposal_fingerprint.expecting(args.proposal_id, shown):
             ok, msg = apply_proposal(ws, args.proposal_id, dry_run=args.dry_run)
         print(f"\n{msg}")
         sys.exit(0 if ok else 1)

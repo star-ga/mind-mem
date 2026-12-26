@@ -269,15 +269,15 @@ def test_a_row_with_another_text_loses_the_embedding_of_that_text(store: Any, tm
 
 
 def test_the_retry_of_an_undo_does_not_name_the_rewind_on_postgres(store: Any, tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mind_mem import apply_undo
+    from mind_mem import apply_restore
 
     snap_dir = tmp_path / "intelligence" / "applied" / "20261226-030303"
     snap_dir.mkdir(parents=True)
     said = {}
     for name, target in (("postgres", store), ("files", None)):
-        monkeypatch.setattr(apply_undo, "_target", lambda _ws, target=target: target)
-        with pytest.raises(apply_undo.RestoreRefused) as refused:
-            apply_undo._restore_snapshot_locked(str(tmp_path), str(snap_dir))
+        monkeypatch.setattr(apply_restore, "_target", lambda _ws, target=target: target)
+        with pytest.raises(apply_restore.RestoreRefused) as refused:
+            apply_restore._restore_snapshot_locked(str(tmp_path), str(snap_dir))
         said[name] = str(refused.value)
     assert "rewind" not in said["postgres"] and "new proposal" in said["postgres"] and "rewind_snapshot" in said["files"]
 

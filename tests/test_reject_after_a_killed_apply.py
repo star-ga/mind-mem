@@ -215,16 +215,23 @@ VALUE = "the text of a changed field"
 
 def _staged_change(ws: str) -> str:
     """Stage a change of the Statement of :data:`OLD` in place; returns the proposal id."""
+    import re
+
+    from mind_mem import proposal_fingerprint
+
     pid, _new_id = _stage(ws, OLD, "alpha")
     path = find_proposal(ws, pid)[1]
     assert path
     with open(path, encoding="utf-8") as handle:
-        text = handle.read()
-    head, _ops, tail = text.partition("Ops:\n")
-    rest = tail[tail.index("\nRollback:") :]
+        head, _ops, tail = handle.read().partition("Ops:\n")
     op = f"- op: update_field\n  file: decisions/DECISIONS.md\n  target: {OLD}\n  field: Statement\n  value: {VALUE}\n"
-    with open(path, "w", encoding="utf-8") as handle:
-        handle.write(head + "Ops:\n" + op + rest.lstrip("\n"))
+    text = head + "Ops:\n" + op + tail[tail.index("\nFingerprint:") + 1 :]
+    for again in (False, True):  # the second time with the fingerprint of the new op
+        if again:
+            print_of = proposal_fingerprint.compute(find_proposal(ws, pid)[0] or {})
+            text = re.sub(r"(?m)^Fingerprint: .*$", f"Fingerprint: {print_of}", text)
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(text)
     return pid
 
 

@@ -187,11 +187,16 @@ Apply a staged proposal.
 {
   "tool": "approve_apply",
   "arguments": {
-    "proposal_id": "prop-abc123",
-    "dry_run": false
+    "proposal_id": "P-20261226-001",
+    "dry_run": false,
+    "proposal_digest": "0f3c1b5e7a9d2c4e6f8091a2b3c4d5e6"
   }
 }
 ```
+
+`proposal_digest` is optional. It is the `Digest` line of `mm review --show`.
+When the stored proposal has another digest, the reply says so and nothing
+changes. Without it the approval lands what the proposal file holds.
 
 ## rollback_proposal
 
