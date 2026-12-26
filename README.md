@@ -1820,6 +1820,12 @@ port: a request with another `Host`, or with the `Origin` of another page,
 gets HTTP 403. This holds for `mind-mem-mcp`, `mm serve`, `mm http-serve`,
 `mm view` and `mm ingest-serve`.
 
+Each of these servers also limits what one client takes: 30 seconds for a
+whole request head and 30 seconds for a whole body (120 seconds on MCP HTTP),
+and 128 connections (512 on MCP HTTP and REST). On a bind beyond loopback one
+peer address gets at most a quarter of the connections. Behind a reverse proxy
+on another address, all callers share the part of that proxy.
+
 The standalone `mm http-serve` adapter also enforces route privileges. Its
 admin routes need `MIND_MEM_ADMIN_TOKEN`. Send either credential through
 `X-MindMem-Token`: the user token can access user routes, while the admin

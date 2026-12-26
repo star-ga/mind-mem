@@ -95,7 +95,8 @@ from typing import Any, Callable
 from . import audit_context as _audit_ctx
 from .admission import admit_read
 from .block_cas import record_digest
-from .door_guard import PEER_TIMEOUT_SECS, BoundedThreadingMixIn, is_own_host
+from .door_guard import is_own_request
+from .door_limits import PEER_TIMEOUT_SECS, BoundedThreadingMixIn, TimedRequests
 from .mcp.infra.http_auth import static_principal
 from .preimage import checked_join
 from .protection import AUTH_HEADER
@@ -409,10 +410,9 @@ class _ThreadingHTTPServer(BoundedThreadingMixIn, HTTPServer):
     block_on_close = True
 
 
-#: How long a peer gets to finish a TLS handshake. The handshake runs in
-#: the accept loop (that is where the connection is wrapped), so without a
-#: bound one client that connects and then says nothing stalls every other
-#: client. The handler then sets its own ``timeout``, as it does over plain HTTP.
+#: How long a peer gets to finish a TLS handshake. It runs in the thread of
+#: the connection, never in the accept loop, so it delays no other client.
+#: The handler then sets its own ``timeout``, as it does over plain HTTP.
 _TLS_HANDSHAKE_TIMEOUT_SECS = 10.0
 
 
@@ -439,16 +439,21 @@ class _TlsThreadingHTTPServer(_ThreadingHTTPServer):
 
     def get_request(self) -> tuple[Any, Any]:
         sock, addr = super().get_request()
-        sock.settimeout(self._handshake_timeout)
         try:
-            tls_sock = self._ssl_context.wrap_socket(sock, server_side=True)
-        except OSError:
-            # A refused handshake (no client certificate, TLS 1.2 peer, a port scanner) is an expected outcome, not a server fault.
-            # Close our end and let the accept loop's OSError guard drop it.
+            return self._ssl_context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False), addr
+        except OSError:  # the peer is gone already; the accept loop's OSError guard drops it
             sock.close()
             raise
-        tls_sock.settimeout(None)
-        return tls_sock, addr
+
+    def finish_request(self, request: Any, client_address: Any) -> None:
+        request.settimeout(self._handshake_timeout)
+        try:
+            request.do_handshake()
+        except OSError:
+            # A refused handshake (no client certificate, TLS 1.2 peer, a port scanner) is an expected outcome, not a server fault.
+            return  # the caller closes the connection
+        request.settimeout(None)
+        super().finish_request(request, client_address)
 
 
 # Server-startup readiness handshake (deterministic boot). HTTPServer.__init__
@@ -2045,9 +2050,9 @@ def build_handler(
     # still an authenticated (closed) server, never an anonymous fallback.
     loopback_anonymous_opt_in = allow_unauthenticated_localhost and _is_loopback(bind_host)
 
-    class Handler(BaseHTTPRequestHandler):
+    class Handler(TimedRequests, BaseHTTPRequestHandler):
         server_version = "mind-mem-http/0.1"
-        timeout = PEER_TIMEOUT_SECS  # each wait for the next bytes of the peer
+        timeout = PEER_TIMEOUT_SECS  # for the whole head, and again for the whole body
 
         def handle_one_request(self) -> None:
             """Give each keep-alive request a fresh authentication snapshot.
@@ -2095,10 +2100,10 @@ def build_handler(
             return True
 
         def _host_ok(self) -> bool:
-            """With no credential to ask for, serve only requests addressed to this loopback door."""
+            """With no credential to ask for, serve only this loopback door's own name and own page."""
             if not loopback_anonymous_opt_in or self._auth_snapshot().auth_configured:
                 return True
-            return is_own_host(self.headers.get("Host"), int(getattr(self.server, "server_port", 0)))
+            return is_own_request(self.headers, int(getattr(self.server, "server_port", 0)))
 
         # -- CORS / CSRF guard (S-7) ------------------------------------
         def _origin_ok(self) -> bool:
@@ -2228,6 +2233,7 @@ def build_handler(
 
         # -- body parsing -----------------------------------------------
         def _read_json_body(self) -> tuple[dict[str, Any] | None, int]:
+            self.begin_body()
             raw, err = _read_body(self)
             if err:
                 return (None, err)

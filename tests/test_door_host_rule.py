@@ -76,6 +76,14 @@ def test_http_door_refuses_another_name(open_door: int, host: str, path: str) ->
     assert _get(open_door, path, {"Host": host.format(port=open_door)}) == 403
 
 
+@pytest.mark.parametrize("path", ["/memories", "/status"])
+@pytest.mark.parametrize(
+    "origin", ["http://localhost", "http://127.0.0.1", "https://localhost", "http://127.0.0.1:1", f"http://{OTHER}", "null", ""]
+)
+def test_http_door_refuses_the_page_of_another_server(open_door: int, origin: str, path: str) -> None:
+    assert _get(open_door, path, {"Host": f"127.0.0.1:{open_door}", "Origin": origin}) == 403
+
+
 def test_http_door_with_a_token_takes_any_name(ws: str) -> None:
     """Control: behind a credential the name of the server is the operator's choice."""
     port = _free_port()

@@ -56,6 +56,9 @@ Identity rules, stated once:
 * An API key is one party with the credential that created or rotated it, and
   with every other key of that credential: none of them approves what another
   proposed. A key the operator issued in a shell is a party of its own.
+* The credentials behind the key of a proposer are written beside its stamp
+  (:data:`PARTY_FIELD`, ``metadata.proposer_party`` on a graph proposal), so
+  the rule holds on a server that does not read the key store.
 
 Stdlib plus :mod:`mind_mem.audit_context` and :mod:`mind_mem.key_lineage`,
 which reads the API key store only when ``MIND_MEM_API_KEY_DB`` names one.
@@ -76,10 +79,12 @@ from .audit_context import UNATTRIBUTED, current_agent_id, current_audit_context
 
 __all__ = [
     "ADMIN_PRINCIPAL",
+    "GRAPH_PARTY_KEY",
     "GRAPH_PROPOSER_KEY",
     "LEGACY_PRINCIPALS",
     "USER_PRINCIPAL",
     "acl_entry_name",
+    "PARTY_FIELD",
     "PROPOSER_FIELD",
     "approval_refusal",
     "approving_as",
@@ -107,6 +112,10 @@ __all__ = [
 PROPOSER_FIELD = "ProposedBy"
 #: The ``metadata`` key the graph store writes the transport-bound proposer to.
 GRAPH_PROPOSER_KEY = "proposer"
+#: Beside each stamp field, only when the proposer holds an API key: the credentials behind that key.
+PARTY_FIELD = "ProposerParty"
+GRAPH_PARTY_KEY = "proposer_party"
+_PARTY_OF: Mapping[str, str] = {PROPOSER_FIELD: PARTY_FIELD, GRAPH_PROPOSER_KEY: GRAPH_PARTY_KEY}
 #: The principal of ``MIND_MEM_ADMIN_TOKEN`` on every transport.
 ADMIN_PRINCIPAL = "mind-mem-admin"
 #: The principal of ``MIND_MEM_TOKEN`` on every transport.
@@ -219,22 +228,33 @@ def checked_stamp(value: Any) -> str:
 def proposer_stamp() -> dict[str, str]:
     """``{PROPOSER_FIELD: principal}``, or the unattributed identity for an unbound caller.
 
+    A principal with an API key that another credential issued has
+    :data:`PARTY_FIELD` too (:func:`mind_mem.key_lineage.party_record`).
+
     Written by :func:`mind_mem.proposal_sink.stamped_block` on every staged
     proposal, so the field is present on every proposal the sink wrote. A
     principal that holds a line separator or a control character raises
-    :class:`ValueError` (:func:`checked_stamp`), so nothing is staged.
+    :class:`ValueError` (:func:`checked_stamp`), so nothing is staged; a key
+    store that can not be read does the same.
     """
-    return {PROPOSER_FIELD: checked_stamp(bound_principal() or UNATTRIBUTED)}
+    from .key_lineage import party_record  # late: that module compares names with identity_of
+
+    principal = checked_stamp(bound_principal() or UNATTRIBUTED)
+    party = party_record(principal)
+    return {PROPOSER_FIELD: principal, **({PARTY_FIELD: party} if party else {})}
 
 
 def stamp_graph_proposer(metadata: Optional[Mapping[str, Any]]) -> dict[str, Any]:
-    """*metadata* with :data:`GRAPH_PROPOSER_KEY` set from :func:`proposer_stamp`; a caller-supplied one is replaced."""
-    return {**dict(metadata or {}), GRAPH_PROPOSER_KEY: proposer_stamp()[PROPOSER_FIELD]}
+    """*metadata* with :func:`proposer_stamp` under the graph keys; caller-supplied ones are dropped."""
+    kept = {key: value for key, value in dict(metadata or {}).items() if key not in (GRAPH_PROPOSER_KEY, GRAPH_PARTY_KEY)}
+    stamp = proposer_stamp()
+    party = {GRAPH_PARTY_KEY: stamp[PARTY_FIELD]} if PARTY_FIELD in stamp else {}
+    return {**kept, GRAPH_PROPOSER_KEY: stamp[PROPOSER_FIELD], **party}
 
 
-def stamp_record(stamp: Optional[str]) -> dict[str, Any]:
-    """The approval record of a store that keeps the stamp in a column: ``{}`` (legacy) when it is ``None``."""
-    return {} if stamp is None else {PROPOSER_FIELD: stamp}
+def stamp_record(stamp: Optional[str], party: Optional[str] = None) -> dict[str, Any]:
+    """The approval record of a store that keeps the stamp in columns: ``{}`` (legacy) when *stamp* is ``None``."""
+    return {} if stamp is None else {PROPOSER_FIELD: stamp, **({PARTY_FIELD: party} if party else {})}
 
 
 def is_verified_actor(actor_id: Any) -> bool:
@@ -317,11 +337,13 @@ def approval_refusal(record: Mapping[str, Any], approver: str, proposal_id: Any 
     stamp) is refused at every door. A blank approver is refused for every
     record: it has no name, so it cannot show that it is not the proposer.
     Outside of an operator door, two names behind one credential are one party
-    (:func:`mind_mem.key_lineage.same_party_refusal`).
+    (:func:`mind_mem.key_lineage.same_party_refusal`), by the party on the
+    record and by the key store of this server when it has one.
     """
     record = record if isinstance(record, Mapping) else {}
     pid = proposal_id or record.get("ProposalId")
-    if any(str(line).startswith(f"{field}:") for line in record.get("_unparsed", ())):
+    party_field = _PARTY_OF[field]
+    if any(str(line).startswith((f"{field}:", f"{party_field}:")) for line in record.get("_unparsed", ())):
         # The stamp is written once, at stage time; a second or changed value came later.
         return f"Restamped proposal refused: {pid or '?'} holds more than one {field} value; the stamp is fixed at staging"
     if _holds_refused(approver) or _holds_refused(record.get(field)):
@@ -341,13 +363,13 @@ def approval_refusal(record: Mapping[str, Any], approver: str, proposal_id: Any 
     if not _DOOR_APPROVER.get():
         from .key_lineage import same_party_refusal  # late: that module compares names with identity_of
 
-        return same_party_refusal(_identity(record.get(field)), _identity(approver), pid)
+        return same_party_refusal(_identity(record.get(field)), _identity(approver), pid, record.get(party_field))
     return None
 
 
 def stamp_recheck_refusal(first: Mapping[str, Any], fresh: Mapping[str, Any], approver: str, proposal_id: Any = None) -> Optional[str]:
     """:func:`approval_refusal` on *fresh* (the copy re-read under a lock), or a refusal when its stamp differs from *first*."""
-    if (PROPOSER_FIELD in first, first.get(PROPOSER_FIELD)) != (PROPOSER_FIELD in fresh, fresh.get(PROPOSER_FIELD)):
+    if any((key in first, first.get(key)) != (key in fresh, fresh.get(key)) for key in (PROPOSER_FIELD, PARTY_FIELD)):
         return f"Restamped proposal refused: the {PROPOSER_FIELD} of {proposal_id or '?'} changed after the approval check"
     return approval_refusal(fresh, approver, proposal_id)
 

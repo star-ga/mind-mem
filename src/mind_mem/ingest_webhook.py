@@ -24,7 +24,8 @@ from http.server import BaseHTTPRequestHandler
 from typing import TYPE_CHECKING, Any
 
 from .codepoint_sanitize import sanitize_structure
-from .door_guard import MAX_BODY_BYTES, PEER_TIMEOUT_SECS, is_loopback_bind, is_own_host, is_own_origin
+from .door_guard import is_loopback_bind, is_own_request
+from .door_limits import MAX_BODY_BYTES, TimedRequests
 from .protection import AUTH_HEADER
 
 if TYPE_CHECKING:
@@ -80,9 +81,7 @@ def _presents_credential(headers: Any, active: tuple[str, ...]) -> bool:
 def build_webhook_handler(setup: WebhookSetup) -> type[BaseHTTPRequestHandler]:
     """The handler class of ``POST /ingest`` for *setup*."""
 
-    class Handler(BaseHTTPRequestHandler):
-        timeout = PEER_TIMEOUT_SECS
-
+    class Handler(TimedRequests, BaseHTTPRequestHandler):
         def log_message(self, format: str, *args: Any) -> None:  # silence default
             return
 
@@ -107,7 +106,7 @@ def build_webhook_handler(setup: WebhookSetup) -> type[BaseHTTPRequestHandler]:
             if configured or not is_loopback_bind(setup.host):
                 if not _presents_credential(self.headers, active):
                     raise _Refused(401)
-            elif not (is_own_host(self.headers.get("Host"), port) and is_own_origin(self.headers.get("Origin"), port)):
+            elif not is_own_request(self.headers, port):
                 raise _Refused(403)
             if self.path != "/ingest":
                 raise _Refused(404)
@@ -118,6 +117,7 @@ def build_webhook_handler(setup: WebhookSetup) -> type[BaseHTTPRequestHandler]:
                 raise _Refused(400)
             if len(declared) > 18 or int(declared) > MAX_BODY_BYTES:
                 raise _Refused(413)
+            self.begin_body()
             return self.rfile.read(int(declared))
 
         def _client_admitted(self) -> bool:

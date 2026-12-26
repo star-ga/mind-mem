@@ -369,13 +369,16 @@ def main() -> None:
 
     if args.transport == "http":
         auth_tokens = _build_http_auth_tokens()
-        guards: list[Any] = []
-        if not auth_tokens:
-            from starlette.middleware import Middleware
+        from starlette.middleware import Middleware
 
+        from mind_mem.asgi_connections import MCP_BODY_BYTES, MCP_BODY_SECS, bounded_http_protocol
+        from mind_mem.door_limits import BodyLimit
+
+        guards: list[Any] = [Middleware(BodyLimit, max_bytes=MCP_BODY_BYTES, seconds=MCP_BODY_SECS)]
+        if not auth_tokens:
             from mind_mem.door_guard import OwnNameOnly
 
-            guards = [Middleware(OwnNameOnly)]
+            guards = [Middleware(OwnNameOnly), *guards]
             _log.warning(
                 "mcp_http_no_auth",
                 hint="HTTP transport running unauthenticated on loopback (operator opt-in).",
@@ -395,7 +398,8 @@ def main() -> None:
         # 404 on /mcp, so a remote mind-mem was reachable from Claude Code
         # and from nothing else.
         with anon_http.serving(anonymous=not auth_tokens):  # no token: every call refused under an ACL
-            mcp.run(transport="http", host=args.host, port=args.port, middleware=guards)
+            limits = {"http": bounded_http_protocol(args.host)}
+            mcp.run(transport="http", host=args.host, port=args.port, middleware=guards, uvicorn_config=limits)
     else:
         mcp.run()
 
