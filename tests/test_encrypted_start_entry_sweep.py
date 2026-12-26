@@ -211,13 +211,10 @@ def _reach(entry: str, template: dict, tmp_path, monkeypatch) -> tuple[bool, set
 
     The host HOME holds no file that an entry reads (transcripts, client configs): HOME is an empty folder of the run.
     """
-    home = str(tmp_path / "home")
-    os.makedirs(home)
-    monkeypatch.setenv("HOME", home)
     ws = copy(template, "unsealed", tmp_path, monkeypatch, None)  # plaintext files and a store that starts
     if _door(entry) == "cli":
         kind, target, argv = ENTRIES[entry]
-        env = {"MIND_MEM_WORKSPACE": ws, "HOME": home}
+        env = {"MIND_MEM_WORKSPACE": ws}
         seen = call_child(kind, target, [fill(a, ws, template["staged"]) for a in argv], ws, tmp_path, env=env)[1]
     else:
         seen = run(entry, ws, template["staged"], tmp_path)[1]

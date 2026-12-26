@@ -1,25 +1,30 @@
 from __future__ import annotations
 
+import ntpath
 import os
+import posixpath
 import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 REPO_ROOT = os.path.dirname(os.path.dirname(__file__))
 INSTALL_SH = os.path.join(REPO_ROOT, "install.sh")
 MCP_SERVER = os.path.join(REPO_ROOT, "mcp_server.py")
 
 
-def test_install_sh_bootstraps_clean_home(tmp_path):
-    home = tmp_path / "home"
-    home.mkdir()
+def test_install_uses_a_temporary_profile(tmp_path_factory):
+    base = tmp_path_factory.getbasetemp()
+    assert base in Path(posixpath.expanduser("~")).parents
+    assert ntpath.expanduser("~") == posixpath.expanduser("~") == os.environ["USERPROFILE"]
 
+
+def test_install_sh_bootstraps_clean_home(tmp_path, isolated_home):
+    home = isolated_home
     env = os.environ.copy()
     home_str = str(home).replace("\\", "/") if os.name == "nt" else str(home)
     env["HOME"] = home_str
-    # On Windows a client reads its config from the profile folder, and so ``mm`` writes it there, not in HOME.
-    env["USERPROFILE"] = str(home)
     # pip --user honours PYTHONUSERBASE on every platform; without it a
     # Windows --user install lands in %APPDATA%, outside the isolated HOME,
     # and the isolation this test claims would not exist.

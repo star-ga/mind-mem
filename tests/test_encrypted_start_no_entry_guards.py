@@ -158,7 +158,6 @@ def test_each_guarded_row_is_a_row_with_no_entry_path_whose_reason_names_this_te
 @pytest.mark.parametrize("row", sorted(GUARDED))
 def test_with_its_guard_on_the_entry_reaches_the_row_and_with_it_off_it_does_not(guarded, tmp_path, monkeypatch, row) -> None:
     _entry, _guard, unbound = GUARDED[row]
-    monkeypatch.setenv("HOME", str(tmp_path))  # no file of the host HOME (transcripts, client configs) reaches a child
     reached = {}
     for on in (True, False):
         template = guarded("backend", row, on)
@@ -172,7 +171,6 @@ def test_with_its_guard_on_the_entry_reaches_the_row_and_with_it_off_it_does_not
 @pytest.mark.parametrize("row", sorted(GUARDED))
 def test_with_its_guard_on_the_entry_refuses_each_case_and_touches_nothing(guarded, tmp_path, monkeypatch, row, case, state) -> None:
     entry, _guard, unbound = GUARDED[row]
-    monkeypatch.setenv("HOME", str(tmp_path))
     template = guarded(case.split(":")[0], row)
     (tmp_path / "run").mkdir()
     ws = copy(template, state, tmp_path / "run", monkeypatch, case)

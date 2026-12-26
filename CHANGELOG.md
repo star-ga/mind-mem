@@ -4,6 +4,9 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## Unreleased
 
+- The benchmark now sets both home variables for each child. Install tests use a temporary profile on all platforms
+  (`test_both_profile_paths_select_the_control_home`, `test_install_uses_a_temporary_profile`).
+
 - Release preflight accepts a public card for an earlier package when only the package fields and scope date differ
   (`test_previous_package_card_passes_preflight`, `test_package_lag_does_not_mask_card_drift`, `test_identical_stale_package_cards_fail_preflight`).
 

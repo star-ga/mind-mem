@@ -90,7 +90,6 @@ FLAVOURS = ("relative", "absolute", "tilde", "symlink")
 class TestStampAndReaderAgreeOnEveryConfiguredPath:
     @pytest.mark.parametrize("flavour", FLAVOURS)
     def test_stamp_lists_the_dir_the_reader_opens(self, tmp_path, monkeypatch, flavour) -> None:
-        monkeypatch.setenv("HOME", str(tmp_path / "home"))
         ws = _seed(tmp_path, index=True)
         index_path, vec_db = _configured_paths(tmp_path, ws)[flavour]
         cfg = _set_recall_cfg(ws, index_path=index_path, sqlite_vec_db=vec_db)
@@ -104,8 +103,7 @@ class TestStampAndReaderAgreeOnEveryConfiguredPath:
         assert reader_vec_db in stated, (flavour, reader_vec_db)
 
     @pytest.mark.parametrize("flavour", FLAVOURS)
-    def test_rewriting_the_readers_index_moves_the_stamp(self, tmp_path, monkeypatch, flavour) -> None:
-        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    def test_rewriting_the_readers_index_moves_the_stamp(self, tmp_path, flavour) -> None:
         ws = _seed(tmp_path, index=True)
         index_path, vec_db = _configured_paths(tmp_path, ws)[flavour]
         cfg = _set_recall_cfg(ws, index_path=index_path, sqlite_vec_db=vec_db)
@@ -122,8 +120,7 @@ class TestStampAndReaderAgreeOnEveryConfiguredPath:
         assert after != before
 
     @pytest.mark.parametrize("flavour", FLAVOURS)
-    def test_rewriting_the_readers_vec_db_moves_the_stamp(self, tmp_path, monkeypatch, flavour) -> None:
-        monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    def test_rewriting_the_readers_vec_db_moves_the_stamp(self, tmp_path, flavour) -> None:
         ws = _seed(tmp_path, index=True)
         index_path, vec_db = _configured_paths(tmp_path, ws)[flavour]
         cfg = _set_recall_cfg(ws, index_path=index_path, sqlite_vec_db=vec_db)

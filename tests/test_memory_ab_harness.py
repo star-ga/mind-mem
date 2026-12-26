@@ -221,6 +221,12 @@ class TestTheControlArmCannotReachMemory:
             "workspace_outside_tree",
         )
 
+    def test_both_profile_paths_select_the_control_home(self, tmp_path):
+        env = self.base_env(tmp_path)
+        assert env["USERPROFILE"] == env["HOME"] == str(tmp_path / "home")
+        assert os.path.expanduser("~") == os.environ["USERPROFILE"] == os.environ["HOME"]
+        assert env["HOME"] != os.path.expanduser("~")
+
     def test_a_workspace_variable_is_refused(self, tmp_path):
         env = self.base_env(tmp_path) | {"MIND_MEM_WORKSPACE": "/somewhere"}
         with pytest.raises(ControlLeak, match="MIND_MEM_WORKSPACE"):
@@ -241,8 +247,8 @@ class TestTheControlArmCannotReachMemory:
         env = self.base_env(tmp_path) | {"PATH": str(bindir)}
         assert assert_control_isolated(env, str(tmp_path / "tree"), str(tmp_path / "ws"))
 
-    def test_the_real_home_is_refused(self, tmp_path):
-        env = self.base_env(tmp_path) | {"HOME": os.path.expanduser("~")}
+    def test_the_real_home_is_refused(self, tmp_path, isolated_home):
+        env = self.base_env(tmp_path) | {"HOME": str(isolated_home), "USERPROFILE": str(isolated_home)}
         with pytest.raises(ControlLeak, match="real user home"):
             assert_control_isolated(env, str(tmp_path / "tree"), str(tmp_path / "ws"))
 
@@ -313,7 +319,7 @@ class TestTheControlArmCannotReachMemory:
         real = rtv.sandbox_env
         monkeypatch.setattr(rtv, "sandbox_env", lambda tree, home: real(tree, home) | {"PATH": str(system_bin)})
         with pytest.raises(ControlLeak, match="is on PATH"):  # positive control: unscrubbed, the leak is real
-            assert_control_isolated({"PATH": str(system_bin), "HOME": str(tmp_path / "h")}, str(tmp_path / "t"), "")
+            assert_control_isolated(real(str(tmp_path / "t"), str(tmp_path / "h")) | {"PATH": str(system_bin)}, str(tmp_path / "t"), "")
         env = self.base_env(tmp_path)
         assert assert_control_isolated(env, str(tmp_path / "tree"), str(tmp_path / "ws"))
         shim = env["PATH"]
