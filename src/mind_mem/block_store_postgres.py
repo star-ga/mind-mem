@@ -1536,6 +1536,15 @@ class PostgresBlockStore(PostgresCreateMixin):
         except Exception as exc:
             raise BlockStoreError(f"vector_search failed: {exc}") from exc
 
+    def state_stamp(self) -> str:
+        """The number of rows and the newest change: it moves with each write and each delete."""
+        self._ensure_readable()
+        sql = _sql(self._schema, "SELECT count(*), max(updated_at) FROM {s}.blocks")
+        with self._get_pool().connection() as conn, conn.cursor() as cur:
+            cur.execute(sql)
+            row = cur.fetchone()
+        return f"{row[0]}:{row[1]}"
+
     def list_blocks(self) -> list[str]:
         """Return distinct ``file_path`` values for all active blocks."""
         self._ensure_readable()

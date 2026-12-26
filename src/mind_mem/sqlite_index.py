@@ -67,7 +67,7 @@ from .recall import (
     resolve_expand_mode,
     tokenize,
 )
-from .recall_conditions import ACTIVE_ONLY_STATUSES, READ_ON_CAP, RecallConditions
+from .recall_conditions import ACTIVE_ONLY_STATUSES, READ_ON_CAP, RecallConditions, is_active_status
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .status_cell import status_cell
@@ -2469,7 +2469,7 @@ def _query_index_impl(
 
     results = []
     for row in rows:
-        if active_only and row["status"] not in ACTIVE_ONLY_STATUSES:
+        if active_only and not is_active_status(row["status"]):
             continue
 
         score = row["bm25_score"]
@@ -2536,7 +2536,7 @@ def _query_index_impl(
 
     # Graph boost
     if graph_boost and results:
-        _apply_graph_boost(conn, results, query_type, workspace, view=view, conditions=conditions)
+        _apply_graph_boost(conn, results, query_type, workspace, view=view, conditions=conditions, active_only=active_only)
 
     # Note: read connection is managed by ConnectionManager — not closed here (#466)
 
@@ -2704,7 +2704,9 @@ def _condition_sql(
         sql = sql.replace("b.date", "COALESCE((SELECT p.date FROM blocks p WHERE p.id = b.parent_id), b.date)")
     bound: list[Any] = list(params)
     if active_only:
-        sql += f" AND b.status IN ({', '.join('?' for _ in ACTIVE_ONLY_STATUSES)})"
+        # A fact card has no status of its own: it is served when its block is.
+        status = "COALESCE((SELECT p.status FROM blocks p WHERE p.id = b.parent_id), b.status)" if of_parent else "b.status"
+        sql += f" AND lower(trim({status})) IN ({', '.join('?' for _ in ACTIVE_ONLY_STATUSES)})"
         bound += ACTIVE_ONLY_STATUSES
     fields = RecallConditions(lifecycle=conditions.lifecycle, event_id=conditions.event_id, min_maturity=conditions.min_maturity)
     if fields.filtered:
@@ -2866,6 +2868,7 @@ def _apply_graph_boost(
     *,
     view: _CallerView | None = None,
     conditions: RecallConditions | None = None,
+    active_only: bool = False,
 ) -> None:
     """Apply cross-reference graph boost to results using xref_edges table.
 
@@ -2890,7 +2893,7 @@ def _apply_graph_boost(
 
     neighbor_scores: dict[str, float] = {}
     # A neighbour that does not meet the conditions takes none of the places per hop.
-    cond_sql, cond_params = _condition_sql(conn, conditions, False) if conditions is not None else ("", ())
+    cond_sql, cond_params = _condition_sql(conn, conditions or RecallConditions(), active_only)
 
     for hop, decay in enumerate(hop_decays):
         seed_ids = list(result_ids) if hop == 0 else [nid for nid in neighbor_scores if nid not in result_ids]

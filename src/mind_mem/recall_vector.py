@@ -1570,7 +1570,7 @@ class VectorBackend(RecallBackend):
                 if "status" not in block or block.get("status") in (None, ""):
                     dropped_absent += 1
                     continue
-                if block.get("status") != "active":
+                if str(block.get("status")).strip().lower() != "active":
                     dropped_inactive += 1
                     continue
 

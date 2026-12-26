@@ -27,6 +27,8 @@ _log = get_logger("block_metadata")
 #: SQLite's ``SQLITE_MAX_VARIABLE_NUMBER`` is 32766 on 3.32+ but 999 on older
 #: builds; 900 stays under the oldest limit we can be compiled against.
 _IMPORTANCE_BATCH_SIZE = 900
+#: The most co-occurrence partners that one block keeps.
+MAX_CONNECTIONS = 50
 
 # Provenance columns (roadmap Group E + T-001) — snake_case, all nullable
 # TEXT so the migration is purely additive: existing rows read back as NULL
@@ -265,14 +267,12 @@ class BlockMetadataManager:
                         for i, bid in enumerate(block_ids):
                             others = [b for j, b in enumerate(block_ids) if j != i]
                             row = conn.execute("SELECT connections FROM block_meta WHERE id = ?", (bid,)).fetchone()
-                            if row and row[0]:
-                                existing = set(json.loads(row[0])) if row[0] else set()
-                            else:
-                                existing = set()
-                            existing.update(others[:10])  # Cap connections
+                            stored = json.loads(row[0]) if row and row[0] else []
+                            # Newest first, so that the cap drops the partners seen longest ago.
+                            recent = list(dict.fromkeys(others[:10] + stored))
                             conn.execute(
                                 "UPDATE block_meta SET connections = ? WHERE id = ?",
-                                (json.dumps(list(existing)[:50]), bid),
+                                (json.dumps(recent[:MAX_CONNECTIONS]), bid),
                             )
                     conn.commit()
             except (sqlite3.Error, json.JSONDecodeError):

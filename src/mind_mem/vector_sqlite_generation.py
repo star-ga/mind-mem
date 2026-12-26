@@ -283,6 +283,11 @@ def _nearest(conn: Any, table: str, blob: bytes, count: int) -> list[tuple[str, 
     return list(conn.execute(sql, (blob, count)).fetchall())
 
 
+def _is_active(block: Any) -> bool:
+    """Whether the metadata of one row names the active status, in any case."""
+    return str(block.get("status", "")).strip().lower() == "active"
+
+
 def search(backend: Any, workspace: str, query: str, limit: int, active_only: bool) -> list[dict]:
     """ANN search of the live table, with the block metadata of the same generation.
 
@@ -306,13 +311,13 @@ def search(backend: Any, workspace: str, query: str, limit: int, active_only: bo
             fetch_limit = limit
             if active_only:
                 total = len(meta) or 1
-                active = sum(1 for v in meta.values() if v.get("status") == "active")
+                active = sum(1 for v in meta.values() if _is_active(v))
                 ratio = max(active / total, 0.1) if active else 0.1
                 fetch_limit = min(int(limit / ratio) + limit, max(limit * 10, 200), max(limit, _VEC0_MAX_K))
             blob = sqlite_vec.serialize_float32(vector)
             rows = _nearest(conn, current["table"], blob, fetch_limit)
             if active_only and len(rows) >= fetch_limit:
-                held = sum(1 for block_id, _ in rows if meta.get(block_id, {}).get("status") == "active")
+                held = sum(1 for block_id, _ in rows if _is_active(meta.get(block_id, {})))
                 if held < limit:  # inactive rows took the places: read the whole ranking
                     rows = _nearest(conn, current["table"], blob, sys.maxsize)
         finally:
@@ -324,7 +329,7 @@ def search(backend: Any, workspace: str, query: str, limit: int, active_only: bo
     for block_id, distance in rows:
         block = meta.get(block_id, {})
         status = block.get("status", "")
-        if active_only and status != "active":
+        if active_only and not _is_active(block):
             continue
         results.append(
             {

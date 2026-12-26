@@ -25,6 +25,7 @@ __all__ = [
     "READ_ON_CAP",
     "VECTOR_CANDIDATE_CAP",
     "RecallConditions",
+    "is_active_status",
     "next_width",
     "read_bound_marker",
     "read_on",
@@ -37,6 +38,12 @@ FILTER_NAMES = ("since", "until", "lifecycle", "event_id", "min_maturity")
 
 #: The statuses, stripped and case-folded, that an ``active_only`` search of an index or a database serves.
 ACTIVE_ONLY_STATUSES: tuple[str, ...] = ("active", TaskStatus.TODO.value, TaskStatus.DOING.value, "open")
+
+
+def is_active_status(status: object) -> bool:
+    """Whether *status*, in any case, is one that an ``active_only`` search of an index serves."""
+    return str(status).strip().lower() in ACTIVE_ONLY_STATUSES
+
 
 #: The most rows that one leg reads for one answer.
 READ_ON_CAP = 10_000

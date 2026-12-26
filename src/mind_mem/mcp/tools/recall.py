@@ -297,6 +297,7 @@ def _record_anticipation_bundle(
     raw: str,
     head: str,
     generation_identity: str,
+    limit: int,
 ) -> None:
     """Store a served envelope's blocks as a bundle at *head*. Never raises.
 
@@ -315,7 +316,7 @@ def _record_anticipation_bundle(
         hits = [r for r in results if isinstance(r, dict)]
         if not hits:
             return
-        get_cache().record(ws, origin, hits, head=head, generation_identity=generation_identity)
+        get_cache().record(ws, origin, hits, head=head, generation_identity=generation_identity, limit=limit)
         observe_served(str(envelope.get("query", "")), hits)
     except Exception as exc:  # pragma: no cover — a cache write must not break recall
         _log.warning("anticipation_cache_record_failed", origin=origin, error=str(exc))
@@ -737,7 +738,7 @@ def _recall_impl_ranked(
     # the head the answer was computed at, so a write that lands between now
     # and the next lookup retires this bundle rather than aging it out.
     if _anchor_resolution.resolved and _anticipation_identity is not None and _anticipation_key is not None and raw:
-        _record_anticipation_bundle(ws, "recall", raw, _anticipation_key, _anticipation_identity)
+        _record_anticipation_bundle(ws, "recall", raw, _anticipation_key, _anticipation_identity, limit)
 
     return raw
 
@@ -1934,7 +1935,7 @@ def find_similar(block_id: str, limit: int = 5, kind: str = "") -> str:
         if kind_payload is not None:
             return json.dumps(kind_payload, indent=2)
     try:
-        from mind_mem.block_metadata import BlockMetadataManager, block_meta_db_path
+        from mind_mem.block_metadata import MAX_CONNECTIONS, BlockMetadataManager, block_meta_db_path
 
         # The canonical store -- same file the recall writer records
         # co-occurrence into. This used to read ``memory/block_meta.db``,
@@ -1954,9 +1955,9 @@ def find_similar(block_id: str, limit: int = 5, kind: str = "") -> str:
         mgr = BlockMetadataManager(db_path)
         co_blocks = [
             item
-            for item in mgr.get_co_occurring_blocks(block_id, limit=limit)
+            for item in mgr.get_co_occurring_blocks(block_id, limit=MAX_CONNECTIONS)
             if isinstance(item, str) and (servable is None or item in servable)
-        ]
+        ][:limit]
         metrics.inc("mcp_find_similar_queries")
         return json.dumps(
             {

@@ -504,6 +504,24 @@ All notable changes to MIND-Mem are documented in this file.
 - The commands in `docs/supply-chain-security.md` that check a release name the
   real bundle file (`<file>.sigstore.json`), the workflow at the tag of the file,
   and the issuer.
+- Under `active_only` the SQLite text index and the local vector indexes read a Status only in exact
+  case, and a fact card was served when its block was not
+  (`tests/test_active_only_index_legs.py`).
+- Under `active_only` the graph boost of the SQLite index added neighbours that the search does not
+  serve (`tests/test_active_only_index_legs.py`).
+- The anticipation cache answered a larger limit from a bundle that a smaller limit had cut
+  (`tests/test_anticipation_cache_limit.py`).
+- The cap of 50 co-occurrence partners kept an arbitrary set. It keeps the partners seen last, newest
+  first (`tests/test_cooccurrence_partner_order.py`).
+- `find_similar` and `memory_evolution` cut the co-occurrence partners before they left out the ones
+  that the caller cannot be given (`tests/test_find_similar_filters_before_limit.py`).
+- A status change in a PostgreSQL store did not move the stamp of the recall cache, so a cached answer
+  could serve the old state. The stamp holds the row count and the newest change. A store with
+  replicas or shards is not cached (`tests/test_status_blind_readers.py`).
+- The links section of a vault note named blocks that no read may serve, a quarantined one for
+  instance (`tests/test_status_blind_readers.py`).
+- The weekly briefing left out a decision of the Sunday whose `Date` has a time
+  (`tests/test_status_blind_readers.py`).
 
 ## [5.0.6] - 2026-12-25
 
