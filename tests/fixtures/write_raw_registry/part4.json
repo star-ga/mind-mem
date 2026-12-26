@@ -84,10 +84,20 @@
   "count": 1,
   "reason": "the signature, public key and manifest files beside a model checkpoint, never through a link, not a corpus record file"
  },
+ "src/mind_mem/model_signing.py::_remove_leftovers::.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "removes the temporary files that a killed signer left beside a model checkpoint, not a corpus record file"
+ },
  "src/mind_mem/model_signing_doors.py::generate_key::.open": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the signer's public key file, written beside the private key, not a corpus record file"
+ },
+ "src/mind_mem/model_signing_doors.py::sign_with_new_key::.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "removes the key pair that this call made when the signing was refused, not a corpus record file"
  },
  "src/mind_mem/model_signing_doors.py::generate_key::.unlink": {
   "class": "NON_CORPUS",

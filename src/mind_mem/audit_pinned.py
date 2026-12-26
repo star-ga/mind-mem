@@ -50,6 +50,7 @@ from pathlib import Path
 from typing import Any
 
 from .file_share import read_text
+from .model_manifest import is_inside
 
 # Re-import upstream modules lazily inside the audit function so that
 # importing this module is cheap and doesn't drag in the full audit
@@ -291,7 +292,7 @@ def _verify_pinned(finding: PinnedAuditFinding, target: Path, pubkey: Path) -> N
     from mind_mem.model_signing_doors import KeyFileError, load_public_key
 
     finding.verify_attempted = True
-    if Path(os.path.realpath(pubkey)).is_relative_to(os.path.realpath(target)):
+    if is_inside(pubkey, target):
         finding.verify_error_kind = "key_in_checkpoint"
         finding.verify_error_detail = f"{pubkey.name} is inside the checkpoint, so whoever signs the folder again also replaces the key"
         return

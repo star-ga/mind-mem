@@ -15,6 +15,7 @@ import stat
 from pathlib import Path
 from typing import Any
 
+from mind_mem.model_manifest import is_inside
 from mind_mem.model_signature_files import (
     ALGORITHMS,
     FormatError,
@@ -25,7 +26,7 @@ from mind_mem.model_signature_files import (
     read_private_key,
     write_private_key,
 )
-from mind_mem.model_signing import SignResult, VerifyResult, generate_seeds, public_keys_from_seeds
+from mind_mem.model_signing import SignResult, VerifyResult, generate_seeds, public_keys_from_seeds, sign_model
 
 
 class KeyFileError(ValueError):
@@ -42,17 +43,26 @@ def _expand(path: str) -> Path:
 
 def _outside(path: Path, checkpoint: str | Path) -> None:
     """Refuse a key path inside the checkpoint folder: who gets the folder would get the private key."""
-    root = os.path.realpath(_expand(str(checkpoint)))
-    if any(Path(p).is_relative_to(root) for p in (os.path.realpath(path), os.path.join(os.path.realpath(path.parent), path.name))):
+    if is_inside(path, _expand(str(checkpoint))):
         raise KeyFileError("key_in_checkpoint", f"{path.name} is inside the checkpoint folder; keep the private key outside of it")
+
+
+def _there(path: Path, which: str) -> None:
+    try:
+        found = stat.S_ISREG(path.stat().st_mode)
+    except (FileNotFoundError, NotADirectoryError):
+        found = False
+    except OSError as exc:
+        raise KeyFileError("bad_format", f"{path.name} cannot be read: {exc.strerror}") from None
+    if not found:
+        raise KeyFileError("missing_file", f"{which} key file not found: {path}")
 
 
 def load_private_key(path: str, checkpoint: str | Path) -> dict[str, bytes]:
     """The seeds of a v2 private key file outside *checkpoint*; a 32-byte Ed25519 key is refused with the words to sign again."""
     p = _expand(path)
     _outside(p, checkpoint)
-    if not p.is_file():
-        raise KeyFileError("missing_file", f"private key file not found: {p}")
+    _there(p, "private")
     try:
         return read_private_key(p)
     except RetiredKeyError as exc:
@@ -64,8 +74,7 @@ def load_private_key(path: str, checkpoint: str | Path) -> dict[str, bytes]:
 def load_public_key(path: str) -> bytes:
     """The bytes of a v2 public key file, checked; a 32-byte Ed25519 key is refused the same way."""
     p = _expand(path)
-    if not p.is_file():
-        raise KeyFileError("missing_file", f"public key file not found: {p}")
+    _there(p, "public")
     try:
         data = read_bounded(p)
         parse_public_key(data, p.name)
@@ -103,6 +112,18 @@ def generate_key(prefix: str, checkpoint: str | Path) -> tuple[dict[str, bytes],
             key_path.unlink()
         raise
     return seeds, key_path, pub_path, "private, 0600" if mode == 0o600 else f"mode {mode:04o}"
+
+
+def sign_with_new_key(path: str, prefix: str, *, write_sidecars: bool = True) -> tuple[SignResult, Path, Path, str]:
+    """:func:`generate_key`, then sign *path* with it. When the signing is refused, the unused key pair is removed."""
+    seeds, key_path, pub_path, perms = generate_key(prefix, path)
+    try:
+        return sign_model(path, seeds, write_sidecars=write_sidecars), key_path, pub_path, perms
+    except BaseException:
+        for made in (key_path, pub_path):
+            with contextlib.suppress(OSError):
+                made.unlink()
+        raise
 
 
 def sign_report(result: SignResult) -> dict[str, Any]:

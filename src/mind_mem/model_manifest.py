@@ -11,7 +11,15 @@ import hashlib
 import os
 from pathlib import Path
 
-from mind_mem.model_signature_files import MANIFEST_FILENAME, PRIVATE_SCHEMA, PUBKEY_FILENAME, SIGNATURE_FILENAME, SIZE_LIMIT, open_regular
+from mind_mem.model_signature_files import (
+    MANIFEST_FILENAME,
+    PRIVATE_SCHEMA,
+    PUBKEY_FILENAME,
+    RETIRED_KEY_BYTES,
+    SIGNATURE_FILENAME,
+    SIZE_LIMIT,
+    open_regular,
+)
 
 # The files this module writes; a manifest that hashed them would be a fixed point.
 # The retired Ed25519 files are NOT here: when a folder is signed again they are ordinary files.
@@ -100,6 +108,26 @@ def compute_manifest_text(root: Path) -> tuple[str, dict[str, str]]:
     return "".join(f"{digest}  {path}\n" for path, digest in sorted(by_path.items())), by_path
 
 
+def is_inside(path: str | Path, folder: str | Path) -> bool:
+    """True when *path*, or what it links to, lies in *folder*, by its name or as the same folder under another name."""
+    root = Path(os.path.realpath(folder))
+    for place in (Path(os.path.realpath(path)), Path(os.path.realpath(Path(path).parent), Path(path).name)):
+        if place.is_relative_to(root):
+            return True
+        for parent in place.parents:
+            try:
+                if os.path.samefile(parent, root):  # another case, a bind mount
+                    return True
+            except OSError:
+                continue
+    return False
+
+
+def _is_private_key(rel: str, data: bytes) -> bool:
+    old = rel.lower().endswith(".sk") and len(data) == RETIRED_KEY_BYTES  # the raw Ed25519 key of 5.0.6 and older
+    return old or (PRIVATE_SCHEMA.encode("ascii") in data and b'"seeds"' in data)
+
+
 def refuse_private_keys(root: Path, by_path: dict[str, str]) -> None:
     """Refuse to sign a folder that holds a private key file: who gets the checkpoint would get the key."""
     for rel in sorted(by_path):
@@ -107,7 +135,7 @@ def refuse_private_keys(root: Path, by_path: dict[str, str]) -> None:
         try:
             handle, info = open_regular(path)
             with handle:
-                held = info.st_size <= SIZE_LIMIT and PRIVATE_SCHEMA.encode("ascii") in handle.read(SIZE_LIMIT)
+                held = info.st_size <= SIZE_LIMIT and _is_private_key(rel, handle.read(SIZE_LIMIT))
         except OSError as exc:
             raise ManifestEntryError("unreadable_entry", rel, f"cannot be read: {exc.strerror}") from None
         if held:

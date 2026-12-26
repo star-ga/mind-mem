@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -170,9 +171,23 @@ def _write(path: Path, text: str) -> None:
         raise ManifestEntryError("unsupported_entry", path.name, f"cannot be written: {exc.strerror}") from None
 
 
+_LEFTOVER = re.compile(r"\.(?:MODEL_MANIFEST\.txt|MODEL_SIGNATURE\.json|MODEL_PUBKEY\.json)\.[0-9a-f]{16}\.tmp")
+
+
+def _remove_leftovers(root: Path) -> None:
+    """Remove the temporary files of :func:`_write` that a killed signer left, so the new manifest does not list them."""
+    if not os.path.isdir(root):
+        return
+    for name in os.listdir(root):
+        if _LEFTOVER.fullmatch(name) and not (root / name).is_symlink() and (root / name).is_file():
+            (root / name).unlink()
+
+
 def sign_model(checkpoint_path: Path | str, seeds: dict[str, bytes], *, write_sidecars: bool = True) -> SignResult:
     """Sign every file under *checkpoint_path*; write the three files unless ``write_sidecars`` is False."""
-    root = Path(checkpoint_path).expanduser().resolve()
+    root = Path(os.path.realpath(Path(checkpoint_path).expanduser()))
+    if write_sidecars:
+        _remove_leftovers(root)
     manifest_text, by_path = compute_manifest_text(root)
     refuse_private_keys(root, by_path)
     manifest_sha = hashlib.sha256(manifest_text.encode("utf-8")).hexdigest()
@@ -205,7 +220,7 @@ def verify_model(checkpoint_path: Path | str, *, public_key: bytes | None = None
     it the folder's own copy is used, which proves consistency only, and the
     result says so in ``warning``.
     """
-    root = Path(checkpoint_path).expanduser().resolve()
+    root = Path(os.path.realpath(Path(checkpoint_path).expanduser()))
     if not os.path.isdir(root):
         raise NotADirectoryError(f"checkpoint root not a directory: {root}")
     source, warning = ("pinned", None) if public_key is not None else ("checkpoint", SELF_DESCRIBING)

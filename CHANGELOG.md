@@ -26,7 +26,8 @@ All notable changes to MIND-Mem are documented in this file.
   others can read is refused. A private key never goes into the checkpoint: a key
   path inside the folder is refused before anything is written
   (`key_in_checkpoint`), and a folder that holds a private key file under any name
-  is not signed (`private_key_in_checkpoint`). Every entry under a signed folder must be a
+  is not signed (`private_key_in_checkpoint`), an old `.sk` file too. When the signing is
+  refused, the new key pair is removed. Every entry under a signed folder must be a
   regular file, a link to one, or a folder: a link to a folder, a dangling
   link, a link loop, a pipe or a socket is `unsupported_entry` with its path,
   at signing and at verifying, and so is a name with a control character (a

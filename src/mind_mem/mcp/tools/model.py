@@ -223,20 +223,25 @@ def sign_model_tool(
         return _model_json({"ok": False, "error": "exactly one of key_file or generate_key_prefix must be provided"})
 
     from mind_mem.model_signing import sign_model
-    from mind_mem.model_signing_doors import KeyFileError, generate_key, load_private_key, sign_report
+    from mind_mem.model_signing_doors import KeyFileError, load_private_key, sign_report, sign_with_new_key
 
+    named, field = (generate_key_prefix, "generate_key_prefix") if generate_key_prefix else (key_file, "key_file")
+    err = _reject_bad_path(named, field)
+    if err:
+        return err
     try:
-        seeds = generate_key(generate_key_prefix, path)[0] if generate_key_prefix else load_private_key(key_file, path)
+        if generate_key_prefix:
+            result = sign_with_new_key(path, generate_key_prefix, write_sidecars=write_sidecars)[0]
+        else:
+            result = sign_model(path, load_private_key(key_file, path), write_sidecars=write_sidecars)
     except KeyFileError as exc:
         if exc.kind == "missing_file":  # the caller's own spelling, never a resolved form
             return _model_json({"ok": False, "error_kind": exc.kind, "error": f"key_file not found: {key_file}"})
-        return _model_json({"ok": False, "error_kind": exc.kind, "error": f"{_echo(str(exc), key_file)} ({key_file})"})
+        return _model_json({"ok": False, "error_kind": exc.kind, "error": f"{_echo(str(exc), named)} ({named})"})
+    except (NotADirectoryError, ValueError) as exc:  # the checkpoint: no folder, or an entry that it cannot hold
+        return _model_json({"ok": False, "error": _echo(str(exc), path)})
     except OSError as exc:
         return _model_json({"ok": False, "error": failed("sign_model_key_failed", "could not read or write the private key", exc)})
-    try:
-        result = sign_model(path, seeds, write_sidecars=write_sidecars)
-    except (FileNotFoundError, NotADirectoryError, ValueError) as exc:
-        return _model_json({"ok": False, "error": _echo(str(exc), path)})
 
     metrics.inc("mcp_sign_model")
     _log.info("mcp_sign_model", path=path, files_signed=result.manifest_text.count("\n"), manifest_sha256=result.manifest_sha256)

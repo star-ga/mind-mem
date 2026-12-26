@@ -11,8 +11,9 @@ from pathlib import Path
 import pytest
 from _model_signing_speed import make_tiny_checkpoint, one_signing_key  # noqa: F401  (fixture)
 
-from mind_mem import model_signature_files, model_signing_doors, slh_dsa
+from mind_mem import model_manifest, model_signature_files, model_signing_doors, slh_dsa
 from mind_mem.audit_pinned import PinnedConfigError, audit_pinned, format_pinned_report_text, load_pinned_models
+from mind_mem.mcp.tools.model import sign_model_tool
 from mind_mem.mm_cli import main
 from mind_mem.model_manifest import ManifestEntryError, compute_manifest_text
 from mind_mem.model_signature_files import (
@@ -25,7 +26,7 @@ from mind_mem.model_signature_files import (
     write_private_key,
 )
 from mind_mem.model_signing import public_keys_from_seeds, sign_model, verify_model
-from mind_mem.model_signing_doors import KeyFileError, generate_key, load_private_key, sign_report
+from mind_mem.model_signing_doors import KeyFileError, generate_key, load_private_key, load_public_key, sign_report, sign_with_new_key
 
 SEEDS = {ML_DSA: bytes(range(32)), SLH_DSA: bytes(range(96))}
 OTHER = {ML_DSA: bytes(range(1, 33)), SLH_DSA: bytes(range(1, 97))}
@@ -256,3 +257,88 @@ def test_a_signature_and_a_key_take_fresh_randomness(monkeypatch: pytest.MonkeyP
     sk = bytes(slh_dsa.SK_BYTES)
     assert [slh_dsa.sign(sk, b"m", b""), slh_dsa.sign(sk, b"m", b"")] == [b"\x01" * 32, b"\x02" * 32]
     assert slh_dsa.keygen() == (b"\x03" * 32,) * 3 and drawn == [32, 32, 96]
+
+
+# --- one rule for "inside", and no trace of a refused signing ----------------------
+
+
+@POSIX
+def test_a_link_in_the_checkpoint_to_an_outside_key_does_not_count_as_pinned(ckpt: Path, tmp_path: Path, owner_key: Path) -> None:
+    (ckpt / "signer.json").symlink_to(owner_key)
+    sign_model(ckpt, SEEDS)
+    report = audit_pinned(_config(tmp_path, pubkey="ckpt/signer.json"), workspace=tmp_path)
+    assert not report.passed and report.findings[0].verify_error_kind == "key_in_checkpoint"
+
+
+def test_the_same_folder_under_another_name_is_inside(ckpt: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    real, other = os.path.samefile, tmp_path / "CKPT"
+    monkeypatch.setattr(os.path, "samefile", lambda a, b: Path(a) == other or real(a, b))
+    assert model_manifest.is_inside(other / "k.json", ckpt)
+    assert not model_manifest.is_inside(tmp_path / "k.json", ckpt)
+
+
+@POSIX
+@NOT_ROOT
+def test_a_key_in_a_locked_folder_is_named_without_its_path(ckpt: Path, tmp_path: Path) -> None:
+    locked = tmp_path / "server-home"
+    locked.mkdir()
+    write_private_key(locked / "k.json", SEEDS)
+    locked.chmod(0o600)
+    try:
+        for load in (lambda: load_private_key(str(locked / "k.json"), ckpt), lambda: load_public_key(str(locked / "k.json"))):
+            with pytest.raises(KeyFileError, match="cannot be read") as caught:
+                load()
+            assert "server-home" not in str(caught.value)
+    finally:
+        locked.chmod(0o700)
+
+
+@POSIX
+def test_a_checkpoint_path_that_is_a_link_loop_is_no_folder(tmp_path: Path) -> None:
+    (tmp_path / "a").symlink_to(tmp_path / "b")
+    (tmp_path / "b").symlink_to(tmp_path / "a")
+    with pytest.raises(NotADirectoryError):
+        verify_model(tmp_path / "a")
+
+
+def test_a_file_that_a_killed_signer_left_is_not_signed(ckpt: Path, one_signing_key) -> None:  # noqa: F811
+    left = ckpt / ".MODEL_MANIFEST.txt.0123456789abcdef.tmp"
+    left.write_text("half", encoding="utf-8")
+    (ckpt / ".mine.tmp").write_text("keep", encoding="utf-8")
+    listed = sign_model(ckpt, one_signing_key).manifest_text
+    assert not left.exists() and "MODEL_MANIFEST" not in listed and ".mine.tmp" in listed
+
+
+def test_a_refused_signing_leaves_no_new_key(ckpt: Path, tmp_path: Path) -> None:
+    write_private_key(ckpt / "old.txt", OTHER)
+    for _ in range(2):
+        with pytest.raises(ManifestEntryError):
+            sign_with_new_key(str(ckpt), str(tmp_path / "k"))
+        assert not list(tmp_path.glob("k.*"))
+
+
+@pytest.mark.parametrize(
+    ("name", "data", "refused"),
+    [("release.sk", b"\x07" * 32, True), ("README.md", b"see mind-mem/model-private-key/v2", False)],
+)
+def test_what_counts_as_a_private_key_file(
+    ckpt: Path,
+    one_signing_key: dict[str, bytes],  # noqa: F811
+    name: str,
+    data: bytes,
+    refused: bool,
+) -> None:
+    (ckpt / name).write_bytes(data)
+    if refused:
+        with pytest.raises(ManifestEntryError, match="private key"):
+            sign_model(ckpt, one_signing_key, write_sidecars=False)
+    else:
+        assert name in sign_model(ckpt, one_signing_key, write_sidecars=False).manifest_text
+
+
+@pytest.mark.parametrize("field", ["key_file", "generate_key_prefix"])
+def test_the_tool_refuses_a_nul_byte_and_names_the_argument(ckpt: Path, field: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    assert json.loads(sign_model_tool(str(ckpt), **{field: "a\x00b"}))["error"] == f"{field} contains NUL byte"
+    inside = json.loads(sign_model_tool(str(ckpt), **{field: str(ckpt / "k")}))
+    assert inside["error_kind"] == "key_in_checkpoint" and inside["error"].endswith(f"({ckpt / 'k'})")

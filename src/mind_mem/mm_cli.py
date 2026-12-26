@@ -2416,18 +2416,17 @@ def _cmd_audit_model(args: argparse.Namespace) -> int:
 def _cmd_sign_model(args: argparse.Namespace) -> int:
     """Sign a checkpoint with ML-DSA-87 and SLH-DSA-SHAKE-256s; refuse an unrecorded ephemeral key."""
     from mind_mem.model_signing import sign_model
-    from mind_mem.model_signing_doors import KeyFileError, generate_key, load_private_key, sign_report
+    from mind_mem.model_signing_doors import KeyFileError, load_private_key, sign_report, sign_with_new_key
 
     try:
         if args.generate_key:
-            seeds, key_path, pub_path, perms = generate_key(args.generate_key, args.path)
+            result, key_path, pub_path, perms = sign_with_new_key(args.path, args.generate_key, write_sidecars=not args.no_sidecars)
             print(f"generated key pair: {key_path} ({perms}), {pub_path} (public)", file=sys.stderr)
         elif args.key_file:
-            seeds = load_private_key(args.key_file, args.path)
+            result = sign_model(args.path, load_private_key(args.key_file, args.path), write_sidecars=not args.no_sidecars)
         else:
             print("error: pass --key-file <prefix>.key.json or --generate-key <prefix>; refusing an unrecorded key.", file=sys.stderr)
             return 2
-        result = sign_model(args.path, seeds, write_sidecars=not args.no_sidecars)
     except (KeyFileError, FileExistsError, PermissionError, FileNotFoundError, NotADirectoryError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
