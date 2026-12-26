@@ -2,6 +2,11 @@
 
 All notable changes to MIND-Mem are documented in this file.
 
+## Unreleased
+
+- Recall and vector search now share one list of valid settings. Both warn only about unknown keys
+  (`test_all_recall_reads_are_known`, `test_recall_warnings_only_name_unknown_keys`).
+
 ## [5.0.6] - 2026-12-25
 
 Search returns the text of each hit and every block that a filter asks for. The servers and the
