@@ -6,6 +6,68 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- Every prompt that the package builds from stored text now puts that text inside of
+  the data frame, under the data note: the answer prompt of `chat_with_memory` (with
+  its condenser notes, computed facts and graph edges), the recompaction compressor,
+  both model rerankers, the chunk boundary and extraction prompts, and the
+  observation compressor. Frame tags that a model copies into a compressed summary
+  are removed. A prompt is longer by the note and the tags, so a model can answer
+  differently than before.
+- The data frame removes more spellings of its own end from stored text: characters
+  that show as nothing, more look-alike and accented letters, a backslash for the
+  slash, and an end with no last bracket. The aider format writes each block text as
+  a YAML string that reads back unchanged, so a written escape cannot become a tag
+  and a backslash no longer breaks the file.
+- `mm inject` and `agent_inject` print a block's id, type and file name outside of the
+  data frame only when each is a plain name (an id such as `D-20261122-001`, a path
+  with no space). Any other value is served inside of the frame, with the text of the
+  block, in all seven agent formats.
+- CI jobs that hold a repository secret install nothing without a hash. The
+  red-team audit installs from `requirements-red-team.txt`, and the pull request
+  review installs no Python package.
+- **Action for hosts that share one Redis recall cache:** give them one key
+  file (copy `~/.mind-mem/recall-cache.key`, or set
+  `MIND_MEM_RECALL_CACHE_KEY_FILE`), or each one only hits its own entries.
+  Every value in Redis now carries an HMAC over its cache key and text, and a
+  value without a good one is a miss. The cache keys move from `v3` to `v4`, so
+  the first recall after the update is computed again.
+- **Action if an endpoint answers with a redirect:** the alert webhooks and every
+  other request to a configured address (the model, embedding, rerank,
+  decomposition and query expansion endpoints, and their probes) refuse a 301,
+  302, 303, 307 or 308 answer. Before, the redirect was followed to an address
+  that no rule had checked, with the request headers. Set the final URL in
+  `mind-mem.json` or in the environment variable.
+- **Action for clients of `mm http-serve` with a token:** a token now reads there what it reads on REST and
+  MCP HTTP without an ACL file: the blocks of `shared`, not the corpus at the root of the workspace. `/query`, `/walkthrough` and `/memories` name the bound in `read_scope`, and an
+  `agent_id` of another agent gets a 403. To serve the whole workspace to each token as before, start the
+  server with `MIND_MEM_HTTP_WHOLE_CORPUS=1`. The loopback server without a token is unchanged.
+- **Action for REST or MCP HTTP behind a reverse proxy on the same machine:** set `FORWARDED_ALLOW_IPS` to the
+  address of the proxy. Without it `X-Forwarded-For` is not read any more, and all callers of the proxy share
+  one limit per address on the routes without a token. Before, each local caller could name a new address per request.
+- **Action for a page on another port that calls `mm http-serve`:** the server takes only its own `Origin`
+  (`http://127.0.0.1:<port>` or `localhost`), as the other servers do. It took every page on port 80 of
+  this machine and refused its own. Behind a proxy, let the proxy remove the `Origin` header.
+- **Action if `v4.redaction` is on:** the policy now also holds at each door that stores text without a proposal
+  (`mm send`, the inbox, `mm ingest-serve` before its log, `mm import`, truth page evidence, entity observations,
+  `mm tool-run`, session summaries, the dream cycle), and it knows 14 more credential shapes, such as a value
+  after `api_key=`, `DB_PASSWORD=` or `Bearer`. With `reject` such a text is refused with the names of the
+  detectors. Name the wanted detectors in `v4.redaction.detectors` to keep a shorter list. The filter of captured
+  text uses the same list of shapes.
+- **Action for an API key with a reserved name** (`mind-mem-admin`, `admin`, ...), made before 5.0.6: no server
+  accepts it, and it cannot be rotated. It read what the static token of that name may read. `mm doctor` lists such
+  keys and says how to replace them.
+- Requests without a good credential no longer use up the rate limit of the tokens behind the same address on
+  `mm http-serve`. REST counts refused credentials by peer address and answers 429 past the limit.
+- One query limit of 8192 characters at every door, `mm http-serve` included. A query with a lone surrogate gets
+  a 400 there: it was answered without a row in the served ledger. A body with deep nesting, a very long integer,
+  `NaN` or a number out of range gets a 400 with the reason, where the connection was closed or REST answered 500.
+- What a command prints shows a stored control character as its escape (`\u001b`), so no stored text can clear
+  the screen, set the title or write over a line. `mm tool-recall`, `mm compliance redact` and `screen` still give
+  the exact text to a file or a pipe.
+- Every MCP tool and resource says in its description that stored text in the reply is data, not instructions.
+- `mic_inspect_tool` and `mic_convert_tool` read a mic@2 type table in linear time and take at most as many types
+  as the binary form. Stored text with a long run of digits or spaces no longer slows `propose_update`, and a very
+  long number beside a time word is compared where it raised an error.
 - `mm sign-model`, `mm verify-model`, `mm audit-pinned` and the model tools now
   sign the manifest with ML-DSA-87 and SLH-DSA-SHAKE-256s (opt-in), and a
   checkpoint is valid only when both signatures verify. Ed25519 is retired: a
@@ -53,6 +115,27 @@ All notable changes to MIND-Mem are documented in this file.
   the SLH-DSA code is plain Python, so sign on a machine that you control.
   The training corpus and the evaluation prompts for the two model tools now
   name the two signatures.
+- A credential with a byte that is not ASCII is a wrong credential: `mm
+  http-serve` answers 401 where it closed the connection without an answer, and
+  REST answers 401 where it answered 500. Every door compares bytes, with one
+  function (`mind_mem.credentials.matches`).
+- One active token set for every door. `mm http-serve`, REST, MCP HTTP, gRPC
+  and `mm ingest-serve` ask one function (`mind_mem.credentials`):
+  `MIND_MEM_TOKENS` when it is set, else `MIND_MEM_TOKEN`, and
+  `MIND_MEM_ADMIN_TOKEN` for admin tokens; each a comma-separated list whose
+  entries may end in `|exp=<epoch>`. REST and MCP HTTP read only
+  `MIND_MEM_TOKEN`, so after `mm token rotate` they went on accepting the
+  retired token and refused the new one. A running MCP HTTP server now applies
+  an expiry at the next request. On `mm http-serve` a token of
+  `MIND_MEM_TOKENS` is recorded as `mind-mem-user`, not as `http:tok:<digest>`.
+  - **Action after a rotation:** clients of REST and MCP HTTP must send the new
+    token; while `MIND_MEM_TOKENS` is set, `MIND_MEM_TOKEN` opens nothing. The
+    `shell_final` line of `mm token rotate` now also unsets it.
+  - **Action for a token that holds `,` or `|`:** every door reads it as a list
+    or an expiry, as `mm http-serve` did. Replace such a token.
+  - **Action for gRPC:** while a static token is set, `Recall` and `Governance`
+    ask for it in the `authorization` or `x-mindmem-token` metadata, and
+    `propose`, `approve` and `rollback` need the admin token.
 - A number setting with a wrong value is an error that names the setting, never its value. A password or a
   DSN in the wrong field came back in the error text of a search
   (`tests/test_config_number.py`).

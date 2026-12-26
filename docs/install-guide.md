@@ -269,7 +269,7 @@ Direct CLI for memory queries.
 | Var | Default | Use |
 |---|---|---|
 | `MIND_MEM_WORKSPACE` | `~/.openclaw/workspace` | workspace dir override |
-| `MIND_MEM_TOKEN` | unset | bearer token for `mm http-serve` |
+| `MIND_MEM_TOKEN` | unset | bearer token for the server doors (`mm http-serve`, REST, MCP HTTP); `MIND_MEM_TOKENS` replaces it during a rotation |
 | `MIND_MEM_ENCRYPTION_PASSPHRASE` | unset | enables at-rest encryption (SQLite backend only) |
 | `OLLAMA_KEEP_ALIVE` | `-1` after `mm install-model` | how long Ollama keeps `mind-mem:4b` in VRAM |
 | `OLLAMA_HOST` | `http://localhost:11434` | use a remote Ollama box |

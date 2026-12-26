@@ -1797,8 +1797,8 @@ MIND_MEM_WORKSPACE=/path/to/workspace MIND_MEM_TOKEN=$(openssl rand -hex 32) \
 MIND_MEM_TOKEN=your-secret mind-mem-mcp --transport http --port 8765
 ```
 
-**As of v3.7.0, HTTP authentication fails CLOSED.** If neither
-`MIND_MEM_TOKEN` nor `MIND_MEM_ADMIN_TOKEN` is set, the server refuses
+**As of v3.7.0, HTTP authentication fails CLOSED.** If none of
+`MIND_MEM_TOKEN`, `MIND_MEM_TOKENS` and `MIND_MEM_ADMIN_TOKEN` is set, the server refuses
 to start. For local development you can opt back into the legacy
 behaviour, but only on a loopback bind:
 
@@ -1825,6 +1825,10 @@ whole request head and 30 seconds for a whole body (120 seconds on MCP HTTP),
 and 128 connections (512 on MCP HTTP and REST). On a bind beyond loopback one
 peer address gets at most a quarter of the connections. Behind a reverse proxy
 on another address, all callers share the part of that proxy.
+
+A token reads the same blocks on each server: without an ACL file, those of
+`shared`. `mm http-serve` serves the whole workspace to each token when it
+starts with `MIND_MEM_HTTP_WHOLE_CORPUS=1`.
 
 The standalone `mm http-serve` adapter also enforces route privileges. Its
 admin routes need `MIND_MEM_ADMIN_TOKEN`. Send either credential through

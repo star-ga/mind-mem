@@ -35,6 +35,16 @@ export MIND_MEM_TOKEN="$(openssl rand -hex 32)"
 export MIND_MEM_ADMIN_TOKEN="$(openssl rand -hex 32)"
 ```
 
+`mm http-serve`, this API, MCP HTTP, gRPC and `mm ingest-serve` read one set of
+tokens. `MIND_MEM_TOKENS` (comma-separated) is the user set when it is set, and
+then `MIND_MEM_TOKEN` is not read; an entry may end in `|exp=<epoch>`.
+`mm token rotate` prints the statements for a rotation.
+
+Refused credentials are limited by the peer address (429 with `Retry-After`),
+apart from the budget of each accepted one. Behind a reverse proxy, set
+`FORWARDED_ALLOW_IPS` to the address of the proxy: only then does the server
+read the client address from `X-Forwarded-For`.
+
 Pass the token as a Bearer header:
 
 ```bash
@@ -104,6 +114,19 @@ this table and that tuple disagree.
 | `POST` | `/federation/resolve` | no | yes |
 | `DELETE` | `/memories/{tail}` | no | yes |
 <!-- END GENERATED: http-transport-routes -->
+
+A token reads here what it reads on REST without an ACL file: the blocks of
+`shared`. `/query`, `/walkthrough` and `/memories` say so in `read_scope`,
+and an `agent_id` of another agent gets a 403. Start the server with
+`MIND_MEM_HTTP_WHOLE_CORPUS=1` to serve the whole workspace to each token. Under
+a namespace ACL these routes answer 403; use REST or MCP HTTP there.
+
+A query has at most 8192 characters. A body that is no plain JSON (a lone
+surrogate, `NaN`, a number out of range, nesting without end) gets a 400 with
+the `reason`. The limit of 120 requests in 60 seconds
+(`MIND_MEM_HTTP_RATE_MAX_CALLS`, `MIND_MEM_HTTP_RATE_WINDOW_SECS`) counts for
+each accepted token at each peer address, and once more for all refused
+requests of an address.
 
 A `{tail}` path is a prefix match: the remainder is passed to the handler
 (a block id for `/memories/`, `/federation/vclock/`).
