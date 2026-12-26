@@ -30,6 +30,8 @@ from .file_share import open_text, read_text, replace_file
 from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
 from .path_redact import public_cause
+from .proposal_fingerprint import compute as compute_fingerprint
+from .proposal_fingerprint import staged_already
 from .proposal_sink import stage_proposal_block
 from .sealed_text import blocks_reader, text_of
 from .storage.corpus_files import refusal_line, start_reader
@@ -1318,26 +1320,9 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
                     + (f"\n  status: {op['status']}" if "status" in op else "")
                     for op in p.get("ops", [])
                 )
-                # Compute fingerprint (compatible with apply_engine.compute_fingerprint)
-                fp_canon = json.dumps(
-                    {
-                        "type": p.get("type", ""),
-                        "target": p.get("target", ""),
-                        "ops": [
-                            {
-                                "op": op.get("op"),
-                                "file": op.get("file"),
-                                "target": op.get("target"),
-                                "value": op.get("value", ""),
-                                "patch": op.get("patch", ""),
-                                "status": op.get("status", ""),
-                            }
-                            for op in p.get("ops", [])
-                        ],
-                    },
-                    sort_keys=True,
-                )
-                fp = hashlib.sha256(fp_canon.encode()).hexdigest()[:16]
+                rendered = [{k: op[k] for k in ("op", "file", "target", "status") if k in op} for op in p.get("ops", [])]
+                staged = {"Type": p.get("type", ""), "TargetBlock": p.get("target", ""), "Ops": rendered}
+                fp = compute_fingerprint(staged)
                 block = (
                     f"\n[{p['id']}]\n"
                     f"ProposalId: {p['id']}\n"
@@ -1353,7 +1338,7 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
                     f"- maintenance/intel-report.txt\n"
                 )
                 # Skip if same fingerprint already exists in proposed file or current batch
-                if f"Fingerprint: {fp}" in existing or fp in batch_fingerprints:
+                if staged_already(existing, staged) or fp in batch_fingerprints:
                     continue
                 batch_fingerprints.add(fp)
                 new_blocks.append(block)
@@ -1387,6 +1372,11 @@ def main():
     parser.add_argument("workspace", nargs="?", default=".")
     parser.add_argument("--snapshot-only", action="store_true")
     parser.add_argument("--briefing", action="store_true")
+    parser.add_argument(
+        "--no-semantic-drift",
+        action="store_true",
+        help="Leave out the comparison of every pair of decisions, which only stores signals for later queries.",
+    )
     args = parser.parse_args()
 
     ws = args.workspace
@@ -1419,7 +1409,8 @@ def main():
         # Run the semantic DriftDetector alongside the lexical pass so
         # DRIFT_SIGNALS entries accumulate on the SQLite side for
         # belief-timeline queries and the MCP drift surface.
-        _run_semantic_drift_detector(ws, data, report)
+        if not args.no_semantic_drift:
+            _run_semantic_drift_detector(ws, data, report)
         impacts = build_impact_graph(data, report)
         generate_snapshot(data, ws, report)
 

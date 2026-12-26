@@ -41,6 +41,7 @@ from mind_mem.apply_engine import (
     rollback,
     update_last_apply_ts,
 )
+from mind_mem.approval_identity import approving_as, local_operator
 
 # tzset() is POSIX-only; the Windows CI rows cannot rebind local time.
 requires_tzset = pytest.mark.skipif(
@@ -166,7 +167,8 @@ def _rollback_stamp_under(tz_name: str, monkeypatch: pytest.MonkeyPatch) -> str:
 
         # Freeze only now: create_snapshot/init do their own clock reads.
         _freeze(monkeypatch)
-        assert rollback(ws, receipt_ts)
+        with approving_as(local_operator()):  # the caller is the one that approved
+            assert rollback(ws, receipt_ts)
         with open(receipt_path, encoding="utf-8") as fh:
             content = fh.read()
     match = re.search(r"^RolledBack: (\S+)$", content, re.MULTILINE)

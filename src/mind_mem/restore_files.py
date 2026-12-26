@@ -20,6 +20,7 @@ from .apply_state import ROLLBACK_LOCK_WAIT
 from .archive_members import Members
 from .file_share import replace_file
 from .key_guard import FILE_WAIT, KeysBusy, exclusive
+from .landed_text import note_whole_file
 from .mind_filelock import FileLock, LockTimeout
 from .restore_plan import RestorePlan, key_folders
 from .sealed_set import KEYS_DIR
@@ -79,6 +80,7 @@ def write_file(tar: tarfile.TarFile, member: tarfile.TarInfo, plan: RestorePlan)
                 if plan.is_kept(rel):
                     plan.move_aside(rel)
             replace_file(fresh, dest)
+            note_whole_file(dest)
     except BaseException:
         with suppress(OSError):
             os.unlink(fresh)

@@ -24,9 +24,11 @@ one refactor away from approving the low-risk ones by itself.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, Sequence
 
-from .codepoint_sanitize import sanitize_codepoints
+from . import hidden_text
+from .proposal_fingerprint import LEGACY_NOTE, is_legacy
 from .review_batch import BatchReport
 from .review_evidence import EvidencePanel
 from .review_preview import PreviewResult
@@ -75,12 +77,24 @@ def render_detail(item: ReviewItem, preview: PreviewResult, panel: EvidencePanel
         RULE,
         f"{_line(item.proposal_id)}   type={_line(item.proposal_type)}   risk={_line(item.risk)}   target={_line(item.target_block)}",
         RULE,
-        "Evidence:",
     ]
+    if found := item.hidden:
+        lines.append(f"!! HIDDEN TEXT: {hidden_text.said(found)}. A model reads it. Each one is marked below.")
+    lines.append("Evidence:")
     lines.extend(f"  - {_line(entry)}" for entry in item.evidence or ("(none)",))
     lines.append(f"Rollback: {_line(item.rollback) or '(none)'}")
+    if item.extra:
+        lines.append("Other fields of the proposal:")
+        lines.extend(_op_fields(item.extra))
+    lines.append(f"Digest: {_line(item.digest)}   (approve this text only: --approve {_line(item.proposal_id)}@{_line(item.digest)})")
+    if is_legacy(item.fingerprint):
+        lines.append(f"  note: {LEGACY_NOTE}")
     lines.append("Ops:")
-    lines.extend(f"  - {_line(entry)}" for entry in item.op_summary or ("(none)",))
+    if not item.op_summary:
+        lines.append("  - (none)")
+    for summary, op in zip(item.op_summary, item.ops or ({},) * len(item.op_summary)):
+        lines.append(f"  - {_line(summary)}")
+        lines.extend(_op_fields(op))
     lines.extend(["", "Target block:"])
     lines.extend(f"  {row}" for row in _body(panel.target_excerpt or "(unavailable)"))
     lines.extend(["", "Provenance:"])
@@ -96,6 +110,17 @@ def render_detail(item: ReviewItem, preview: PreviewResult, panel: EvidencePanel
         lines.extend(["", "VALIDATION ERRORS — this proposal cannot be applied:"])
         lines.extend(f"  ! {_line(error)}" for error in item.validation_errors)
     return "\n".join(lines)
+
+
+def _op_fields(op: Mapping[str, Any]) -> list[str]:
+    """Each field of an op that its summary line does not show, a long one with its own lines."""
+    out: list[str] = []
+    for name, value in op.items():
+        if name in ("op", "file", "target") or value in (None, "", {}, []):
+            continue
+        rows = _body(value)
+        out += [f"      {_line(name)}: {rows[0]}"] if len(rows) == 1 else [f"      {_line(name)}:", *(f"        {row}" for row in rows)]
+    return out
 
 
 def _chain_and_staleness(panel: EvidencePanel) -> list[str]:
@@ -133,15 +158,14 @@ def render_report(report: BatchReport) -> str:
 
 
 def _clean(text: Any) -> str:
-    """Strip control/format codepoints and defang carriage returns.
+    """Show each control and format codepoint as a mark, and defang carriage returns.
 
-    ``sanitize_codepoints`` removes ESC, Unicode tag characters, bidi
-    controls and zero-width smuggling channels while preserving real
-    non-ASCII text. It preserves ``\\r`` by design (line endings), which
-    a renderer must not: a bare CR mid-line overwrites what was already
-    drawn, so it is escaped rather than passed through.
+    ESC, Unicode tag characters, bidi controls and zero-width characters
+    become ``<hidden: U+...>`` (:func:`~mind_mem.hidden_text.marked`), so
+    what the reviewer reads is what is stored. A bare CR mid-line overwrites
+    what was already drawn, so it is escaped too.
     """
-    return sanitize_codepoints(str(text)).replace("\r", "\\r")
+    return hidden_text.marked(str(text)).replace("\r", "\\r")
 
 
 def _line(text: Any) -> str:

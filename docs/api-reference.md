@@ -124,7 +124,7 @@ refuses the requested answer before generation when that capability is missing.
 |------|-------------|----------------|
 | `propose_update` | Propose a decision or task; both require a caller-supplied rationale with at least eight non-whitespace characters (writes to SIGNALS.md) | `block_type`, `statement`, `rationale`, `tags`, `confidence` |
 | `propose_slot_update` | Stage a value for an explicitly declared closed slot; admin scope, separate approval required | `namespace`, `slot`, `value`, `rationale`, optional provenance fields |
-| `approve_apply` | Apply a staged proposal with contradiction check (dry_run default) | `proposal_id`, `dry_run` |
+| `approve_apply` | Apply a staged proposal with contradiction check (dry_run default); `proposal_digest` refuses any text but the one that was reviewed | `proposal_id`, `dry_run`, `proposal_digest` |
 | `rollback_proposal` | Rollback an applied proposal by receipt timestamp | `receipt_ts` |
 | `delete_memory_item` | Delete a block by ID from its source file | `block_id` |
 | `export_memory` | Export all blocks as JSONL | `format`, `include_metadata` |
@@ -255,7 +255,7 @@ All 107 registered tools, generated from the live registry. `[param]` is optiona
 | `agent_inject` | user | `agent` | `query`, `[agent]`, `[limit]`, `[scoring_instant]` | Render a context snippet in the target agent's expected format. |
 | `anchor_history` | user | `audit` | `[limit]` | List recorded external anchors, newest last, with integrity problems. |
 | `anchor_root` | admin | `audit` | `[chain]`, `[tx_hash]`, `[block_height]` | Record the CURRENT Merkle root in the local external-anchor trail. |
-| `approve_apply` | admin | `governance` | `proposal_id`, `[dry_run]` | Apply a staged proposal from intelligence/proposed/. |
+| `approve_apply` | admin | `governance` | `proposal_id`, `[dry_run]`, `[proposal_digest]` | Apply a staged proposal from intelligence/proposed/. |
 | `approve_edge` | admin | `graph` | `proposal_id` | Commit a staged typed-edge proposal to the graph (ADMIN-scope). |
 | `approve_entity_merge` | admin | `graph` | `proposal_id` | Approve a staged entity-equivalence proposal (admin-scope). |
 | `arch_baseline` | admin | `arch_mind` | `repo`, `fixture` | Initialise the arch-mind store at *repo* with a baseline event. |
@@ -347,7 +347,7 @@ All 107 registered tools, generated from the live registry. `[param]` is optiona
 | `sign_model_tool` | admin | `model` | `path`, `[key_file]`, `[generate_key_prefix]`, `[write_sidecars]` | Sign every file in a local model checkpoint with ML-DSA-87 and SLH-DSA-SHAKE-256s. |
 | `signal_stats` | user | `signal` | - | Return aggregated interaction-signal counts for the workspace. |
 | `similar_trajectories` | user | `trajectory` | `task`, `[tools]`, `[outcome]`, `[limit]`, `[scoring_instant]` | Recall past task executions similar to the one you are about to attempt. |
-| `staged_change` | admin | `public` | `phase`, `[block_type]`, `[statement]`, `[rationale]`, `[tags]`, `[confidence]`, `[proposal_id]`, `[dry_run]`, `[receipt_ts]` | Single entry point for the propose / apply / rollback flow. |
+| `staged_change` | admin | `public` | `phase`, `[block_type]`, `[statement]`, `[rationale]`, `[tags]`, `[confidence]`, `[proposal_id]`, `[dry_run]`, `[proposal_digest]`, `[receipt_ts]` | Single entry point for the propose / apply / rollback flow. |
 | `stale_blocks` | user | `memory_ops` | `[limit]`, `[clear_block_id]` | List blocks flagged as stale, or clear a staleness flag. |
 | `stream_status` | user | `agent` | - | Current change-stream publish / delivery / drop counters. |
 | `traverse_graph` | user | `graph` | `block_id`, `[depth]`, `[direction]` | Navigate the causal dependency graph from a block. |

@@ -21,10 +21,12 @@ from .backup_members import LEDGER_ARCHIVE_PREFIX, is_safe_tar_member
 from .corpus_registry import BACKUP_DIRS, BACKUP_FILES, is_ledger_path, is_ledger_target
 from .sealed_set import KEYS_DIR
 
-__all__ = ["MANIFEST", "ArchiveRefused", "Keys", "Members", "fold", "ignores_case", "normal_name", "read_members"]
+__all__ = ["DIGESTS", "MANIFEST", "ArchiveRefused", "Keys", "Members", "fold", "ignores_case", "normal_name", "read_members"]
 
 #: The member that says what a backup of a sealed workspace holds. A restore reads it and never writes it.
 MANIFEST = "backup-manifest.json"
+#: The list of file digests, under the prefix of the ledger copies: a release that does not know it skips it.
+DIGESTS = f"{LEDGER_ARCHIVE_PREFIX}/backup-digests.json"
 #: The start of the name of each folder and file that a workspace keeps about itself in its root: its index, its undo
 #: journals, the files that a restore moved aside. A backup of ours holds none of them.
 _STATE = ".mind-mem"
@@ -58,6 +60,10 @@ class Members:
     blocked: list[str] = field(default_factory=list)
     #: How many members ride under the ledger prefix.
     ledger_archive: int = 0
+    #: The list of the digests of the archive (:mod:`mind_mem.backup_digests`); ``None`` when an older release wrote it.
+    digest_list: tarfile.TarInfo | None = None
+    #: The files of the archive that a restore does not write (blocked or left out), under their normal name.
+    not_written: list[tarfile.TarInfo] = field(default_factory=list)
 
 
 def normal_name(name: str) -> str | None:
@@ -162,7 +168,10 @@ def read_members(tar: tarfile.TarFile, ws: str | None) -> Members:
         if name == "" or (name is not None and fold(name) == MANIFEST):
             continue
         if name is not None and name.split("/")[0] == LEDGER_ARCHIVE_PREFIX:
-            out.ledger_archive += 1
+            if name == DIGESTS:
+                out.digest_list = info  # no ledger
+            else:
+                out.ledger_archive += 1
             continue
         if is_ledger_path(info.name) or (ws is not None and is_ledger_target(ws, name or info.name)):
             out.refused_ledgers.append(info.name)
@@ -172,6 +181,8 @@ def read_members(tar: tarfile.TarFile, ws: str | None) -> Members:
         member.name = name or info.name
         if name is None or not (info.isfile() or info.isdir()) or (key is None and ws is not None and not is_safe_tar_member(member, ws)):
             out.blocked.append(info.name)
+            if name is not None and info.isfile():
+                out.not_written.append(member)
             continue
         _once(seen, info.name, fold(name) if one_case else name, info.isfile())
         if info.isdir() and os.path.basename(name) == KEYS_DIR:
@@ -179,6 +190,8 @@ def read_members(tar: tarfile.TarFile, ws: str | None) -> Members:
         if key is None and (left := _kept_out(name, ws, info.isfile())) is not None:
             if left not in out.left_out:
                 out.left_out.append(left)
+            if info.isfile():
+                out.not_written.append(member)
             continue
         if not _in_a_backup(name, one_case):
             out.blocked.append(info.name)

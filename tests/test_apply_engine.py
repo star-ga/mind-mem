@@ -24,6 +24,7 @@ from mind_mem.apply_engine import (
     rollback,
     validate_proposal,
 )
+from mind_mem.approval_identity import approving_as, local_operator
 
 
 def _bash_actually_works() -> bool:
@@ -1019,7 +1020,8 @@ class TestRollbackStatusSync(unittest.TestCase):
                 "mind_mem.apply_engine.check_preconditions",
                 return_value=(True, ["validate: PASS (TOTAL 0 issues)"]),
             ):
-                ok = rollback(ws, receipt_ts)
+                with approving_as(local_operator()):  # the caller is the one that approved
+                    ok = rollback(ws, receipt_ts)
 
             self.assertTrue(ok)
             with open(proposal_path, encoding="utf-8") as f:

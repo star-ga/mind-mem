@@ -26,6 +26,8 @@ from datetime import datetime, timezone
 from types import MappingProxyType
 from typing import Any, Mapping, Sequence
 
+from .hidden_text import places
+from .proposal_fingerprint import proposal_digest
 from .storage.corpus_files import start_reader
 
 __all__ = [
@@ -70,6 +72,10 @@ class ReviewItem:
     ops: tuple[Mapping[str, Any], ...] = ()
     op_summary: tuple[str, ...] = ()
     validation_errors: tuple[str, ...] = ()
+    digest: str = ""
+    hidden: Mapping[str, int] = field(default_factory=dict)
+    #: The fields of the proposal that no other field of this item shows.
+    extra: Mapping[str, Any] = field(default_factory=dict)
 
     @property
     def applicable(self) -> bool:
@@ -100,6 +106,8 @@ class ReviewItem:
             "created": self.created,
             "rollback": self.rollback,
             "fingerprint": self.fingerprint,
+            "digest": self.digest,
+            "hidden_characters": dict(self.hidden),
             "evidence": list(self.evidence),
             "files_touched": list(self.files_touched),
             "sources": list(self.sources),
@@ -107,6 +115,7 @@ class ReviewItem:
             "op_summary": list(self.op_summary),
             "validation_errors": list(self.validation_errors),
             "applicable": self.applicable,
+            "other_fields": dict(self.extra),
         }
 
 
@@ -263,7 +272,16 @@ def _build(block: Mapping[str, Any], source_file: str) -> ReviewItem:
         ops=ops,
         op_summary=tuple(_summarise(op) for op in ops),
         validation_errors=tuple(validate_proposal(dict(block))),
+        digest=proposal_digest(block),
+        hidden=places(block),
+        extra=MappingProxyType({name: value for name, value in block.items() if not name.startswith("_") and name not in _SHOWN}),
     )
+
+
+#: The fields of a proposal that the review shows by themselves, or that say who and when.
+_SHOWN = frozenset(
+    "ProposalId Type TargetBlock Risk Status Created Rollback Fingerprint Evidence FilesTouched Sources Ops ProposedBy".split()
+)
 
 
 def _summarise(op: Mapping[str, Any]) -> str:

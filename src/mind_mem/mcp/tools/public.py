@@ -275,6 +275,7 @@ def staged_change(
     # approve args
     proposal_id: str = "",
     dry_run: bool = True,
+    proposal_digest: str | None = None,
     # rollback args
     receipt_ts: str = "",
 ) -> str:
@@ -299,7 +300,9 @@ def staged_change(
     if phase == "approve":
         if not proposal_id:
             return _err("phase='approve' requires 'proposal_id'")
-        return governance.approve_apply.__wrapped__(proposal_id, dry_run=dry_run)  # type: ignore[attr-defined]
+        return governance.approve_apply.__wrapped__(  # type: ignore[attr-defined]
+            proposal_id, dry_run=dry_run, proposal_digest=proposal_digest
+        )
     if phase == "rollback":
         if not receipt_ts:
             return _err("phase='rollback' requires 'receipt_ts'")

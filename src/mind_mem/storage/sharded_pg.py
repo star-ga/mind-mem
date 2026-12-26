@@ -446,18 +446,33 @@ class ShardedPostgresBlockStore(ShardedCreateMixin):
         require_restore_admission(snap_dir if snap_dir is not None else str(snap_id))
         snap_dir, snap_id = resolve_snapshot_target(snap_dir, snap_id)
         if snap_dir is None:
-            # No directories to check: each shard's own restore raises if it
-            # does not hold that snap_id, and it raises BEFORE clearing its
-            # live table, so a shard that never took part cannot leave the
-            # cluster half-restored.
+            # No directories to check: a shard that never took part refuses in the check of all shards.
+            ids = {idx: self._shard_snap_id(snap_id, idx) for idx in self._stores}
+            self._refuse_half_restore({idx: {"snap_id": shard_id} for idx, shard_id in ids.items()})
             for idx, store in self._stores.items():
-                store.restore(snap_id=self._shard_snap_id(snap_id, idx))
+                store.restore(snap_id=ids[idx])
             return
         missing = [f"shard-{idx:02d}" for idx in self._stores if not os.path.isdir(os.path.join(snap_dir, f"shard-{idx:02d}"))]
         if missing:
             raise BlockStoreError(f"snapshot {snap_dir} has no directory for {', '.join(missing)} — refusing a partial restore")
+        dirs = {idx: os.path.join(snap_dir, f"shard-{idx:02d}") for idx in self._stores}
+        self._refuse_half_restore({idx: {"snap_dir": shard_dir} for idx, shard_dir in dirs.items()})
         for idx, store in self._stores.items():
-            store.restore(os.path.join(snap_dir, f"shard-{idx:02d}"))
+            store.restore(dirs[idx])
+
+    def _refuse_half_restore(self, targets: dict[int, dict[str, str]]) -> None:
+        """Ask each shard before the first one is rewound, and name every shard that would refuse."""
+        refused: list[str] = []
+        for idx, store in self._stores.items():
+            plan = getattr(store, "rewind_plan", None)
+            if plan is None:
+                continue
+            try:
+                plan(**targets[idx])
+            except BlockStoreError as exc:
+                refused.append(f"shard {idx}: {exc}")
+        if refused:
+            raise BlockStoreError(f"no shard was restored, because {len(refused)} would refuse: " + "; ".join(refused))
 
     def diff(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> list[str]:
         """Per-shard diff against a snapshot (addressed as in :meth:`snapshot`).

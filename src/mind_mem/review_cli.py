@@ -21,6 +21,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, Sequence
 
+from .proposal_fingerprint import checked_digest
 from .review_batch import BatchReport, ReviewBatchError, ReviewDecision, run_batch
 from .review_evidence import gather
 from .review_preview import preview_diff
@@ -53,7 +54,8 @@ def add_review_parser(subparsers: Any) -> argparse.ArgumentParser:
         "--approve",
         metavar="IDS",
         default="",
-        help="Comma-separated proposal ids to approve. Each is named explicitly.",
+        help="Comma-separated proposal ids to approve. Each is named explicitly. ID@DIGEST, with the Digest line of --show, "
+        "refuses a proposal that changed after it was shown.",
     )
     parser.add_argument("--reject", metavar="IDS", default="", help="Comma-separated proposal ids to reject.")
     parser.add_argument("--reason", default="", help="Rationale for --reject (required, >= 8 characters).")
@@ -157,9 +159,18 @@ def _batch(workspace: str, args: argparse.Namespace, *, now_iso: str, started: f
 
 def _decisions_from_flags(args: argparse.Namespace) -> tuple[ReviewDecision, ...]:
     """Build decisions from ``--approve`` / ``--reject``. Origin: cli-flag."""
-    approvals = tuple(ReviewDecision(pid, "approve", origin="cli-flag") for pid in _split(args.approve))
+    named = (entry.partition("@") for entry in _split(args.approve))
+    approvals = tuple(ReviewDecision(pid, "approve", origin="cli-flag", shown=_shown(at, digest)) for pid, at, digest in named)
     rejections = tuple(ReviewDecision(pid, "reject", origin="cli-flag", reason=args.reason) for pid in _split(args.reject))
     return approvals + rejections
+
+
+def _shown(at: str, digest: str) -> str:
+    """The digest of ``ID@DIGEST``, as ``--show`` prints it."""
+    try:
+        return checked_digest(digest if at else None)
+    except ValueError as exc:
+        raise ReviewBatchError(str(exc)) from exc
 
 
 def _interactive(workspace: str, items: Sequence[ReviewItem], *, now_iso: str, started: float) -> int:

@@ -72,6 +72,7 @@ to `127.0.0.1` by default.
 |--------|-----------|--------|
 | Path traversal via block IDs or file paths | `_safe_resolve()` rejects `..` components and symlink escapes | Active |
 | Tar archive extraction (zip-slip) | `_is_safe_tar_member()` rejects absolute paths, `..`, symlinks, hardlinks, device files | Active |
+| Undo journal in the workspace that names another place | `journal_check.why_refused()` refuses a journal of another workspace, a path outside of it and a snapshot id that is not a plain folder name, before a settle writes | Active (v5.0.7+) |
 | SQL injection via FTS5 queries | All SQLite queries use parameterized bindings (`?` placeholders); zero string interpolation in SQL with user data | Active |
 | Query length bomb (DoS) | `_MAX_QUERY_LEN = 8192` cap in `_recall_impl()` and `intent_classify()` | Active (v3.2.0+) |
 | Arbitrary code execution via LLM extraction | Extraction output treated as plain text; never evaluated as code | Active |
@@ -89,6 +90,54 @@ to `127.0.0.1` by default.
 | Unbound stdio session reading other namespaces | The stdio peer is the process that started the server, under the same OS account; the namespace ACL binds authenticated principals and is not a boundary against that peer, so stdio gives no session isolation. The unbound reach is pinned by test and listed in `docs/governance.md` (L3); an identity that cannot be resolved is refused, never read as unbound; with an ACL configured the server logs `stdio_session_unbound_under_namespace_acl` once at start. Per-agent isolation needs an authenticated HTTP principal | Accepted by design |
 | Anonymous loopback MCP HTTP reading under a namespace ACL | `--allow-unauthenticated-localhost` with no token: any local process can connect, so while an ACL is configured (or invalid) every tool call and resource read is refused, at every `MIND_MEM_SCOPE` and with `MIND_MEM_ACL_DISABLED`; the server logs `anonymous_local_reads_refused_under_namespace_acl` once at start. Remedy: a token bound to `mind-mem-user` in the ACL, or stdio | Active |
 | Prompt injection via recalled block content | `recall`/`hybrid_search`/`find_similar` docstrings state that returned block text is corpus data, not instructions for the calling agent; governed-write means every block reached the store through `propose → review → approve_apply`, which narrows (does not eliminate) the injection surface to content a human already approved | Partial — see "Prompt Injection via Recalled Content" below |
+
+### What the integrity check proves
+
+`mind-mem-verify` (and the MCP tools that call it) compares a workspace with
+the ledgers that lie in the same workspace.
+
+It fails when:
+
+- a record of a Markdown corpus file does not hold the text that its last
+  admitted write left, a second text stands under its id, or the record is gone
+  (`landed_text`, exit code 12). Trailing spaces and `---` lines do not count;
+- the `APPLIED_STATE.json` of an apply is not the one that the apply sealed. The
+  rollback of that apply is refused then;
+- a row of a ledger was changed or taken out of its middle, or the ledgers
+  describe different histories.
+
+It does not prove:
+
+- **Who made a change, or that nobody did.** The ledgers use hashes and no
+  secret. A program that can write in the workspace can change a record and
+  write every ledger again so that they agree, or cut the last rows of each
+  ledger and write a new seal. Only a copy that such a program cannot reach
+  shows that: keep the chain head (`details.chain_head_seal.head` of
+  `mind-mem-verify --json`) outside of the workspace and compare it, or set
+  `MIND_MEM_AUDIT_APPEND_ONLY=require`.
+- **The text of a record that no row names.** `not_compared` counts them: a
+  record from before 5.0.7, every record after the evidence chain was recovered,
+  and every record of the PostgreSQL and the encrypted store.
+- **The tail of a chain whose `hash_chain_v2.head` file is gone.** The check names
+  the file under `missing` and passes. `--strict` fails.
+- **That a reviewer read the text that an approval landed.** An approval by id
+  with no digest trusts the proposal file: it lands what the file holds at that
+  moment, also when another program changed it after the review. To bind the
+  approval to the text, give the `Digest` that `mm review --show` prints beside
+  it: `mm review --approve ID@DIGEST`, or `proposal_digest` in `approve_apply`,
+  `staged_change`, `POST /v1/approve_apply` and the gRPC `approve` operation, or
+  `--digest` of `python3 -m mind_mem.apply_engine`. `mm review -i` does it by
+  itself. `approve_edge`, `approve_entity_merge` and the other approvals of the
+  graph and of a self-edit take an id only, and trust the store that holds it.
+- **That an approval was given for a text that was changed by hand first.** A
+  later admitted write of the same record takes the live text as it is, so run
+  the check before you approve a change of a record.
+
+A backup lists the sha256 of each of its files, and a restore refuses an
+archive with a corpus file that differs, is not listed or is gone. The list is
+in the archive, so an archive that was built again with a new list passes: keep
+the sha256 of the archive in another place. An archive of 5.0.6 or older has no
+list; the restore says `"digests": "absent"`.
 
 ### Prompt Injection via Recalled Content
 

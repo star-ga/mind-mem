@@ -74,6 +74,120 @@ All notable changes to MIND-Mem are documented in this file.
   and for a name such as `DECISIONS.MD` too, and also when it holds a search index
   (`tests/test_workspace_registry.py`).
 
+### Fixed
+
+- Who may not approve a proposal may not roll it back. `rollback_proposal`, `staged_change`, REST, gRPC and the library
+  ask the question of the approval, and answer `rollback_refused` with its words in `message`. The audit record names the
+  caller (`rolled_back_by`). **Action:** a caller with no name, such as a stdio client with `MIND_MEM_SCOPE=admin`, and the
+  one that proposed the change can no longer roll it back. Roll back as another named caller, or as the operator in the
+  workspace folder with `python3 -m mind_mem.apply_engine --rollback <receipt>`. The undo of an apply that failed or
+  was killed runs as before (`tests/test_rollback_needs_an_approver.py`, `docs/governance.md`).
+- One observation of a compiled truth page is one evidence entry. A line in it that looks like a heading of the page
+  is stored with a backslash and read back as it was. Before, it became a second entry with the source and the
+  confidence that the text gave. A `source` or `entity_type` with a line break is refused, and a page that would not
+  read back with the same entries is not written (`tests/test_truth_page_entries_are_not_forged.py`).
+- A proposal cannot carry text that a reviewer does not see. `propose_update` removes Unicode tag characters,
+  zero-width characters and bidi controls from the statement, the rationale, the tags and the purpose, and
+  `hidden_characters_removed` counts them. A captured signal is cleaned too. `mm review --show` marks each one, says
+  how many there are and where, and shows every field of each op. Before, the review left them out without a word and the
+  approval stored them. **Action:** an approval of a staged proposal that holds such a character is refused. That is also so
+  for a joined emoji or a zero-width joiner in a word. Propose the text again, or set
+  `ingest.sanitize_codepoints` to `false` (`tests/test_hidden_text_is_shown_and_refused.py`).
+  The list is every character that Unicode names as ignorable, variation selectors too, which can spell a whole
+  text behind one letter. An emoji keeps the one selector that belongs to it. A Han, Mongolian or mathematical
+  character shows its usual form (`tests/test_codepoint_sanitize.py`).
+- The fingerprint of a proposal covers every field of each op. Before, a changed `field`, `item`, `list`, `range` or
+  `history` kept it valid. New ones start with `v2-`. A proposal that 5.0.6 or an older release staged keeps its
+  fingerprint and can still be approved: `mm review --show` says that its fingerprint does not cover those fields.
+- `mm review -i` approves the text that it showed: when the proposal changed since, the approval is refused.
+  `mm review --show` prints a `Digest`, and `mm review --approve ID@DIGEST` does the same on the command line
+  (`tests/test_proposal_fingerprint_and_shown_digest.py`).
+- Each door that approves a staged proposal takes that digest: `proposal_digest` of `approve_apply`, `staged_change`,
+  `POST /v1/approve_apply` and gRPC `approve`, and `--digest` of `python3 -m mind_mem.apply_engine`. An approval, or a dry
+  run, of a proposal with another digest is refused and nothing changes. An empty or malformed digest is refused too.
+  **Action:** an approval by id with no digest trusts the proposal file, as before (`SECURITY.md`). Pass the digest
+  from a program that approves (`tests/test_an_approval_can_name_its_text.py`).
+- Every check that can refuse an apply (duplicate, backlog, cooldown, the 10 minute pause,
+  contradiction, ACL, the fingerprint) runs after the apply lock is held, on the proposal that is read
+  then. Before, two approvals that started together both passed the pause and the contradiction check, and
+  two decisions that contradict each other became active
+  (`tests/test_gate_checks_run_under_the_lock.py`).
+  The contradiction check, the long one, runs before the lock on a Markdown workspace. Under the lock its verdict
+  counts only when the proposal, the settings and every corpus file are byte for byte the same; else it runs again
+  (`tests/test_the_long_check_runs_before_the_lock.py`).
+- A contradiction check that cannot run refuses the apply and names the cause. **Action:** `contradiction` in
+  `mind-mem.json` must be an object, and only `"block_on_detect": false` switches the block off;
+  `null`, `0` or another type does not.
+- A restore refuses an archive in which a link stands for a corpus file, and a file that the restore leaves out no
+  longer stops the rest (`tests/test_checks_read_what_an_op_writes.py`).
+- The checks of a proposal read the text that each op writes. A harmless `new_block` beside the `patch` of an
+  `append_block` or `insert_after_block` op hid the text from the contradiction check. Each new record and each new
+  value of a changed field is compared on its own, so a long record beside it or a `Statement` line of the proposal
+  hides nothing. `mm review --show` prints every other field of the proposal
+  (`tests/test_checks_read_what_an_op_writes.py`).
+- An apply that was killed is undone before the next step reads its proposal: at the next approval, before a
+  rejection, and when a server starts (`mind-mem-mcp`, `mm serve`, `mm http-serve`). Before, a second approval
+  was refused because the new id was taken, and a rejection answered `rejected` while the text stayed active.
+  `reject_proposal` now takes the apply locks: while an apply runs, or when the undo cannot finish, it answers
+  `"status": "unchanged"` with the reason, and `settled` names what it undid or kept
+  (`tests/test_reject_after_a_killed_apply.py`).
+  When the text of the proposal is still active, for example because the journal is gone or damaged, the
+  rejection is refused and names the record. That is also so for a field, a status, a list item or a range that the
+  apply changed. `mm review` prints what the undo kept. The receipt of a killed apply that was undone ends with
+  `rolled_back`.
+- An apply that was killed after its commit can be rolled back. The settling step now ends its receipt with `applied`;
+  before, the receipt stayed open and each rollback was refused (`tests/test_reject_after_a_killed_apply.py`).
+- With many active decisions (20,000 measured) no proposal could be approved: the scan before an apply compared every
+  pair of decisions and passed its limit of 60 seconds. That comparison only stores signals for later queries and has
+  no part in the check, so the check leaves it out. `python3 -m mind_mem.intel_scan` still does it, and has
+  `--no-semantic-drift` (`tests/test_apply_engine_audit_gates.py`).
+- An undo journal is checked before anything settles it: it must name this workspace and one of its proposal files, each of its
+  files must lie inside of it, and its snapshot id must be the plain name of a folder. Before, a server start followed a
+  journal that named another workspace and wrote there. A journal that fails changes nothing and stays: `mm wal-status`
+  gives the reason under `refused`. The same is so for a per-op entry of 5.0.3 that names a copy or an entry elsewhere.
+  **Action:** a workspace folder that was moved or copied while an apply was unfinished keeps such a journal. Look at its
+  records and close it with `mm wal-resolve <workspace> <journal> --keep-live`
+  (`tests/test_a_journal_from_disk_is_checked.py`).
+- `mind-mem-verify` compares the text of each Markdown record with the digest that its last admitted write
+  recorded (`landed_text`, exit code 12), and each `APPLIED_STATE.json` with the one that its apply sealed. Before,
+  a decision that was changed in the file after its approval still gave OK. **Action:** an edit by hand in a corpus
+  file fails the check now. `mm anchor` lists the records, and `mm anchor --accept-changed` admits the text that is
+  there. Records from before this release are counted as `not_compared` and pass. A write that changes more than
+  4096 records at once names each one, in more than one evidence row (`tests/test_a_big_scope_keeps_every_digest.py`).
+  An apply or a rollback that is killed after its writes and before its last evidence row gets that row from the next
+  settling step: its undo journal stays in the WAL folder until the row is written
+  (`tests/test_a_kill_at_the_close_loses_no_digest.py`).
+- A rollback is refused when the sealed state of its apply was changed after the apply. A rollback of an apply of
+  an older release runs as before.
+- A backup lists the sha256 of each file, and a restore refuses an archive with a corpus file that differs. An
+  archive of an older release restores as before (`mind_mem.backup_digests`).
+- `SECURITY.md` says what the integrity check proves and what it does not
+  (`tests/test_landed_text_is_verified.py`).
+- `insert_after_block` and `replace_range` follow the rules of a block write: a record is created only
+  under a free id, once, in the file where the store looks for it, with the closed-slot check, and the close
+  record of the apply names each record that the op changed. Before, a patch with an id that was taken gave a
+  second record under it, and the rollback reported success with both still there. A rollback now refuses a file
+  that holds an id two times and names the id. On PostgreSQL `insert_after_block` creates the row, and
+  `replace_range` is refused (`tests/test_text_ops_keep_ids_unique.py`).
+- PostgreSQL: a rewind (`store.restore`, `rewind_snapshot`) removes only what the snapshot proves
+  it covers. The stored manifest now has a scope, `"*"` for the whole store or the list of files,
+  and the number of rows. A snapshot that never finished, that lost rows, that has no scope, or
+  whose records are in another file now is refused, and no row changes. Before, the rewind
+  removed each row that the snapshot did not hold, which emptied the store for an id whose
+  snapshot never finished. A row that did not change keeps its embedding and its times. The
+  rewind waits for a running apply or write, and its audit entry names the rows. A sharded
+  store asks each shard before it rewinds the first one. **Action for a deployment that keeps
+  its own snapshots:** one of the whole store that 5.0.6 or an older release took has no scope,
+  and one of some files has no number of rows. The refusal says which rows a rewind would
+  remove, and names the one statement that marks the snapshot. A rewind of some files is refused
+  when a record that names no file was written after the snapshot. A row that gets another text
+  back loses the embedding of the later text (`tests/test_snapshot_names_its_scope.py`, `docs/storage-backends.md`).
+- Markdown: a rewind of a snapshot that never finished is refused, and so is one whose
+  `MANIFEST.json` comes from a PostgreSQL store, which has no copy of the records. A snapshot
+  of an old release with no manifest puts its files back and removes no other file. Before,
+  each of them removed corpus files that the snapshot did not hold
+  (`tests/test_snapshot_names_its_scope.py`).
+
 ### Added
 
 - `mind_mem.slh_dsa`: SLH-DSA-SHAKE-256s from FIPS 205 (key generation,

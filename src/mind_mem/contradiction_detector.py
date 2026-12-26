@@ -25,6 +25,7 @@ import json
 import os
 import re
 
+from .apply_text_ops import op_text
 from .block_parser import parse_blocks
 from .fact_slots import changed_fact
 from .file_share import read_text
@@ -112,7 +113,7 @@ def _payload_blocks(proposal: dict) -> list[dict]:
     for op in ops:
         if not isinstance(op, dict) or op.get("op") not in _BLOCK_PAYLOAD_OPS:
             continue
-        patch = op.get("new_block") or op.get("patch")
+        patch = op_text(op)
         if not isinstance(patch, str) or not patch.strip():
             continue
         try:
@@ -122,20 +123,46 @@ def _payload_blocks(proposal: dict) -> list[dict]:
     return blocks
 
 
-def _proposal_claim(proposal: dict) -> str:
-    """The Statement a proposal would commit, or ``""`` when it carries none.
+#: The fields of a record that state something: a new value of one of them is a claim of its own.
+_CLAIM_FIELDS = ("Statement", "Title", "Summary", "Description", "Rationale", "Decision", "Content", "Action", "Details")
+
+
+def _proposal_texts(proposal: dict) -> list[tuple[str, str, frozenset[str]]]:
+    """``(text, claim, replaced)`` for each comparison. A proposal that carries no whole record is compared as a whole too."""
+    claims = [(claim, claim, replaced) for claim, replaced in _proposal_claims(proposal).items()]
+    if proposal.get("Statement") or any(block.get("Statement") for block in _payload_blocks(proposal)):
+        return claims
+    whole = _extract_proposal_text(proposal)
+    every = frozenset().union(_superseded_targets(proposal), *(replaced for _text, _claim, replaced in claims))
+    return [*claims, (whole, _statement(proposal, whole), every)]
+
+
+def _proposal_claims(proposal: dict) -> dict[str, frozenset[str]]:
+    """Each text that the proposal would commit, on its own, with the ids whose text it replaces; empty when it carries none.
 
     A proposal from ``propose_update`` states it directly; a staged proposal
     carries it inside the op patch, beside field labels (``Date:``,
     ``Status:``, ``Sources:``) that are not part of the claim. Reading the
     patch's ``Statement`` is what makes propose time and apply time compare
-    the same text and reach the same verdict.
+    the same text and reach the same verdict. No text stands for another: a
+    long record beside a short one, or a field of the proposal that no op
+    writes, does not hide what lands. A changed field replaces the text of its
+    own target only: it resolves no conflict of another record beside it.
     """
-    direct = proposal.get("Statement")
-    if isinstance(direct, str) and direct.strip():
-        return direct.strip()[:_MAX_TEXT_LENGTH]
-    claims = [b["Statement"].strip() for b in _payload_blocks(proposal) if isinstance(b.get("Statement"), str) and b["Statement"].strip()]
-    return " ".join(claims)[:_MAX_TEXT_LENGTH]
+    retired = _superseded_targets(proposal)
+    said = [(proposal.get("Statement"), retired), *((block.get("Statement"), retired) for block in _payload_blocks(proposal))]
+    ops = proposal.get("Ops", [])
+    for op in ops if isinstance(ops, list) else []:
+        if isinstance(op, dict) and op.get("op") == "update_field" and op.get("field") in _CLAIM_FIELDS:
+            said.append((op.get("value"), frozenset({str(op.get("target"))})))
+        elif isinstance(op, dict) and op.get("op") == "replace_range":
+            said.append((op.get("patch"), frozenset({str(op.get("target"))})))
+    claims: dict[str, frozenset[str]] = {}
+    for text, replaced in said:
+        if isinstance(text, str) and text.strip():
+            claim = text.strip()[:_MAX_TEXT_LENGTH]
+            claims[claim] = claims.get(claim, replaced) & replaced  # one text from two ops: only what both replace
+    return claims
 
 
 def _superseded_targets(proposal: dict) -> frozenset[str]:
@@ -478,23 +505,51 @@ def detect_contradictions(
         }]
     """
     ws = os.path.abspath(workspace)
-    # Compare the claim when the proposal carries one, wherever it carries it.
-    claim = _proposal_claim(proposal)
-    proposal_text = claim or _extract_proposal_text(proposal)
-    proposal_claim = claim or _statement(proposal, proposal_text)
-    resolved = _superseded_targets(proposal)
+    # Compare each claim when the proposal carries one, wherever it carries it.
+    texts = [entry for entry in _proposal_texts(proposal) if entry[0].strip()]
 
-    if not proposal_text.strip():
+    if not texts:
         _log.info("empty_proposal_text", proposal_id=proposal.get("ProposalId"))
         return []
 
-    # Try BM25 recall first for better ranking
-    bm25_results = []
-    if use_bm25:
-        bm25_results = _bm25_recall(ws, proposal_text, top_k * 3)
-
-    # Load committed blocks for direct comparison
     committed_blocks = _load_committed_blocks(ws)
+    worst: dict[str, dict] = {}
+    checked: set[str] = set()
+    for text, claim, resolved in texts:
+        ranked = _bm25_recall(ws, text, top_k * 3) if use_bm25 else []
+        found, seen = _conflicts_of(ws, text, claim, ranked[: top_k * 2], committed_blocks, threshold)
+        checked |= seen
+        for entry in (_resolve_supersede(c, resolved) for c in found):
+            known = worst.get(str(entry["block_id"]))
+            if known is None or _weight(entry) > _weight(known):
+                worst[str(entry["block_id"])] = entry
+
+    # A contradiction is never cut away by a more similar entry that is none.
+    conflicts = sorted(worst.values(), key=_weight, reverse=True)[:top_k]
+    conflicts.sort(key=lambda c: c["similarity"], reverse=True)
+
+    metrics.inc("contradiction_checks")
+    metrics.inc("contradictions_found", sum(1 for c in conflicts if c["conflict_type"] == "contradiction"))
+
+    _log.info(
+        "contradiction_check",
+        proposal_id=proposal.get("ProposalId", "?"),
+        candidates_checked=len(checked),
+        conflicts_found=len(conflicts),
+        contradictions=sum(1 for c in conflicts if c["conflict_type"] == "contradiction"),
+    )
+
+    return conflicts
+
+
+def _weight(entry: dict) -> tuple[bool, float]:
+    return entry["conflict_type"] == "contradiction", entry["similarity"]
+
+
+def _conflicts_of(
+    ws: str, proposal_text: str, proposal_claim: str, bm25_results: list[dict], committed_blocks: list[dict], threshold: float
+) -> tuple[list[dict], set[str]]:
+    """The conflicts of one text of a proposal with the committed blocks, and the ids it was compared with."""
     corpus_status = {b.get("_id", ""): b.get("Status", "") for b in committed_blocks}
     # A block named in another block's Supersedes field is history even when
     # its own Status was never updated: it is not a live fact to contradict.
@@ -504,11 +559,11 @@ def detect_contradictions(
 
     # Build results: compare proposal against each candidate
     conflicts = []
-    seen_ids = set()
+    seen_ids: set[str] = set()
 
     # If BM25 returned results, use those as candidates (already ranked by relevance)
     if bm25_results:
-        for result in bm25_results[: top_k * 2]:
+        for result in bm25_results:
             block_id = result.get("_id", result.get("id", ""))
             if block_id in seen_ids:
                 continue
@@ -590,24 +645,7 @@ def detect_contradictions(
             }
         )
 
-    conflicts = [_resolve_supersede(c, resolved) for c in conflicts]
-
-    # Sort by similarity (highest first), limit to top_k
-    conflicts.sort(key=lambda c: c["similarity"], reverse=True)
-    conflicts = conflicts[:top_k]
-
-    metrics.inc("contradiction_checks")
-    metrics.inc("contradictions_found", sum(1 for c in conflicts if c["conflict_type"] == "contradiction"))
-
-    _log.info(
-        "contradiction_check",
-        proposal_id=proposal.get("ProposalId", "?"),
-        candidates_checked=len(seen_ids),
-        conflicts_found=len(conflicts),
-        contradictions=sum(1 for c in conflicts if c["conflict_type"] == "contradiction"),
-    )
-
-    return conflicts
+    return conflicts, seen_ids
 
 
 def _bm25_recall(workspace: str, query: str, limit: int) -> list[dict]:
@@ -695,17 +733,30 @@ def check_proposal_contradictions(
     }
 
 
+class ContradictionSettingsError(TypeError):
+    """``contradiction`` in ``mind-mem.json`` is not an object, so it does not say how the check runs."""
+
+
+def contradiction_settings(workspace: str) -> dict:
+    """The ``contradiction`` object of ``mind-mem.json``, or ``{}`` when it is absent. A value of another type raises."""
+    config = json.loads(read_text(os.path.join(workspace, "mind-mem.json")))
+    settings = config.get("contradiction", {}) if isinstance(config, dict) else {}
+    if not isinstance(settings, dict):
+        raise ContradictionSettingsError(f"'contradiction' must be an object, not {type(settings).__name__}")
+    return settings
+
+
 def _get_config_threshold(workspace: str) -> float:
     """Read contradiction threshold from mind-mem.json config."""
-    config_path = os.path.join(workspace, "mind-mem.json")
     try:
-        config = json.loads(read_text(config_path))
-        threshold = config_number(config.get("contradiction", {}), "threshold", DEFAULT_SIMILARITY_THRESHOLD)
+        threshold = config_number(contradiction_settings(workspace), "threshold", DEFAULT_SIMILARITY_THRESHOLD)
         if not (0.0 <= threshold <= 1.0):
             return DEFAULT_SIMILARITY_THRESHOLD
         return threshold
     except (FileNotFoundError, OSError):
         return DEFAULT_SIMILARITY_THRESHOLD
+    except ContradictionSettingsError:
+        raise
     except (json.JSONDecodeError, ValueError, TypeError) as exc:
         _log.warning("config_threshold_parse_error", error=str(exc))
         return DEFAULT_SIMILARITY_THRESHOLD

@@ -240,7 +240,8 @@ ProposalRisk   ::= "Risk:" Space ("low" | "medium" | "high" | "critical")
 ProposalReason ::= "Evidence:" Space EvidenceList
 ProposalRollback ::= "Rollback:" Space ("restore_snapshot" | "manual")
 ProposalAction ::= "Ops:" Space OpsBlock
-ProposalFingerprint ::= "Fingerprint:" Space HexString16
+ProposalFingerprint ::= "Fingerprint:" Space ("v2-" HexString32 | HexString16)
+                  (* v2: every field of every op; 16 digits: staged by 5.0.6 or older *)
 ProposalStatus ::= "Status:" Space ("staged" | "applied" | "rejected"
                   | "deferred" | "expired" | "rolled_back")
 ProposalSources ::= "Sources:" Space SourceList

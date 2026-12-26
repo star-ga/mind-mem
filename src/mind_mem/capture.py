@@ -429,6 +429,10 @@ def land_signals(
     stored lands nothing and is reported in ``SignalLanding.duplicates`` with the id that holds
     it. A signal that shares only its opening words with a stored one is a new signal.
     """
+    from .codepoint_sanitize import sanitize_enabled_for_workspace, sanitize_structure
+
+    if sanitize_enabled_for_workspace(workspace):  # a character that a reviewer does not see never lands
+        signals = [sanitize_structure(sig) for sig in signals]
     signals_path = os.path.join(workspace, "intelligence", "SIGNALS.md")
     try:  # no SIGNALS.md: nothing lands; every other stat error reaches the caller
         os.stat(signals_path)

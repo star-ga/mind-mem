@@ -8,7 +8,8 @@ of an apply running in another).
 
 * ``wal-status`` lists each pending entry. For a per-op entry (5.0.3) it
   shows each record whose live text differs from the entry's copy; for an
-  apply journal its status and records.
+  apply journal its status and records, or why nothing may settle it
+  (:mod:`mind_mem.journal_check`).
 * ``wal-resolve <entry> --keep-live`` closes a refused per-op entry with no
   write. The entry and its copy move to ``.mind-mem-wal/resolved/<entry>/``:
   kept, not deleted.
@@ -27,6 +28,7 @@ import shutil
 from collections.abc import Callable
 from typing import Any
 
+from .journal_check import entry_refusal, why_refused
 from .mind_filelock import FileLock
 from .path_redact import public_cause
 
@@ -76,6 +78,8 @@ def _entries(ws: str) -> list[tuple[str, dict[str, Any]]]:
         except (OSError, ValueError):
             entry = {"id": name[:-5], "status": "unreadable"}
         if isinstance(entry, dict) and entry.get("status") in ("pending", "unreadable"):
+            if refused := entry_refusal(name, entry):  # shown and closed by its file name; no other name in it is used
+                entry = {"id": name[:-5], "status": "refused", "replay_refused": refused, "said": entry}
             out.append((os.path.join(folder, name), entry))
     return out
 
@@ -101,6 +105,9 @@ def wal_status(ws: str) -> list[dict[str, Any]]:
             "target": entry.get("target"),
             "refused": entry.get("replay_refused"),
         }
+        if entry.get("status") == "refused":
+            rows.append(row)
+            continue
         try:
             live = _read_text(_target(ws, entry))
             copy = _read_text(backup_of(os.path.dirname(path), entry)) if entry.get("backup") else None
@@ -114,8 +121,10 @@ def wal_status(ws: str) -> list[dict[str, Any]]:
         if journal is None:  # named, never left out; settle with wal-resolve <journal> --keep-live
             rows.append({"entry": os.path.basename(path), "kind": "undo_journal", "status": "unreadable"})
             continue
+        refused = why_refused(ws, journal) or None  # nothing settles it; close it with wal-resolve <journal> --keep-live
         rows.append({"entry": os.path.basename(path), "kind": "undo_journal", "status": journal.status, "snapshot": journal.snap_id,
-                     "door": journal.header.get("door", "apply"), "plan": _plan(ws, journal)})  # fmt: skip
+                     "door": journal.header.get("door", "apply"), "refused": refused,
+                     "plan": {} if refused else _plan(ws, journal)})  # fmt: skip
     return rows
 
 
@@ -182,7 +191,8 @@ def _resolve_journal(ws: str, path: str) -> tuple[bool, str]:
 
     if path not in pending(ws):  # loaded under the locks: another step may have settled it
         return False, f"no pending undo journal {os.path.basename(path)!r}"
-    set_status(path, "resolved_keep_live")
+    if not os.path.islink(path):  # a link moves as a link: the file behind it is not written
+        set_status(path, "resolved_keep_live")
     dest = os.path.join(os.path.dirname(path), "resolved", os.path.basename(path))
     os.makedirs(dest, exist_ok=True)
     shutil.move(path, os.path.join(dest, "journal.jsonl"))
@@ -203,6 +213,8 @@ def wal_resolve(ws: str, entry_id: str, *, keep_live: bool = False, restore: dic
     if not found:
         return False, f"no pending entry {entry_id!r}"
     path, entry = found[0]
+    if entry.get("status") == "refused" and not keep_live:
+        return False, f"{entry['replay_refused']}; it closes with --keep-live only"
     if keep_live == bool(restore):
         return False, "give exactly one of --keep-live or --restore id=digest[,...]"
 

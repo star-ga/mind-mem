@@ -802,6 +802,11 @@ class ApproveApplyRequest(BaseModel):
         description="Proposal ID in format P-YYYYMMDD-NNN",
     )
     dry_run: bool = Field(True, description="Dry-run (True) or commit (False)")
+    proposal_digest: str | None = Field(
+        None,
+        pattern=r"^[0-9a-f]{32}$",
+        description="Digest line of `mm review --show`: another stored proposal is refused",
+    )
 
 
 class RollbackProposalRequest(BaseModel):
@@ -1270,7 +1275,7 @@ def create_app(
         from mind_mem.mcp.tools.governance import approve_apply as _approve_apply
 
         with _acting_as(request):
-            raw = _approve_apply(proposal_id=body.proposal_id, dry_run=body.dry_run)
+            raw = _approve_apply(proposal_id=body.proposal_id, dry_run=body.dry_run, proposal_digest=body.proposal_digest)
         return _parse_tool_json(raw)
 
     @application.post(
@@ -1622,8 +1627,10 @@ def run(
 
     local_anonymous_capability = _enforce_fail_closed(host, allow_unauthenticated_localhost)
     from mind_mem.acl_file import log_start_acl_events
+    from mind_mem.apply_settle import settle_at_start
     from mind_mem.observability import get_logger as _get_logger
 
+    settle_at_start(_active_workspace(workspace))  # a killed apply is undone before the first answer
     log_start_acl_events(_active_workspace(workspace), _get_logger("rest"), anonymous=local_anonymous_capability is not None)
     # N-13: create_app() has no view of the bind, so publish it here.
     os.environ[BIND_HOST_ENV] = host

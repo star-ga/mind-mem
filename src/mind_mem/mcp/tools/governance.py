@@ -21,7 +21,8 @@ import re as _re_mod
 import sqlite3
 from typing import Any
 
-from mind_mem.approval_identity import approval_refusal, bound_identity, declared_actor
+from mind_mem import contradiction_verdict
+from mind_mem.approval_identity import RollbackRefused, approval_refusal, bound_identity, declared_actor
 from mind_mem.block_parser import get_active, parse_blocks
 from mind_mem.contradiction_summary import contradiction_scan_summary, incomplete_contradiction_summary
 from mind_mem.event_fanout import (
@@ -30,6 +31,7 @@ from mind_mem.event_fanout import (
     EVENT_ROLLBACK_EXECUTED,
     emit_event,
 )
+from mind_mem.proposal_fingerprint import checked_digest, expecting, moved_since_shown
 from mind_mem.storage import iter_active_blocks
 from mind_mem.storage.corpus_files import start_reader
 from mind_mem.v4.block_metadata import FLAG as _V4_METADATA_FLAG
@@ -236,6 +238,11 @@ def propose_update(
     the field absent — there is no default, because stamping ``agent`` on
     an untagged proposal would invent a claim the caller never made.
 
+    Characters that a reader does not see (Unicode tag characters, zero-width
+    and bidi controls) are removed from the statement, the rationale, the tags
+    and the purpose, and ``hidden_characters_removed`` counts them. A name
+    that holds one is refused.
+
     Corrections: ``supersedes=<decision id>`` (``decision`` only) says the
     statement replaces that live decision. Instead of a SIGNALS.md entry it
     stages a ``supersede_decision`` proposal in
@@ -252,6 +259,7 @@ def propose_update(
     except ValueError as exc:
         return json.dumps({"error": str(exc), "field": "actor_id"})
 
+    from mind_mem import hidden_text
     from mind_mem.block_provenance import (
         CONTENT_SOURCE_PARAM,
         CONTENT_SOURCES,
@@ -259,6 +267,15 @@ def propose_update(
         PROVENANCE_FIELDS,
         clean_provenance_value,
     )
+    from mind_mem.codepoint_sanitize import sanitize_codepoints, sanitize_enabled_for_workspace
+
+    removed: dict[str, int] = {}
+    if sanitize_enabled_for_workspace(ws):
+        identity = {"actor_id": actor_id, "actor_role": actor_role, "session_id": session_id, "tool_id": tool_id, "supersedes": supersedes}
+        if named := hidden_text.places(identity):  # a name is refused, never rewritten into another one
+            return json.dumps({"error": f"the proposal holds {hidden_text.said(named)}", "field": next(iter(named))})
+        removed = hidden_text.places({"statement": statement, "rationale": rationale, "tags": tags, "purpose": purpose})
+        statement, rationale, tags, purpose = (sanitize_codepoints(text) for text in (statement, rationale, tags, purpose))
 
     provenance_in = {
         "actor_id": actor_id,
@@ -568,7 +585,7 @@ def propose_update(
     statement = statement[:500]
 
     if supersedes:
-        return _stage_supersede(ws, supersedes, statement, rationale, raw_tags, provenance)
+        return _stage_supersede(ws, supersedes, statement, rationale, raw_tags, provenance, removed)
 
     signal = {
         "line": 0,
@@ -604,6 +621,8 @@ def propose_update(
         "safety": "This signal is in SIGNALS.md only. It has NOT been written to DECISIONS.md or TASKS.md.",
     }
     response.update(landing_reply(landing))
+    if removed:
+        response["hidden_characters_removed"] = removed
     if provenance:
         response["provenance_attached"] = sorted(provenance)
     contradicts = _committed_contradictions(ws, {"Statement": statement})
@@ -630,6 +649,7 @@ def _stage_supersede(
     rationale: str,
     tags: list[str],
     provenance: dict[str, str],
+    removed: dict[str, int],
 ) -> str:
     """Stage ``supersede_decision`` for a screened correction; the MCP envelope.
 
@@ -663,6 +683,8 @@ def _stage_supersede(
         "next_step": f"Review, then approve_apply('{proposal['ProposalId']}', dry_run=False).",
         "safety": f"Staged only. {target} stays active until approve_apply retires it.",
     }
+    if removed:
+        response["hidden_characters_removed"] = removed
     if provenance:
         response["provenance_attached"] = sorted(provenance)
     contradicts = _committed_contradictions(ws, proposal)
@@ -1250,30 +1272,43 @@ def propose_slot_update(
 
 
 @mcp_tool_observe
-def approve_apply(proposal_id: str, dry_run: bool = True) -> str:
-    """Apply a staged proposal from intelligence/proposed/."""
+def approve_apply(proposal_id: str, dry_run: bool = True, proposal_digest: str | None = None) -> str:
+    """Apply a staged proposal from intelligence/proposed/.
+
+    ``proposal_digest`` is the ``Digest`` that ``mm review --show`` prints
+    beside the text (``digest`` in ``mm review --json``). When it is given and
+    the stored proposal has another one, the approval is refused and nothing
+    changes. Without it the approval is for whatever the proposal file holds.
+    """
     ws = _workspace()
 
     import re
 
     if not re.match(r"^P-\d{8}-\d{3}$", proposal_id):
         return json.dumps({"error": f"Invalid proposal ID format: {proposal_id}. Expected P-YYYYMMDD-NNN."})
+    try:
+        shown = checked_digest(proposal_digest)
+    except ValueError as exc:  # our own words and the value that the caller gave
+        return json.dumps({"error": caller_text("invalid_proposal_digest", exc), "proposal_id": proposal_id, "success": False})
+    with expecting(proposal_id, shown), contradiction_verdict.remembering():
+        return _approve_and_report(ws, proposal_id, dry_run)
 
+
+def _approve_and_report(ws: str, proposal_id: str, dry_run: bool) -> str:
     import contextlib
     import io
 
     from mind_mem.apply_create import verified_records
     from mind_mem.apply_engine import _store_for, apply_proposal, find_proposal
     from mind_mem.compliance.provenance_policy import ProvenanceRequired
-    from mind_mem.contradiction_detector import check_proposal_contradictions
 
     _store_for(ws)  # a store that cannot start raises here, before the contradiction check reads the corpus
     contra_report = proposal = None
     try:
         proposal, _source = find_proposal(ws, proposal_id)
         # A self-approval is refused below, before this check can touch any sidecar.
-        if proposal and not approval_refusal(proposal, bound_identity()):
-            contra_report = check_proposal_contradictions(ws, proposal)
+        if proposal and not approval_refusal(proposal, bound_identity()) and not moved_since_shown(proposal_id, proposal):
+            contra_report = contradiction_verdict.check(ws, proposal)
     except Exception as e:
         _log.warning("contradiction_check_failed", error=str(e))
 
@@ -1377,6 +1412,10 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
     nothing changed. ``reason_preserved`` is true only when the stored text is
     the supplied text, with no redaction and no escaped line (spaces around it
     aside); ``reason_findings`` gives the detector counts.
+
+    What a killed apply of the workspace left is undone first, under the apply
+    locks: ``settled`` names it. While an apply runs, or when that undo cannot
+    finish, the rejection is refused and the proposal is unchanged.
     """
     ws = _workspace()
     if not proposal_id or not proposal_id.strip():
@@ -1393,43 +1432,18 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             }
         )
 
-    from mind_mem.apply_engine import _mark_proposal_status, _sanitize_reason_for_markdown, find_proposal
-    from mind_mem.compliance.reason_screen import LateRefusal, screen_reason
+    from mind_mem.apply_engine import _sanitize_reason_for_markdown
+    from mind_mem.apply_settle import reject_settled
 
-    proposal, source_file = find_proposal(ws, proposal_id)
-    if not proposal or not source_file:
-        return json.dumps({"error": f"proposal not found: {proposal_id}"})
-
-    current_status = proposal.get("Status", "").strip().lower()
-    if current_status in ("applied", "rolled_back"):
-        return json.dumps(
-            {
-                "error": (f"cannot reject proposal in status '{current_status}'. Use rollback_proposal for applied proposals."),
-                "proposal_id": proposal_id,
-                "current_status": current_status,
-            }
-        )
-
-    late = LateRefusal()
-    stored, refusal, findings = screen_reason(ws, reason, target="reject.reason", late=late)
-    if refusal is not None:  # names detectors and a count, never the value
-        reply = {"error": refusal.key, "reason": refusal.message, "proposal_id": proposal_id, "status": "unchanged"}
-        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **reply})
-    if not _mark_proposal_status(source_file, proposal_id, "rejected", reason=stored):
-        late.refused()
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": (
-                    "rejection failed: the proposal file refused the new status + rationale (a carriage return in the "
-                    "reason, lock contention or I/O error). Check stderr and retry. No state change was committed."
-                ),
-                "proposal_id": proposal_id,
-                "source_file": os.path.relpath(source_file, ws),
-                "status": "unchanged",
-            },
-            indent=2,
-        )
+    done = reject_settled(ws, proposal_id, reason)
+    settled = {"settled": list(done.settled)} if done.settled else {}  # records of a killed apply that were undone or kept
+    if settled:
+        _invalidate_recall_cache()
+    if done.error:
+        reply = {"error": done.error, **({"reason": done.detail} if done.detail else {}), "proposal_id": proposal_id}
+        reply.update({"current_status": done.current_status} if done.current_status else {"status": "unchanged"})
+        reply.update({"source_file": os.path.relpath(done.source_file, ws)} if done.source_file else {})
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, **reply, **settled}, indent=2)
 
     metrics.inc("mcp_rejections")
     _log.info("mcp_reject", proposal_id=proposal_id, reason_length=len(reason.strip()))
@@ -1441,9 +1455,10 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
             "_schema_version": MCP_SCHEMA_VERSION,
             "status": "rejected",
             "proposal_id": proposal_id,
-            "source_file": source_file,
-            "reason_preserved": _sanitize_reason_for_markdown(stored.strip()) == reason.strip(),
-            **({"reason_findings": findings} if findings else {}),
+            "source_file": done.source_file,
+            "reason_preserved": _sanitize_reason_for_markdown(done.stored.strip()) == reason.strip(),
+            **({"reason_findings": done.findings} if done.findings else {}),
+            **settled,
         },
         indent=2,
     )
@@ -1459,6 +1474,10 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
     store it as written, ``redact`` stores ``[REDACTED:<detector>]``, and
     ``reject``, a malformed policy or a failing detector refuse with nothing
     changed and the refusal key in ``error``.
+
+    Who may not approve the proposal may not roll it back: a caller with no
+    name and the one that proposed it are refused (``rollback_refused``, the
+    words in ``message``). The audit record names the caller as ``rolled_back_by``.
     """
     ws = _workspace()
 
@@ -1492,6 +1511,9 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
         success, refused = rollback_outcome(ws, receipt_ts, reason=reason)
 
     log_output = capture.getvalue()
+    # "error" too: a transport that reads only that key must not report a refused rollback as done
+    named = isinstance(refused, RollbackRefused)
+    said = {"error": RollbackRefused.key, "message": str(refused)} if named else {"error": refused} if refused else {}
     metrics.inc("mcp_rollbacks")
     _log.info("mcp_rollback", receipt_ts=receipt_ts, success=success, has_reason=True)
 
@@ -1518,7 +1540,7 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
             "status": "rolled_back" if success else "rollback_failed",
             "receipt_ts": receipt_ts,
             "success": success,
-            **({"error": refused} if refused else {}),
+            **said,
             "log": log_tail(log_output),
         },
         indent=2,

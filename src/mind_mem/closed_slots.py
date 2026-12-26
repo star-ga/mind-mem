@@ -17,11 +17,13 @@ from datetime import datetime, timezone
 from typing import Any, Final, Mapping
 
 from .apply_engine import compute_fingerprint, validate_proposal
+from .apply_text_ops import op_text
 from .block_parser import parse_blocks
 from .block_store import _render_block
 from .file_share import read_text
 from .mind_filelock import FileLock
 from .path_redact import config_value
+from .proposal_fingerprint import staged_already
 from .proposal_sink import stage_proposal_block
 from .sealed_text import text_of
 from .slot_proposal import render_slot_proposal
@@ -389,7 +391,7 @@ def _pending_slot_proposal(workspace: str, namespace: str, slot: str) -> tuple[d
             raise SlotInvariantError(f"staged slot proposal {proposal.get('ProposalId')} has no operations")
         for op in ops:
             if isinstance(op, dict) and op.get("op") in {"append_block", "supersede_decision"}:
-                patch = op.get("patch") or op.get("new_block")
+                patch = op_text(op)
                 if isinstance(patch, str):
                     blocks = parse_blocks(patch)
                     if len(blocks) == 1:
@@ -561,7 +563,7 @@ def stage_slot_update(
         duplicate, duplicate_id = check_fingerprint_dedup(workspace, proposal)
         if duplicate:
             raise PendingSlotProposalError(f"proposal fingerprint already staged as {duplicate_id}")
-        if f"Fingerprint: {proposal['Fingerprint']}" in existing_text:
+        if staged_already(existing_text, proposal):
             raise PendingSlotProposalError(f"an identical proposal is already staged: {proposal_id}")
         stage_proposal_block(proposal_path, render_slot_proposal(proposal))
     return {

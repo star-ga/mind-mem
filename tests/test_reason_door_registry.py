@@ -40,7 +40,7 @@ SCREEN = "screen_reason"
 REGISTRY = {
     "src/mind_mem/apply_engine.py::_rollback_steps::finish_rollback": ("operator-screened", "R1: the operator's rollback reason"),
     "src/mind_mem/apply_engine.py::_apply_proposal_locked::_mark_proposal_status": ("none", "the apply's status lines"),
-    "src/mind_mem/mcp/tools/governance.py::reject_proposal::_mark_proposal_status": ("operator-screened", "J1: the rejection reason"),
+    "src/mind_mem/apply_settle.py::_reject_locked::_mark_proposal_status": ("operator-screened", "J1: the rejection reason"),
     "src/mind_mem/apply_undo.py::_finish::finish": ("program", "P3: fixed words and the ids of kept records"),
     "src/mind_mem/apply_undo.py::_finish::_mark_proposal_status": ("program", "P1: fixed words of the retry"),
     "src/mind_mem/apply_undo.py::undo_failed_apply::_mark_proposal_status": ("program", "P2: fixed words and the snapshot id"),

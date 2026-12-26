@@ -318,6 +318,7 @@ def main() -> None:
             "`MIND_MEM_TOKEN=$(cat /run/secrets/mindmem.token) mind-mem-mcp ...`."
         )
 
+    from mind_mem.apply_settle import settle_at_start
     from mind_mem.workspace_registry import exit_unless_selected
 
     exit_unless_selected("mind-mem-mcp")  # with no MIND_MEM_WORKSPACE the folder of the client is nobody's choice
@@ -345,6 +346,7 @@ def main() -> None:
     )
 
     _notice_unbound_stdio_under_acl(_workspace(), args.transport)
+    settle_at_start(_workspace())  # a killed apply is undone before the first answer
 
     if args.watch:
         from mind_mem.sqlite_index import build_index

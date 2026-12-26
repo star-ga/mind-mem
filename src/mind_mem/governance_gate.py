@@ -136,6 +136,7 @@ from .erase_log import logged_text
 from .evidence_objects import EvidenceAction, EvidenceChain, EvidenceObject
 from .file_share import read_text
 from .hash_chain_v2 import HashChainV2, HashEntry
+from .landed_text import text_metadata, write_parts
 from .merkle_tree import MerkleTree
 from .observability import get_logger
 from .path_redact import config_value
@@ -1464,6 +1465,8 @@ class GovernanceGate:
         }
         if len(landed) > _MAX_LANDED_LISTED:
             metadata["landed_truncated"] = True
+        texts = text_metadata(receipt.landings, self._ws)  # the text that each of its writes left
+        metadata.update(write_parts(self, receipt, subject_id, target_file, texts))
         if error_type is not None:
             # Set only on the error exit, so the ok record stays exactly the
             # record this release already writes — a key that appeared on
@@ -1528,6 +1531,7 @@ class GovernanceGate:
         tree = MerkleTree()
         tree.build(leaves)
         root = tree.root_hash
+        texts = write_parts(self, receipt, subject_id, target_file, text_metadata(receipt.landings, self._ws))
         sole = ledger.sole_content
         payload = sole if (len(ledger) == 1 and sole is not None) else root
         self.admit(
@@ -1543,6 +1547,7 @@ class GovernanceGate:
                 "removed_count": len(ledger),
                 "merkle_root": root,
                 "scope_outcome": outcome,
+                **texts,
             },
         )
 

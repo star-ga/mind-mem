@@ -248,7 +248,7 @@ mm review [--json] [--limit LIMIT] [--show PROPOSAL_ID] [--approve IDS] [--rejec
 | `--json` | Machine-readable output. |
 | `--limit` | Show at most N proposals. |
 | `--show` | Full detail for one proposal. |
-| `--approve` | Comma-separated proposal ids to approve. Each is named explicitly. |
+| `--approve` | Comma-separated proposal ids to approve. Each is named explicitly. ID@DIGEST, with the Digest line of --show, refuses a proposal that changed after it was shown. |
 | `--reject` | Comma-separated proposal ids to reject. |
 | `--reason` | Rationale for --reject (required, >= 8 characters). |
 | `--interactive, -i` | Keyboard session: one keystroke per proposal, then commit. |
@@ -1428,13 +1428,14 @@ mm audit-pinned --config mind-mem.json
 Report corpus blocks that no write scope ever landed, and (with --apply) admit them under a restamp batch. The repair for the unanchored_blocks row of `mind-mem-verify`; content is rewritten unchanged and no status is minted, so anchoring cannot escalate a block.
 
 ```text
-mm anchor [<workspace>] [--apply] [--limit LIMIT] [--actor ACTOR] [--json]
+mm anchor [<workspace>] [--apply] [--accept-changed] [--limit LIMIT] [--actor ACTOR] [--json]
 ```
 
 | Argument | Meaning |
 | --- | --- |
 | `<workspace>` | Workspace path (default: current directory). |
 | `--apply` | Open the governed batch and admit the blocks. Without it, nothing is written. |
+| `--accept-changed` | Admit the text that the corpus holds now for each record that changed after its last admitted write. Look at them first. |
 | `--limit` | Anchor at most this many ids, so a large corpus can be admitted in reviewable passes. |
 | `--actor` | Identity to attribute the anchoring to. |
 | `--json` | Emit machine-readable JSON. |

@@ -328,11 +328,16 @@ class LandingLedger:
     Ids are de-duplicated, so re-writing one block twice inside a scope records it once.
     """
 
-    __slots__ = ("_ids", "_seen")
+    __slots__ = ("_ids", "_seen", "sealed_states", "texts", "whole_files")
 
     def __init__(self) -> None:
         self._ids: list[str] = []
         self._seen: dict[str, int] = {}
+        #: What the writes of this scope left (:mod:`mind_mem.landed_text`): ``(file, id)`` -> ``(digest, write id)``,
+        #: the files a restore replaced as a whole, and ``snapshot id`` -> digest of a sealed apply state.
+        self.texts: dict[tuple[str, str], tuple[str, str]] = {}
+        self.whole_files: set[str] = set()
+        self.sealed_states: dict[str, str] = {}
 
     def record(self, block_id: str) -> None:
         """Record that *block_id* was authorised for writing. Idempotent per id; each call is counted."""
