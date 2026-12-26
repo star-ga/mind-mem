@@ -77,7 +77,5 @@ def test_the_weekly_briefing_holds_a_sunday_decision_with_a_time(tmp_path: Path)
     today = datetime.now()
     sunday = (today - timedelta(days=today.weekday()) + timedelta(days=6)).strftime("%Y-%m-%d")
     decision: dict[str, Any] = {"_id": "D-20260101-001", "Date": f"{sunday}T10:00", "Status": "active", "Statement": "sunday"}
-    (tmp_path / "intelligence").mkdir()
-    intel_scan.generate_briefing({"decisions": [decision], "tasks": []}, [], [], [], str(tmp_path), MagicMock())
-    written = "".join(p.read_text(encoding="utf-8") for p in (tmp_path / "intelligence").rglob("*.md"))
-    assert "D-20260101-001" in written
+    text = intel_scan.generate_briefing({"decisions": [decision], "tasks": []}, [], [], [], str(tmp_path), MagicMock())
+    assert "D-20260101-001" in text
