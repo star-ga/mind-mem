@@ -512,7 +512,8 @@ class PostgresRecallBackend(RecallBackend):
         if hasattr(store, "hybrid_search"):
             blocks = self._hybrid_blocks(store, query, limit, conditions)
         else:  # pragma: no cover — defensive; PG stores always have it
-            blocks = store.search(query, limit=limit)
+            pushed = {} if conditions is None else {"conditions": conditions}
+            blocks = store.search(query, limit=limit, **pushed)
         hits: list[dict[str, Any]] = []
         for block in blocks:
             # hybrid_search annotates each block with ``_score`` (RRF);

@@ -53,6 +53,7 @@ from typing import Any, Iterable
 from ..admission import require_admission, require_delete_admission, require_restore_admission
 from ..block_provenance import extract_provenance
 from ..block_store import BlockStoreError, ShardedCreateMixin, resolve_snapshot_target, undo_landing_on_error, validate_snap_id
+from ..recall_conditions import RecallConditions
 
 _log = logging.getLogger("mind_mem.storage.sharded_pg")
 
@@ -260,7 +261,7 @@ class ShardedPostgresBlockStore(ShardedCreateMixin):
                 return dict(result)
         return None
 
-    def search(self, query: str, *, limit: int = 10) -> list[dict[str, Any]]:
+    def search(self, query: str, *, limit: int = 10, conditions: RecallConditions | None = None) -> list[dict[str, Any]]:
         """Fan out search to every shard, RRF-fuse per-shard rankings.
 
         A shard that raises is logged and skipped — ranked retrieval
@@ -271,11 +272,12 @@ class ShardedPostgresBlockStore(ShardedCreateMixin):
         """
         from ..hybrid_recall import rrf_fuse
 
+        pushed: dict[str, Any] = {} if conditions is None else {"conditions": conditions}
         per_shard_lists: list[list[dict]] = []
         failures: list[str] = []
         for idx, store in self._stores.items():
             try:
-                per_shard_lists.append(store.search(query, limit=limit))
+                per_shard_lists.append(store.search(query, limit=limit, **pushed))
             except Exception as exc:
                 failures.append(f"shard {idx}: {exc}")
                 _log.warning("shard_search_failed shard=%s: %s", idx, exc)

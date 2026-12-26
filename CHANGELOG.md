@@ -114,6 +114,9 @@ All notable changes to MIND-Mem are documented in this file.
   most 200, whatever limit the caller gave. The candidates follow the limit, at most 10,000. A PostgreSQL
   read of more than 40 nearest rows compares each vector and does not use the vector index
   (`tests/test_vector_candidates_follow_limit.py`).
+- The text search of a PostgreSQL store returned quarantined rows, and a sharded store
+  ignored `active_only` and the filters of a recall
+  (`tests/test_postgres_text_search_status.py`).
 
 ## [5.0.6] - 2026-12-25
 

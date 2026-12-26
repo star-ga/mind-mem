@@ -1195,18 +1195,18 @@ class PostgresBlockStore(PostgresCreateMixin):
         except Exception as exc:
             raise BlockStoreError(f"get_by_id failed: {exc}") from exc
 
-    def search(self, query: str, *, limit: int = 10) -> list[dict[str, Any]]:
+    def search(self, query: str, *, limit: int = 10, conditions: RecallConditions | None = None) -> list[dict[str, Any]]:
         """Full-text search over content + Statement metadata field.
 
         Uses ``plainto_tsquery`` when the ``pg_trgm`` / text search
         index exists. Falls back to ``ILIKE`` when Postgres raises an
-        error (e.g., the text index is missing on a fresh schema).
+        error (e.g., the text index is missing on a fresh schema). Serves
+        active rows only, as :meth:`hybrid_search` does.
         """
         self._ensure_readable()
         pool = self._get_pool()
         psycopg, _ = _require_psycopg()
-        fts_sql = _sql(
-            self._schema,
+        fts_sql = (
             "SELECT id, file_path, content, metadata, created_at, updated_at, active,"
             "       ts_rank("
             "           to_tsvector('english', content || ' '"
@@ -1214,29 +1214,29 @@ class PostgresBlockStore(PostgresCreateMixin):
             "           plainto_tsquery('english', %s)"
             "       ) AS rank"
             " FROM {s}.blocks"
-            " WHERE to_tsvector('english', content || ' '"
+            " WHERE active AND to_tsvector('english', content || ' '"
             "           || COALESCE(metadata->>'Statement', ''))"
-            "       @@ plainto_tsquery('english', %s)"
+            "       @@ plainto_tsquery('english', %s){where}"
             " ORDER BY rank DESC"
-            " LIMIT %s",
+            " LIMIT %s"
         )
-        ilike_sql = _sql(
-            self._schema,
+        ilike_sql = (
             "SELECT id, file_path, content, metadata, created_at, updated_at, active"
             " FROM {s}.blocks"
-            " WHERE content ILIKE %s OR metadata->>'Statement' ILIKE %s"
-            " LIMIT %s",
+            " WHERE active AND (content ILIKE %s OR metadata->>'Statement' ILIKE %s){where}"
+            " LIMIT %s"
         )
         try:
             with pool.connection() as conn:
                 with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+                    where, bound = self._conditions_sql(conn.cursor(), conditions)
                     try:
-                        cur.execute(fts_sql, (query, query, limit))
+                        cur.execute(_sql(self._schema, fts_sql.replace("{where}", where)), (query, query, *bound, limit))
                     except Exception:
                         # Roll back the failed statement and fall back to ILIKE.
                         conn.rollback()
                         pattern = f"%{query}%"
-                        cur.execute(ilike_sql, (pattern, pattern, limit))
+                        cur.execute(_sql(self._schema, ilike_sql.replace("{where}", where)), (pattern, pattern, *bound, limit))
                     return [_row_to_block(dict(r)) for r in cur.fetchall()]
         except Exception as exc:
             raise BlockStoreError(f"search failed: {exc}") from exc
