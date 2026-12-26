@@ -240,7 +240,7 @@ the original reproduction re-run against the fixed tree.
 ### Group D — Network hardening (3 items; +1 shipped in v4.0.14)
 
 - *(tracked below — see “TLS 1.3 minimum + cert pinning” in the status section; listed twice, counted once)*
-- [x] **Audit headers** (`X-MindMem-Request-Id`, `X-MindMem-Actor`, `X-MindMem-Purpose`) — **shipped v4.0.14** (REST middleware; gRPC parity TODO when gRPC surface gets the same treatment)
+- [x] **Audit headers** (`X-MindMem-Request-Id`, `X-MindMem-Actor`, `X-MindMem-Purpose`) — **shipped v4.0.14** on REST (`api/rest.py`), gRPC (`api/grpc_server.py`: `audit_context_from_metadata`, and `bind_call_context` around each handler), the stdlib transport (`http_transport.py`), and outbound peers (`v4/federation_client.py` sends `audit_context.outbound_audit_headers()`).
 
 ### Group B — Knowledge graph (2 items)
 
