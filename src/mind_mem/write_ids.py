@@ -29,7 +29,7 @@ import os
 import uuid
 from collections.abc import Iterable, Mapping
 
-from .file_share import open_text, replace_file
+from .file_share import atomic_write, open_text
 from .observability import get_logger
 
 _log = get_logger("write_ids")
@@ -102,7 +102,4 @@ def stamp(path: str, stamped: Mapping[str, str], dropped: Iterable[str] = ()) ->
     ids = {k: v for k, v in read(path).items() if k not in dropped}
     ids.update({str(k): str(v) for k, v in stamped.items()})
     os.makedirs(os.path.dirname(side), exist_ok=True)
-    tmp = f"{side}.{os.getpid()}.tmp"
-    with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump({"file": os.path.basename(path), "ids": ids}, handle, sort_keys=True)
-    replace_file(tmp, side)
+    atomic_write(side, json.dumps({"file": os.path.basename(path), "ids": ids}, sort_keys=True))

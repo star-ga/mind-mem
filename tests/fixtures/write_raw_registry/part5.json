@@ -8,5 +8,35 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "puts a folder on the user's list of workspaces, a file in the home of the user"
+ },
+ "src/mind_mem/file_share.py::_discard::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared temporary file and replace; each caller is listed as atomic_write or stage_file with its own class"
+ },
+ "src/mind_mem/file_share.py::atomic_write::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared temporary file and replace; each caller is listed as atomic_write or stage_file with its own class"
+ },
+ "src/mind_mem/file_share.py::atomic_write::stage_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared temporary file and replace; each caller is listed as atomic_write or stage_file with its own class"
+ },
+ "src/mind_mem/file_share.py::create_beside::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared temporary file and replace; each caller is listed as atomic_write or stage_file with its own class"
+ },
+ "src/mind_mem/file_share.py::stage_file::create_beside": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared temporary file and replace; each caller is listed as atomic_write or stage_file with its own class"
+ },
+ "src/mind_mem/file_share.py::stage_file::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared temporary file and replace; each caller is listed as atomic_write or stage_file with its own class"
  }
 }

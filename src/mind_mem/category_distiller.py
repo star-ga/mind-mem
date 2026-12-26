@@ -29,7 +29,7 @@ import sys
 from datetime import datetime
 
 # Same-directory imports. No fallback reader: an empty one would report the corpus as empty.
-from .file_share import read_text, replace_file
+from .file_share import atomic_write, read_text
 from .storage.corpus_files import start_reader
 
 try:
@@ -545,10 +545,7 @@ class CategoryDistiller:
             "categories": {cat: len(blks) for cat, blks in sorted(category_map.items())},
         }
         manifest_path = os.path.join(cat_dir, "_manifest.json")
-        tmp_manifest = manifest_path + ".tmp"
-        with open(tmp_manifest, "w", encoding="utf-8") as f:
-            json.dump(manifest, f, indent=2)
-        replace_file(tmp_manifest, manifest_path)
+        atomic_write(manifest_path, json.dumps(manifest, indent=2), new_mode=None)  # a document a user reads
         written.append(manifest_path)
 
         _log.info(
@@ -607,10 +604,7 @@ class CategoryDistiller:
                 lines.append(f"- **Tags:** {tags}")
             lines.append("")
 
-        tmp_path = path + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines))
-        replace_file(tmp_path, path)
+        atomic_write(path, "\n".join(lines), new_mode=None)  # a document a user reads
 
         return path
 

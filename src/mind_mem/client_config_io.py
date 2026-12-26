@@ -74,14 +74,24 @@ def read_json_object(path: str) -> dict[str, Any] | None:
 
 
 def backup_file(path: str, step: str = "") -> str:
-    """Copy *path* to a unique timestamped sibling and return its path. *step* ("uninstall") goes into its name."""
+    """Copy *path* to a new timestamped sibling and return its path. *step* ("uninstall") goes into its name.
+
+    The name can be guessed, so the file is created exclusively: a name that is taken, by a file or by a link, is passed
+    over and never written to.
+    """
     stamp = (f"{step}-" if step else "") + time.strftime("%Y%m%d-%H%M%S")
     dest = f"{path}{BACKUP_INFIX}{stamp}"
     n = 1
-    while os.path.exists(dest):
-        dest = f"{path}{BACKUP_INFIX}{stamp}-{n}"
-        n += 1
-    shutil.copy2(path, dest)
+    while True:
+        try:
+            # 0600: closed to others until ``copystat`` gives it the mode of the source.
+            with open(path, "rb") as source, open(dest, "xb", opener=lambda name, flags: os.open(name, flags, 0o600)) as copy:
+                shutil.copyfileobj(source, copy)
+            break
+        except FileExistsError:
+            dest = f"{path}{BACKUP_INFIX}{stamp}-{n}"
+            n += 1
+    shutil.copystat(path, dest)  # mode and times, as ``copy2`` kept them
     return dest
 
 

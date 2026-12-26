@@ -12,6 +12,8 @@ import os
 import urllib.request
 from dataclasses import dataclass
 
+from .file_share import create_beside
+
 __all__ = ["FILES", "ModelFile", "ModelRefused", "REVISION", "download", "holds", "url_of"]
 
 _REPO = "https://huggingface.co/star-ga/mind-mem-4b"
@@ -58,9 +60,9 @@ def download(name: str, dest: str) -> int:
         OSError: the network or the disk failed; *dest* stays as it was.
     """
     wanted, digest, written = FILES[name], hashlib.sha256(), 0
-    part = dest + ".part"
+    fd, part = create_beside(dest, new_mode=None)  # the model runner may be another account: as ``open`` makes it
     try:
-        with urllib.request.urlopen(url_of(name), timeout=600) as answer, open(part, "wb") as handle:  # nosec B310 — a fixed https host
+        with os.fdopen(fd, "wb") as handle, urllib.request.urlopen(url_of(name), timeout=600) as answer:  # nosec B310 — a fixed https host
             while written <= wanted.size and (chunk := answer.read(_CHUNK)):
                 handle.write(chunk)
                 digest.update(chunk)

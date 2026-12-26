@@ -317,6 +317,7 @@ SHARED = {
     "memory_index.py::_write_if_changed",
     "mm_cli.py::config_set",
     "model_gate.py::_atomic_write_json",
+    "model_signing.py::_write",  # a load gate reads the manifest and the signatures without a lock
     "online_trainer.py::_write_cursor",
     "proposal_sink.py::write_proposal_status",
     "recall_vector.py::save_local_index",
@@ -335,6 +336,7 @@ SHARED = {
 #: Every other replace, with the reason no reader can hold its target open.
 PLAIN = {
     "file_share.py::replace_file": "the shared door itself",
+    "file_share.py::atomic_write": "the shared writer: it replaces through replace_file, and each caller is listed here itself",
     "hash_chain_v2.py::convert_from_v1": "the target is the new database of a one-time migration",
     "mm_cli.py::_cmd_install_model": "the Modelfile is new; the model runner reads it after the install",
     "model_pin.py::download": "the model file is new or another file; the model runner reads it after the install",
@@ -344,11 +346,18 @@ PLAIN = {
 }
 
 
+#: The two calls that replace through the shared door and so wait for a reader: ``atomic_write`` ends in ``replace_file``.
+WAITING = ("replace_file", "atomic_write")
+
+
 def test_every_replace_is_listed_on_one_side_of_the_rule() -> None:
     prefix = "src/mind_mem/"
     found = [key[len(prefix) :].rsplit("::", 1) for key in raw_scan(ROOT)]
-    assert {site for site, call in found if call == "replace_file"} == SHARED
-    assert {site for site, call in found if call == "os.replace"} == set(PLAIN)
+    waiting = {site for site, call in found if call in WAITING}
+    plain = {site for site, call in found if call == "os.replace"}
+    assert not SHARED & set(PLAIN)
+    assert SHARED <= waiting, f"a file that is read without a lock is replaced without waiting: {sorted(SHARED - waiting)}"
+    assert waiting | plain == SHARED | set(PLAIN), sorted((waiting | plain) ^ (SHARED | set(PLAIN)))
 
 
 def test_read_text_closes_the_file(tmp_path) -> None:

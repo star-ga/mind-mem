@@ -31,7 +31,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Final
 
-from .file_share import read_text, replace_file
+from .file_share import atomic_write, read_text
 from .observability import get_logger
 
 # EMA smoothing factor — higher means slower adaptation (more history weight)
@@ -250,10 +250,7 @@ class LLMNoiseProfiler:
             "saved_at": time.time() if at is None else at,
             "profiles": {pid: profile.to_dict() for pid, profile in self._profiles.items()},
         }
-        tmp_path = path + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=2)
-        replace_file(tmp_path, path)
+        atomic_write(path, json.dumps(data, indent=2))
 
     def load(self, path: str) -> None:
         """Load profiles from a JSON file, merging into current state.

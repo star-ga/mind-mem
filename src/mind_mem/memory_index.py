@@ -40,7 +40,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from .file_share import read_text, replace_file
+from .file_share import atomic_write, read_text
 
 __all__ = [
     "INDEX_FILENAME",
@@ -263,10 +263,7 @@ def _write_if_changed(path: str, content: str) -> bool:
             return False
     except (OSError, UnicodeDecodeError):
         pass  # missing or unreadable — (re)write below
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as fh:
-        fh.write(content)
-    replace_file(tmp, path)  # atomic on POSIX + Windows
+    atomic_write(path, content, new_mode=None)  # a document a user reads
     return True
 
 

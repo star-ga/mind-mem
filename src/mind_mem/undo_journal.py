@@ -44,7 +44,7 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any
 
-from .file_share import read_text, replace_file
+from .file_share import atomic_write, read_text
 from .observability import get_logger
 from .path_redact import public_cause
 from .write_ids import ensure_wal_dir
@@ -266,12 +266,7 @@ def seal(path: str, snap_dir: str) -> None:
         "trails": journal.trails,
         "records": [vars(rec) for rec in journal.records.values()],
     }
-    tmp = os.path.join(snap_dir, SEALED + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(sealed, handle, sort_keys=True, default=str)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(tmp, os.path.join(snap_dir, SEALED))
+    atomic_write(os.path.join(snap_dir, SEALED), json.dumps(sealed, sort_keys=True, default=str), fsync=True)
     shutil.move(path, os.path.join(snap_dir, "UNDO_JOURNAL.jsonl"))  # kept, not deleted: the raw lines stay with the snapshot
 
 
@@ -297,10 +292,7 @@ def mark_sealed(snap_dir: str, status: str) -> None:
     path = os.path.join(snap_dir, SEALED)
     data = json.loads(read_text(path))
     data["status"] = status
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, sort_keys=True, default=str)
-    replace_file(tmp, path)
+    atomic_write(path, json.dumps(data, sort_keys=True, default=str))
 
 
 def reopen(ws: str, journal: Journal, door: str) -> str:
@@ -322,12 +314,7 @@ def reopen(ws: str, journal: Journal, door: str) -> str:
             fields = {k: v for k, v in vars(rec).items() if k not in ("where", "block_id")}
             lines.append({"k": "cap", "where": rec.where, "id": rec.block_id, "first": True, **fields})
     lines.append({"k": "status", "status": UNDO_PENDING, "at": _now(), "door": door})
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as handle:
-        handle.write("".join(json.dumps(line, sort_keys=True, default=str) + "\n" for line in lines))
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(tmp, path)
+    atomic_write(path, "".join(json.dumps(line, sort_keys=True, default=str) + "\n" for line in lines), fsync=True)
     return path
 
 

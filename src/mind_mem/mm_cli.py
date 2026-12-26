@@ -31,7 +31,7 @@ import sys
 from pathlib import Path
 from typing import Any, Final, Mapping, Optional, Sequence, cast
 
-from mind_mem.file_share import read_text
+from mind_mem.file_share import atomic_write, read_text
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
 from mind_mem.operator_text import redact_dsn, redact_one_dsn
 
@@ -971,10 +971,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
     modelfile_body = (
         f'FROM "{dest}"\nPARAMETER temperature 0.6\nPARAMETER top_p 0.95\nPARAMETER num_ctx 8192\nPARAMETER stop "<|im_end|>"\n'
     )
-    modelfile_tmp = modelfile + ".part"
-    with open(modelfile_tmp, "w", encoding="utf-8") as fh:
-        fh.write(modelfile_body)
-    os.replace(modelfile_tmp, modelfile)  # atomic; no half-file race
+    atomic_write(modelfile, modelfile_body, new_mode=None)  # the model runner may be another account: as ``open`` makes it
     output["modelfile"] = modelfile
 
     # 4. Ollama import — args.name and modelfile are validated above;
@@ -2956,14 +2953,7 @@ def config_set(config_path: str, key: str, value: Any) -> dict[str, Any]:
 
     previous = _get_in(config, path)
     updated = _set_in(config, path, value)
-    from mind_mem.file_share import replace_file
-
-    tmp_path = abs_path + ".tmp"
-    with open(tmp_path, "w", encoding="utf-8") as handle:
-        handle.write(json.dumps(updated, indent=2, sort_keys=True) + "\n")
-        handle.flush()
-        os.fsync(handle.fileno())
-    replace_file(tmp_path, abs_path)
+    atomic_write(abs_path, json.dumps(updated, indent=2, sort_keys=True) + "\n", fsync=True)
 
     spec_hash: Optional[str] = None
     rebound = False

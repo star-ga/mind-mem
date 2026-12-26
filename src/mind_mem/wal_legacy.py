@@ -25,7 +25,7 @@ import json
 import os
 from typing import Any
 
-from .file_share import replace_file
+from .file_share import atomic_write
 from .mind_filelock import FileLock
 from .observability import get_logger
 from .path_redact import public_cause
@@ -57,10 +57,7 @@ def differing(live: str | None, copy: str | None) -> list[str]:
 
 
 def _rewrite(entry_path: str, entry: dict[str, Any]) -> None:
-    tmp = entry_path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(entry, handle, indent=2)
-    replace_file(tmp, entry_path)
+    atomic_write(entry_path, json.dumps(entry, indent=2))
 
 
 def replay_legacy_entry(wal: Any, entry_id: str, entry_path: str, entry: dict[str, Any], target: str) -> bool:

@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Optional
 
-from .file_share import read_text, replace_file
+from .file_share import atomic_write, read_text
 from .observability import get_logger
 
 _log = get_logger("spec_binding")
@@ -91,12 +91,7 @@ def record_arming(config_path: str, workspace: Optional[str] = None, *, spec_has
     for path in arming_record_paths(config_path, workspace):
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
-            tmp_path = path + ".tmp"
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                f.write(data)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp_path, path)
+            atomic_write(path, data, fsync=True)
             written.append(path)
         except OSError as exc:
             _log.warning("spec_binding.arming_record_unwritable", path=path, error=str(exc))
@@ -371,18 +366,12 @@ class SpecBindingManager:
     # ------------------------------------------------------------------
 
     def _persist(self, binding: SpecBinding) -> None:
-        """Write *binding* to the binding file atomically via tmp + rename.
+        """Write *binding* to the binding file atomically, through a new temporary file.
 
-        Uses flush + fsync on the tmp file before os.replace so a power loss
-        between write and rename cannot leave the binding file empty.
+        The temporary file is fsynced before the replace, so a power loss between
+        write and rename cannot leave the binding file empty.
         """
-        data = json.dumps(binding.to_dict(), indent=2)
-        tmp_path = self._binding_path + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
-        replace_file(tmp_path, self._binding_path)
+        atomic_write(self._binding_path, json.dumps(binding.to_dict(), indent=2), fsync=True)
 
     def _load(self) -> Optional[SpecBinding]:
         """Load binding from disk.

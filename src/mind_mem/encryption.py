@@ -52,7 +52,7 @@ import struct
 import tempfile
 from typing import TYPE_CHECKING
 
-from .file_share import open_bytes, replace_file
+from .file_share import open_bytes, replace_file, stage_file
 from .key_guard import exclusive, sealing
 from .key_service import workspace_mode
 from .mind_filelock import FileLock
@@ -661,12 +661,7 @@ class EncryptionManager:
                 encrypted = _MAGIC + nonce + ciphertext + mac
 
                 resolved = os.path.realpath(path)
-                tmp_path = resolved + ".rotate.tmp"
-                with open(tmp_path, "wb") as fh:
-                    fh.write(encrypted)
-                    fh.flush()
-                    os.fsync(fh.fileno())
-                staged.append((resolved, tmp_path))
+                staged.append((resolved, stage_file(resolved, encrypted, fsync=True)))
 
             # Phase 2.5 — retain the OUTGOING salt before the first swap.
             #

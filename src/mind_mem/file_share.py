@@ -1,6 +1,10 @@
 # Copyright 2026 STARGA, Inc. — Apache-2.0 (see ../LICENSE).
 """Replace and read a file that other processes read and replace at the same time.
 
+A writer replaces a file through :func:`atomic_write`, or :func:`stage_file` and :func:`replace_file`. Each uses a
+new temporary file with a random name, created for this write only: a name built from the target's name can be there
+before the write, as a link to another file, and the write would go through it.
+
 The corpus and its state files are written through a temp file and
 ``os.replace``, and most readers take no lock. On POSIX that is enough. On
 Windows a replace is refused (``ERROR_ACCESS_DENIED``) while any handle is
@@ -14,8 +18,12 @@ therefore gives that answer for a real refusal only.
 
 from __future__ import annotations
 
+import contextlib
 import os
+import secrets
+import stat
 import sys
+import tempfile
 import time
 from collections.abc import Callable
 from typing import BinaryIO, TextIO, TypeVar
@@ -32,6 +40,12 @@ REPLACE_WAIT_SECONDS = 5.0
 OPEN_WAIT_SECONDS = 1.0
 
 _POLL_SECONDS = 0.001
+
+#: The mode of a new state file: its owner reads and writes it, nobody else. A file that exists keeps its mode.
+OWNER_ONLY = 0o600
+
+#: The most bytes of the target's name that go into the name of its temporary file, so a long name stays a legal one.
+_NAME_BYTES = 100
 
 
 def _until_free(action: Callable[[], _T], wait: float) -> _T:
@@ -50,6 +64,74 @@ def _until_free(action: Callable[[], _T], wait: float) -> _T:
 def replace_file(src: str | os.PathLike[str], dst: str | os.PathLike[str]) -> None:
     """``os.replace(src, dst)``, waiting for the readers of *dst* where they can refuse it."""
     _until_free(lambda: os.replace(src, dst), REPLACE_WAIT_SECONDS)
+
+
+def create_beside(target: str | os.PathLike[str], *, new_mode: int | None = OWNER_ONLY) -> tuple[int, str]:
+    """A new empty file in the folder of *target*, created exclusively under a random name: ``(descriptor, path)``.
+
+    It has the mode of *target* where that is a regular file. For a new file it has *new_mode*, and with ``None`` what a
+    plain ``open`` would give (the umask applies). A link at *target* is not followed. The name starts with a dot and
+    the target's name and ends with ``.tmp``.
+    """
+    folder, name = os.path.split(os.fspath(target))
+    folder = folder or "."
+    prefix = f".{name.encode('utf-8', 'surrogateescape')[:_NAME_BYTES].decode('utf-8', 'ignore')}."
+    try:
+        there = os.lstat(target)
+    except FileNotFoundError:
+        there = None
+    mode = stat.S_IMODE(there.st_mode) & 0o777 if there is not None and stat.S_ISREG(there.st_mode) else new_mode
+    if mode is None:  # ``mkstemp`` always asks for 0600; only the kernel knows what the umask leaves of 0666
+        path = os.path.join(folder, f"{prefix}{secrets.token_hex(8)}.tmp")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
+        return os.open(path, flags, 0o666), path
+    fd, path = tempfile.mkstemp(prefix=prefix, suffix=".tmp", dir=folder)
+    if sys.platform != "win32":  # Windows has no owner and group bits, and a read-only temporary file could not be removed
+        try:
+            os.fchmod(fd, mode)
+        except BaseException:
+            os.close(fd)
+            _discard(path)
+            raise
+    return fd, path
+
+
+def _discard(path: str) -> None:
+    with contextlib.suppress(OSError):
+        os.unlink(path)
+
+
+def stage_file(target: str | os.PathLike[str], data: str | bytes, *, new_mode: int | None = OWNER_ONLY, fsync: bool = False) -> str:
+    """Write *data* to a new file beside *target* (:func:`create_beside`) and return its path.
+
+    For a writer that stages before it replaces; it calls :func:`replace_file` itself and removes the file when it
+    does not. A ``str`` is written as UTF-8 in text mode, ``bytes`` as they are. *fsync* flushes it to the disk.
+    """
+    fd, path = create_beside(target, new_mode=new_mode)
+    try:
+        with os.fdopen(fd, "w" if isinstance(data, str) else "wb", encoding="utf-8" if isinstance(data, str) else None) as handle:
+            handle.write(data)
+            if fsync:
+                handle.flush()
+                os.fsync(handle.fileno())
+    except BaseException:
+        _discard(path)
+        raise
+    return path
+
+
+def atomic_write(path: str | os.PathLike[str], data: str | bytes, *, new_mode: int | None = OWNER_ONLY, fsync: bool = False) -> None:
+    """Replace *path* with a new file that holds *data*: a reader sees the old file or the new one, never a part.
+
+    A link at *path* is replaced, not written through. Arguments as for :func:`stage_file`. On a failure *path* stays
+    as it was, the temporary file is removed and the error is raised.
+    """
+    staged = stage_file(path, data, new_mode=new_mode, fsync=fsync)
+    try:
+        replace_file(staged, path)
+    except BaseException:
+        _discard(staged)
+        raise
 
 
 def open_text(path: str | os.PathLike[str], *, errors: str = "strict") -> TextIO:

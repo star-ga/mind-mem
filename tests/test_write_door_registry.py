@@ -92,6 +92,18 @@ def test_registry_a_sees_a_computed_getattr_and_a_module_qualified_primitive(tmp
     }
 
 
+def test_registry_b_sees_the_shared_writers_of_file_share(tmp_path) -> None:
+    from write_class.door_scan import raw_scan
+
+    pkg = tmp_path / "src" / "mind_mem"
+    pkg.mkdir(parents=True)
+    body = "from .file_share import atomic_write\nfrom . import file_share\n\n"
+    body += "def raw(p, q):\n    atomic_write(p, 'x')\n    file_share.stage_file(q, 'x')\n    file_share.create_beside(p)\n"
+    (pkg / "planted.py").write_text(body, encoding="utf-8")
+    want = {"src/mind_mem/planted.py::raw::" + c: 1 for c in ("atomic_write", "stage_file", "create_beside")}
+    assert raw_scan(str(tmp_path)) == want
+
+
 def test_registry_b_sees_path_open_links_raw_fd_writes_and_copyfileobj(tmp_path) -> None:
     from write_class.door_scan import raw_scan
 

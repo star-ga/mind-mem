@@ -26,7 +26,7 @@ from .admissibility import admit_workspace_blocks
 from .block_create import BlockStoreError, verify_text_block
 from .derivation_sources import derived_from_field
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
-from .file_share import open_text, read_text, replace_file
+from .file_share import atomic_write, open_text, read_text
 from .intel_ids import _block_text, renumber_findings
 from .mind_filelock import FileLock
 from .path_redact import public_cause
@@ -231,12 +231,8 @@ def load_intel_state(ws):
 def save_intel_state(ws, state):
     """Save intel-state.json atomically (write to temp, then rename), under a file lock: one scanner writes at a time."""
     path = f"{ws}/memory/intel-state.json"
-    tmp_path = path + ".tmp"
     with FileLock(path):
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(state, f, indent=2, default=str)
-            f.write("\n")
-        replace_file(tmp_path, path)
+        atomic_write(path, json.dumps(state, indent=2, default=str) + "\n")
 
 
 # ═══════════════════════════════════════════════

@@ -45,7 +45,7 @@ from .block_store import (
 from .compliance.reason_screen import LateRefusal, ReasonRefusal, screen_reason
 from .corpus_registry import SNAPSHOT_DIRS
 from .enums import IngestTier
-from .file_share import open_text, read_text, replace_file
+from .file_share import atomic_write, open_text, read_text
 from .maintenance_migrate import migrate_for_apply
 from .mind_filelock import FileLock
 from .module_spawn import module_command
@@ -702,10 +702,7 @@ def _live_config_kept(ws, *, fill_missing=False):
     finally:
         for path, data in live.items():
             if data is not None:
-                tmp = path + ".restore_tmp"
-                with open(tmp, "wb") as handle:
-                    handle.write(data)
-                replace_file(tmp, path)
+                atomic_write(path, data)
             elif keep_absent and os.path.lexists(path):
                 os.remove(path)
 
@@ -1759,12 +1756,8 @@ def _save_intel_state(ws, state):
     Uses FileLock to prevent race conditions with intel_scan.py's save_intel_state which locks the same file.
     """
     path = os.path.join(ws, "memory/intel-state.json")
-    tmp_path = path + ".tmp"
     with FileLock(path):
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(state, f, indent=2)
-            f.write("\n")
-        replace_file(tmp_path, path)
+        atomic_write(path, json.dumps(state, indent=2) + "\n")
 
 
 # ═══════════════════════════════════════════════

@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping, Optional
 
 from .data_marking import DATA_PREAMBLE, mark, strip_markers
-from .file_share import read_text, replace_file
+from .file_share import atomic_write, read_text
 from .observability import get_logger
 
 _log = get_logger("agent_bridge")
@@ -515,13 +515,7 @@ class VaultBridge:
         if links_section:
             body = body + "\n\n" + links_section
         text = _serialise_frontmatter(fm) + (body + "\n")
-        # Atomic write: write to .tmp then rename.
-        tmp = target + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as fh:
-            fh.write(text)
-            fh.flush()
-            os.fsync(fh.fileno())
-        replace_file(tmp, target)
+        atomic_write(target, text, new_mode=None, fsync=True)  # the user's own note: as ``open`` would make it
         return target
 
 

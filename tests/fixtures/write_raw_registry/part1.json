@@ -1,10 +1,5 @@
 {
- "src/mind_mem/agent_bridge.py::VaultBridge.write::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "writes into an external vault folder, not this workspace's corpus"
- },
- "src/mind_mem/agent_bridge.py::VaultBridge.write::replace_file": {
+ "src/mind_mem/agent_bridge.py::VaultBridge.write::atomic_write": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "writes into an external vault folder, not this workspace's corpus"
@@ -24,7 +19,7 @@
   "count": 1,
   "reason": "created-file rule of a failed apply: removes only an empty file the apply created"
  },
- "src/mind_mem/apply_engine.py::_live_config_kept::open": {
+ "src/mind_mem/apply_engine.py::_live_config_kept::atomic_write": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "apply receipts, intel state and the live config file"
@@ -34,17 +29,7 @@
   "count": 1,
   "reason": "apply receipts, intel state and the live config file"
  },
- "src/mind_mem/apply_engine.py::_live_config_kept::replace_file": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "apply receipts, intel state and the live config file"
- },
- "src/mind_mem/apply_engine.py::_save_intel_state::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "apply receipts, intel state and the live config file"
- },
- "src/mind_mem/apply_engine.py::_save_intel_state::replace_file": {
+ "src/mind_mem/apply_engine.py::_save_intel_state::atomic_write": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "apply receipts, intel state and the live config file"
@@ -249,22 +234,12 @@
   "count": 1,
   "reason": "snapshot manifest inside the snapshot folder"
  },
- "src/mind_mem/category_distiller.py::CategoryDistiller._write_category_file::open": {
+ "src/mind_mem/category_distiller.py::CategoryDistiller._write_category_file::atomic_write": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "derived category summaries under categories/"
  },
- "src/mind_mem/category_distiller.py::CategoryDistiller._write_category_file::replace_file": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "derived category summaries under categories/"
- },
- "src/mind_mem/category_distiller.py::CategoryDistiller.distill::open": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "derived category summaries under categories/"
- },
- "src/mind_mem/category_distiller.py::CategoryDistiller.distill::replace_file": {
+ "src/mind_mem/category_distiller.py::CategoryDistiller.distill::atomic_write": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "derived category summaries under categories/"
@@ -284,7 +259,17 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/client_config_io.py::backup_file::shutil.copy2": {
+ "src/mind_mem/client_config_io.py::backup_file::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/client_config_io.py::backup_file::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/client_config_io.py::backup_file::shutil.copyfileobj": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -329,7 +314,7 @@
   "count": 1,
   "reason": "dream-cycle integrity report file"
  },
- "src/mind_mem/encryption.py::EncryptionManager._rotate_key::open": {
+ "src/mind_mem/encryption.py::EncryptionManager._rotate_key::stage_file": {
   "class": "OPERATOR_REWIND",
   "count": 1,
   "reason": "operator encrypt, decrypt or key rotation of whole files"
