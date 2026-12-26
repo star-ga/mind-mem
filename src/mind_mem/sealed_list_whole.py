@@ -9,15 +9,29 @@ from __future__ import annotations
 import os
 from collections.abc import Iterable
 
+from .backup_keys import names_of
 from .file_share import open_bytes
 from .key_guard import is_mine
 from .mind_filelock import FileLock
 from .observability import get_logger
 from .sealed_list import LIST_GONE, SealedList, digest, path_in
+from .sealed_walk import Unreadable, not_reached, walked
 
 __all__ = ["accept", "begin", "differences"]
 
 _log = get_logger("sealed_list")
+
+
+def _all_sealed(files_of: SealedList, listed: dict[str, str]) -> list[str]:
+    """Every sealed file of the workspace.
+
+    Raises:
+        Unreadable: a path cannot be read, or a sealed file is there and the walk did not meet it (*listed*: name -> path).
+    """
+    walk = walked(files_of._root)
+    if missed := not_reached(files_of._manager, walk, listed):
+        raise Unreadable(f"these files were not read: {names_of(missed)}")
+    return walk.sealed
 
 
 def begin(files_of: SealedList, *, new_workspace: bool) -> None:
@@ -26,10 +40,8 @@ def begin(files_of: SealedList, *, new_workspace: bool) -> None:
     A workspace of 5.0.6 or older has none, and its files are taken as they are, this one time. A file that this version
     sealed says that there was a list: then the start refuses.
     """
-    from .key_rotation import sealed_files
-
     try:
-        files = [] if new_workspace else sealed_files(files_of._root)[0]
+        files = [] if new_workspace else _all_sealed(files_of, {})
         found, listed_before, closed = _opened(files_of, files)
     except (OSError, RuntimeError) as exc:
         _log.warning("sealed_list_not_made", reason=f"{type(exc).__name__}: {exc}")
@@ -76,18 +88,23 @@ def accept(files_of: SealedList) -> dict[str, list[str]]:
     """Take the workspace as it is now, on the word of its owner. The caller keeps every writer out.
 
     Returns the paths that are ``changed`` (other sealed bytes, or sealed under another name), ``new``, ``plain`` now,
-    ``gone``, and ``closed`` (no key at hand opens them, and they stay refused).
-    """
-    from .key_rotation import sealed_files
+    ``gone``, and ``closed`` (no key at hand opens them, and they stay refused). Each one of them was read.
 
+    Raises:
+        StoreRefused: a path cannot be read, a sealed file lies below a key folder that is not the one of this workspace, or no
+            key at hand opens a sealed file. Nothing was written.
+    """
     try:
         old = (files_of._load() or ({}, 0))[0]
         counter = (files_of._load() or ({}, 0))[1]
     except Exception as exc:  # damaged, or of another passphrase: the files that open are the list
         _log.warning("sealed_list_made_again", reason=type(exc).__name__)
         old, counter = {}, 0
-    files = sealed_files(files_of._root)[0]
-    found, _bound, closed = _opened(files_of, files)
+    try:
+        files = _all_sealed(files_of, {rel: os.path.join(files_of._root, rel) for rel in old})
+        found, _bound, closed = _opened(files_of, files)
+    except (OSError, Unreadable) as exc:
+        files_of._stop(f"{exc}. Nothing was accepted: let this user read them, then run it again")
     if closed and not found:  # the word of somebody without the passphrase is no word of the owner
         files_of._refuse(f"no key at hand opens a sealed file ({closed[0]!r}), and nothing was accepted", cause="decrypt_failed")
     moved = [path for path in files if files_of._manager.rebind(path)]
@@ -108,11 +125,14 @@ def accept(files_of: SealedList) -> dict[str, list[str]]:
 def differences(files_of: SealedList) -> list[str]:
     """What does not fit the list now, in words. Changes nothing."""
     from .encryption import has_magic
-    from .key_rotation import sealed_files
 
     entries = (files_of._load() or ({}, 0))[0]
-    paths = {path_in(files_of._root, path): path for path in sealed_files(files_of._root)[0]}
-    said = []
+    try:
+        walk = walked(files_of._root)
+        said = not_reached(files_of._manager, walk, {rel: os.path.join(files_of._root, rel) for rel in entries})
+    except (OSError, Unreadable) as exc:
+        files_of._stop(f"{exc}. Let this user read them, then run it again")
+    paths = {path_in(files_of._root, path): path for path in walk.sealed}
     for rel in sorted({*entries, *(rel for rel in paths if rel is not None)}):
         path = os.path.join(files_of._root, rel)
         try:
@@ -120,6 +140,9 @@ def differences(files_of: SealedList) -> list[str]:
                 data = handle.read()
         except FileNotFoundError:
             said.append(f"{rel!r} is a sealed file, and it is gone")
+            continue
+        except OSError as exc:
+            said.append(f"{rel!r} cannot be read ({type(exc).__name__})")
             continue
         if has_magic(data) and files_of._manager.form_of(data) is None:
             said.append(f"{rel!r} is sealed, and no key at hand opens it")

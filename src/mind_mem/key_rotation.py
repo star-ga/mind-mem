@@ -3,8 +3,8 @@
 
 The order on disk:
 
-1. Each sealed file of the workspace is found and opened. One that the caller did not name, one that does not open and a
-   folder that cannot be read stop the rotation, and nothing is written.
+1. Each sealed file of the workspace is found and opened. One that the caller did not name, one that does not open, a
+   folder that cannot be read and a file of the list that was not found stop the rotation, and nothing is written.
 2. The new seal of each file is written beside it (``<file>.<16 hex digits>.rotate.tmp``) and flushed to the disk.
 3. ``salt.next`` goes into the key folder, flushed: the new salt, a check value of the new passphrase, and the keys of the
    old one, sealed with the new ones. From here on the new passphrase opens every file, old or new.
@@ -28,29 +28,27 @@ import hashlib
 import hmac
 import json
 import os
-import re
 import secrets
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from .aside import ASIDE_DIR
+from .backup_keys import names_of
 from .file_share import open_bytes, replace_file
 from .key_guard import KeysBusy, exclusive, is_mine
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .sealed_walk import Unreadable, not_reached, walked
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
     from .encryption import EncryptionManager
 
-__all__ = ["PENDING", "Pending", "RotationStopped", "end_a_stopped_one", "read_pending", "rotate", "sealed_files"]
+__all__ = ["PENDING", "Pending", "RotationStopped", "end_a_stopped_one", "read_pending", "rotate"]
 
 _log = get_logger("key_rotation")
 
 PENDING = "salt.next"
 _LABEL = b"mind-mem pending rotation"
-#: The temporary file of a rotation, and the one of a write that stopped before its replace: that write was not answered.
-_TEMP = re.compile(r".+\.[0-9a-f]{16}\.rotate\.tmp|\.enc-[a-z0-9_]{8}\.tmp")
 #: How long a start waits for the writers before it leaves the end of a stopped rotation to the next start.
 START_WAIT = 5.0
 
@@ -107,59 +105,6 @@ def pending_bytes_of(keys_dir: str) -> bytes | None:
             return handle.read()
     except FileNotFoundError:
         return None
-
-
-def sealed_files(root: str) -> tuple[list[str], list[str]]:
-    """The real path of each sealed file below *root*, and the temporary files that a stopped rotation left there.
-
-    A folder with keys of its own is another workspace, and so is what a restore moved aside. A link is followed, once.
-
-    Raises:
-        RuntimeError: a file or a folder cannot be read, so nobody knows whether it holds a sealed file.
-    """
-    from .encryption import _MAGIC, has_magic
-    from .sealed_presence import has_own_keys
-    from .sealed_set import KEYS_DIR
-
-    found: dict[str, None] = {}
-    temps: list[str] = []
-    unreadable: list[str] = []
-    seen: set[str] = set()
-
-    def failed(exc: OSError) -> None:
-        if not isinstance(exc, FileNotFoundError):
-            unreadable.append(f"{os.path.relpath(str(exc.filename or root), root)} ({type(exc).__name__})")
-
-    for folder, dirs, names in os.walk(root, onerror=failed, followlinks=True):
-        real_folder = os.path.realpath(folder)
-        if real_folder in seen or (folder != root and has_own_keys(folder)):
-            dirs[:] = []
-            continue
-        seen.add(real_folder)
-        dirs[:] = sorted(d for d in dirs if d != KEYS_DIR and not (folder == root and d in (ASIDE_DIR, "lost+found")))
-        for name in sorted(names):
-            path = os.path.join(folder, name)
-            real = os.path.realpath(path)
-            if real in found or not os.path.isfile(real):
-                continue
-            try:
-                with open_bytes(real) as handle:
-                    head = handle.read(len(_MAGIC))
-            except FileNotFoundError:
-                continue
-            except OSError as exc:
-                unreadable.append(f"{os.path.relpath(path, root)} ({type(exc).__name__})")
-                continue
-            if _TEMP.fullmatch(name) and _MAGIC.startswith(head) and not os.path.islink(path):  # a stop can cut it short
-                temps.append(path)
-            elif has_magic(head):
-                found[real] = None
-    if unreadable:
-        raise RuntimeError(
-            "key rotation refused: these paths cannot be read, and a sealed file in them would be left under a key that no "
-            f"passphrase opens; nothing was written: {', '.join(unreadable)}"
-        )
-    return list(found), temps
 
 
 def _unique(paths: Iterable[str]) -> list[str]:
@@ -298,7 +243,16 @@ def _all_old(paths: Iterable[str], pending: Pending) -> bool:
 def _files_to_seal(manager: EncryptionManager, named: list[str] | None) -> tuple[list[str], list[str]]:
     """The files of this rotation, and those of them that are outside of the workspace."""
     root = manager.workspace
-    found, temps = sealed_files(root)
+    try:
+        walk = walked(root)
+    except Unreadable as exc:
+        raise RuntimeError(f"key rotation refused: {exc}; nothing was written") from exc
+    if missed := not_reached(manager, walk, manager._files.listed()):
+        raise RuntimeError(
+            "key rotation refused: these sealed files cannot be sealed again, and no passphrase would open them after it; nothing "
+            f"was written: {names_of(missed)}"
+        )
+    found, temps = walk.sealed, walk.temps
     if named is None:
         named = found
     if missing := sorted(set(found) - set(named)):

@@ -150,7 +150,7 @@ class SealedList:
         return said["files"], said["counter"]
 
     def _any_sealed(self) -> bool:
-        from .key_rotation import sealed_files
+        from .sealed_walk import sealed_files
 
         try:
             return bool(sealed_files(self._root)[0])
@@ -165,6 +165,12 @@ class SealedList:
             cause=cause,
             workspace=self._root,
         )
+
+    def _stop(self, why: str) -> NoReturn:
+        """Refuse for something that the word of the owner does not settle: a path that nobody can read."""
+        from .storage.refusal import StoreRefused
+
+        raise StoreRefused(why, cause="workspace_unreadable", workspace=self._root)
 
     def _save(self, entries: Entries, counter: int) -> None:
         from .encryption import _write_key_material
@@ -192,6 +198,10 @@ class SealedList:
         if rel is None or rel in entries or not self._ignores_case():
             return rel
         return next((known for known in entries if known.casefold() == rel.casefold()), rel)
+
+    def listed(self) -> dict[str, str]:
+        """The path on the disk of each file that the list names."""
+        return {rel: os.path.join(self._root, rel) for rel in (self._load() or ({}, 0))[0]}
 
     def _ignores_case(self) -> bool:
         from .archive_members import ignores_case

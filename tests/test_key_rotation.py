@@ -273,3 +273,49 @@ def test_a_start_with_no_stopped_rotation_derives_one_key_and_takes_no_lock(ws: 
     monkeypatch.setattr(key_guard, "FileLock", None)
     EncryptionManager(str(ws), GOOD)
     assert derived == [1]
+
+
+# -- a sealed file that the walk does not meet ---------------------------------------------------------------------------------
+
+not_root = pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="root reads every folder")
+
+
+def _files(ws: Path) -> dict[Path, bytes]:
+    return {p: p.read_bytes() for p in ws.rglob("*") if p.is_file() and p.suffix != ".lock"}
+
+
+@not_root
+def test_a_folder_whose_files_cannot_be_reached_stops_the_rotation(ws: Path) -> None:
+    before, shut = _files(ws), ws / Path(SEALED[1]).parent
+    shut.chmod(0o644)  # its names can be listed, and its files cannot be opened
+    try:
+        with pytest.raises(RuntimeError, match=Path(SEALED[1]).name):
+            EncryptionManager(str(ws), GOOD).rotate_key(NEXT)
+    finally:
+        shut.chmod(0o755)
+    assert _files(ws) == before and _opens(ws, GOOD) == list(ALL)
+
+
+@pytest.mark.parametrize("salt", ["another salt", "the salt of the workspace"])
+@pytest.mark.parametrize("listed", ["with the list", "with no list"])
+def test_a_key_folder_above_a_sealed_file_stops_the_rotation(ws: Path, salt: str, listed: str) -> None:
+    keys = ws / Path(SEALED[1]).parent / KEYS
+    keys.mkdir()
+    (keys / "salt").write_bytes(bytes(32) if salt == "another salt" else (ws / KEYS / "salt").read_bytes())
+    manager = EncryptionManager(str(ws), GOOD)
+    if listed == "with no list":
+        shutil.rmtree(ws / ".mind-mem-sealed")
+        manager = EncryptionManager(str(ws), GOOD, accept=True)
+    before = _files(ws)
+    with pytest.raises(RuntimeError, match=f"{SEALED[1]}.*{KEYS} away"):
+        manager.rotate_key(NEXT)
+    assert _files(ws) == before
+    shutil.rmtree(keys)
+    assert _opens(ws, GOOD) == list(ALL)
+
+
+def test_a_copy_of_the_workspace_inside_it_keeps_its_keys_and_stops_nothing(ws: Path, tmp_path: Path) -> None:
+    shutil.copytree(ws, tmp_path / "copy")
+    inner = shutil.move(str(tmp_path / "copy"), str(ws / "memory" / "copy"))
+    EncryptionManager(str(ws), GOOD).rotate_key(NEXT)
+    assert _opens(ws, NEXT) == list(ALL) and _opens(Path(inner), GOOD) == list(ALL)
