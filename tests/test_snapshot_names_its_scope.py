@@ -166,7 +166,7 @@ def test_a_new_whole_store_snapshot_is_marked_and_restores(store: Any, tmp_path:
 
 
 def test_the_reply_of_a_rollback_with_no_journal_does_not_send_the_operator_to_the_rewind(tmp_path: Any) -> None:
-    from mind_mem.apply_undo import rollback_applied
+    from mind_mem.apply_rollback import rollback_applied
 
     snap_dir = tmp_path / "intelligence" / "applied" / "20261201-010101"
     snap_dir.mkdir(parents=True)

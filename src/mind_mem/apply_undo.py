@@ -17,7 +17,7 @@ RESTORE admission scope with the plan's ids, execute, close.
   the apply locks belongs to a dead apply. Its proposal status line is the
   commit point: ``applied`` seals the journal with no undo, any other value
   undoes the apply.
-* :func:`rollback_applied` (``all_or_none``): an operator rollback. If any
+* :func:`mind_mem.apply_rollback.rollback_applied` (``all_or_none``): an operator rollback. If any
   record the apply wrote changed since, also to the same content, it is
   refused, names the records and changes nothing. Its journal stays pending
   until :mod:`mind_mem.rollback_finish` has written the receipt and the proposal.
@@ -35,7 +35,7 @@ from . import undo_journal
 from .admission import GovernanceBypassError
 from .observability import get_logger
 from .path_redact import public_cause
-from .record_undo import ALL_OR_NONE, BEST_EFFORT, UndoResult, UndoWindowBusy, undo_records
+from .record_undo import BEST_EFFORT, UndoResult, UndoWindowBusy, undo_records
 from .undo_journal import COMMITTED, RUNNING, UNDO_PENDING, UNDONE, Journal
 
 _log = get_logger("apply_undo")
@@ -370,55 +370,3 @@ def replay_pending(ws: str, notes: list[str] | None = None) -> tuple[int, list[s
         else:
             pending.append(f"{journal.snap_id}: {why}")
     return settled, pending
-
-
-def _altered(ws: str, snap_dir: str) -> str:
-    """Why the sealed state of *snap_dir* does not match the evidence chain; empty when it does, or the apply recorded none."""
-    from .evidence_objects import EvidenceChain
-    from .landed_text import sealed_states
-
-    chain = os.path.join(ws, "memory", "evidence_chain.jsonl")
-    if not os.path.isfile(chain):
-        return ""
-    recorded = sealed_states(EvidenceChain(store_path=chain)).get(os.path.basename(os.path.normpath(snap_dir)))
-    return undo_journal.altered_state(snap_dir, recorded) if recorded else ""
-
-
-def rollback_applied(ws: str, snap_dir: str, metadata: dict[str, Any]) -> str | None:
-    """The operator rollback of the applied apply of *snap_dir*: ``None`` when done, else the refusal (nothing changed)."""
-    from .apply_writes import note_kept
-
-    journal, why = undo_journal.load_sealed(snap_dir)
-    if journal is None:
-        snap = os.path.basename(os.path.normpath(snap_dir))
-        return (
-            f"{why}; snapshot {snap} cannot be undone record by record. Correct its records with a new proposal, which keeps later writes"
-        )
-    if journal.status != COMMITTED:
-        return f"the apply of this snapshot is {journal.status}, not committed; nothing to roll back"
-    full = _with_rows(ws, journal)
-    if not full.records:
-        return "the apply changed no record, so a rollback would change nothing"
-    if altered := _altered(ws, snap_dir):
-        return f"{altered}. A rollback would write its text into the corpus; correct the records with a new proposal"
-    base, opened = _scope(ws, snap_dir, "ROLLBACK", "rollback", metadata), []
-
-    @contextmanager
-    def scope(plan: UndoResult) -> Iterator[None]:
-        with base(plan):
-            opened.append(undo_journal.reopen(ws, journal, "rollback"))  # before the first write, fsynced
-            yield
-
-    try:
-        result = undo_records(ws, full, ALL_OR_NONE, target=_target(ws), scope=scope)
-    except UndoWindowBusy as busy:
-        for path in opened:  # nothing was written (the Postgres transaction runs first and rolled back)
-            undo_journal.close_rollback(path, snap_dir, "refused")
-        return f"no undo is pending and the apply stays committed, because {busy}; run the rollback again later"
-    note_kept(result.kept)
-    if result.refused:
-        named = _named([f"{bid} ({reason})" for bid, reason in sorted(result.kept.items())])
-        return f"records changed after this apply (later writes); a rollback would undo them: {named}"
-    for path in opened:  # pending until rollback_finish has written the receipt and the proposal status
-        undo_journal.set_status(path, UNDONE)
-    return None

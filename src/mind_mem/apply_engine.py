@@ -29,10 +29,11 @@ from . import proposal_fingerprint
 from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
 from .apply_gates import gate_refusal
+from .apply_rollback import rollback_applied
 from .apply_settle import settle_before_apply
 from .apply_state import holding_apply_locks
 from .apply_text_ops import admitted_records, text_op_refusal
-from .apply_undo import commit_apply, restore_snapshot_journal, rollback_applied, undo_failed_apply
+from .apply_undo import commit_apply, restore_snapshot_journal, undo_failed_apply
 from .apply_writes import with_kept_note, with_pending_note
 from .approval_identity import approval_refusal, approving_as, local_operator, resolve_approver, stamp_recheck_refusal
 from .audit_context import UNATTRIBUTED
