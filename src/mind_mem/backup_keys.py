@@ -144,6 +144,7 @@ class Opener:
     def __init__(self, keys: Keys, passphrase: str) -> None:
         self._keys, self._passphrase = keys, passphrase
         self._macs: dict[tuple[str, str], bytes | None] = {}
+        self._stopped: dict[str, tuple[bytes, ...]] = {}
         self._ciphers: dict[str, Any] = {}
         #: The folders whose keys opened something.
         self.used: set[str] = set()
@@ -181,7 +182,17 @@ class Opener:
             key = self._mac_key(folder, name)
             if key is not None and hmac.compare_digest(mac, hmac.new(key, body, hashlib.sha256).digest()):
                 return True
-        return False
+        return any(hmac.compare_digest(mac, hmac.new(key, body, hashlib.sha256).digest()) for key in self._rotation_keys(folder))
+
+    def _rotation_keys(self, folder: str) -> tuple[bytes, ...]:
+        """The MAC keys of both sides of a rotation that stopped in *folder*, when the passphrase is its new one."""
+        from .key_rotation import PENDING, read_pending
+
+        if folder not in self._stopped:
+            data = self._keys[folder].get(PENDING)
+            pending = read_pending(data, self._passphrase) if data and len(self._passphrase) >= 8 else None
+            self._stopped[folder] = () if pending is None else (pending.new[0], pending.old[0])
+        return self._stopped[folder]
 
     def _service_opens(self, folder: str, data: bytes) -> bool:
         """A record of the key service mode: its own header says so, never the configuration of this process."""

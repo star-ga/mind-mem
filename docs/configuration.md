@@ -725,6 +725,22 @@ Known limits of release 5.0.6:
   - A key folder that this user cannot write (mode 0500, a mount that is read-only) opens for a read. Its mode stays.
   - Of several first starts at once one makes the salt. The others wait for it.
 
+#### Change the passphrase
+
+No command changes the passphrase. The library call does, with every other program of the workspace stopped:
+
+```python
+from mind_mem.encryption import EncryptionManager
+
+EncryptionManager(workspace, old_passphrase).rotate_key(new_passphrase)
+```
+
+- It finds every sealed file of the workspace, snapshots included, and seals each one again under the new passphrase and a new salt. A list of files as the second argument must name them all, and can add files outside of the workspace. A sealed file that the list misses, a file that does not open and a folder that cannot be read are refusals, and nothing is written.
+- A stop at any point (a kill, a power failure, a full disk) loses no file. When the call raises `RotationStopped`, or its process ended, set the new passphrase and start any program: the start ends the rotation. Until then the key folder holds `salt.next`: do not delete it.
+- When the start cannot end it (a folder that is read-only, a file outside of the workspace that is not there), it reads and writes with both keys, logs `stopped_key_rotation_not_ended` with the reason, and the next start tries again.
+- When nothing was changed yet, the old passphrase still opens every file, and the rotation can run again.
+- A backup keeps the passphrase of its own time.
+
 #### Backup of a sealed workspace
 
 A backup that holds a sealed file also holds `.mind-mem-keys/` and a `backup-manifest.json` that says so. The key folder opens nothing without the passphrase. The passphrase is not in the archive, so keep it somewhere else.

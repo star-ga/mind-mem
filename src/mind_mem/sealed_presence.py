@@ -10,8 +10,8 @@ first one found (:class:`SaltMissing`), changing nothing.
 
 The kinds it looks for:
 
-- a retained salt in the key folder: ``salt.previous`` (a rotation in flight or
-  cut short);
+- a second salt in the key folder: ``salt.previous`` or ``salt.next`` (a rotation
+  in flight or cut short);
 - a mark that an undo window left a sealed file in plaintext
   (``.mind-mem-wal/unsealed``);
 - any file in the workspace whose first bytes are a ciphertext header, in
@@ -47,13 +47,13 @@ from .sealed_set import KEYS_DIR
 #: The most directory entries the walk looks at before it gives up proving the workspace clean.
 WALK_LIMIT = 1_000_000
 
-#: The files that make a key folder one that opens something: the two salts and the wrapped data key.
-_KEY_RECORDS = (_PREVIOUS, _DATA_KEY) = ("salt.previous", "tenant-default.dek")
+#: The files that make a key folder one that opens something, beside the salt: two other salts and the wrapped data key.
+_KEY_RECORDS = (_PREVIOUS, _NEXT, _DATA_KEY) = ("salt.previous", "salt.next", "tenant-default.dek")
 #: The folders of the root that hold nothing sealed under this workspace's keys: a forced restore puts files with their own
 #: keys into the first one, and the file system makes the second one.
 _PASSED_OVER = (ASIDE_DIR, "lost+found")
 
-__all__ = ["WALK_LIMIT", "SaltMissing", "WorkspaceUnreadable", "find_sealed", "refuse_if_sealed"]
+__all__ = ["WALK_LIMIT", "SaltMissing", "WorkspaceUnreadable", "find_sealed", "has_own_keys", "refuse_if_sealed"]
 
 
 class SaltMissing(ValueError):
@@ -94,11 +94,14 @@ def _unreadable(path: str, exc: OSError) -> WorkspaceUnreadable:
     )
 
 
+def has_own_keys(folder: str) -> bool:
+    """True when *folder* is a workspace of its own: its key folder holds a key."""
+    return any(os.path.isfile(os.path.join(folder, KEYS_DIR, name)) for name in ("salt", *_KEY_RECORDS))
+
+
 def _has_own_keys(folder: str, entries: list[os.DirEntry[str]]) -> bool:
     """True when *folder* is a workspace inside this one: it has a key folder that holds a key."""
-    if not any(entry.name == KEYS_DIR for entry in entries):
-        return False
-    return any(os.path.isfile(os.path.join(folder, KEYS_DIR, name)) for name in ("salt", *_KEY_RECORDS))
+    return any(entry.name == KEYS_DIR for entry in entries) and has_own_keys(folder)
 
 
 def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> str | None:
@@ -110,8 +113,9 @@ def find_sealed(workspace: str, keys_dir: str, *, limit: int = WALK_LIMIT) -> st
     """
     from .encryption import _MAGIC, _MAGIC_KMS, has_magic
 
-    if os.path.lexists(os.path.join(keys_dir, _PREVIOUS)):
-        return os.path.join(keys_dir, _PREVIOUS)
+    for name in (_PREVIOUS, _NEXT):
+        if os.path.lexists(os.path.join(keys_dir, name)):
+            return os.path.join(keys_dir, name)
     data_key = os.path.lexists(os.path.join(keys_dir, _DATA_KEY))
     marks = os.path.join(workspace, ".mind-mem-wal", "unsealed")
     try:

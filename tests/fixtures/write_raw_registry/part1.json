@@ -329,26 +329,6 @@
   "count": 1,
   "reason": "dream-cycle integrity report file"
  },
- "src/mind_mem/encryption.py::EncryptionManager._rotate_key::open": {
-  "class": "OPERATOR_REWIND",
-  "count": 1,
-  "reason": "operator encrypt, decrypt or key rotation of whole files"
- },
- "src/mind_mem/encryption.py::EncryptionManager._rotate_key::os.remove": {
-  "class": "OPERATOR_REWIND",
-  "count": 1,
-  "reason": "operator encrypt, decrypt or key rotation of whole files"
- },
- "src/mind_mem/encryption.py::EncryptionManager._rotate_key::replace_file": {
-  "class": "OPERATOR_REWIND",
-  "count": 1,
-  "reason": "operator encrypt, decrypt or key rotation of whole files"
- },
- "src/mind_mem/encryption.py::_discard_previous_salt::os.remove": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "key material, salt and directory fsync of the key folder"
- },
  "src/mind_mem/encryption.py::_fsync_dir::os.open": {
   "class": "NON_CORPUS",
   "count": 1,

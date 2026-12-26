@@ -8,5 +8,30 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "puts a folder on the user's list of workspaces, a file in the home of the user"
+ },
+ "src/mind_mem/key_rotation.py::_stage::os.fdopen": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "passphrase rotation of whole files: each new seal is written beside its file and takes its place under the lock of the file"
+ },
+ "src/mind_mem/key_rotation.py::_stage::os.open": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "passphrase rotation of whole files: each new seal is written beside its file and takes its place under the lock of the file"
+ },
+ "src/mind_mem/key_rotation.py::_drop::os.remove": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "passphrase rotation: a temporary copy of a file that is there, or the pending salt of a rotation that changed nothing"
+ },
+ "src/mind_mem/key_rotation.py::_replace_all::replace_file": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "passphrase rotation of whole files: each new seal is written beside its file and takes its place under the lock of the file"
+ },
+ "src/mind_mem/key_rotation.py::_finish::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "passphrase rotation: the second salts of the key folder, after the new salt is on the disk"
  }
 }

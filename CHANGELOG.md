@@ -6,6 +6,15 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- A change of the passphrase (`EncryptionManager.rotate_key`) loses no file when it
+  stops. The new salt goes to the disk before the first file is replaced, with the
+  keys of the old passphrase sealed under the new one, and the next start with the
+  new passphrase ends the rotation. Before, a stop between two files left files that
+  no passphrase opened. The rotation now finds the sealed files itself, and refuses
+  with nothing written when the list that it is given misses one: such a file was
+  left under a key that no passphrase opened. **Action:** a caller that passes a list
+  must name every sealed file of the workspace, or pass no list
+  ([details](docs/configuration.md#change-the-passphrase)).
 - `mm audit-model` reads each pickle file as an unpickler reads it: every opcode with
   the length of its argument, the names on the stack and in the memo, and the stream
   inside a file that `torch.save` wrote. The check passes only imports on a list of

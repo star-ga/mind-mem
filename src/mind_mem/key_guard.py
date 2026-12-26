@@ -146,14 +146,14 @@ def _writers_done(workspace: str, wait: float) -> str | None:
 
 
 @contextmanager
-def exclusive(workspace: str, keys_dirs: Iterable[str]) -> Iterator[None]:
+def exclusive(workspace: str, keys_dirs: Iterable[str], *, wait: float | None = None) -> Iterator[None]:
     """Hold the keys in *keys_dirs* of *workspace*: no rotation, no restore and no seal runs beside the body.
 
     Raises:
-        KeysBusy: another change runs, or a writer did not end in :data:`CHANGE_WAIT` seconds.
+        KeysBusy: another change runs, or a writer did not end in *wait* seconds (:data:`CHANGE_WAIT`).
     """
     folders = sorted({os.path.realpath(folder) for folder in keys_dirs} - _MINE.get())
-    end = time.monotonic() + CHANGE_WAIT
+    end = time.monotonic() + (CHANGE_WAIT if wait is None else wait)
     for number in itertools.count():
         with ExitStack() as held:
             try:
