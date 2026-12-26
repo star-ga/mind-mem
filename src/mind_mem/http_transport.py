@@ -95,7 +95,7 @@ from . import audit_context as _audit_ctx
 from .admission import admit_read
 from .approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
 from .block_cas import record_digest
-from .credentials import matches, read_admin_variable, read_credentials
+from .credentials import matches, read_admin_variable, read_credentials, say_ignored_token
 from .door_guard import is_own_origin, is_own_request
 from .door_limits import PEER_TIMEOUT_SECS, BoundedThreadingMixIn, TimedRequests
 from .http_read_scope import bounded_listing, described, reader_for, reading_as, start_notice
@@ -2462,6 +2462,7 @@ def serve_http(
         "http_transport_started",
         extra={"host": host, "port": port, "auth": "token" if configured_auth else "none"},
     )
+    say_ignored_token()
     if configured_auth and (notice := start_notice(workspace)):
         _log.warning("http_transport_serves_whole_workspace", extra={"notice": notice})
     return thread, _stop

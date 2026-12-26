@@ -26,7 +26,7 @@ finished removed every row, and on a Markdown store it removed the files that th
   and a backslash no longer breaks the file.
 - `mm inject` and `agent_inject` print a block's id, type and file name outside of the
   data frame only when each is a plain name (an id such as `D-20261122-001`, a path
-  with no space). Any other value is served inside of the frame, with the text of the
+  with no space) of at most two words. Any other value is served inside of the frame, with the text of the
   block, in all seven agent formats.
 - CI jobs that hold a repository secret install nothing without a hash. The
   red-team audit installs from `requirements-red-team.txt`, and the pull request
@@ -198,7 +198,7 @@ finished removed every row, and on a Markdown store it removed the files that th
   an expiry at the next request. On `mm http-serve` a token of
   `MIND_MEM_TOKENS` is recorded as `mind-mem-user`, not as `http:tok:<digest>`.
   - **Action after a rotation:** clients of REST and MCP HTTP must send the new
-    token; while `MIND_MEM_TOKENS` is set, `MIND_MEM_TOKEN` opens nothing. The
+    token; while `MIND_MEM_TOKENS` is set, `MIND_MEM_TOKEN` opens nothing, and each server says so at its start. The
     `shell_final` line of `mm token rotate` now also unsets it.
   - **Action for a token that holds `,` or `|`:** every door reads it as a list
     or an expiry, as `mm http-serve` did. Replace such a token.

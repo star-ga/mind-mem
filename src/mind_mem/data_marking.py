@@ -49,6 +49,7 @@ on every platform.
 
 from __future__ import annotations
 
+import os
 import re
 import unicodedata
 from functools import lru_cache
@@ -119,10 +120,25 @@ _OUTSIDE = {
 }
 
 
+#: More words than these in one name go inside of the frame.
+_MOST_WORDS = 2
+
+
 def may_stand_outside(field: str, value: str) -> bool:
     """True when *value* of *field* (``id``, ``type``, ``file`` or ``date``) may be printed outside of the data frame."""
     longest, pattern = _OUTSIDE[field]
-    return len(value) <= longest and pattern.fullmatch(value) is not None
+    return len(value) <= longest and pattern.fullmatch(value) is not None and not _reads_as_words(field, value)
+
+
+def _reads_as_words(field: str, value: str) -> bool:
+    """True when *value* joins more words than a name does: a sentence with hyphens for its spaces is a sentence.
+
+    The prefix of an id (``PRJ``) and the ending of a file are no such words.
+    """
+    parts = value.split("/") if field == "file" else [value.partition("-")[2] if field == "id" else value]
+    if field == "file":
+        parts[-1] = os.path.splitext(parts[-1])[0]
+    return any(sum(word.isalpha() for word in re.split(r"[-_.:]+", part)) > _MOST_WORDS for part in parts)
 
 
 @lru_cache(maxsize=4096)

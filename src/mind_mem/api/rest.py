@@ -39,7 +39,7 @@ from mind_mem.api.api_keys import KeyRevokedError, ReservedKeyNameError
 from mind_mem.api.principals import checked_key_name, oidc_principal
 from mind_mem.approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
 from mind_mem.asgi_connections import uvicorn_options
-from mind_mem.credentials import matches, read_credentials
+from mind_mem.credentials import matches, read_credentials, say_ignored_token
 from mind_mem.door_guard import OwnNameOnly
 from mind_mem.door_limits import BodyLimit
 from mind_mem.mcp.infra.constants import MCP_SCHEMA_VERSION
@@ -1644,6 +1644,7 @@ def run(
 
     settle_at_start(_active_workspace(workspace))  # a killed apply is undone before the first answer
     log_start_acl_events(_active_workspace(workspace), _get_logger("rest"), anonymous=local_anonymous_capability is not None)
+    say_ignored_token()
     # N-13: create_app() has no view of the bind, so publish it here.
     os.environ[BIND_HOST_ENV] = host
 

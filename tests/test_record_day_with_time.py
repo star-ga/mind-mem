@@ -15,6 +15,7 @@ import pytest
 from mind_mem import sqlite_index
 from mind_mem.block_parser import canonical_day
 from mind_mem.init_workspace import init
+from mind_mem.memory_index import _block_date
 from mind_mem.recall import recall
 
 DAY = "2026-03-15"
@@ -25,10 +26,13 @@ STAMPS = (
     f"{DAY}T23:59+02:00",
     f"{DAY}t00:00:00-0700",
     "2026/03/15T10:00Z",
+    f"{DAY}T10",
+    f"{DAY}T1000Z",
+    f"{DAY}Z",
 )
 IDS = {f"D-20260301-{n:03d}" for n in range(1, len(STAMPS) + 1)}
 BOUNDS = {"since": DAY, "until": DAY}
-WORDS = ("harbor", "meadow", "violin", "granite", "lantern", "orchid")
+WORDS = ("harbor", "meadow", "violin", "granite", "lantern", "orchid", "copper", "saddle", "walnut")
 
 
 @pytest.mark.parametrize("stamp", STAMPS)
@@ -36,7 +40,7 @@ def test_the_day_of_a_stamp_with_a_time(stamp: str) -> None:
     assert canonical_day(stamp) == DAY
 
 
-@pytest.mark.parametrize("text", (f"{DAY}T", f"{DAY}Tomorrow", f"{DAY}9", "12026-03-15", f"{DAY}_1"))
+@pytest.mark.parametrize("text", (f"{DAY}T", f"{DAY}T10am", f"{DAY}Zoo", f"{DAY}Tomorrow", f"{DAY}9", "12026-03-15", f"{DAY}_1"))
 def test_a_day_with_other_text_stuck_to_it_stays_undated(text: str) -> None:
     assert canonical_day(text) == ""
 
@@ -75,6 +79,25 @@ def test_an_index_of_an_earlier_release_learns_the_day_at_the_next_build(tmp_pat
     db.close()
     sqlite_index.build_index(root)
     assert _ids(recall(root, "zebra", limit=20, **BOUNDS)) == IDS
+
+
+@pytest.mark.parametrize("held", ["", "{", "[1]"])
+def test_a_row_with_no_record_does_not_stop_the_repair_of_the_days(tmp_path: Path, held: str) -> None:
+    root = _workspace(tmp_path, "sqlite")
+    db = sqlite3.connect(sqlite_index._db_path(root))
+    with db:
+        db.execute("UPDATE blocks SET date = ''")
+        db.execute("UPDATE blocks SET json_blob = ? WHERE id = 'D-20260301-001'", (held,))
+        db.execute("PRAGMA user_version = 0")
+    db.close()
+    sqlite_index.build_index(root)
+    with sqlite3.connect(sqlite_index._db_path(root)) as db:
+        assert db.execute("SELECT count(*) FROM blocks WHERE date = ?", (DAY,)).fetchone()[0] >= len(IDS) - 1
+
+
+@pytest.mark.parametrize("stamp", STAMPS)
+def test_the_index_page_dates_a_block_by_the_same_rule(stamp: str) -> None:
+    assert _block_date({"_id": "D-20250101-001", "Date": stamp}) == DAY
 
 
 @pytest.fixture

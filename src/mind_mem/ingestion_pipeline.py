@@ -71,6 +71,7 @@ from dataclasses import dataclass
 from http.server import HTTPServer
 from typing import Any, Callable, Final, Iterable, Mapping, Optional
 
+from .credentials import say_ignored_token
 from .door_limits import BoundedThreadingMixIn
 from .file_share import atomic_write, read_text, replace_file, stage_file
 from .ingest_landing import collect_duplicates, land_once
@@ -390,6 +391,7 @@ def serve_webhook(
         )
     )
     httpd = _ThreadingHTTPServer((host, port), handler)
+    say_ignored_token()
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
 

@@ -22,5 +22,6 @@ def heal_undated_rows(conn: sqlite3.Connection) -> None:
         return
     conn.create_function("mm_day", 1, canonical_day, deterministic=True)
     for table in ("blocks", "ns_blocks"):
-        conn.execute(f"UPDATE {table} SET date = mm_day(json_extract(json_blob, '$.Date')) WHERE date = ''")  # nosec B608 - fixed names
+        day = "mm_day(json_extract(json_blob, '$.Date'))"  # a row with no JSON has no date to read
+        conn.execute(f"UPDATE {table} SET date = {day} WHERE date = '' AND json_valid(json_blob)")  # nosec B608 - fixed names
     conn.execute(f"PRAGMA user_version = {_DAY_VERSION}")

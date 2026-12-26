@@ -274,3 +274,18 @@ def test_following_the_printed_rotation_retires_the_token_on_every_door(
     assert (_ingest(OLD), _ingest(fresh)) == (False, True)
     for word in ("REST", "MCP", "gRPC", "http-serve", "ingest", "MIND_MEM_ADMIN_TOKEN"):
         assert word in report["instructions"], word
+
+
+@pytest.mark.parametrize(
+    ("several", "single", "said"),
+    [(NEW, OLD, 1), (f"{NEW},{OLD}", OLD, 0), (NEW, "", 0), ("", OLD, 0), (NEW, f"{OLD}|exp=1", 0)],
+)
+def test_a_start_says_that_the_single_token_opens_nothing(monkeypatch: pytest.MonkeyPatch, several: str, single: str, said: int) -> None:
+    from mind_mem import credentials
+
+    seen: list[str] = []
+    monkeypatch.setattr(credentials._log, "warning", lambda event, **more: seen.append(f"{event} {more}"))
+    monkeypatch.setenv("MIND_MEM_TOKENS", several)
+    monkeypatch.setenv("MIND_MEM_TOKEN", single)
+    credentials.say_ignored_token()
+    assert len(seen) == said and not any(OLD in line or NEW in line for line in seen), "and never a token"

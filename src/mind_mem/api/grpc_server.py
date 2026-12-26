@@ -437,6 +437,9 @@ def serve(port: int = 50051) -> None:
 
     import grpc  # type: ignore
 
+    from mind_mem.credentials import say_ignored_token
+
+    say_ignored_token()
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=16))
     # Real gRPC needs generated servicer classes. Since those are
     # operator-provided, a missing package is logged (not swallowed) and

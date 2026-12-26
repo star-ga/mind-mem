@@ -22,7 +22,10 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from .approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
+from .observability import get_logger
 from .token_expiry import active_token_values
+
+_log = get_logger("credentials")
 
 TOKENS_ENV = "MIND_MEM_TOKENS"
 TOKEN_ENV = "MIND_MEM_TOKEN"
@@ -113,6 +116,18 @@ def read_credentials(
         admin_configured=admin_configured,
         user_named=named is not None,
     )
+
+
+def say_ignored_token() -> None:
+    """At the start of a server: say that ``MIND_MEM_TOKEN`` opens nothing while ``MIND_MEM_TOKENS`` is set and does not hold it."""
+    several, single = os.environ.get(TOKENS_ENV, ""), os.environ.get(TOKEN_ENV, "")
+    if not several.strip() or not single.strip():
+        return
+    held = active_token_values(several, now=time.time())
+    if any(token not in held for token in active_token_values(single, now=time.time())):
+        _log.warning(
+            "token_variable_ignored", ignored=TOKEN_ENV, used=TOKENS_ENV, effect=f"a client that sends the token of {TOKEN_ENV} gets 401"
+        )
 
 
 def static_token_variable_set() -> bool:

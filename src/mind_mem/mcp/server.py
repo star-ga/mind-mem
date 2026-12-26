@@ -26,6 +26,7 @@ from fastmcp import FastMCP
 from fastmcp.server.middleware import Middleware
 
 from mind_mem import __version__
+from mind_mem.credentials import say_ignored_token
 from mind_mem.data_marking import DATA_NOTE
 from mind_mem.mcp import resources as _resources
 from mind_mem.mcp.infra import anon_http
@@ -363,6 +364,8 @@ def main() -> None:
         )
 
     token = _check_token()
+    if args.transport == "http":
+        say_ignored_token()
     for _warn in check_token_strength():
         _log.warning("weak_token_config", detail=_warn)
     _log.info(

@@ -40,6 +40,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from .block_parser import canonical_day
 from .file_share import atomic_write, read_text
 from .private_files import make_dirs
 
@@ -64,14 +65,6 @@ _ID_PREFIX_RE = re.compile(r"^([A-Za-z]+)-")
 
 # YYYYMMDD embedded in the canonical id format PREFIX-YYYYMMDD-NNN.
 _ID_DATE_RE = re.compile(r"^[A-Za-z]+-(\d{8})(?:-|$)")
-
-# ISO date (YYYY-MM-DD) anywhere in a Date-ish field value.
-# Either separator, ONE capture group so callers keep their arity. A corpus
-# stamped ``2023/05/20`` previously yielded "" here, and "" means "undated"
-# to _in_date_range in _recall_core -- so a dated block was silently DROPPED
-# from every date-bounded recall. The match is normalised to "-" on return
-# because that comparison is lexicographic and "/" (0x2F) sorts above "-".
-_ISO_DATE_RE = re.compile(r"\b(\d{4}[-/]\d{2}[-/]\d{2})\b")
 
 # Fields tried, in order, for a one-line block summary.
 _SUMMARY_FIELDS = ("Statement", "Title", "Name", "Subject", "content")
@@ -131,11 +124,8 @@ def _block_date(block: dict[str, Any]) -> str:
     value) → the YYYYMMDD embedded in the canonical block-id format.
     """
     for key in ("Date", "Created"):
-        v = block.get(key)
-        if isinstance(v, str):
-            m = _ISO_DATE_RE.search(v)
-            if m:
-                return m.group(1).replace("/", "-")
+        if day := canonical_day(block.get(key)):
+            return day
     m2 = _ID_DATE_RE.match(str(block.get("_id", "")))
     if m2:
         raw = m2.group(1)
