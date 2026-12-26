@@ -201,3 +201,19 @@ def test_niah_250_cell_package_is_committed() -> None:
     assert "no full-matrix repro package has ever been committed" not in status
     assert "acb5a8ba6574b70ce92f8b5c344f5ec6c928db95" in status
     assert "headline_claim: false" in status or "headline_claim" in status
+
+
+def test_block_tier_tags_are_memory_tier() -> None:
+    src = read("src/mind_mem/memory_tiers.py")
+    assert "WORKING = 1" in src
+    assert "SHARED = 2" in src
+    assert "LONG_TERM = 3" in src
+    assert "VERIFIED = 4" in src
+    for rel in ("src/mind_mem/tiered_memory.py", "src/mind_mem/tier_recall.py", "src/mind_mem/v4/tier_memory.py"):
+        assert not (ROOT / rel).exists()
+    line = between(read("ROADMAP.md"), "- [x] **Block-tier tags**", "- [x] **Cognitive Mind Kernel**")
+    assert "hot/warm/cold" not in line
+    assert "MemoryTier" in line
+    assert "RA.0 deleted" in line
+    ra0 = between(read("ROADMAP.md"), "**RA.0 — one tier axis**", "**RA.1 — served-set ledger**")
+    assert "tiered_memory.py" in ra0 and "deleted" in ra0

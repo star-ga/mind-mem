@@ -2585,7 +2585,7 @@ multi-tenancy thread is also tracked as issue [#505].
 ### A. Cognition / model layer ✅ shipped in v4.0.0
 
 - [x] **Surprise-weighted retrieval** — `src/mind_mem/v4/surprise_retrieval.py`, `compute_surprise` + `FallbackPolicy`; opt-in via `retrieval.surprise_weight`.
-- [x] **Block-tier tags** — `src/mind_mem/v4/tier_memory.py` + `tier_recall.py` + `tiered_memory.py` + `memory_tiers.py` (hot/warm/cold with per-tier decay).
+- [x] **Block-tier tags** — `memory_tiers.MemoryTier` is the lifecycle ladder: `WORKING` = 1, `SHARED` = 2, `LONG_TERM` = 3, `VERIFIED` = 4. RA.0 deleted `tiered_memory.py`, `tier_recall.py`, and `v4/tier_memory.py`.
 - [x] **Cognitive Mind Kernel** — `src/mind_mem/v4/cognitive_kernel.py`, `KernelKind` enum + `mind_recall`.
 - [x] **Multi-modal blocks** — `block_kinds.py` + multi-label `block_kind_tags` table; embeddings only (raw bytes external).
 - [x] **Graph-aware retrieval** — typed-edge graph (`block_lineage`) wired into recall; lineage-walk query expansion ships.
