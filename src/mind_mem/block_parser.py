@@ -24,6 +24,7 @@ from typing import Any, cast
 
 from .file_share import open_text
 from .observability import get_logger
+from .terminal_text import plain_output
 from .value_lines import VALUE_LINE, end_of_value_lines, with_value_lines
 
 _log = get_logger("block_parser")
@@ -844,7 +845,8 @@ def get_by_id(blocks: list[dict], block_id: str) -> dict | None:
 
 
 # CLI interface
-if __name__ == "__main__":
+@plain_output()
+def _main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="Mind Mem Block Parser v1.0")
@@ -891,3 +893,7 @@ if __name__ == "__main__":
                             print(f"    - {item}")
                 else:
                     print(f"  {k}: {v}")
+
+
+if __name__ == "__main__":
+    _main()

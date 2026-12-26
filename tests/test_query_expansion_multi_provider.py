@@ -29,7 +29,7 @@ class TestOpenAICompatibleProvider(unittest.TestCase):
         self.assertEqual(expander.model, "grok-4-1-fast-reasoning")
 
     @patch.dict("os.environ", {"OPENAI_API_KEY": "test-key"})
-    @patch("urllib.request.urlopen")
+    @patch("mind_mem.outbound_http.open_url")
     def test_call_openai_compatible_parses_response(self, mock_urlopen):
         """Should parse alternatives from an OpenAI-compatible response."""
         response_body = json.dumps(
@@ -64,7 +64,7 @@ class TestOpenAICompatibleProvider(unittest.TestCase):
         self.assertGreater(len(results), 1)
 
     @patch.dict("os.environ", {"XAI_API_KEY": "test-key"})
-    @patch("urllib.request.urlopen")
+    @patch("mind_mem.outbound_http.open_url")
     def test_call_openai_compatible_empty_choices(self, mock_urlopen):
         """Should fall back gracefully when choices list is empty."""
         response_body = json.dumps({"choices": []}).encode("utf-8")

@@ -141,6 +141,11 @@ proposal is written. A `redact` policy may rewrite content fields, including
 purpose, but refuses a proposal if rewriting would change an identity or
 provenance class. `off` and `flag` retain their non-rewriting behavior.
 
+The doors that store text without a proposal (messages, the inbox, `mm
+ingest-serve`, imports, truth page evidence, entity observations, tool output)
+apply the same policy before they store anything; see
+[Redaction Detectors](configuration.md#redaction-detectors-v4redaction).
+
 The signal still requires the ordinary governed approval process; retaining
 its rationale does not approve it.
 
@@ -163,8 +168,8 @@ unauthenticated caller over stdio MCP, unauthenticated gRPC, or the loopback
 opt-in of REST and MCP HTTP) is refused for every record, so these transports
 approve nothing; use `mm review` or a transport that authenticates the caller.
 One credential is one identity on every transport: `MIND_MEM_ADMIN_TOKEN` is
-`mind-mem-admin` and `MIND_MEM_TOKEN` is `mind-mem-user` on MCP HTTP, REST and
-the stdlib HTTP transport, and the older names `admin` and `user` are the same
+`mind-mem-admin`, and `MIND_MEM_TOKEN` and each token of `MIND_MEM_TOKENS` is
+`mind-mem-user`, on MCP HTTP, REST, gRPC and the stdlib HTTP transport, and the older names `admin` and `user` are the same
 identity. An API key is one party with the credential that created or rotated
 it over REST, with every issuer of that credential, and with the other keys that
 it issued: none of them approves what another proposed. A key from before the
@@ -196,7 +201,7 @@ has no caller and asks nobody.
 
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (16,081 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (16,191 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.

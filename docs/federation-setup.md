@@ -47,6 +47,9 @@ block, no audit entry, no corpus.
 
 Notes worth knowing before you run it:
 
+- **Copy the recall cache key file to each node** (`~/.mind-mem/recall-cache.key`, mode
+  0600, or name a shared copy in `MIND_MEM_RECALL_CACHE_KEY_FILE`). A node reads only the
+  cache entries that its own key vouches for.
 - **Credentials come from the environment by default.** `--dsn` / `--redis-url` exist
   for scripted use, but a password on a command line is visible in `ps` to every user
   on the box and lands in the shell history file.
@@ -66,7 +69,7 @@ Notes worth knowing before you run it:
    configured `block_store` backend. → **Fix candidate:** `serve_http` should build the
    store from the same config path the CLI uses (`block_store.backend`), or the docs must
    say plainly "HTTP transport = file store; use direct Postgres for a DB-backed corpus."
-2. **Token rotation is process-local.** `mm token rotate` emits a quoted
+2. **Token rotation is process-local.** Every server door reads the same set. `mm token rotate` emits a quoted
    `MIND_MEM_TOKENS` export with absolute `|exp=<epoch>` deadlines for retiring
    credentials. Apply that export to the environment of the server process (or
    reconfigure/restart the service); running the CLI as a child cannot mutate an

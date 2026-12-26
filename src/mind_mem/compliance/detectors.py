@@ -58,9 +58,10 @@ import importlib
 import inspect
 import re
 from dataclasses import dataclass
-from typing import ClassVar, Iterable, Sequence
+from typing import ClassVar, Iterable, Sequence, cast
 
 from ..path_redact import config_value
+from ..secret_shapes import SECRET_SHAPES
 
 __all__ = [
     "CATEGORY_PII",
@@ -210,6 +211,7 @@ class RegexDetector(Detector):
     A pattern whose end can be far from its start also matches without
     that end, with its group ``need`` unset, and that match is no finding:
     so no later start reads the same characters again and a scan stays linear.
+    A finding begins behind the group ``keep``.
     """
 
     @property
@@ -228,15 +230,16 @@ class RegexDetector(Detector):
                 continue
             if not self.validate(m.group(0)):
                 continue
-            out.append(Finding(start=m.start(), end=m.end(), detector=self.name, category=self.category))
+            start = m.end("keep") if m.groupdict().get("keep") else m.start()  # the name in front of a value stays
+            out.append(Finding(start=start, end=m.end(), detector=self.name, category=self.category))
         return out
 
 
 # ---------------------------------------------------------------------------
 # The shipped pack
 #
-# :mod:`mind_mem.secret_text` keeps its own shapes: it runs on every captured signal, with no configuration, and
-# needs no category or place of a finding. This registry is the operator's choice of what a governed write may hold.
+# One detector for each shape of :mod:`mind_mem.secret_shapes`, which :mod:`mind_mem.secret_text` marks in captured text
+# with no configuration. This registry is the operator's choice of what a governed write may hold.
 # ---------------------------------------------------------------------------
 
 
@@ -249,39 +252,53 @@ class EmailDetector(RegexDetector):
 class AwsAccessKeyDetector(RegexDetector):
     name = "aws_access_key_id"
     category = CATEGORY_SECRET
-    pattern = re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")
+    pattern = SECRET_SHAPES["aws_access_key_id"]
 
 
 class GithubTokenDetector(RegexDetector):
     name = "github_token"
     category = CATEGORY_SECRET
-    pattern = re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,255}\b")
+    pattern = SECRET_SHAPES["github_token"]
 
 
 class SlackTokenDetector(RegexDetector):
     name = "slack_token"
     category = CATEGORY_SECRET
-    pattern = re.compile(r"\bxox[baprs]-[A-Za-z0-9\-]{10,}")
+    pattern = SECRET_SHAPES["slack_token"]
 
 
 class GoogleApiKeyDetector(RegexDetector):
     name = "google_api_key"
     category = CATEGORY_SECRET
-    pattern = re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b")
+    pattern = SECRET_SHAPES["google_api_key"]
+
+
+class PrivateKeyBlockDetector(RegexDetector):
+    name = "private_key_block"
+    category = CATEGORY_SECRET
+    pattern = SECRET_SHAPES["private_key_block"]
 
 
 class SecretKeyPrefixDetector(RegexDetector):
-    """The ``sk-``/``pypi-`` family: vendor keys that announce themselves."""
+    """The ``sk-``/``pypi-`` family: vendor keys that announce themselves, also one that no shape names."""
 
     name = "secret_key_prefix"
     category = CATEGORY_SECRET
     pattern = re.compile(r"\b(?:sk|pypi)-[A-Za-z0-9_\-]{20,}")
 
 
-class PrivateKeyBlockDetector(RegexDetector):
-    name = "private_key_block"
-    category = CATEGORY_SECRET
-    pattern = re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----[\s\S]*?(?:(?P<need>-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----)|\Z)")
+def _shape_detector(name: str, pattern: re.Pattern[str]) -> type[Detector]:
+    """A registered detector of one credential shape."""
+    parts = "".join(part.capitalize() for part in name.split("_"))
+    body: dict[str, object] = {"__module__": __name__, "name": name, "category": CATEGORY_SECRET, "pattern": pattern}
+    return cast(type[Detector], _DetectorMeta(f"{parts}Detector", (RegexDetector,), body))
+
+
+#: The shapes that ``secret_key_prefix`` finds: its name is the one in the audit entries of these keys.
+_BY_PREFIX = frozenset({"anthropic_api_key", "plain_secret_key", "scoped_secret_key", "pypi_token"})
+SHAPE_DETECTORS = tuple(
+    _shape_detector(name, pattern) for name, pattern in SECRET_SHAPES.items() if name not in _BY_PREFIX and name not in _REGISTRY
+)
 
 
 class CreditCardDetector(RegexDetector):

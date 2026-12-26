@@ -76,7 +76,6 @@ from __future__ import annotations
 
 import functools
 import hashlib
-import hmac
 import inspect
 import json
 import logging
@@ -94,15 +93,17 @@ from typing import Any, Callable
 
 from . import audit_context as _audit_ctx
 from .admission import admit_read
+from .approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
 from .block_cas import record_digest
-from .door_guard import is_own_request
+from .credentials import matches, read_admin_variable, read_credentials
+from .door_guard import is_own_origin, is_own_request
 from .door_limits import PEER_TIMEOUT_SECS, BoundedThreadingMixIn, TimedRequests
-from .mcp.infra.http_auth import static_principal
+from .http_read_scope import bounded_listing, described, reader_for, reading_as, start_notice
 from .preimage import checked_join
 from .protection import AUTH_HEADER
+from .request_text import load_json, query_problem
 from .storage.corpus_files import is_refusal
 from .storage.refusal import refusal_body
-from .token_expiry import active_token_values
 
 
 def _corpus_encoding_response(exc: Any, workspace: str, **extra: Any) -> tuple[int, dict[str, Any]]:
@@ -179,13 +180,13 @@ MAX_BODY_BYTES = 1_048_576  # 1 MiB cap on POST/DELETE bodies
 DEFAULT_PORT = 8765
 DEFAULT_HOST = "127.0.0.1"
 
-# Per-IP sliding-window rate limit (audit S-2). The HTTP transport exposes expensive paths (POST /consolidate triggers a full dream cycle,
+# Sliding-window rate limit, per address and verified token (audit S-2). The HTTP transport exposes expensive paths
+# (POST /consolidate triggers a full dream cycle,
 # POST /query runs vector search) so a single authenticated caller could rack up CPU + LLM cost in a tight loop. Defaults are intentionally
 # generous; operators can tune via MIND_MEM_HTTP_RATE_*.
 DEFAULT_RATE_MAX_CALLS = 120
 DEFAULT_RATE_WINDOW_SECS = 60
 MAX_TRACKED_CLIENTS = 1024  # LRU cap to bound limiter memory under attack
-_AUTH_ENV_UNSET = object()
 #: The operator's written choice of one tier: with no admin token configured, every admitted caller reaches the admin routes.
 SINGLE_TIER_ENV = "MIND_MEM_HTTP_SINGLE_TIER"
 
@@ -193,7 +194,8 @@ SINGLE_TIER_ENV = "MIND_MEM_HTTP_SINGLE_TIER"
 # -- Token rotation primitive (roadmap v4.0.x) -----------------------------
 # ``MIND_MEM_TOKENS`` (comma-separated) supports N-of-K active tokens with
 # a grace window during rotation. Old single-token deployments keep using
-# ``MIND_MEM_TOKEN``; setting ``MIND_MEM_TOKENS`` overrides + extends.
+# ``MIND_MEM_TOKEN``. Which tokens are active is decided by
+# :mod:`mind_mem.credentials`, the same for every door.
 #
 # Rotation flow: operator runs ``mm token rotate`` and applies its expiry-bearing export to the server process environment. The new token is
 # canonical; old tokens remain valid until their recorded deadlines. The
@@ -219,18 +221,19 @@ class _RequestAuthSnapshot:
     admin_tokens: tuple[str, ...]
     admin_configured: bool
     auth_configured: bool = True
+    #: Whether a variable names the user tokens. A token the server was only started with has no static principal.
+    user_named: bool = True
 
 
 def _read_admin_auth_state() -> _AdminAuthState:
-    """Read admin configuration once, without manufacturing a credential."""
+    """Read admin configuration once, without manufacturing a credential.
 
-    raw = os.environ.get("MIND_MEM_ADMIN_TOKEN")
-    if raw is None:
-        # UNSET: no admin credential exists. Admin routes stay closed unless the operator chose one tier (_single_tier_chosen).
-        return _AdminAuthState((), False)
-    toks = tuple(t for t in (part.strip() for part in raw.split(",")) if t)
-    # SET BUT EMPTY OR MALFORMED: configured remains true, so admin routes deny, while the empty value is never inserted into a bearer set.
-    return _AdminAuthState(toks, True)
+    UNSET: no admin credential exists, and admin routes stay closed unless the
+    operator chose one tier (_single_tier_chosen). SET BUT EMPTY OR
+    MALFORMED: configured remains true, so admin routes deny, while the empty
+    value is never inserted into a bearer set.
+    """
+    return _AdminAuthState(*read_admin_variable())
 
 
 def _single_tier_chosen() -> bool:
@@ -250,8 +253,7 @@ def _active_admin_tokens() -> list[str]:
     already counts, so an operator configures one admin credential rather than
     two spellings of it.
     """
-    state = _read_admin_auth_state()
-    return active_token_values(",".join(state.tokens), now=time.time())
+    return list(read_credentials().admin_tokens)
 
 
 def _caller_is_admin(presented: str | None, active_admin: Sequence[str]) -> bool:
@@ -264,109 +266,27 @@ def _caller_is_admin(presented: str | None, active_admin: Sequence[str]) -> bool
     a user-tier caller is the defect this exists to close. An admin route must
     never be reachable *because* admin identity could not be established.
 
-    Constant-time, and one comparison per configured credential whatever the
-    answer, matching the timing discipline ``_authorized`` already keeps.
+    The comparison is :func:`~mind_mem.credentials.matches`, the one of every door.
     """
-    if not presented or not active_admin:
-        return False
-    results = [hmac.compare_digest(presented, t) for t in active_admin]
-    return any(results)
+    return matches(presented, active_admin)
 
 
 def _active_tokens(fallback: str | None = None, *, now: float | int | None = None) -> list[str]:
-    """Return the set of currently-active tokens.
+    """Return the set of currently-active tokens, user and admin.
 
-    Reads ``MIND_MEM_TOKENS`` (comma-separated) on every call so a
-    rotation applied to the server process lands on its next request. Falls
-    back to ``MIND_MEM_TOKEN`` (single-token deployments) and then
-    to the handler-bound *fallback* (the server's startup-time token).
-    Whitespace + empty entries are stripped.
+    :func:`~mind_mem.credentials.read_credentials` reads the environment on
+    every call, so a rotation applied to the server process lands on its next
+    request; *fallback* is the server's startup-time token.
     """
-    admin = _read_admin_auth_state().tokens
-    return _active_tokens_with_admin(fallback=fallback, admin=admin, now=now)
-
-
-def _active_tokens_with_admin(
-    *,
-    fallback: str | None,
-    admin: Sequence[str],
-    now: float | int | None = None,
-    raw_multi: str | None | object = _AUTH_ENV_UNSET,
-    raw_single: str | None | object = _AUTH_ENV_UNSET,
-) -> list[str]:
-    """Build the active bearer set from one already-captured admin state."""
-
-    observed_at = time.time() if now is None else now
-    if raw_multi is _AUTH_ENV_UNSET:
-        raw_multi = os.environ.get("MIND_MEM_TOKENS")
-    if raw_multi is not None and not isinstance(raw_multi, str):
-        raise TypeError("raw_multi must be a string or None")
-    if raw_multi is not None and raw_multi.strip():
-        # A configured list is authoritative even when every entry has expired. Falling through here would resurrect a retired token.
-        user_tokens = active_token_values(raw_multi, now=observed_at)
-        return _merge_admin(user_tokens, admin, now=observed_at)
-
-    if raw_single is _AUTH_ENV_UNSET:
-        raw_single = os.environ.get("MIND_MEM_TOKEN")
-    if raw_single is not None and not isinstance(raw_single, str):
-        raise TypeError("raw_single must be a string or None")
-    if raw_single is not None and raw_single.strip():
-        # The configured singular source is authoritative after parsing too;
-        # an expired entry must not fall back to the handler-bound credential.
-        user_tokens = active_token_values(raw_single, now=observed_at)
-        return _merge_admin(user_tokens, admin, now=observed_at)
-
-    if fallback:
-        return _merge_admin(active_token_values(fallback, now=observed_at), admin, now=observed_at)
-    # No user credential configured. An admin credential alone is still a
-    # credential, and refusing it here would make an admin-only deployment unauthenticable.
-    return _merge_admin([], admin, now=observed_at)
+    return list(read_credentials(fallback=fallback, now=now).tokens)
 
 
 def _capture_auth_snapshot(*, fallback: str | None) -> _RequestAuthSnapshot:
     """Capture all environment-backed auth inputs exactly once."""
-
-    observed_at = time.time()
-    admin_state = _read_admin_auth_state()
-    raw_multi = os.environ.get("MIND_MEM_TOKENS")
-    raw_single = os.environ.get("MIND_MEM_TOKEN")
-    active = _active_tokens_with_admin(
-        fallback=fallback,
-        admin=admin_state.tokens,
-        now=observed_at,
-        raw_multi=raw_multi,
-        raw_single=raw_single,
-    )
-    admin = active_token_values(",".join(admin_state.tokens), now=observed_at)
-    # The admin subset is derived from the same raw read and timestamp as the general bearer set. It remains a separate authorization input.
-    auth_configured = (
-        bool(fallback) or bool(raw_multi and raw_multi.strip()) or bool(raw_single and raw_single.strip()) or admin_state.configured
-    )
-    return _RequestAuthSnapshot(tuple(active), tuple(admin), admin_state.configured, auth_configured)
-
-
-def _merge_admin(user_tokens: list[str], admin_tokens: Sequence[str], *, now: float | int | None = None) -> list[str]:
-    """User credentials plus admin credentials, de-duplicated, order preserved.
-
-    THE DEFECT THIS CLOSES. Authorisation was added to this transport on top of
-    an authentication path that did not know the admin credential existed. With
-    the documented configuration -- MIND_MEM_TOKEN=user, MIND_MEM_ADMIN_TOKEN=admin
-    -- MEASURED: _active_tokens() returned ['user'] only, so the admin passed
-    _caller_is_admin and then FAILED AUTHENTICATION before ever reaching it. The
-    admin routes became unreachable by the admin unless the operator duplicated
-    the admin token into the general set, which is precisely the mistake an
-    operator should not have to know to avoid.
-
-    An admin credential authenticates BECAUSE it is a credential; whether it may
-    run a given route is the separate question ``_caller_is_admin`` answers.
-    Keeping the two questions distinct is the point -- merging here does not
-    grant a user token any authority, and does not let an admin token skip the
-    scope check.
-    """
-    observed_at = time.time() if now is None else now
-    active_admin = active_token_values(",".join(admin_tokens), now=observed_at)
-    seen = set(user_tokens)
-    return list(user_tokens) + [t for t in active_admin if t not in seen]
+    state = _read_admin_auth_state()
+    creds = read_credentials(fallback=fallback, admin=(state.tokens, state.configured))
+    # The admin subset comes from the same read and instant as the general bearer set. It remains a separate authorization input.
+    return _RequestAuthSnapshot(creds.tokens, creds.admin_tokens, creds.admin_configured, creds.configured, creds.user_named)
 
 
 # Endpoint paths — kept as constants so tests can import them.
@@ -719,6 +639,8 @@ def _admitted_blocks(workspace: str, *, active_only: bool, surface: str) -> tupl
     """
     from .storage import get_block_store
 
+    if (own := bounded_listing(workspace, active_only=active_only)) is not None:
+        return own, 0  # not counted: a number over the namespaces of others would say what they hold
     store = get_block_store(workspace)
     blocks = store.get_all(active_only=active_only)
     admission = admit_read(blocks, workspace=workspace, surface=surface)
@@ -896,9 +818,9 @@ def _handle_query(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, 
           "persona"?:     "brief" | "detailed" | "technical"
         }
     """
-    query = body.get("query")
-    if not isinstance(query, str) or not query.strip():
-        return (400, {"error": "query is required and must be a non-empty string"})
+    if problem := query_problem(body.get("query")):
+        return (400, {"error": problem})
+    query = str(body["query"])
     try:
         limit = int(body.get("limit", 10))
     except (TypeError, ValueError):
@@ -939,10 +861,12 @@ def _handle_query(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, 
             query=query,
             limit=limit,
             active_only=active_only,
-            agent_id=agent_id,
+            agent_id=reader_for(agent_id),
         )
     except InvalidAgentIdError:
         return (400, {"error": "invalid agent_id"})
+    except PermissionError as exc:
+        return (403, {"error": str(exc)})
     except Exception as exc:
         if is_refusal(exc):  # the code and the cause, never the path or the error text
             return 500, refusal_body(exc)
@@ -976,7 +900,7 @@ def _handle_query(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, 
         payload["persona"] = persona
     if intended_use is not None:
         _attach_abstention(payload, workspace, results, intended_use)
-    return (200, payload)
+    return (200, described(payload))
 
 
 def _attach_abstention(payload: dict[str, Any], workspace: str, results: Any, intended_use: str) -> None:
@@ -1053,12 +977,7 @@ def _handle_list_memories(workspace: str, params: dict[str, str]) -> tuple[int, 
     summaries = [_summarise(b) for b in blocks[:limit]]
     return (
         200,
-        {
-            "count": len(summaries),
-            "total": len(blocks),
-            "withheld": withheld,
-            "memories": summaries,
-        },
+        described({"count": len(summaries), "total": len(blocks), "withheld": withheld, "memories": summaries}),
     )
 
 
@@ -1071,9 +990,9 @@ def _handle_walkthrough(workspace: str, body: dict[str, Any]) -> tuple[int, dict
 
         {"topic": "...", "limit"?: int, "active_only"?: bool, "agent_id"?: str}
     """
-    topic = body.get("topic")
-    if not isinstance(topic, str) or not topic.strip():
-        return (400, {"error": "topic is required and must be a non-empty string"})
+    if problem := query_problem(body.get("topic"), "topic"):
+        return (400, {"error": problem})
+    topic = str(body["topic"])
     try:
         limit = int(body.get("limit", 25))
     except (TypeError, ValueError):
@@ -1094,17 +1013,19 @@ def _handle_walkthrough(workspace: str, body: dict[str, Any]) -> tuple[int, dict
             topic=topic,
             limit=limit,
             active_only=active_only,
-            agent_id=agent_id,
+            agent_id=reader_for(agent_id),
         )
     except InvalidAgentIdError:
         return (400, {"error": "invalid agent_id"})
+    except PermissionError as exc:
+        return (403, {"error": str(exc)})
     except Exception as exc:
         if is_refusal(exc):  # the code and the cause, never the path or the error text
             return 500, refusal_body(exc)
         _log.error("walkthrough_failed", extra={"error": str(exc)})
         return (500, {"error": "internal walkthrough error"})
 
-    return (200, {"topic": topic, "steps": steps, "count": len(steps)})
+    return (200, described({"topic": topic, "steps": steps, "count": len(steps)}))
 
 
 def _handle_consolidate(workspace: str, body: dict[str, Any], *, actor: str) -> tuple[int, dict[str, Any]]:
@@ -2025,16 +1946,6 @@ def _match_route(method: str, base: str) -> tuple[Route | None, str]:
     return (None, "")
 
 
-_LOOPBACK_ORIGINS = frozenset(
-    {
-        "http://127.0.0.1",
-        "http://localhost",
-        "https://127.0.0.1",
-        "https://localhost",
-    }
-)
-
-
 def build_handler(
     workspace: str,
     *,
@@ -2050,7 +1961,7 @@ def build_handler(
     # still an authenticated (closed) server, never an anonymous fallback.
     loopback_anonymous_opt_in = allow_unauthenticated_localhost and _is_loopback(bind_host)
 
-    class Handler(TimedRequests, BaseHTTPRequestHandler):
+    class Handler(TimedRequests):
         server_version = "mind-mem-http/0.1"
         timeout = PEER_TIMEOUT_SECS  # for the whole head, and again for the whole body
 
@@ -2065,6 +1976,7 @@ def build_handler(
             credentials while an in-flight request still sees one snapshot.
             """
             self._request_auth_snapshot: _RequestAuthSnapshot | None = None
+            self._request_principal = ""
             try:
                 super().handle_one_request()
             finally:
@@ -2074,12 +1986,17 @@ def build_handler(
             return
 
         # -- rate-limiting (S-2) ----------------------------------------
-        def _rate_limited(self) -> bool:
-            """Return True iff the request is denied; emits a 429 response."""
+        def _rate_limited(self, *, verified: bool) -> bool:
+            """Return True iff the request is denied; emits a 429 response.
+
+            A verified token has a budget of its own at each peer address. Every other request counts on
+            the address alone, so a flood without a credential locks out no token behind that address.
+            """
             if rate_limiter is None:
                 return False
-            client_key = self.client_address[0] if self.client_address else "unknown"
-            allowed, retry_after = rate_limiter.allow(client_key)
+            peer = self.client_address[0] if self.client_address else "unknown"
+            holder = _token_actor(self.headers.get(AUTH_HEADER, "")) if verified else ""
+            allowed, retry_after = rate_limiter.allow(f"{holder} {peer}")
             if allowed:
                 return False
             # Send 429 with Retry-After header so clients back off cleanly.
@@ -2107,23 +2024,13 @@ def build_handler(
 
         # -- CORS / CSRF guard (S-7) ------------------------------------
         def _origin_ok(self) -> bool:
-            """Refuse cross-origin requests from non-loopback Origins.
+            """Refuse a request of any page but this door's own (:func:`~mind_mem.door_guard.is_own_origin`).
 
-            A browser tab loaded from evil.example.com would otherwise be
-            able to issue cross-origin POSTs to the loopback transport.
-            The custom ``X-MindMem-Token`` header forces a CORS preflight,
-            and we reject the preflight + any explicit non-loopback Origin
-            on the actual request."""
-            origin = self.headers.get("Origin", "").strip()
-            if not origin:
-                # Same-origin or non-browser caller (curl, MCP client) —
-                # no Origin sent. Accept.
-                return True
-            origin_norm = origin.split("/", 3)
-            if len(origin_norm) < 3:
-                return False
-            host_url = "/".join(origin_norm[:3])
-            return host_url in _LOOPBACK_ORIGINS
+            A page of another site, or of another server on this machine, would
+            otherwise be able to send requests to the loopback transport. A
+            caller that is no browser (curl, an MCP client) sends no ``Origin``.
+            """
+            return is_own_origin(self.headers.get("Origin") or None, int(getattr(self.server, "server_port", 0)))
 
         # -- auth --------------------------------------------------------
         def _auth_snapshot(self) -> _RequestAuthSnapshot:
@@ -2151,19 +2058,11 @@ def build_handler(
             # Read at request time so an expiry-bearing environment update
             # takes effect for the next request. A separate CLI process cannot
             # mutate this server process's environment.
-            active = snapshot.active_tokens
-            if not active:
-                return False
-            # Constant-time comparison against EVERY active token (audit
-            # S-1). The list comprehension is the load-bearing part: with a
-            # generator, ``any`` returns on the first True, so the number of
-            # compare_digest calls would be 1 for a token at index 0 and
-            # len(active) for a miss — leaking the matched token's position
-            # through timing. Materialising the list runs exactly one
-            # comparison per active token whatever the answer is; each
-            # comparison is itself constant-time.
-            results = [hmac.compare_digest(sent, t) for t in active]
-            return any(results)
+            # One comparison per active token, and the same match names the caller for :meth:`_door_actor`.
+            admin = matches(sent, snapshot.admin_tokens)
+            user = matches(sent, [t for t in snapshot.active_tokens if t not in snapshot.admin_tokens])
+            self._request_principal = ADMIN_PRINCIPAL if admin else USER_PRINCIPAL if user and snapshot.user_named else ""
+            return admin or user
 
         # -- peer allowlist (roadmap v4.0.x federation hardening) -------
         def _peer_allowed(self) -> bool:
@@ -2205,8 +2104,8 @@ def build_handler(
 
             Derived from the credential that just passed :meth:`_authenticated`,
             at the dispatcher, once. A static token (``MIND_MEM_ADMIN_TOKEN``,
-            ``MIND_MEM_TOKEN``) is its principal on every transport
-            (:func:`~mind_mem.mcp.infra.http_auth.static_principal`). Else:
+            ``MIND_MEM_TOKENS``, ``MIND_MEM_TOKEN``) is its principal on every
+            transport (:meth:`~mind_mem.credentials.CredentialSet.principal`). Else:
 
             ``http:tok:<sha256(token)[:12]>``
                 a request that presented a token on the active set. The
@@ -2223,7 +2122,13 @@ def build_handler(
             snapshot, sent = self._auth_snapshot(), self.headers.get(AUTH_HEADER, "")
             if loopback_anonymous_opt_in and not snapshot.auth_configured:
                 return HTTP_UNAUTHENTICATED_ACTOR
-            return static_principal(sent, snapshot.admin_tokens) or _token_actor(sent)
+            return self._request_principal or _token_actor(sent)
+
+        def _read_principal(self) -> str:
+            """The principal whose namespaces this request reads; empty for the loopback door that asks for no token."""
+            if loopback_anonymous_opt_in and not self._auth_snapshot().auth_configured:
+                return ""
+            return self._request_principal or USER_PRINCIPAL  # a token the server was only started with is a user token
 
         def _reject_auth(self) -> None:
             _write_status(self, 401, "missing or invalid token")
@@ -2232,30 +2137,29 @@ def build_handler(
             _write_status(self, 403, "source IP not on MIND_MEM_FED_PEERS allowlist")
 
         # -- body parsing -----------------------------------------------
-        def _read_json_body(self) -> tuple[dict[str, Any] | None, int]:
+        def _read_json_body(self) -> tuple[dict[str, Any], int, str]:
+            """``(payload, 0, "")``, or the refusing status and its reason."""
             self.begin_body()
             raw, err = _read_body(self)
             if err:
-                return (None, err)
+                return ({}, err, f"Content-Length must be a length of at most {MAX_BODY_BYTES} bytes")
             if not raw:
-                return ({}, 0)
+                return ({}, 0, "")
             try:
-                payload = json.loads(raw.decode("utf-8"))
-            except (json.JSONDecodeError, UnicodeDecodeError):
-                return (None, 400)
-            if not isinstance(payload, dict):
-                return (None, 400)
-            return (payload, 0)
+                payload = load_json(raw)
+            except ValueError as exc:
+                return ({}, 400, str(exc))
+            return (payload, 0, "") if isinstance(payload, dict) else ({}, 400, "the body must be a JSON object")
 
         # -- request guards, in one place -------------------------------
         def _guards_passed(self) -> bool:
             """Host, origin, rate limit, peer allowlist, auth — in that order.
 
-            The order is load-bearing and unchanged: a cross-origin
-            request is refused before it consumes rate-limit budget, and
-            the federation peer allowlist is checked *before* auth, so a
-            valid token from an address the operator did not list still
-            gets 403.
+            The order is load-bearing: a cross-origin request is refused
+            before it consumes rate-limit budget, and the federation peer
+            allowlist answers *before* auth, so a valid token from an
+            address the operator did not list still gets 403. Whether the
+            token is active is asked first, because it picks the budget.
             """
             if not self._host_ok():
                 _write_status(self, 403, "this server answers only to its own loopback address")
@@ -2263,12 +2167,13 @@ def build_handler(
             if not self._origin_ok():
                 _write_status(self, 403, "cross-origin request rejected")
                 return False
-            if self._rate_limited():
+            authenticated, listed = self._authenticated(), self._peer_allowed()
+            if self._rate_limited(verified=authenticated and listed and self._auth_snapshot().auth_configured):
                 return False
-            if not self._peer_allowed():
+            if not listed:
                 self._reject_peer()
                 return False
-            if not self._authenticated():
+            if not authenticated:
                 self._reject_auth()
                 return False
             return True
@@ -2357,7 +2262,7 @@ def build_handler(
             # The context's log bindings were snapshotted at bind time,
             # before auth had run, so the resolved identity is pushed here
             # rather than backfilled into a frame that already exists.
-            with _audit_ctx.log_scope(agent=actor):
+            with _audit_ctx.log_scope(agent=actor), reading_as(self._read_principal()):
                 _IF_MATCH.set(self.headers.get("If-Match"))
                 if route.takes == "workspace":
                     status, body = route.handler(workspace, **attribution)
@@ -2406,14 +2311,9 @@ def build_handler(
                 # Body first, route second — unchanged. An oversized body
                 # is a 413 whatever path it was aimed at, so a caller
                 # cannot use an unknown path to smuggle one past the cap.
-                payload, err = self._read_json_body()
+                payload, err, reason = self._read_json_body()
                 if err:
-                    _write_status(self, err, "bad request body")
-                    return
-                if payload is None:
-                    # err==0 implies non-None payload, but be defensive
-                    # rather than assert — a stale handler shouldn't 500.
-                    _write_status(self, 400, "empty body")
+                    _write_json(self, err, {"status": err, "error": "bad request body", "reason": reason})
                     return
                 self._dispatch("POST", payload)
 
@@ -2558,4 +2458,6 @@ def serve_http(
         "http_transport_started",
         extra={"host": host, "port": port, "auth": "token" if configured_auth else "none"},
     )
+    if configured_auth and (notice := start_notice(workspace)):
+        _log.warning("http_transport_serves_whole_workspace", extra={"notice": notice})
     return thread, _stop

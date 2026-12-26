@@ -379,6 +379,7 @@ def write_summary(
     # reach the gate is a door with no gate. The dedup check and the id counter are read under the
     # file lock, so two writers on one day never pick the same id. Lazy import: governance_gate
     # pulls in the hash chain, and this module is also a plain CLI.
+    from .compliance.text_screen import TextRefused, TextScreen
     from .governance_gate import get_gate
 
     os.makedirs(summary_dir, exist_ok=True)  # here, not above: a dry run creates no folder
@@ -388,6 +389,11 @@ def write_summary(
             return None
         sess_id = _next_sess_id(day_text, today_compact)
         block = format_summary_block(sess_id, transcript_path, summary, t_hash)
+        try:
+            block = TextScreen(workspace).texts({"summary": block}, target=f"session_summary.{sess_id}")["summary"]
+        except TextRefused as exc:
+            _log.warning("summary_text_refused", hash=t_hash, reason=str(exc))
+            return None
         with get_gate(workspace).admit_block(
             action="WRITE",
             block_id=sess_id,

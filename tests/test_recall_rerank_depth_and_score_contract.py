@@ -223,9 +223,9 @@ class TestLLMMemberNormalisation:
     @staticmethod
     def _adapter(monkeypatch, verdict):
         import json
-        import urllib.request
 
         import mind_mem.rerank_ensemble as re_mod
+        from mind_mem import outbound_http
 
         class _Resp:
             def __enter__(self):
@@ -238,7 +238,7 @@ class TestLLMMemberNormalisation:
                 body = {"choices": [{"message": {"content": json.dumps(verdict)}}]}
                 return json.dumps(body).encode("utf-8")
 
-        monkeypatch.setattr(urllib.request, "urlopen", lambda req, timeout=None: _Resp())
+        monkeypatch.setattr(outbound_http, "open_url", lambda req, timeout=None: _Resp())
         adapter = re_mod._build_llm({"base_url": "http://127.0.0.1:9/v1/chat/completions", "model": "m"})
         assert adapter is not None
         return adapter

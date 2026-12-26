@@ -28,13 +28,13 @@
 from __future__ import annotations
 
 import json
-import urllib.request
 from unittest.mock import MagicMock, patch
 
 import pytest
 
 import mind_mem.block_store_postgres as pg
 import mind_mem.hybrid_recall as hr
+from mind_mem import outbound_http
 from mind_mem._recall_constants import _VALID_RECALL_KEYS
 from mind_mem.block_store_postgres import PostgresBlockStore
 from mind_mem.hybrid_recall import HybridBackend
@@ -177,7 +177,7 @@ def test_embed_ollama_passes_bounded_timeout_to_urlopen() -> None:
         captured["timeout"] = timeout
         return _FakeResp()
 
-    with patch.object(urllib.request, "urlopen", _fake_urlopen):
+    with patch.object(outbound_http, "open_url", _fake_urlopen):
         VectorBackend({"provider": "ollama"}).embed_ollama(["hello"])
         assert captured["timeout"] == 8.0
         VectorBackend({"provider": "ollama", "embed_timeout_seconds": 3}).embed_ollama(["hi"])

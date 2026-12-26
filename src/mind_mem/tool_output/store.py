@@ -170,7 +170,16 @@ class ToolOutputStore:
         column is ``TIMESTAMPTZ``, so a supplied ``ts`` must be a timestamp
         literal the database can parse — an unparsable one fails loudly rather
         than being dropped for a wall clock.
+
+        Raises :class:`~mind_mem.compliance.text_screen.TextRefused` when the
+        redaction policy refuses the text; nothing is stored then.
         """
+        from ..compliance.text_screen import TextScreen
+
+        # The policy of the workspace that holds the store decides before the handle, the summary and the row are made.
+        screen = TextScreen(os.path.dirname(os.path.abspath(self._sqlite_path)))
+        text, source = screen.texts({"output": text, "source": source}, target="tool_output").values()
+
         # Summarize the FULL text FIRST (failures surfaced regardless of store cap),
         # then cap what we persist so a runaway log can't fill the disk.
         s = summarize(text, source=source, exit_code=exit_code)

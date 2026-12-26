@@ -1,0 +1,109 @@
+# Copyright 2026 STARGA, Inc.
+"""The redaction policy at a door that lands text without a proposal: a message, an inbox file, a tool output, an import.
+
+``v4.redaction`` decides, as it does for ``propose_update``: ``off`` returns
+the text at the cost of one look at the config, ``flag`` records what was
+found, ``redact`` replaces each finding, ``reject`` refuses the write before
+anything is stored. One pass over the texts of one record leaves one entry in
+the audit ledger, also when it found nothing. A policy that does not parse, a
+detector that fails and a ledger that takes no entry refuse the write too.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Collection, Iterator, Mapping
+from typing import Any
+
+from .audit import record_redaction
+from .detectors import DetectorSpecError
+from .reason_screen import CONFIG_INVALID, DETECTOR_FAILED, REFUSED
+from .redaction import MODE_OFF, MODE_REDACT, RedactionConfigError, RedactionRefused, redact, redaction_chain_for_workspace, resolve_mode
+
+__all__ = ["TextRefused", "TextScreen"]
+
+#: Fields of a block that the program itself writes: ids, states, dates and hashes.
+_PROGRAM_FIELDS = frozenset(
+    {"type", "Type", "Status", "IngestTier", "Date", "Timestamp", "ContentHash", "TransformHash", "TranscriptHash", "ThumbnailHash"}
+    | {"DocumentHash", "ChunkerConfigDigest", "ChunkerId", "ChunkerVersion", "DocumentEncoding", "ImportBatch", "DerivedFrom"}
+)
+
+
+class TextRefused(ValueError):
+    """The policy refuses to store the text. The message names the detectors and the way out, never a value."""
+
+    def __init__(self, key: str, message: str) -> None:
+        super().__init__(f"{key}: {message}")
+        self.key = key
+
+
+class TextScreen:
+    """The policy of one workspace, read once for a run of records."""
+
+    def __init__(self, workspace: str) -> None:
+        self._workspace = workspace
+        try:
+            self._mode = resolve_mode(workspace)
+            self._chain = () if self._mode == MODE_OFF else redaction_chain_for_workspace(workspace)
+        except RedactionConfigError as exc:
+            raise TextRefused(CONFIG_INVALID, f"the redaction policy is malformed: {exc}") from exc
+
+    def texts(self, values: Mapping[str, str], *, target: str, fixed: Collection[str] = ()) -> dict[str, str]:
+        """*values* as the policy lets them reach disk. A name in *fixed* says who or where: it is refused, never rewritten."""
+        if self._mode == MODE_OFF:
+            return dict(values)
+        try:
+            whole = redact("\n".join(values.values()), mode=self._mode, detectors=self._chain)
+            out = {name: redact(text, mode=self._mode, detectors=self._chain).text for name, text in values.items()}
+        except RedactionRefused as exc:
+            self._record(exc.result, target)
+            raise TextRefused(REFUSED, f"{target}: {exc}. Take the value out, or set v4.redaction.mode to 'redact'") from None
+        except DetectorSpecError:  # no plugin text and no input text in the message
+            raise TextRefused(DETECTOR_FAILED, f"{target}: a configured detector could not complete valid screening") from None
+        if changed := [name for name in fixed if name in values and out[name] != values[name]]:
+            raise TextRefused(
+                REFUSED, f"{target}: {', '.join(name.lstrip('.') for name in changed)} holds a finding, and a name is never rewritten"
+            )
+        self._record(whole, target)
+        return out if self._mode == MODE_REDACT else dict(values)
+
+    def structure(self, value: Any, *, target: str) -> Any:
+        """A copy of the JSON-shaped *value* with each text in it, at any depth, through :meth:`texts`."""
+        if self._mode == MODE_OFF:
+            return value
+        return _with_texts(value, "", self.texts(dict(_texts_in(value, "")), target=target))
+
+    def block(self, block: Mapping[str, Any], *, target: str, fixed: Collection[str] = ()) -> dict[str, Any]:
+        """A copy of *block* with each text that the program did not write itself through :meth:`texts`."""
+        if self._mode == MODE_OFF:
+            return dict(block)
+        given = {name: value for name, value in block.items() if not name.startswith("_") and name not in _PROGRAM_FIELDS}
+        screened = self.texts(dict(_texts_in(given, "")), target=target, fixed=[f".{name}" for name in fixed])
+        return {**block, **_with_texts(given, "", screened)}
+
+    def _record(self, result: Any, target: str) -> None:
+        try:
+            record_redaction(self._workspace, result, target=target)
+        except Exception as exc:  # whatever stopped it, a pass with no entry stores nothing
+            message = f"{target}: the audit ledger did not take the entry of the screen, so the text is not stored"
+            raise TextRefused(REFUSED, message) from exc
+
+
+def _texts_in(value: Any, place: str) -> Iterator[tuple[str, str]]:
+    if isinstance(value, str):
+        yield place, value
+    elif isinstance(value, Mapping):
+        for name, item in value.items():
+            yield from _texts_in(item, f"{place}.{name}")
+    elif isinstance(value, (list, tuple)):
+        for index, item in enumerate(value):
+            yield from _texts_in(item, f"{place}[{index}]")
+
+
+def _with_texts(value: Any, place: str, texts: Mapping[str, str]) -> Any:
+    if isinstance(value, str):
+        return texts[place]
+    if isinstance(value, Mapping):
+        return {name: _with_texts(item, f"{place}.{name}", texts) for name, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_with_texts(item, f"{place}[{index}]", texts) for index, item in enumerate(value)]
+    return value

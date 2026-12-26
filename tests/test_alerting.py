@@ -127,7 +127,7 @@ class TestWebhookSink:
         monkeypatch.setenv("MIND_MEM_ALERT_ALLOW_ANY", "true")
         WebhookSink("http://localhost:9000/alert")
 
-    @patch("mind_mem.alerting.urllib.request.urlopen")
+    @patch("mind_mem.outbound_http.open_url")
     def test_send_posts_json(self, mock_open: MagicMock) -> None:
         mock_resp = MagicMock()
         mock_resp.status = 200
@@ -156,7 +156,7 @@ class TestWebhookSink:
 
 
 class TestSlackSink:
-    @patch("mind_mem.alerting.urllib.request.urlopen")
+    @patch("mind_mem.outbound_http.open_url")
     def test_send_formats_slack_payload(self, mock_open: MagicMock) -> None:
         mock_resp = MagicMock()
         mock_resp.status = 200

@@ -26,6 +26,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from .data_marking import DATA_PREAMBLE, mark, strip_markers
 from .observability import get_logger
 
 _log = get_logger("smart_chunker")
@@ -579,16 +580,17 @@ def _refine_boundaries_with_llm(
             refined.append((boundary_idx, score))
             continue
 
-        before_text = segments[boundary_idx - 1].text[-200:]
-        after_text = segments[boundary_idx].text[:200]
+        before_text = strip_markers(segments[boundary_idx - 1].text)[-200:]
+        after_text = strip_markers(segments[boundary_idx].text)[:200]
 
         prompt = (
+            f"{DATA_PREAMBLE}\n\n"
             "You are a document chunking assistant. Given the text before and "
             "after a candidate split point, rate how good this split point is "
             "on a scale of 0.0 to 1.0. A good split point separates distinct "
             "topics or sections. Return ONLY a number between 0.0 and 1.0.\n\n"
-            f"TEXT BEFORE SPLIT:\n{before_text}\n\n"
-            f"TEXT AFTER SPLIT:\n{after_text}\n\n"
+            f"TEXT BEFORE SPLIT:\n{mark(before_text)}\n\n"
+            f"TEXT AFTER SPLIT:\n{mark(after_text)}\n\n"
             "SCORE (0.0-1.0):"
         )
 

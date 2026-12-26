@@ -546,7 +546,7 @@ def _unsatisfiable_module_gates(root: Path) -> tuple[list[str], int]:
     ``importorskip("inspect_petri")`` is genuinely unsatisfiable under ci.yml.
     It is named here rather than exempted: it is run by path from the separate
     (advisory, `continue-on-error`) red-team workflow, which installs the
-    ``[red-team]`` extra, so its gate answers to that workflow's configuration
+    locked tools of the ``[red-team]`` extra, so its gate answers to that workflow's configuration
     and not to this one's model of the matrix.
     """
     matrix_names = _extra_import_names("test")

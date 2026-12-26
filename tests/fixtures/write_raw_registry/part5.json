@@ -1,4 +1,19 @@
 {
+ "src/mind_mem/recall_cache_mac.py::_create::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the key file of the recall cache in the home folder of the user"
+ },
+ "src/mind_mem/recall_cache_mac.py::_create::os.link": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the key file of the recall cache in the home folder of the user"
+ },
+ "src/mind_mem/recall_cache_mac.py::_create::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the key file of the recall cache in the home folder of the user"
+ },
  "src/mind_mem/snapshot_rewind.py::carry_unlisted::shutil.copy2": {
   "class": "OPERATOR_REWIND",
   "count": 1,

@@ -649,7 +649,7 @@ Federation/HTTP transport token management (rotation primitive).
 
 ### mm token rotate
 
-Mint a new token and emit expiry-bearing exports (apply them to the server process environment).
+Mint a new token and emit expiry-bearing exports (apply them to the server process environment). Every server door (`mm http-serve`, REST, MCP HTTP, gRPC, `mm ingest-serve`) reads the set; the final statement also unsets `MIND_MEM_TOKEN`. `MIND_MEM_ADMIN_TOKEN` is not rotated by this command.
 
 ```text
 mm token rotate [--length LENGTH] [--grace-seconds GRACE_SECONDS]

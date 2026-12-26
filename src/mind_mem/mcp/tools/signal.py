@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 
+from mind_mem.request_text import MAX_QUERY_CHARS
+
 from ..infra.observability import mcp_tool_observe
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _signal_store_path
@@ -53,8 +55,8 @@ def observe_signal(
         return json.dumps({"error": "session_id must be a non-empty string"})
     if not isinstance(previous_query, str) or not isinstance(new_query, str):
         return json.dumps({"error": "queries must be strings"})
-    if len(previous_query) > 8192 or len(new_query) > 8192:
-        return json.dumps({"error": "queries must be ≤8192 chars"})
+    if max(len(previous_query), len(new_query)) > MAX_QUERY_CHARS:
+        return json.dumps({"error": f"queries must be ≤{MAX_QUERY_CHARS} chars"})
 
     prev_ids: list[str] = []
     if previous_results.strip():

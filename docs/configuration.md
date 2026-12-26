@@ -809,8 +809,11 @@ Environment variables take precedence over config file values where applicable.
 | --- | --- |
 | `MIND_MEM_WORKSPACE` | Workspace path. Used by the MCP server, hooks, and scripts to locate the workspace. This is the ONLY way to set it in config-space — `workspace_path` was removed in 5.0.2 because nothing read it. Use an absolute path. Falls back to the current directory; a workspace there (or at a relative path) is served only when you took it as yours with `mind-mem-init` or `mm trust` ([details](cli-reference.md)). |
 | `MIND_MEM_WORKSPACE_REGISTRY` | Absolute path of the folder that lists the workspaces you took as yours. Default: `~/.mind-mem/workspaces`. |
-| `MIND_MEM_TOKEN` | Bearer token for HTTP MCP transport authentication. When set, protected HTTP requests must authenticate. Not required for stdio transport. Can also be passed via `--token` CLI flag. HTTP/REST authentication fails closed without configured credentials or an explicit loopback opt-in validated by the official launcher. Other configured credential mechanisms retain their own verification requirements; the opt-in never bypasses them. |
-| `MIND_MEM_ADMIN_TOKEN` | Separate admin bearer token for privileged REST endpoints. Same fail-closed contract as `MIND_MEM_TOKEN`. |
+| `MIND_MEM_TOKEN` | User bearer token of every server door (`mm http-serve`, REST, MCP HTTP, gRPC, `mm ingest-serve`). When set, protected requests must authenticate. Not required for stdio transport. Not read while `MIND_MEM_TOKENS` is set. HTTP/REST authentication fails closed without configured credentials or an explicit loopback opt-in validated by the official launcher. Other configured credential mechanisms retain their own verification requirements; the opt-in never bypasses them. |
+| `MIND_MEM_TOKENS` | Comma-separated user tokens of every server door, in place of `MIND_MEM_TOKEN`; an entry may end in `\|exp=<epoch>`. `mm token rotate` writes it. |
+| `MIND_MEM_HTTP_WHOLE_CORPUS` | `0` bounds a token of `mm http-serve` to the blocks of `shared`, as on REST and MCP HTTP without an ACL file. Default: `1`, the whole workspace; from 5.2.0 on `0`. |
+| `FORWARDED_ALLOW_IPS` | Address of the reverse proxy in front of REST or MCP HTTP (comma-separated for more). Unset, `X-Forwarded-For` is not read and the peer address of the connection counts for the rate limits. |
+| `MIND_MEM_ADMIN_TOKEN` | Separate admin bearer token (comma-separated for more than one) for privileged routes and tools. Same fail-closed contract as `MIND_MEM_TOKEN`. |
 | `MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST` | Development opt-in (set to `1` / `true` / `yes`), also available as `--allow-unauthenticated-localhost` on `mind-mem-mcp serve` and `mind-mem-rest`. The official launcher must validate a loopback bind (`127.0.0.1` / `::1` / `localhost`), and no authentication mechanism may be configured. REST apps constructed directly with `create_app()` fail closed even when this variable is set; the environment variable and request Host header cannot establish the server's bind address. Never enable anonymous access in production. Under a configured or invalid namespace ACL, anonymous MCP HTTP refuses every tool call and resource read. |
 | `MIND_MEM_LOG_LEVEL` | Logging level for structured JSON logging. Valid values: `DEBUG`, `INFO`, `WARNING`, `ERROR`. Default: `INFO`. |
 | `MIND_MEM_LIB` | Absolute path to the compiled MIND kernel shared library (`libmindmem.so` / `libmindmem.dylib`). Overrides the default search paths. Must point to a file within the `lib/` directory of the MIND-Mem installation for security. |
@@ -985,7 +988,18 @@ unreachable (fail-open).
 | `cache.anticipation.novel_ratio_threshold` | float | `0.45` | Suppress the local hit above this share of query stems the bundles do not hold. Strict: a ratio exactly at the threshold is served. |
 | `cache.anticipation.min_corpus_stems` | integer | `200` | Distinct cached stems required before the ratio is trusted at all. Below this floor every query falls through to the store, so a cold cache resolves in the safe direction. |
 
-**Cache key format:** `mindmem:recall:v3:<namespace>:<digest-prefix>`.
+**Checked entries.** Each value that goes to Redis carries an HMAC-SHA256 over
+its cache key and its text, made with a local key file. A value with no MAC or a
+wrong one is a miss: recall runs again and the value does not reach the
+in-process LRU. The file is created with mode 0600 at
+`~/.mind-mem/recall-cache.key`; `MIND_MEM_RECALL_CACHE_KEY_FILE` (an absolute
+path, read from the environment only) names another one. Hosts or containers
+that are to hit each other's entries need the same key file. A key file that
+cannot be made or read, that others can read, that is a link, or that is shorter
+than 32 bytes turns the Redis tier off with the warning
+`recall_cache_key_unusable`; the LRU stays on.
+
+**Cache key format:** `mindmem:recall:v4:<namespace>:<digest-prefix>`.
 The digest binds the canonical local workspace path, versioned raw non-cache
 configuration, MCP schema, query, namespace, limit, backend, active-only flag,
 scoring instant, governed index anchor and selected filters. A workspace with
@@ -1041,8 +1055,22 @@ mutating the workspace.
 
 ## Redaction Detectors (`v4.redaction`)
 
-Redaction is off unless the flag is explicitly enabled. The shipped detector
-pack is selected by `detectors` (all eight when omitted). A workspace may name
+Redaction is off unless the flag is explicitly enabled. It covers
+`propose_update`, slot proposals, the reasons of a rollback and a rejection, and
+each door that stores text without a proposal: `mm send`, the inbox folder,
+`mm ingest-serve` (before its log), `mm import`, truth page evidence, entity
+observations, `mm tool-run`, session summaries and the dream cycle. With
+`reject` such a door stores nothing and names the detectors; with `redact` it
+stores `[REDACTED:<detector>]` in place of the value, but refuses a sender, a
+recipient or an entity name that holds a finding.
+
+The shipped detector pack is selected by `detectors` (all of them when omitted):
+`email`, `credit_card`, `secret_key_prefix` and one for each credential shape of
+`mind_mem.secret_shapes` (vendor tokens of AWS, GitHub, GitLab, Google, npm,
+Slack, SendGrid, Stripe, xAI, model hubs, age and mind-mem itself, private key
+blocks, signed web tokens, `bearer_token`, `url_credentials`, `password_value`
+and `secret_value` for a value after a name such as `DB_PASSWORD=` or
+`api_key:`). A workspace may name
 an external zero-argument `Detector` subclass explicitly with `plugins`:
 
 ```json

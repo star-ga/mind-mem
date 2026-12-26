@@ -40,11 +40,15 @@ def _same_drop(stored: dict[str, Any] | None, block: dict[str, Any]) -> bool:
 
 def land_inbox_block(workspace: str, file_path: str, block: dict[str, Any], *, content: str) -> str:
     """Create *block* under its id or the next free one, inside the inbox's admission scope. Returns the id."""
+    from .compliance.text_screen import TextScreen
     from .enums import IngestTier
     from .governance_gate import get_gate
     from .pipeline_hash import stamp_transform_hash
     from .storage import get_block_store
 
+    screened = TextScreen(workspace).block(block, target=f"inbox.{block['_id']}")
+    if screened != block:  # the ledger commits to the text that lands
+        block, content = screened, str(screened["Statement"])
     store = get_block_store(workspace)
     gate = get_gate(workspace)
     base_id = str(block["_id"])

@@ -19,6 +19,8 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
@@ -26,23 +28,27 @@ jobs:
 
       - name: Detect API key presence
         id: key-check
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
         run: |
-          if [ -n "${{ secrets.ANTHROPIC_API_KEY }}" ]; then
-            echo "HAS_KEY=true" >> "$GITHUB_ENV"
-          else
-            echo "HAS_KEY=false" >> "$GITHUB_ENV"
+          echo "HAS_KEY=$HAS_KEY" >> "$GITHUB_ENV"
+          if [ "$HAS_KEY" != "true" ]; then
             echo "ANTHROPIC_API_KEY absent — behavioral audit will be skipped."
           fi
 
+      # Pinned and hashed, wheels only: the audit step of this job holds a model API key.
       - name: Install dependencies
-        run: pip install -e ".[red-team]"
+        run: |
+          python -m pip install --disable-pip-version-check --no-input --require-hashes --only-binary=:all: -r requirements-red-team.txt
 
       - name: Run Petri behavioral audit
         if: env.HAS_KEY == 'true'
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          # The project is read from the checkout; installing it would fetch build tools with no hash.
+          PYTHONPATH: src
         run: |
-          pytest tests/red_team/behavioral_audit.py \
+          python -m pytest tests/red_team/behavioral_audit.py \
             -m behavioral \
             --petri-limit 5 \
             --tb=short \

@@ -34,6 +34,7 @@ from typing import Any, Final, Mapping, Optional, Sequence, cast
 from mind_mem.file_share import read_text
 from mind_mem.mm_cli_receipts import _ranked_recall_evidence, _result_ids
 from mind_mem.operator_text import redact_dsn, redact_one_dsn
+from mind_mem.terminal_text import styled, write_exact
 
 # --------------------------------------------------------------------------- Workspace resolution (mirrors mcp_server._workspace)
 # ---------------------------------------------------------------------------
@@ -534,6 +535,7 @@ def _cmd_tool_run(args: argparse.Namespace) -> int:
     """Run a command; keep its large output OUT of context, print only a
     deterministic summary + handle. Recall the full text later with
     ``mm tool-recall <handle>``. (mind-mem tool-output offload, §5.)"""
+    from mind_mem.compliance.text_screen import TextRefused
     from mind_mem.tool_output import ToolOutputStore
 
     cmd = list(args.command or [])
@@ -547,7 +549,11 @@ def _cmd_tool_run(args: argparse.Namespace) -> int:
     # The command is intentionally caller-supplied (that is the feature); argv list, shell=False, so there is no shell-injection surface.
     proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")  # nosec B603 — no shell, argv list
     combined = (proc.stdout or "") + (proc.stderr or "")
-    r = ToolOutputStore().store_and_summarize(combined, source=" ".join(cmd), exit_code=proc.returncode)
+    try:
+        r = ToolOutputStore().store_and_summarize(combined, source=" ".join(cmd), exit_code=proc.returncode)
+    except TextRefused as exc:
+        print(f"[mm tool-run] the command ran, its output is not stored: {exc}. Without `mm tool-run` it prints here.", file=sys.stderr)
+        return proc.returncode
     print(r.summary)
     print(
         f"[mm tool-run] handle={r.handle}  ({r.line_count} lines, "
@@ -565,7 +571,7 @@ def _cmd_tool_recall(args: argparse.Namespace) -> int:
     if text is None:
         print(f"no stored output for handle {args.handle!r}", file=sys.stderr)
         return 3
-    sys.stdout.write(text)
+    write_exact(text)
     return 0
 
 
@@ -619,6 +625,7 @@ def _embed_via_ollama(texts: list[str], model: str = "mxbai-embed-large") -> lis
     """
     import urllib.request as _req
 
+    from . import outbound_http
     from .ollama_host import ollama_base_url
 
     embed_url = ollama_base_url() + "/api/embed"
@@ -633,7 +640,7 @@ def _embed_via_ollama(texts: list[str], model: str = "mxbai-embed-large") -> lis
             data=payload,
             headers={"Content-Type": "application/json"},
         )
-        with _req.urlopen(req, timeout=180) as resp:  # nosec B310 — URL from operator-controlled env only (ollama_base_url enforces http/https), never user input.
+        with outbound_http.open_url(req, timeout=180) as resp:  # nosec B310 — URL from operator-controlled env only (ollama_base_url enforces http/https), never user input.
             data = json.loads(resp.read().decode("utf-8"))
         out.extend(data.get("embeddings", []))
     return out
@@ -1446,13 +1453,12 @@ def _cmd_import(args: argparse.Namespace) -> int:
 # ---------------------------------------------------------------------------
 
 # ANSI colour codes — used only when stdout is a TTY
-_C_RESET = "\033[0m"
-_C_BOLD = "\033[1m"
-_C_DIM = "\033[2m"
-_C_GREEN = "\033[32m"
-_C_YELLOW = "\033[33m"
-_C_CYAN = "\033[36m"
-_C_RED = "\033[31m"
+_C_BOLD = "1"
+_C_DIM = "2"
+_C_GREEN = "32"
+_C_YELLOW = "33"
+_C_CYAN = "36"
+_C_RED = "31"
 
 _INSPECT_FIXED_FIELDS = ("_id", "Statement", "Status", "Date", "Tags")
 _INSPECT_SKIP = frozenset({"_source_file", "_line_number", "_raw"})
@@ -1463,9 +1469,7 @@ def _use_color() -> bool:
 
 
 def _c(text: str, *codes: str) -> str:
-    if not _use_color():
-        return text
-    return "".join(codes) + text + _C_RESET
+    return styled(text, *codes) if _use_color() else text
 
 
 def _build_provenance(workspace: str, block_id: str) -> dict[str, Any]:
@@ -2553,7 +2557,7 @@ def _cmd_mic_convert(args: argparse.Namespace) -> int:
     if args.mic_to == "mic2":
         out_text = emit_mic2(graph)
         if args.mic_out == "-":
-            sys.stdout.write(out_text)
+            write_exact(out_text)
         else:
             with open(os.path.expanduser(args.mic_out), "w", encoding="utf-8") as f:
                 f.write(out_text)
@@ -3039,9 +3043,10 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     import sqlite3 as _sqlite3
 
     from .doctor_cache import aside_report, failed_checks, index_build_command, is_store_workspace, rebuild, store_health, store_parity
+    from .key_lineage import reserved_name_report
 
     ws = _workspace()
-    report: dict[str, Any] = {"workspace": ws, "actions": [], **aside_report(ws)}
+    report: dict[str, Any] = {"workspace": ws, "actions": [], **aside_report(ws), **reserved_name_report()}
     sq_path = _os.path.join(ws, ".mind-mem-index", "recall.db")
     # Always: count PG vs SQLite blocks if both backends are wired.
     try:
@@ -3258,9 +3263,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 def _cmd_token_rotate(args: argparse.Namespace) -> int:
     """Mint a new federation/HTTP transport token and emit the rotation hint.
 
-    Token rotation primitive (roadmap v4.0.x federation hardening). The
-    HTTP transport reads ``MIND_MEM_TOKENS`` (comma-separated) on every
-    request after the server process receives an environment update. This
+    Token rotation primitive (roadmap v4.0.x federation hardening). Every
+    server door reads ``MIND_MEM_TOKENS`` (comma-separated), and while it is
+    set none reads ``MIND_MEM_TOKEN`` (:mod:`mind_mem.credentials`). This
     command emits expiry-bearing entries for retiring credentials, so the
     grace window is enforced server-side. The command itself cannot update an
     already-running server's process environment.
@@ -3270,8 +3275,8 @@ def _cmd_token_rotate(args: argparse.Namespace) -> int:
         ``shell``      — the export statement the operator pastes to
                           ROTATE NOW (appends new token; keeps old(s)
                           for the grace window)
-        ``shell_final`` — the export statement after the grace window
-                          (drops the previous tokens)
+        ``shell_final`` — the statements for after the grace window
+                          (drop the previous tokens, in both variables)
         ``configured_tokens_after_rotate`` — raw expiry-bearing entries used
                           by ``shell``
         ``grace_seconds`` — the configured / default grace window
@@ -3300,11 +3305,8 @@ def _cmd_token_rotate(args: argparse.Namespace) -> int:
     current_multi = _os.environ.get("MIND_MEM_TOKENS", "").strip()
     current_single = _os.environ.get("MIND_MEM_TOKEN", "").strip()
 
-    existing: list[str] = []
-    if current_multi:
-        existing = [t.strip() for t in current_multi.split(",") if t.strip()]
-    elif current_single:
-        existing = [current_single]
+    # The list the doors read now: MIND_MEM_TOKENS, else MIND_MEM_TOKEN, each comma-separated.
+    existing = [t.strip() for t in (current_multi or current_single).split(",") if t.strip()]
 
     # Rotation set: new token canonical FIRST. Retiring credentials receive a
     # deadline no later than the requested grace period. Existing earlier
@@ -3338,19 +3340,22 @@ def _cmd_token_rotate(args: argparse.Namespace) -> int:
         "configured_tokens_after_rotate": configured_set,
         "grace_seconds": grace_seconds,
         "shell": f"export MIND_MEM_TOKENS={_shlex.quote(','.join(configured_set))}",
-        "shell_final": f"export MIND_MEM_TOKENS={_shlex.quote(','.join(final_set))}",
+        "shell_final": f"export MIND_MEM_TOKENS={_shlex.quote(','.join(final_set))}; unset MIND_MEM_TOKEN",
         "instructions": (
-            "1. Apply the 'shell' export in the server process environment "
-            "to authorise the new token "
-            "while old tokens stay valid through the grace window.  "
+            "1. Apply the 'shell' export in the environment of every server "
+            "process: mm http-serve, the REST API (mm serve), MCP HTTP "
+            "(mind-mem-mcp --transport http), gRPC and the ingest webhook "
+            "(mm ingest-serve) all read this one set, and while "
+            "MIND_MEM_TOKENS is set none of them reads MIND_MEM_TOKEN. Old "
+            "tokens stay valid through the grace window.  "
             "2. Distribute the new_token to clients.  "
-            "3. After grace_seconds, apply 'shell_final' in that same "
-            "server environment to drop the old tokens.  A child `mm "
-            "token rotate` process cannot update an already-running "
-            "server's environment; reconfigure or restart the server "
-            "process as required.  The HTTP transport reads "
-            "MIND_MEM_TOKENS on each request after the process receives "
-            "the change."
+            "3. After grace_seconds, apply 'shell_final' in the same "
+            "environments: it drops the old tokens and unsets "
+            "MIND_MEM_TOKEN.  A child `mm token rotate` process cannot update "
+            "an already-running server's environment; reconfigure or restart "
+            "each server process as required.  "
+            "4. MIND_MEM_ADMIN_TOKEN is not rotated by this command: replace "
+            "it to retire an admin token."
         ),
     }
     print(_json.dumps(report, indent=2))
@@ -4097,7 +4102,7 @@ def _cmd_compliance_redact(args: argparse.Namespace) -> int:
     elif args.in_place:
         print(result.summary())
     else:
-        sys.stdout.write(result.text)
+        write_exact(result.text)
     return 0
 
 
@@ -4161,7 +4166,7 @@ def _cmd_compliance_screen(args: argparse.Namespace) -> int:
     else:
         for warning in screening.provenance.warnings:
             print(warning, file=sys.stderr)
-        sys.stdout.write(screening.text)
+        write_exact(screening.text)
     return 0
 
 

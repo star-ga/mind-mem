@@ -23,6 +23,8 @@ from __future__ import annotations
 import json
 from typing import Any
 
+from mind_mem.request_text import MAX_QUERY_CHARS
+
 from ..infra.observability import mcp_tool_observe
 from ..infra.replies import caller_text, failed
 from ..infra.workspace import _check_workspace, _workspace
@@ -33,7 +35,7 @@ _log = get_logger("mcp_server")
 __all__ = ["chat_with_memory", "register"]
 
 
-_MAX_QUESTION_LEN = 8192
+_MAX_QUESTION_LEN = MAX_QUERY_CHARS
 
 
 @mcp_tool_observe

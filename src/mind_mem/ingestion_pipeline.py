@@ -335,6 +335,7 @@ def serve_webhook(
     sanitize: bool = True,
     admit_client: Optional[Callable[[str], bool]] = None,
     client_id_header: str = "X-Client-Id",
+    screen: Optional[Callable[[dict[str, Any]], dict[str, Any]]] = None,
 ) -> tuple[threading.Thread, Callable[[], None]]:
     """Start a stdlib HTTP server accepting POST /ingest with a JSON body.
 
@@ -371,12 +372,23 @@ def serve_webhook(
     cooperating producer for fair queuing, it does not authenticate one. A
     producer inventing a fresh id per request is not throttled by per-client
     accounting under any keying -- authenticate upstream if that matters.
+
+    ``screen`` is the redaction policy of the workspace: it gets the event
+    before the WAL and the queue do, and returns the event to store. A
+    :class:`~mind_mem.compliance.text_screen.TextRefused` from it answers
+    422 with the reason.
     """
 
     require_safe_bind(host)
     handler = build_webhook_handler(
         WebhookSetup(
-            ingestion=ingestion, wal=wal, host=host, sanitize=sanitize, admit_client=admit_client, client_id_header=client_id_header
+            ingestion=ingestion,
+            wal=wal,
+            host=host,
+            sanitize=sanitize,
+            admit_client=admit_client,
+            client_id_header=client_id_header,
+            screen=screen,
         )
     )
     httpd = _ThreadingHTTPServer((host, port), handler)
@@ -617,12 +629,17 @@ def build_block(workspace: str, event: Mapping[str, Any]) -> dict[str, Any]:
 
 def _write_admitted(workspace: str, event: Mapping[str, Any], *, actor: str) -> str:
     """Write one event as a block INSIDE a governance admission scope; the only BlockStore write of this module."""
+    from .compliance.text_screen import TextRefused, TextScreen
     from .enums import IngestTier
     from .governance_gate import get_gate
     from .pipeline_hash import stamp_transform_hash
     from .storage import get_block_store
 
     block = build_block(workspace, event)
+    try:
+        block = TextScreen(workspace).block(block, target=f"ingest.{block['_id']}")
+    except TextRefused as exc:
+        raise IngestRejected(str(exc)) from exc
     block_id = str(block["_id"])
     statement = str(block["Statement"])
     store = get_block_store(workspace)
@@ -753,6 +770,7 @@ def open_ingest_door(
     """
     require_ingest_serve_enabled(workspace)
     from .codepoint_sanitize import sanitize_enabled_for_workspace
+    from .compliance.text_screen import TextScreen
 
     ingestion = IngestionQueue(capacity=capacity)
     wal = WriteAheadLog(wal_path) if wal_path else None
@@ -772,6 +790,7 @@ def open_ingest_door(
         host=host,
         sanitize=sanitize_enabled_for_workspace(workspace),
         admit_client=rate_limiter,
+        screen=lambda event: dict(TextScreen(workspace).structure(event, target="ingest.event")),
     )
 
     def _drain() -> DrainOutcome:

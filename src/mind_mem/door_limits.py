@@ -22,8 +22,9 @@ import ipaddress
 import threading
 import time
 from collections import Counter
+from http.server import BaseHTTPRequestHandler
 from socketserver import ThreadingMixIn
-from typing import Any
+from typing import Any, ClassVar
 
 from .door_guard import Message, Receive, Send, answer_json, header_value, is_loopback_bind
 
@@ -128,24 +129,24 @@ class _TimedReads(io.RawIOBase):
             self._connection.settimeout(self._seconds)  # a write keeps the full limit
 
 
-class TimedRequests:
-    """In front of ``BaseHTTPRequestHandler``: ``timeout`` bounds the whole head and the whole body.
+class TimedRequests(BaseHTTPRequestHandler):
+    """The standard handler, where ``timeout`` bounds the whole head and the whole body.
 
     ``handle_one_request`` of the standard library ends the connection on the
     :class:`TimeoutError`.
     """
 
-    timeout = PEER_TIMEOUT_SECS
+    timeout: ClassVar[float] = PEER_TIMEOUT_SECS
 
     def setup(self) -> None:
-        super().setup()  # type: ignore[misc]
-        self._reads = _TimedReads(self.connection, self.timeout)  # type: ignore[attr-defined]
-        plain, self.rfile = self.rfile, io.BufferedReader(self._reads)  # type: ignore[has-type]
+        super().setup()
+        self._reads = _TimedReads(self.connection, self.timeout)
+        plain, self.rfile = self.rfile, io.BufferedReader(self._reads)
         plain.close()
 
     def handle_one_request(self) -> None:
         self._reads.begin()
-        super().handle_one_request()  # type: ignore[misc]
+        super().handle_one_request()
 
     def begin_body(self) -> None:
         """Start the limit of the body; a handler calls it before it reads one."""

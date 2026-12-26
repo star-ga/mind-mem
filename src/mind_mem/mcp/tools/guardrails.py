@@ -32,6 +32,7 @@ from typing import Any, Sequence
 from mind_mem.guardrail_surface import guardrail_hits
 from mind_mem.guardrails import GuardrailContext, GuardrailPolicy, GuardrailSpecError
 from mind_mem.recall import recall as recall_engine
+from mind_mem.request_text import MAX_QUERY_CHARS
 
 from ..infra.config import _load_config
 from ..infra.constants import MCP_SCHEMA_VERSION
@@ -43,7 +44,7 @@ _log = get_logger("mcp_server")
 
 __all__ = ["check_guardrails", "recall_with_guardrails", "register"]
 
-_MAX_QUERY_LEN = 8192
+_MAX_QUERY_LEN = MAX_QUERY_CHARS
 _MAX_PATHS = 64
 
 

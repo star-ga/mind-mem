@@ -334,6 +334,11 @@
   "count": 1,
   "reason": "a getattr with a computed name that reads a non-store attribute (config, logger, dataclass field or a lazily loaded module), never a store door"
  },
+ "src/mind_mem/terminal_text.py::_PlainStream.__getattr__::getattr(?)": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the filter of the terminal output asks its stream for any other attribute"
+ },
  "src/mind_mem/wal_resolve.py::_restore_named::_atomic_write": {
   "class": "UNDO",
   "count": 1,

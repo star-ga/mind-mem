@@ -25,6 +25,8 @@ from typing import Annotated, Any, cast
 
 try:
     from fastapi import Depends, FastAPI, HTTPException, Request, status
+    from fastapi.encoders import jsonable_encoder
+    from fastapi.exceptions import RequestValidationError
     from fastapi.responses import JSONResponse, PlainTextResponse
     from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
     from pydantic import BaseModel, Field, field_validator
@@ -33,16 +35,18 @@ except ImportError as _err:  # pragma: no cover
 
 from mind_mem import __version__ as _PACKAGE_VERSION
 from mind_mem import audit_context as _audit_ctx
-from mind_mem.api.api_keys import KeyRevokedError
+from mind_mem.api.api_keys import KeyRevokedError, ReservedKeyNameError
 from mind_mem.api.principals import checked_key_name, oidc_principal
 from mind_mem.approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
-from mind_mem.asgi_connections import bounded_http_protocol
+from mind_mem.asgi_connections import uvicorn_options
+from mind_mem.credentials import matches, read_credentials
 from mind_mem.door_guard import OwnNameOnly
 from mind_mem.door_limits import BodyLimit
 from mind_mem.mcp.infra.constants import MCP_SCHEMA_VERSION
 from mind_mem.mcp.infra.http_auth import _check_token, auth_is_configured, verify_token
 from mind_mem.mcp.infra.rate_limit import SlidingWindowRateLimiter, _get_client_rate_limiter
 from mind_mem.mcp.infra.workspace import use_workspace
+from mind_mem.request_text import MAX_QUERY_CHARS
 from mind_mem.schema_version import CURRENT_SCHEMA_VERSION
 from mind_mem.storage.refusal import REFUSAL_CODE, StoreRefused
 
@@ -208,13 +212,15 @@ def _verify_bearer(
     JWT. Callers hand the scopes to :func:`_has_admin_scope` and/or
     stash them on ``request.state`` for cross-dependency reads.
 
-    Priority (a static token is the same principal as on MCP HTTP):
+    Priority (a static token is the same principal as on MCP HTTP, and the
+    active set is :func:`~mind_mem.credentials.read_credentials`):
     1. MIND_MEM_ADMIN_TOKEN match → agent_id ``ADMIN_PRINCIPAL`` (mind-mem-admin)
     2. ``mmk_live_*`` or ``mmk_test_*`` → look up in APIKeyStore
     3. OIDC JWT (when OIDC_ISSUER + OIDC_AUDIENCE configured) →
        agent_id from the ``sub`` claim, scopes extracted from
        ``scope``/``scopes``/``roles`` claims.
-    4. MIND_MEM_TOKEN match → agent_id ``USER_PRINCIPAL`` (mind-mem-user)
+    4. User token match (``MIND_MEM_TOKENS``, else ``MIND_MEM_TOKEN``) →
+       agent_id ``USER_PRINCIPAL`` (mind-mem-user)
     5. No auth configured → fail CLOSED (v3.7.0 H4); operator must opt
        in via ``MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST=1`` for tests
        or loopback-only deployments. Pre-v3.7.0 anonymous access is
@@ -226,12 +232,8 @@ def _verify_bearer(
         return verify_token(headers, allow_unauthenticated=allow_unauthenticated), "anonymous", ()
 
     # 1. Admin token — fast path (checks env directly, not ContextVar)
-    admin = os.environ.get("MIND_MEM_ADMIN_TOKEN") or None
-    if admin is not None:
-        import hmac
-
-        if hmac.compare_digest(token, admin):
-            return True, ADMIN_PRINCIPAL, ()
+    if matches(token, read_credentials().admin_tokens):
+        return True, ADMIN_PRINCIPAL, ()
 
     # 2. API key (mmk_live_* / mmk_test_*)
     if token.startswith("mmk_live_") or token.startswith("mmk_test_"):
@@ -359,7 +361,7 @@ def _has_admin_scope(token: str | None, oidc_scopes: tuple[str, ...] = ()) -> bo
     """Return True when the token grants admin access.
 
     Admin is granted by either:
-    * Static ``MIND_MEM_ADMIN_TOKEN`` env var match (constant-time compare).
+    * An active ``MIND_MEM_ADMIN_TOKEN`` entry (constant-time compare).
     * An OIDC JWT that carries one of the configured admin scopes
       (see :func:`_oidc_admin_scope_names`). Scopes must be passed in
       by the caller (read off ``request.state.oidc_scopes`` which
@@ -369,12 +371,8 @@ def _has_admin_scope(token: str | None, oidc_scopes: tuple[str, ...] = ()) -> bo
         return False
 
     # Static admin token match
-    admin = os.environ.get("MIND_MEM_ADMIN_TOKEN") or None
-    if admin is not None:
-        import hmac
-
-        if hmac.compare_digest(token, admin):
-            return True
+    if matches(token, read_credentials().admin_tokens):
+        return True
 
     # OIDC scope match — empty tuple is a cheap no-op for non-JWT tokens.
     if oidc_scopes:
@@ -429,6 +427,8 @@ def _require_auth(
             detail="API key store unavailable",
         ) from exc
     if not valid:
+        # Counted by the peer address only, apart from the budget of any credential: the holder of a good one is not locked out.
+        _enforce_rate_limit(f"refused:{_rate_limit_bucket(request, None)}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing bearer token",
@@ -490,7 +490,7 @@ def _require_admin(
     """Dependency: require admin-scope token (bearer, mmk_*, or OIDC JWT).
 
     The gate is enforced whenever *any* auth mechanism is configured —
-    ``MIND_MEM_TOKEN`` (user-tier), ``MIND_MEM_ADMIN_TOKEN`` (static
+    ``MIND_MEM_TOKENS``/``MIND_MEM_TOKEN`` (user-tier), ``MIND_MEM_ADMIN_TOKEN`` (static
     admin), ``MIND_MEM_API_KEY_DB`` (per-agent ``mmk_*`` keys), or OIDC
     (``OIDC_ISSUER`` + ``OIDC_AUDIENCE``) — see
     :func:`_admin_gate_is_configured`. Using ``_check_token()`` alone
@@ -728,7 +728,7 @@ class CreateAPIKeyRequest(BaseModel):
 
 
 class RecallRequest(BaseModel):
-    query: str = Field(..., min_length=1, max_length=8192, description="Search query")
+    query: str = Field(..., min_length=1, max_length=MAX_QUERY_CHARS, description="Search query")
     limit: int = Field(10, ge=1, le=200, description="Maximum number of results")
     active_only: bool = Field(False, description="Only return active (non-superseded) blocks")
     backend: str = Field("auto", description="Retrieval backend: auto | bm25 | hybrid")
@@ -900,8 +900,8 @@ def _auth_is_configured() -> bool:
 
     The dependency-light :func:`auth_is_configured` owns the mechanism list
     and applies truthiness, matching the code that turns these variables into
-    credentials. ``verify_token`` treats an empty ``MIND_MEM_TOKEN`` as no
-    token at all.
+    credentials. ``verify_token`` treats a blank ``MIND_MEM_TOKEN`` or
+    ``MIND_MEM_TOKENS`` as no token at all.
 
     This gate used to test *presence* (``is not None``) for the two
     static tokens, so ``MIND_MEM_ADMIN_TOKEN=""`` — exported but empty —
@@ -1089,6 +1089,16 @@ def create_app(
 
         _get_logger("rest").error("store_refused", path=str(request.url.path), error=str(exc))
         return _JSONResponse(status_code=500, content=refusal_body(exc))
+
+    @application.exception_handler(RequestValidationError)
+    async def _answer_invalid(request: Request, exc: Exception) -> _JSONResponse:  # type: ignore[misc]
+        """The usual 422. The refused value is left out when JSON cannot write it: a lone surrogate, a number out of range."""
+        errors = jsonable_encoder(exc.errors()) if isinstance(exc, RequestValidationError) else []
+        try:
+            return _JSONResponse(status_code=422, content={"detail": errors})
+        except ValueError:  # UnicodeEncodeError is one
+            named = [{key: error[key] for key in ("type", "loc", "msg") if key in error} for error in errors]
+            return _JSONResponse(status_code=422, content={"detail": named})
 
     @application.exception_handler(Exception)
     async def _sanitise_unhandled(request: Request, exc: Exception) -> _JSONResponse:  # type: ignore[misc]
@@ -1458,6 +1468,8 @@ def create_app(
             new_key = store.rotate(key_id, issued_by=getattr(request.state, "mindmem_authenticated_agent", ""))
         except KeyRevokedError:
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"API key is revoked: {key_id}")
+        except ReservedKeyNameError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
         except KeyError:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -1507,7 +1519,7 @@ def _enforce_fail_closed(host: str, allow_unauthenticated_localhost: bool) -> ob
     if not allow_unauthenticated_localhost:
         raise SystemExit(
             "mind-mem REST: refusing to start without authentication.\n"
-            "  Set MIND_MEM_TOKEN, MIND_MEM_ADMIN_TOKEN, MIND_MEM_API_KEY_DB,\n"
+            "  Set MIND_MEM_TOKEN, MIND_MEM_TOKENS, MIND_MEM_ADMIN_TOKEN, MIND_MEM_API_KEY_DB,\n"
             "  or OIDC_ISSUER+OIDC_AUDIENCE — or pass\n"
             "  --allow-unauthenticated-localhost to bind 127.0.0.1 only."
         )
@@ -1560,7 +1572,7 @@ def _floored_uvicorn_config(
         server_app,
         host=host,
         port=port,
-        http=bounded_http_protocol(host),
+        **uvicorn_options(host),
         ssl_certfile=tls_certfile,
         ssl_keyfile=tls_keyfile,
         ssl_keyfile_password=tls_keyfile_password,
@@ -1640,7 +1652,7 @@ def run(
         _local_anonymous_capability=local_anonymous_capability,
     )
     if tls_certfile is None:
-        uvicorn.run(server_app, host=host, port=port, http=bounded_http_protocol(host))
+        uvicorn.run(server_app, host=host, port=port, **uvicorn_options(host))
         return
     config = _floored_uvicorn_config(
         server_app,

@@ -38,6 +38,11 @@ def _is_digits(tok: str) -> bool:
     return tok.isascii() and tok.isdigit()
 
 
+def _is_short_number(tok: str) -> bool:
+    """Digits few enough to be an hour; ``int()`` refuses a very long digit string with an error."""
+    return _is_digits(tok) and len(tok) <= 4
+
+
 def _spaced_tokens(text: str) -> list[tuple[str, bool]]:
     """(token, preceded_by_whitespace) pairs: word runs (letters, marks, ASCII digits) and single non-space characters."""
     text = unicodedata.normalize("NFC", text)
@@ -653,8 +658,10 @@ _JA_DAYS = {"月": "monday", "火": "tuesday", "水": "wednesday", "木": "thurs
 _KO_WEEKDAY = re.compile(r"([월화수목금토일])요일")
 _KO_DAYS = {"월": "monday", "화": "tuesday", "수": "wednesday", "목": "thursday", "금": "friday", "토": "saturday", "일": "sunday"}
 _CJK_MONTH_DAY = re.compile(r"(\d{1,2})\s*[月월]\s*(\d{1,2})\s*[日일]")
-_JA_TIME = re.compile(r"(午前|午後)?\s*(\d{1,2})\s*時(?:\s*(\d{1,2})\s*分)?")
-_KO_TIME = re.compile(r"(오전|오후)?\s*(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?")
+# The space after a day-half word belongs to that word: a time pattern that may start with
+# bare white space is tried from each character of a long run, and reads it to its end each time.
+_JA_TIME = re.compile(r"(?:(午前|午後)\s*)?(\d{1,2})\s*時(?:\s*(\d{1,2})\s*分)?")
+_KO_TIME = re.compile(r"(?:(오전|오후)\s*)?(\d{1,2})\s*시(?:\s*(\d{1,2})\s*분)?")
 _MONTH_NAMES = ("january february march april may june july august september october november december").split()
 _CJK_DAYS = {
     "一": "monday",
@@ -757,8 +764,9 @@ def _is_cjk(ch: str) -> bool:
 
 
 _ZH_MERIDIEM = {"下午": "pm", "晚上": "pm", "上午": "am", "早上": "am"}
-_ZH_TIME = re.compile(r"(上午|下午|晚上|早上)?\s*(\d{1,2})\s*点(?:\s*(\d{1,2})\s*分)?")
-_CJK_MAN = re.compile(r"(\d+(?:\.\d+)?)\s*(万|萬|만|億|억)\s*(円|원|元)?")
+_ZH_TIME = re.compile(r"(?:(上午|下午|晚上|早上)\s*)?(\d{1,2})\s*点(?:\s*(\d{1,2})\s*分)?")
+# A number starts at its first digit, so a long digit run is read one time.
+_CJK_MAN = re.compile(r"(?<!\d)(\d+(?:\.\d+)?)\s*(万|萬|만|億|억)\s*(円|원|元)?")
 _CJK_SCALE = {"万": 10_000, "萬": 10_000, "만": 10_000, "億": 100_000_000, "억": 100_000_000}
 _CJK_CURRENCY = {"円": "円", "원": "원", "元": "元"}
 
@@ -922,7 +930,7 @@ def _compare_tokens_cased(text: str) -> tuple[list[str], list[bool]]:
             i += 1
             titled.extend([True] * (len(out) - mark))
             continue
-        if _is_digits(tok) and i + 1 < n and raw[i + 1] in _HOUR_WORDS and int(tok) < 24:
+        if _is_short_number(tok) and i + 1 < n and raw[i + 1] in _HOUR_WORDS and int(tok) < 24:
             out.append(_canon_clock(int(tok), 0, None, twenty_four=True) or tok)  # "10 uur", "10 часов"
             i += 2
             titled.extend([False] * (len(out) - mark))
@@ -933,7 +941,7 @@ def _compare_tokens_cased(text: str) -> tuple[list[str], list[bool]]:
             i += 2
             titled.extend([False] * (len(out) - mark))
             continue
-        if tok == "halb" and i + 1 < n and (raw[i + 1] in _GERMAN_NUMBERS or _is_digits(raw[i + 1])):
+        if tok == "halb" and i + 1 < n and (raw[i + 1] in _GERMAN_NUMBERS or _is_short_number(raw[i + 1])):
             h = _GERMAN_NUMBERS.get(raw[i + 1]) or int(raw[i + 1])
             clock = _canon_clock((h - 1) or 12, 30, None)  # German "halb zehn" == 9:30
             if clock is not None:  # "halb 99" is no clock: never put None in the token stream
@@ -961,7 +969,7 @@ def _compare_tokens_cased(text: str) -> tuple[list[str], list[bool]]:
             i += 2
             titled.extend([False] * (len(out) - mark))
             continue
-        if _is_digits(tok) and i + 1 < n and raw[i + 1] == "uhr" and int(tok) < 24:
+        if _is_short_number(tok) and i + 1 < n and raw[i + 1] == "uhr" and int(tok) < 24:
             out.append(_canon_clock(int(tok), 0, None, twenty_four=True) or tok)  # "um 10 Uhr"
             i += 2
             titled.extend([False] * (len(out) - mark))
@@ -987,7 +995,7 @@ def _compare_tokens_cased(text: str) -> tuple[list[str], list[bool]]:
             i += 1
             titled.extend([False] * (len(out) - mark))
             continue
-        if _is_digits(tok) and i + 2 < n and raw[i + 1] in _DASHES:
+        if _is_short_number(tok) and i + 2 < n and raw[i + 1] in _DASHES:
             end_m = _CLOCK.match(raw[i + 2])
             if end_m and end_m.group(3):  # "10 - 11am", "10–11am": the start takes the end's am/pm
                 mer = end_m.group(3)
@@ -1018,7 +1026,7 @@ def _clock_at(raw: list[str], i: int, prev: str) -> tuple[str | None, int]:
     n = len(raw)
     # "half past ten", "quarter to 11"
     if tok in ("half", "quarter") and i + 2 < n and raw[i + 1] in ("past", "to"):
-        hour = _NUMBER_WORDS.get(raw[i + 2], int(raw[i + 2]) if _is_digits(raw[i + 2]) else None)
+        hour = _NUMBER_WORDS.get(raw[i + 2], int(raw[i + 2]) if _is_short_number(raw[i + 2]) else None)
         if hour is not None and 1 <= hour <= 12:
             minute = 30 if tok == "half" else 15
             if raw[i + 1] == "to":

@@ -76,7 +76,7 @@ a scan in `propose` mode reports `Mode: detect_only`.
 | `MIND_MEM_SCOPE` | `admin` grants approval rights to `mm review` and admin MCP tools. Defaults to `user`. Set it only when the operator intends it. |
 | `MIND_MEM_BACKEND`, `MIND_MEM_DSN` | Default backend and Postgres DSN for `mind-mem-init`. |
 | `MIND_MEM_ENCRYPTION_PASSPHRASE` | Required by the `encrypted` block-store backend. |
-| `MIND_MEM_TOKEN`, `MIND_MEM_TOKENS`, `MIND_MEM_ADMIN_TOKEN` | Bearer tokens for `mm http-serve` and the REST API (`MIND_MEM_TOKENS` is comma-separated; `mm token rotate` mints new ones). |
+| `MIND_MEM_TOKEN`, `MIND_MEM_TOKENS`, `MIND_MEM_ADMIN_TOKEN` | Bearer tokens for `mm http-serve`, the REST API, MCP HTTP, gRPC and `mm ingest-serve` (`MIND_MEM_TOKENS` is comma-separated and replaces `MIND_MEM_TOKEN`; `mm token rotate` mints new ones). |
 | `MIND_MEM_LOG_LEVEL` | Structured log level on stderr (default `INFO`). |
 | `MIND_MEM_LOG_FILE` | Structured log file that `mm trace` reads (stdin is used when unset). |
 | `MIND_MEM_NO_AUTO_UPDATE` | `1` disables the automatic update check. |

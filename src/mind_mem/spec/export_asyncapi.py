@@ -46,6 +46,7 @@ from mind_mem.event_fanout import (
 )
 from mind_mem.spec._paths import default_artifact
 from mind_mem.spec._paths import source_root as resolve_source_root
+from mind_mem.terminal_text import plain_output
 
 _DEFAULT_ARTIFACT = default_artifact(__file__, "asyncapi.json")
 SPEC_PATH = _DEFAULT_ARTIFACT
@@ -311,6 +312,7 @@ def validate_wire_record(record: Any, *, expected_stream: str = DEFAULT_STREAM) 
     return validate_wire_fields(record["fields"])
 
 
+@plain_output()
 def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Export or drift-check sdk/spec/asyncapi.json")
     mode = parser.add_mutually_exclusive_group(required=True)

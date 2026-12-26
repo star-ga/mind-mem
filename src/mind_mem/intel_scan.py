@@ -35,6 +35,7 @@ from .proposal_fingerprint import staged_already
 from .proposal_sink import stage_proposal_block
 from .sealed_text import blocks_reader, text_of
 from .storage.corpus_files import refusal_line, start_reader
+from .terminal_text import plain_output
 from .workspace_registry import require_argument
 
 _log = logging.getLogger("mind_mem.intel_scan")
@@ -1365,6 +1366,7 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
 # ═══════════════════════════════════════════════
 
 
+@plain_output()
 def main():
     import argparse
 

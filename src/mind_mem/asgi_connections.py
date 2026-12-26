@@ -10,6 +10,7 @@ option a protocol class that has all three. The body has its limits in
 from __future__ import annotations
 
 import asyncio
+import os
 from typing import Any
 
 from .door_limits import PEER_TIMEOUT_SECS, PeerPlaces
@@ -90,4 +91,15 @@ def bounded_http_protocol(host: str) -> Any:
     return BoundedProtocol
 
 
-__all__ = ["MAX_ASGI_CONNECTIONS", "MAX_HEAD_BYTES", "MCP_BODY_BYTES", "MCP_BODY_SECS", "bounded_http_protocol"]
+def uvicorn_options(host: str) -> dict[str, Any]:
+    """The options of every uvicorn door on *host*: the bounded protocol, and the peer address as the socket gives it.
+
+    uvicorn takes the client address out of ``X-Forwarded-For`` when the peer
+    is on this machine, so each local caller could name a new address per
+    request and pass a limit per address. The header counts only when the
+    operator names the proxy in ``FORWARDED_ALLOW_IPS``, uvicorn's own variable.
+    """
+    return {"http": bounded_http_protocol(host), "proxy_headers": bool(os.environ.get("FORWARDED_ALLOW_IPS", "").strip())}
+
+
+__all__ = ["MAX_ASGI_CONNECTIONS", "MAX_HEAD_BYTES", "MCP_BODY_BYTES", "MCP_BODY_SECS", "bounded_http_protocol", "uvicorn_options"]

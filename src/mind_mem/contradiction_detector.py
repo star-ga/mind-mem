@@ -294,7 +294,7 @@ def _statement(block: dict, fallback: str) -> str:
     for key in ("Statement", "excerpt"):
         val = block.get(key)
         if isinstance(val, str) and val.strip():
-            return val
+            return val[:_MAX_TEXT_LENGTH]  # the bound of the proposal claim it is compared with
     return fallback
 
 

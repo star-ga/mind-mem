@@ -47,6 +47,7 @@ from pathlib import Path
 from typing import Any
 
 from mind_mem.spec._paths import default_artifact
+from mind_mem.terminal_text import plain_output
 
 # The GENERATOR lives in the package (it must import the live app); the
 # ARTIFACT lives under sdk/ where an SDK consumer looks for it. So the path is
@@ -144,6 +145,7 @@ def write_spec(path: Path | None = None) -> str:
     return text
 
 
+@plain_output()
 def _main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Export or drift-check sdk/spec/openapi.json")
     mode = parser.add_mutually_exclusive_group(required=True)

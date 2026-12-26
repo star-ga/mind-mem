@@ -22,6 +22,7 @@ from typing import Any
 
 import pytest
 
+from mind_mem import outbound_http
 from mind_mem.ollama_host import DEFAULT_OLLAMA_URL, ollama_base_url
 
 # ---------------------------------------------------------------------------
@@ -144,7 +145,7 @@ class TestCallSitesUseResolver:
 
         monkeypatch.setenv("OLLAMA_HOST", "192.0.2.10:11434")
         captured: dict[str, Any] = {}
-        monkeypatch.setattr(urllib.request, "urlopen", _capture_urlopen(captured, {"embeddings": [[0.1]]}))
+        monkeypatch.setattr(outbound_http, "open_url", _capture_urlopen(captured, {"embeddings": [[0.1]]}))
         out = VectorBackend({"provider": "ollama"}).embed_ollama(["hello"])
         assert captured["url"] == f"{_CENTRAL}/api/embed"
         assert out == [[0.1]]
@@ -154,7 +155,7 @@ class TestCallSitesUseResolver:
 
         monkeypatch.setenv("OLLAMA_HOST", "http://from-env:11434")
         captured: dict[str, Any] = {}
-        monkeypatch.setattr(urllib.request, "urlopen", _capture_urlopen(captured, {"embeddings": [[0.1]]}))
+        monkeypatch.setattr(outbound_http, "open_url", _capture_urlopen(captured, {"embeddings": [[0.1]]}))
         VectorBackend({"provider": "ollama", "ollama_url": _CENTRAL}).embed_ollama(["hello"])
         assert captured["url"] == f"{_CENTRAL}/api/embed"
 
@@ -163,7 +164,7 @@ class TestCallSitesUseResolver:
 
         monkeypatch.setenv("OLLAMA_HOST", "192.0.2.10:11434")
         captured: dict[str, Any] = {}
-        monkeypatch.setattr(urllib.request, "urlopen", _capture_urlopen(captured, {"response": "ok"}))
+        monkeypatch.setattr(outbound_http, "open_url", _capture_urlopen(captured, {"response": "ok"}))
         assert llm_extractor._query_ollama("prompt", "mind-mem:4b") == "ok"
         assert captured["url"] == f"{_CENTRAL}/api/generate"
 
@@ -172,7 +173,7 @@ class TestCallSitesUseResolver:
 
         monkeypatch.setenv("OLLAMA_HOST", "192.0.2.10:11434")
         captured: dict[str, Any] = {}
-        monkeypatch.setattr(urllib.request, "urlopen", _capture_urlopen(captured, {}))
+        monkeypatch.setattr(outbound_http, "open_url", _capture_urlopen(captured, {}))
         assert llm_extractor._ollama_available() is True
         assert captured["url"] == f"{_CENTRAL}/api/tags"
 
@@ -181,7 +182,7 @@ class TestCallSitesUseResolver:
 
         monkeypatch.setenv("OLLAMA_HOST", "http://from-env:11434")
         captured: dict[str, Any] = {}
-        monkeypatch.setattr(urllib.request, "urlopen", _capture_urlopen(captured, {"response": "ok"}))
+        monkeypatch.setattr(outbound_http, "open_url", _capture_urlopen(captured, {"response": "ok"}))
         llm_extractor._query_ollama("p", "m", base_url=_CENTRAL)
         assert captured["url"] == f"{_CENTRAL}/api/generate"
 
@@ -190,7 +191,7 @@ class TestCallSitesUseResolver:
 
         monkeypatch.setenv("OLLAMA_HOST", "192.0.2.10:11434")
         captured: dict[str, Any] = {}
-        monkeypatch.setattr(urllib.request, "urlopen", _capture_urlopen(captured, {"embeddings": [[0.2]]}))
+        monkeypatch.setattr(outbound_http, "open_url", _capture_urlopen(captured, {"embeddings": [[0.2]]}))
         assert _embed_via_ollama(["hello"]) == [[0.2]]
         assert captured["url"] == f"{_CENTRAL}/api/embed"
 
@@ -199,7 +200,7 @@ class TestCallSitesUseResolver:
 
         monkeypatch.setenv("OLLAMA_HOST", "192.0.2.10:11434")
         captured: dict[str, Any] = {}
-        monkeypatch.setattr(urllib.request, "urlopen", _capture_urlopen(captured, {"response": "tight"}))
+        monkeypatch.setattr(outbound_http, "open_url", _capture_urlopen(captured, {"response": "tight"}))
         compressor = OllamaCompressor(model="m")
         assert compressor("current", [{"_id": "D-001", "body": "x"}]) == "tight"
         assert captured["url"] == f"{_CENTRAL}/api/generate"
@@ -209,7 +210,7 @@ class TestCallSitesUseResolver:
 
         monkeypatch.setenv("OLLAMA_HOST", "http://from-env:11434")
         captured: dict[str, Any] = {}
-        monkeypatch.setattr(urllib.request, "urlopen", _capture_urlopen(captured, {"response": "ok"}))
+        monkeypatch.setattr(outbound_http, "open_url", _capture_urlopen(captured, {"response": "ok"}))
         OllamaCompressor(model="m", host=_CENTRAL)("x", [{"_id": "D-001", "body": "y"}])
         assert captured["url"] == f"{_CENTRAL}/api/generate"
 
@@ -218,7 +219,7 @@ class TestCallSitesUseResolver:
 
         monkeypatch.setenv("OLLAMA_HOST", "192.0.2.10:11434")
         captured: dict[str, Any] = {}
-        monkeypatch.setattr(urllib.request, "urlopen", _capture_urlopen(captured, {"response": "[0.9]"}))
+        monkeypatch.setattr(outbound_http, "open_url", _capture_urlopen(captured, {"response": "[0.9]"}))
         hits = [{"_id": "B-001", "excerpt": "text", "score": 0.5}]
         llm_rerank("query", hits)
         assert captured["url"] == f"{_CENTRAL}/api/generate"
@@ -228,7 +229,7 @@ class TestCallSitesUseResolver:
 
         monkeypatch.setenv("OLLAMA_HOST", "http://from-env:11434")
         captured: dict[str, Any] = {}
-        monkeypatch.setattr(urllib.request, "urlopen", _capture_urlopen(captured, {"response": "[0.9]"}))
+        monkeypatch.setattr(outbound_http, "open_url", _capture_urlopen(captured, {"response": "[0.9]"}))
         hits = [{"_id": "B-001", "excerpt": "text", "score": 0.5}]
         llm_rerank("query", hits, url=f"{_CENTRAL}/api/generate")
         assert captured["url"] == f"{_CENTRAL}/api/generate"

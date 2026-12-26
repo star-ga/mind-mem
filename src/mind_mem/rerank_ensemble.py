@@ -52,6 +52,7 @@ import threading
 from typing import Any, Protocol, runtime_checkable
 
 from .cross_encoder_reranker import normalize_scores
+from .data_marking import DATA_PREAMBLE, mark, may_stand_outside, strip_markers
 from .observability import get_logger
 from .path_redact import config_number
 
@@ -348,15 +349,27 @@ def _build_llm(llm_cfg: dict[str, Any]) -> Reranker | None:
                 import json
                 import urllib.request
 
-                items = [
-                    {"id": str(c.get("_id") or i), "text": c.get("content") or c.get("excerpt") or ""} for i, c in enumerate(candidates)
-                ]
+                from . import outbound_http
+
+                # The model names a candidate by its id, or by its place when the id is more than a name.
+                names = [str(c.get("_id") or "") for c in candidates]
+                names = [name if name and may_stand_outside("id", name) else str(i) for i, name in enumerate(names)]
+                items: list[dict[str, str]] = []
+                room = 20_000  # whole candidates only: a cut list must not cut a frame open
+                for name, c in zip(names, candidates):
+                    text = strip_markers(str(c.get("content") or c.get("excerpt") or ""))
+                    item = {"id": name, "text": mark(text[: max(room - 200, 0)])}
+                    room -= len(json.dumps(item))
+                    if room < 0 and items:
+                        break
+                    items.append(item)
                 prompt = (
+                    f"{DATA_PREAMBLE}\n\n"
                     "Score each candidate's relevance to the query on a 0-100 "
                     "integer scale. Return a JSON object mapping candidate ID "
                     "to score, nothing else.\n\n"
                     f"Query: {query}\n\n"
-                    f"Candidates: {json.dumps(items, default=str)[:20000]}"
+                    f"Candidates: {json.dumps(items)}"
                 )
                 payload = {
                     "model": model,
@@ -370,7 +383,7 @@ def _build_llm(llm_cfg: dict[str, Any]) -> Reranker | None:
                     headers={"Content-Type": "application/json"},
                 )
                 try:
-                    with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310 — base_url is from trusted mind-mem.json config and passed _validate_base_url in _build_llm (http/https + loopback allowlist)
+                    with outbound_http.open_url(req, timeout=timeout) as resp:  # nosec B310 — base_url is from trusted mind-mem.json config and passed _validate_base_url in _build_llm (http/https + loopback allowlist)
                         body = json.loads(resp.read().decode("utf-8"))
                     text = body["choices"][0]["message"]["content"].strip()
                     # Best-effort JSON parse — accept first {...} block.
@@ -391,7 +404,7 @@ def _build_llm(llm_cfg: dict[str, Any]) -> Reranker | None:
                 # an operator could set, which is not what a convex weight
                 # means. The RAW 0-100 value stays on
                 # ``_llm_rerank_score``.
-                llm_raw = [float(scores_map.get(str(c.get("_id") or ""), 0) or 0) for c in candidates]
+                llm_raw = [float(scores_map.get(name, 0) or 0) for name in names]
                 llm_norm = normalize_scores(llm_raw)
                 orig_norm = normalize_scores([c.get("score", 0.0) or 0.0 for c in candidates])
                 blended = []

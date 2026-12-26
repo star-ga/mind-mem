@@ -128,9 +128,9 @@ def test_a_bare_200_is_not_an_openai_compatible_backend(monkeypatch) -> None:
     with a ``data`` list, so require that.
     """
     import io
-    import urllib.request
 
     from mind_mem import llm_extractor as le
+    from mind_mem import outbound_http
 
     class _Resp(io.BytesIO):
         status = 200
@@ -145,9 +145,9 @@ def test_a_bare_200_is_not_an_openai_compatible_backend(monkeypatch) -> None:
             return False
 
     html = b"<!DOCTYPE html><html><head><title>Redirecting</title></head></html>"
-    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: _Resp(html))
+    monkeypatch.setattr(outbound_http, "open_url", lambda *a, **k: _Resp(html))
     assert le._openai_compatible_available("http://127.0.0.1:8000/v1") is False
 
     models = b'{"object":"list","data":[{"id":"gpt-4o-mini","object":"model"}]}'
-    monkeypatch.setattr(urllib.request, "urlopen", lambda *a, **k: _Resp(models))
+    monkeypatch.setattr(outbound_http, "open_url", lambda *a, **k: _Resp(models))
     assert le._openai_compatible_available("http://127.0.0.1:8000/v1") is True
