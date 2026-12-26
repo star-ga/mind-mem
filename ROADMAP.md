@@ -766,7 +766,7 @@ Group H recompaction).
       LLM only arbitrates *within* a block. Keeps resolution sublinear
       and keeps the expensive model call off the easy cases (typos,
       casing) that deterministic logic already handles.
-- [~] **Edge-grounded recall / answer-with-citations** *(core SHIPPED — `edge_grounded_answer.py` (557 lines), surfaced as `mm graph-answer`, emitting a `GAP_SINGLE_SOURCE_CLAIM` marker. Partial rather than done because the closing clause below, feeding the Group B `chat_with_memory` citation item, is not wired. Marked 2026-09-06)* — an answer mode
+- [~] **Edge-grounded recall / answer-with-citations** *(core SHIPPED — `edge_grounded_answer.py` (625 lines), surfaced as `mm graph-answer`, emitting a `GAP_SINGLE_SOURCE_CLAIM` marker. `chat_with_memory` accepts `graph_seed` and calls `build_context`. With that seed the chat path still keeps non-graph recall hits, and the prompt tells the generator to cite the supporting document id. An answer drawn only from extracted edges remains `mm graph-answer`. Marked 2026-09-06)* — an answer mode
       constrained to extracted edges: serialize the k-hop subgraph (k=2
       default) of the seed entity as triples, answer only from those
       edges, cite the supporting edge + provenance document per claim,

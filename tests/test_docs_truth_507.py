@@ -86,3 +86,22 @@ def test_anticipation_cache_imports_the_novel_term_gate() -> None:
     assert "39 call sites" not in road
     assert "nothing\n      imports it yet" not in road
     assert "evaluate_stems" in road
+
+
+def test_edge_grounded_chat_keeps_non_graph_hits() -> None:
+    src = read("src/mind_mem/edge_grounded_answer.py")
+    assert "GAP_SINGLE_SOURCE_CLAIM = " in src
+    assert "def build_context(" in src
+    assert "def answer(" in src
+    assert len(src.splitlines()) == 625
+    assert '"graph-answer"' in read("src/mind_mem/mm_cli.py")
+    chat = read("src/mind_mem/chat_memory.py")
+    assert "cite the supporting document id, not the edge id" in chat
+    assert "base_hits = tuple(" in chat
+    assert "graph_seed" in read("src/mind_mem/mcp/tools/chat.py")
+    item = between(read("ROADMAP.md"), "- [~] **Edge-grounded recall", "- [x] **Edge confidence")
+    assert "is not wired" not in item
+    assert "557 lines" not in item
+    assert "625 lines" in item
+    assert "non-graph recall hits" in item
+    assert "answer only from those" in item
