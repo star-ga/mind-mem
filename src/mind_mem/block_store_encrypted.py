@@ -461,9 +461,10 @@ def get_block_store(workspace: str) -> BlockStore:
 def encrypt_workspace(workspace: str) -> dict[str, int]:
     """One-shot migration — encrypt every Markdown file in the corpus.
 
-    Idempotent: files already prefixed with the magic header are
-    skipped. Empty files are skipped (see EncryptionManager for the
-    rationale). Returns a summary dict for the caller to print.
+    Idempotent: files that are sealed and open are skipped, and so are
+    empty files (see EncryptionManager for the rationale). A file that
+    starts as a sealed one and does not open counts in ``failed``, and the
+    log names it. Returns a summary dict for the caller to print.
 
     Requires ``MIND_MEM_ENCRYPTION_PASSPHRASE`` in the environment
     (raises :class:`RuntimeError` otherwise).
@@ -472,7 +473,7 @@ def encrypt_workspace(workspace: str) -> dict[str, int]:
     if not passphrase:
         raise RuntimeError("encrypt_workspace requires MIND_MEM_ENCRYPTION_PASSPHRASE")
 
-    from .encryption import _MAGIC, EncryptionManager, has_magic
+    from .encryption import EncryptionManager
 
     em = EncryptionManager(workspace, passphrase)
     encrypted = skipped = failed = 0
@@ -480,16 +481,11 @@ def encrypt_workspace(workspace: str) -> dict[str, int]:
         try:
             if not in_set:
                 raise OutsideTheSet("a link to a file that is not in the corpus: that file is not sealed")
-            with open_bytes(fpath) as fh:
-                head = fh.read(len(_MAGIC))
-            # Either record format counts as already-encrypted; a bare
-            # ``_MAGIC`` compare would re-encrypt KMS envelope records.
-            if has_magic(head):
+            if em.encrypt_file(fpath) == "sealed":
+                encrypted += 1
+            else:
                 skipped += 1
-                continue
-            em.encrypt_file(fpath)
-            encrypted += 1
-        except Exception as exc:  # pragma: no cover
+        except Exception as exc:
             _log.warning("encrypt_workspace_failed", path=fpath, error=str(exc))
             failed += 1
     return {"encrypted": encrypted, "skipped": skipped, "failed": failed}

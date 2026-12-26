@@ -50,7 +50,7 @@ import hmac
 import os
 import struct
 import tempfile
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from .file_share import open_bytes, replace_file
 from .key_guard import sealing
@@ -555,11 +555,26 @@ class EncryptionManager:
             )
         raise ValueError("MAC verification failed — data may be tampered")
 
-    def encrypt_file(self, file_path: str) -> None:
-        """Encrypt the file *file_path* in place (temp file and ``os.replace`` under its lock: a crash leaves either version)."""
+    def opens(self, data: bytes) -> bool:
+        """True when *data* is a record that the keys at hand open. Six letters at its start do not make it one."""
+        try:
+            self.decrypt(data)
+        except ValueError:
+            return False
+        return True
+
+    def encrypt_file(self, file_path: str) -> Literal["sealed", "was sealed", "empty"]:
+        """Encrypt the file *file_path* in place (temp file and ``os.replace`` under its lock: a crash leaves either version).
+
+        Returns:
+            ``"sealed"``, ``"was sealed"`` for a file that is sealed and opens, or ``"empty"``: an empty file stays as it is.
+
+        Raises:
+            ValueError: the file starts as a sealed one and does not open, so nobody can say that it is sealed. It stays as it is.
+        """
         resolved = os.path.realpath(file_path)
         with sealing(self, resolved):  # held-aware: inside an undo window that holds this lock it does not wait for it
-            _reject_oversized_file(resolved, _MAX_PAYLOAD_BYTES)
+            _reject_oversized_file(resolved, _MAX_PAYLOAD_BYTES + _ENVELOPE_SIZE)
             with open(resolved, "rb") as f:
                 plaintext = f.read()
 
@@ -569,16 +584,22 @@ class EncryptionManager:
             # the next call — permanently losing the ability to
             # reach the original zero-byte state.
             if not plaintext:
-                return
+                return "empty"
 
-            # Skip if already encrypted, in EITHER record format.
+            # Already encrypted, in EITHER record format: only when it opens. The header alone proves nothing.
             if has_magic(plaintext):
-                return
+                if self.opens(plaintext):
+                    return "was sealed"
+                raise ValueError(
+                    f"{os.path.basename(resolved)!r} starts as a sealed file and no key at hand opens it: it is a damaged sealed file, "
+                    "one of another key, or a plain text that starts with these letters. Nothing was written"
+                )
 
             _replace_corpus_file(resolved, self.encrypt(plaintext))
 
         _log.info("file_encrypted", path=file_path)
         metrics.inc("files_encrypted")
+        return "sealed"
 
     def decrypt_file(self, file_path: str) -> bytes:
         """Return the plaintext of the file *file_path* without modifying it."""

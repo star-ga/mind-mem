@@ -6,6 +6,10 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Security
 
+- A file counts as sealed only when a key opens it. `encrypt_file` answered
+  `encrypted: true` for a plain text that starts with the six letters of a sealed file,
+  and for an empty file. The first one is an error now, and an empty file answers
+  `encrypted: false` with a note. `encrypt_workspace` counts the first one in `failed`.
 - In key service mode (`v4.tenant_kms`) nothing is sealed with another key in
   silence. A lost data key is not replaced while a file that it sealed is there: the
   start refuses with the cause `data_key_missing`, and `mind-mem-backup restore` puts
