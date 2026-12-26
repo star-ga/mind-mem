@@ -178,7 +178,7 @@ def _reject_locked(ws: str, proposal_id: str, reason: str) -> Rejection:
         error = f"rejection refused: the undo journal {', '.join(damaged)} is unreadable, so it is not known what an earlier apply left;"
         return Rejection(error=f"{error} {WAL_HINT}. The proposal is unchanged.", settled=settled.notes)
     notes = settled.notes + tuple(f"{bid} stays active: its text is not the one of this proposal" for bid in other)
-    notes += tuple(f"{what} has the value of this proposal, and no apply of it is on record" for what in changed)
+    notes += tuple(f"{what} has the value of this proposal, and no apply of it stands" for what in changed)
     late = LateRefusal()
     stored, refusal, findings = screen_reason(ws, reason, target="reject.reason", late=late)
     if refusal is not None:  # names detectors and a count, never the value

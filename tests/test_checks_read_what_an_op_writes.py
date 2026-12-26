@@ -104,8 +104,20 @@ def _record(bid: str, statement: str) -> str:
         {"Statement": "innocent words", "Ops": [{"op": "append_block", "patch": _record("D-20261226-901", AGAINST)}]},
         {"Ops": [{"op": "append_block", "patch": _record("D-20261226-901", LONG) + "\n" + _record("D-20261226-902", AGAINST)}]},
         {"Ops": [{"op": "update_field", "target": "D-20250101-777", "field": "Statement", "value": AGAINST}]},
+        {
+            "Ops": [
+                {"op": "update_field", "target": "D-20250101-001", "field": "Tags", "value": "billing"},
+                {"op": "append_block", "patch": _record("D-20261226-901", AGAINST)},
+            ]
+        },
+        {
+            "Ops": [
+                {"op": "update_field", "target": "D-20250101-001", "field": "Statement", "value": f"{LIVE} It was read again."},
+                {"op": "append_block", "patch": _record("D-20261226-901", AGAINST)},
+            ]
+        },
     ],
-    ids=["control", "a field that no op writes", "a long record beside it", "a changed field"],
+    ids=["control", "unwritten field", "long record beside it", "changed field", "other field of the record", "same claim of the record"],
 )
 def test_no_other_text_hides_a_contradiction(corpus: str, proposal: dict[str, Any]) -> None:
     report = check_proposal_contradictions(corpus, proposal)
@@ -114,7 +126,7 @@ def test_no_other_text_hides_a_contradiction(corpus: str, proposal: dict[str, An
 
 def test_a_change_of_a_record_does_not_contradict_the_text_that_it_replaces(corpus: str) -> None:
     change = {"Ops": [{"op": "update_field", "target": "D-20250101-001", "field": "Statement", "value": AGAINST}]}
-    assert _proposal_claims(change) == [AGAINST]
+    assert _proposal_claims(change) == {AGAINST: frozenset({"D-20250101-001"})}
     assert not check_proposal_contradictions(corpus, change)["has_contradictions"]
 
 

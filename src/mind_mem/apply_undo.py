@@ -168,7 +168,7 @@ def _snap_dir(ws: str, snap_id: str) -> str:
 def _finish(ws: str, path: str, journal: Journal, result: UndoResult | None) -> str:
     """The one close step of an undone pending journal: receipt and proposal ``rolled_back`` first, the journal last.
 
-    A crashed apply's journal (``running``) only closes."""
+    The proposal of a crashed apply (journal ``running``) stays staged: only its receipt says that it was undone."""
     from .apply_engine import update_receipt
     from .proposal_status import _mark_proposal_status
     from .rollback_finish import AFTER_CRASH, finish
@@ -181,11 +181,12 @@ def _finish(ws: str, path: str, journal: Journal, result: UndoResult | None) -> 
             undo_journal.set_status(path, UNDONE)  # the undo ran; finish writes receipt and proposal, then closes it
         ok = finish(ws, snap_dir, AFTER_CRASH + named)
         return f"rollback of {journal.snap_id} completed{named}" + ("" if ok else "; its receipt or proposal is not written yet")
-    if journal.status == UNDO_PENDING and result is not None:
-        why = "failed apply undone by retry"
-        receipt = os.path.join(snap_dir, "APPLY_RECEIPT.md")
-        if os.path.isfile(receipt):
-            update_receipt(receipt, [f"UNDO COMPLETED ({why}): {len(result.ids)} record(s){named}"], {}, "rolled_back")
+    retried = journal.status == UNDO_PENDING
+    why = "failed apply undone by retry" if retried else "the apply ended before its commit"
+    receipt = os.path.join(snap_dir, "APPLY_RECEIPT.md")
+    if result is not None and os.path.isfile(receipt):
+        update_receipt(receipt, [f"UNDO COMPLETED ({why}): {len(result.ids)} record(s){named}"], {}, "rolled_back")
+    if retried and result is not None:
         header = journal.header
         if header.get("source_file") and header.get("proposal_id"):
             if not _mark_proposal_status(str(header["source_file"]), str(header["proposal_id"]), "rolled_back", reason=why):

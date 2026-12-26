@@ -126,17 +126,18 @@ def _payload_blocks(proposal: dict) -> list[dict]:
 _CLAIM_FIELDS = ("Statement", "Title", "Summary", "Description", "Rationale", "Decision", "Content", "Action", "Details")
 
 
-def _proposal_texts(proposal: dict) -> list[tuple[str, str]]:
-    """``(text, claim)`` for each comparison. A proposal that carries no whole record is compared as a whole too."""
-    claims = [(claim, claim) for claim in _proposal_claims(proposal)]
+def _proposal_texts(proposal: dict) -> list[tuple[str, str, frozenset[str]]]:
+    """``(text, claim, replaced)`` for each comparison. A proposal that carries no whole record is compared as a whole too."""
+    claims = [(claim, claim, replaced) for claim, replaced in _proposal_claims(proposal).items()]
     if proposal.get("Statement") or any(block.get("Statement") for block in _payload_blocks(proposal)):
         return claims
     whole = _extract_proposal_text(proposal)
-    return [*claims, (whole, _statement(proposal, whole))]
+    every = frozenset().union(_superseded_targets(proposal), *(replaced for _text, _claim, replaced in claims))
+    return [*claims, (whole, _statement(proposal, whole), every)]
 
 
-def _proposal_claims(proposal: dict) -> list[str]:
-    """Each text that the proposal would commit, on its own; empty when it carries none.
+def _proposal_claims(proposal: dict) -> dict[str, frozenset[str]]:
+    """Each text that the proposal would commit, on its own, with the ids whose text it replaces; empty when it carries none.
 
     A proposal from ``propose_update`` states it directly; a staged proposal
     carries it inside the op patch, beside field labels (``Date:``,
@@ -144,26 +145,31 @@ def _proposal_claims(proposal: dict) -> list[str]:
     patch's ``Statement`` is what makes propose time and apply time compare
     the same text and reach the same verdict. No text stands for another: a
     long record beside a short one, or a field of the proposal that no op
-    writes, does not hide what lands.
+    writes, does not hide what lands. A changed field replaces the text of its
+    own target only: it resolves no conflict of another record beside it.
     """
-    said = [proposal.get("Statement"), *(block.get("Statement") for block in _payload_blocks(proposal))]
+    retired = _superseded_targets(proposal)
+    said = [(proposal.get("Statement"), retired), *((block.get("Statement"), retired) for block in _payload_blocks(proposal))]
     ops = proposal.get("Ops", [])
     for op in ops if isinstance(ops, list) else []:
         if isinstance(op, dict) and op.get("op") == "update_field" and op.get("field") in _CLAIM_FIELDS:
-            said.append(op.get("value"))
+            said.append((op.get("value"), frozenset({str(op.get("target"))})))
         elif isinstance(op, dict) and op.get("op") == "replace_range":
-            said.append(op.get("patch"))
-    claims = [text.strip()[:_MAX_TEXT_LENGTH] for text in said if isinstance(text, str) and text.strip()]
-    return list(dict.fromkeys(claims))
+            said.append((op.get("patch"), frozenset({str(op.get("target"))})))
+    claims: dict[str, frozenset[str]] = {}
+    for text, replaced in said:
+        if isinstance(text, str) and text.strip():
+            claim = text.strip()[:_MAX_TEXT_LENGTH]
+            claims[claim] = claims.get(claim, replaced) & replaced  # one text from two ops: only what both replace
+    return claims
 
 
 def _superseded_targets(proposal: dict) -> frozenset[str]:
-    """Block ids whose text this proposal retires or replaces: a conflict with them is the one it resolves."""
+    """Block ids this proposal retires: a conflict with them is the one it resolves."""
     ops = proposal.get("Ops", [])
     if not isinstance(ops, list):
         return frozenset()
-    replacing = ("supersede_decision", "update_field", "replace_range")
-    return frozenset(str(op["target"]) for op in ops if isinstance(op, dict) and op.get("op") in replacing and op.get("target"))
+    return frozenset(str(op["target"]) for op in ops if isinstance(op, dict) and op.get("op") == "supersede_decision" and op.get("target"))
 
 
 def _resolve_supersede(entry: dict, resolved: frozenset[str]) -> dict:
@@ -499,8 +505,7 @@ def detect_contradictions(
     """
     ws = os.path.abspath(workspace)
     # Compare each claim when the proposal carries one, wherever it carries it.
-    texts = [(text, claim) for text, claim in _proposal_texts(proposal) if text.strip()]
-    resolved = _superseded_targets(proposal)
+    texts = [entry for entry in _proposal_texts(proposal) if entry[0].strip()]
 
     if not texts:
         _log.info("empty_proposal_text", proposal_id=proposal.get("ProposalId"))
@@ -509,7 +514,7 @@ def detect_contradictions(
     committed_blocks = _load_committed_blocks(ws)
     worst: dict[str, dict] = {}
     checked: set[str] = set()
-    for text, claim in texts:
+    for text, claim, resolved in texts:
         ranked = _bm25_recall(ws, text, top_k * 3) if use_bm25 else []
         found, seen = _conflicts_of(ws, text, claim, ranked[: top_k * 2], committed_blocks, threshold)
         checked |= seen

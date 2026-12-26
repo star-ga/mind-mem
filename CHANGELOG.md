@@ -112,8 +112,9 @@ All notable changes to MIND-Mem are documented in this file.
   (`tests/test_reject_after_a_killed_apply.py`).
   When the text of the proposal is still active, for example because the journal is gone or damaged, the
   rejection is refused and names the record. That is also so for a field, a status, a list item or a range that the
-  apply changed. `mm review` prints what the undo kept.
-- An undo journal is checked before anything settles it: it must name this workspace, its proposal file and each of its
+  apply changed. `mm review` prints what the undo kept. The receipt of a killed apply that was undone ends with
+  `rolled_back`.
+- An undo journal is checked before anything settles it: it must name this workspace and one of its proposal files, each of its
   files must lie inside of it, and its snapshot id must be the plain name of a folder. Before, a server start followed a
   journal that named another workspace and wrote there. A journal that fails changes nothing and stays: `mm wal-status`
   gives the reason under `refused`. The same is so for a per-op entry of 5.0.3 that names a copy or an entry elsewhere.

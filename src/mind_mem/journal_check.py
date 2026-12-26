@@ -4,8 +4,8 @@
 A settle and an undo write where the journal says: a receipt and a sealed state
 in its snapshot folder, a status in its proposal file, records in its corpus
 files. So before any of them, :func:`why_refused` asks that the journal names
-this workspace, that its proposal file and each of its paths resolve inside of
-it, and that its snapshot id is the plain name of one folder. A journal that
+this workspace, that its proposal file is one of the workspace, that each of
+its paths resolves inside of it, and that its snapshot id is the plain name of one folder. A journal that
 fails settles nothing and stays: ``mm wal-status`` names the reason, and
 ``mm wal-resolve <workspace> <journal> --keep-live`` closes it with no write.
 
@@ -28,7 +28,7 @@ NO_WORKSPACE = "the journal names no workspace"
 OTHER_WORKSPACE = "the journal is of another workspace folder"
 SNAPSHOT = "the journal names a snapshot that is not one plain folder name"
 LINKED = "the snapshot folder of the journal is a link"
-SOURCE = "the journal names a proposal file outside of the workspace"
+SOURCE = "the journal names a file that is no proposal file of this workspace"
 OUTSIDE = "the journal names a file outside of the workspace"
 
 
@@ -46,6 +46,18 @@ def is_plain_name(name: Any) -> bool:
     try:
         return isinstance(name, str) and bool(validate_snap_id(name))
     except ValueError:
+        return False
+
+
+def _is_proposal_file(root: str, source: Any) -> bool:
+    """Both sides are resolved: ``intelligence`` may be a link of the operator to another volume."""
+    from .apply_engine import PROPOSED_FILES
+
+    try:
+        return isinstance(source, str) and os.path.realpath(source) in {
+            os.path.realpath(os.path.join(root, name)) for name in PROPOSED_FILES
+        }
+    except ValueError:  # a NUL in it: no file has that name
         return False
 
 
@@ -68,7 +80,7 @@ def why_refused(ws: str, journal: Journal) -> str:
     if os.path.islink(os.path.join(root, "intelligence", "applied", journal.snap_id)):
         return LINKED
     source = journal.header.get("source_file")
-    if source and not (isinstance(source, str) and os.path.isabs(source) and _inside(root, source)):
+    if source and not _is_proposal_file(root, source):
         return SOURCE
     return names_outside(root, journal)
 

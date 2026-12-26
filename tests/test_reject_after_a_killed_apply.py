@@ -210,11 +210,23 @@ def test_the_command_line_names_what_stays(ws: str, capsys: pytest.CaptureFixtur
     assert _proposal_status(ws, pid) == "rejected" and f"{new_id} stays active" in said, said
 
 
+@pytest.mark.skipif(os.name != "posix", reason="links")
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_a_killed_apply_is_undone_when_the_intelligence_folder_is_a_link(ws: str, tmp_path: Any) -> None:
+    volume = tmp_path / "volume"
+    os.rename(os.path.join(ws, "intelligence"), volume)
+    os.symlink(volume, os.path.join(ws, "intelligence"))
+    pid, new_id = _killed_apply(ws, "between_ops")
+    assert _status(ws, new_id) == "active", "positive control: the dead apply left its text"
+    assert _reject(pid).get("status") == "rejected"
+    assert (_status(ws, OLD), _status(ws, new_id), undo_journal.pending(ws)) == ("active", None, [])
+
+
 VALUE = "the text of a changed field"
 
 
-def _staged_change(ws: str) -> str:
-    """Stage a change of the Statement of :data:`OLD` in place; returns the proposal id."""
+def _staged_change(ws: str, beside: str = "") -> str:
+    """Stage a change of the Statement of :data:`OLD` in place, with the ops *beside* it; returns the proposal id."""
     import re
 
     from mind_mem import proposal_fingerprint
@@ -224,7 +236,7 @@ def _staged_change(ws: str) -> str:
     assert path
     with open(path, encoding="utf-8") as handle:
         head, _ops, tail = handle.read().partition("Ops:\n")
-    op = f"- op: update_field\n  file: decisions/DECISIONS.md\n  target: {OLD}\n  field: Statement\n  value: {VALUE}\n"
+    op = f"- op: update_field\n  file: decisions/DECISIONS.md\n  target: {OLD}\n  field: Statement\n  value: {VALUE}\n{beside}"
     text = head + "Ops:\n" + op + tail[tail.index("\nFingerprint:") + 1 :]
     for again in (False, True):  # the second time with the fingerprint of the new op
         if again:
@@ -256,6 +268,32 @@ def test_a_changed_field_that_stays_is_never_called_rejected(ws: str) -> None:
     assert _proposal_status(ws, pid) == "staged"
 
 
+@pytest.mark.parametrize("older", [False, True], ids=["this version", "a receipt that an older version left open"])
+@pytest.mark.parametrize("ws", ["markdown"], indirect=True)
+def test_an_undone_apply_does_not_lock_its_proposal_by_a_value_that_was_there(ws: str, older: bool) -> None:
+    """The second op sets the status that the record had already: after the undo that value is still there."""
+    import glob
+
+    from mind_mem.apply_settle import settle_at_start
+
+    pid = _staged_change(ws, f"- op: set_status\n  file: decisions/DECISIONS.md\n  target: {OLD}\n  status: active\n")
+    child = subprocess.run(
+        [sys.executable, CHILD, ws, "between_ops", pid, "apply"], env=_env(), capture_output=True, encoding="utf-8", timeout=120
+    )
+    assert child.returncode == 17, child.stderr[-2000:]
+    settle_at_start(ws)
+    (receipt,) = glob.glob(os.path.join(ws, "intelligence", "applied", "*", "APPLY_RECEIPT.md"))
+    with open(receipt, encoding="utf-8") as handle:
+        text = handle.read()
+    assert text.rstrip().endswith("Result: rolled_back")
+    if older:
+        with open(receipt, "w", encoding="utf-8") as handle:
+            handle.write(text[: text.rindex("PostChecks:")])
+    reply = _reject(pid)
+    assert reply.get("status") == "rejected" and f"{OLD} (Status)" in str(reply.get("settled")), reply
+    assert VALUE not in str(get_block_store(ws).get_by_id(OLD))
+
+
 @pytest.mark.parametrize("ws", ["markdown"], indirect=True)
 def test_a_value_that_was_there_before_does_not_lock_the_proposal(ws: str) -> None:
     pid = _staged_change(ws)  # staged only: no apply of it ran
@@ -268,7 +306,7 @@ def test_a_value_that_was_there_before_does_not_lock_the_proposal(ws: str) -> No
     with open(path, "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines))
     reply = _reject(pid)
-    assert reply.get("status") == "rejected" and "no apply of it is on record" in str(reply.get("settled")), reply
+    assert reply.get("status") == "rejected" and "no apply of it stands" in str(reply.get("settled")), reply
 
 
 @pytest.mark.parametrize(

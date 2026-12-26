@@ -76,7 +76,11 @@ def _in_file(ws: str, name: str, target: str, patch: str) -> bool:
 
 
 def applied_and_not_undone(ws: str, proposal_id: str) -> bool:
-    """Whether a receipt of an apply of *proposal_id* does not end with ``rolled_back``. One that cannot be read counts."""
+    """Whether a receipt of an apply of *proposal_id* does not end with ``rolled_back``. One that cannot be read counts.
+
+    Up to 5.0.6 the undo of a killed apply left its receipt open: the sealed state beside it says ``undone``.
+    """
+    from . import undo_journal
     from .sealed_text import text_of
     from .storage.refusal import StoreRefused
 
@@ -89,5 +93,7 @@ def applied_and_not_undone(ws: str, proposal_id: str) -> bool:
             return True
         results = [line for line in lines if line.startswith("Result: ")]
         if f"Proposal: {proposal_id}" in lines and (not results or results[-1] != "Result: rolled_back"):
-            return True
+            sealed, _why = undo_journal.load_sealed(os.path.dirname(path))
+            if sealed is None or sealed.status != undo_journal.UNDONE:
+                return True
     return False
