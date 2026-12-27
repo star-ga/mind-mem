@@ -993,3 +993,40 @@ def test_unreadable_live_recovery_claims_never_report_no_anchor(tmp_path, monkey
     check_evidence_archives(str(tmp_path), report)
     assert report.checks["evidence_archives"] is False
     assert report.exit_code == EXIT_EVIDENCE
+
+
+@pytest.mark.parametrize("failure", ["sync", "read", "replaced"])
+def test_archive_error_removes_only_the_new_copy(tmp_path, monkeypatch, failure):
+    import mind_mem.evidence_recovery as recovery
+
+    store = _genesis_restart_store(tmp_path)
+    before = _sha256_file(store)
+    archive = tmp_path / "history.damaged-test"
+    real_sync, real_read = os.fsync, recovery._sha256_and_size
+
+    def sync(fd):
+        if archive.exists() and os.path.samestat(os.fstat(fd), archive.stat()):
+            raise OSError("archive sync")
+        real_sync(fd)
+
+    def read(path):
+        if path == str(archive):
+            if failure == "replaced":
+                replacement = tmp_path / "other"
+                replacement.write_bytes(b"other history")
+                os.replace(replacement, archive)
+            raise OSError("archive read")
+        return real_read(path)
+
+    monkeypatch.setattr(recovery, "archive_path_for", lambda path: str(archive))
+    if failure == "sync":
+        monkeypatch.setattr(os, "fsync", sync)
+    else:
+        monkeypatch.setattr(recovery, "_sha256_and_size", read)
+    with pytest.raises(OSError, match="archive (sync|read)"):
+        recover_chain(store, actor="operator", confirm=True)
+    assert _sha256_file(store) == before
+    if failure == "replaced":
+        assert archive.read_bytes() == b"other history"
+    else:
+        assert not archive.exists()

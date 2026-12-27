@@ -500,7 +500,19 @@ def archive_path_for(store_path: str, stamp: str | None = None) -> str:
     return f"{store_path}{ARCHIVE_INFIX}{stamp or _archive_stamp()}"
 
 
-def _copy_file(source: str, destination: str) -> None:
+def _remove_created_file(path: str, created: os.stat_result | None) -> None:
+    """Unlink only the regular file we exclusively opened for this attempt."""
+    if created is None:
+        return
+    try:
+        current = os.stat(path, follow_symlinks=False)
+    except FileNotFoundError:
+        return
+    if stat.S_ISREG(current.st_mode) and os.path.samestat(current, created):
+        os.unlink(path)
+
+
+def _copy_file(source: str, destination: str) -> os.stat_result:
     """Copy *source* to *destination* byte-for-byte and fsync the result.
 
     ``open(..., "xb")`` rather than ``"wb"``: the caller has already
@@ -508,11 +520,18 @@ def _copy_file(source: str, destination: str) -> None:
     between that check and the write. Losing the race is an error, never
     an overwrite of an archive.
     """
-    with open(source, "rb") as src, open(destination, "xb", opener=owner_only) as dst:
-        for chunk in iter(lambda: src.read(_COPY_CHUNK_BYTES), b""):
-            dst.write(chunk)
-        dst.flush()
-        os.fsync(dst.fileno())
+    created = None
+    try:
+        with open(source, "rb") as src, open(destination, "xb", opener=owner_only) as dst:
+            created = os.fstat(dst.fileno())
+            for chunk in iter(lambda: src.read(_COPY_CHUNK_BYTES), b""):
+                dst.write(chunk)
+            dst.flush()
+            os.fsync(dst.fileno())
+    except OSError:
+        _remove_created_file(destination, created)
+        raise
+    return created
 
 
 def _fsync_directory(path: str) -> None:
@@ -592,7 +611,7 @@ def _anchor_metadata(
     }
 
 
-def _remove_uncommitted_archive(path: str, expected_sha256: str, expected_bytes: int) -> None:
+def _remove_uncommitted_archive(path: str, expected_sha256: str, expected_bytes: int, created: os.stat_result) -> None:
     """Remove the exact partial archive made by this recovery attempt.
 
     Successful archives stay read-only.  An aborted attempt owns its partial
@@ -606,6 +625,8 @@ def _remove_uncommitted_archive(path: str, expected_sha256: str, expected_bytes:
         info = os.stat(path, follow_symlinks=False)
         if not stat.S_ISREG(info.st_mode) or os.path.islink(path):
             raise OSError(f"refusing to remove changed recovery archive {path!r}: path is not a regular file")
+        if not os.path.samestat(info, created):
+            raise OSError(f"refusing to remove changed recovery archive {path!r}: path identity changed")
         digest, byte_size = _sha256_and_size(path)
         return info, digest, byte_size
 
@@ -743,15 +764,19 @@ def recover_chain(
         screened = screen_reason(policy_root, reason, target="chain_recover.reason", late=late)
         if screened.refusal is not None:
             raise ChainRecoveryRefused(f"refusing to re-anchor {store_path!r}: {screened.refusal}; nothing was written")
-        _copy_file(store_path, archive_path)
+        archive_file = _copy_file(store_path, archive_path)
 
         # Prove the copy is faithful, and that the source did not move under
         # us while it was being read. Both digests are taken off disk after
         # the copy, so neither is an assumption about what the copy did.
-        archive_sha256, archive_bytes = _sha256_and_size(archive_path)
-        source_sha256, _ = _sha256_and_size(store_path)
+        try:
+            archive_sha256, archive_bytes = _sha256_and_size(archive_path)
+            source_sha256, _ = _sha256_and_size(store_path)
+        except OSError:
+            _remove_created_file(archive_path, archive_file)
+            raise
         if archive_sha256 != survey.sha256 or source_sha256 != survey.sha256:
-            _remove_uncommitted_archive(archive_path, archive_sha256, archive_bytes)
+            _remove_uncommitted_archive(archive_path, archive_sha256, archive_bytes, archive_file)
             raise OSError(
                 f"archive of {store_path!r} is not byte-identical to the surveyed file "
                 f"(surveyed {survey.sha256}, archive {archive_sha256}, source now "
@@ -793,7 +818,7 @@ def recover_chain(
         except FileExistsError as exc:
             # A path can appear after the precheck. Never follow a symlink or
             # truncate that winner; remove only the archive this operation made.
-            _remove_uncommitted_archive(archive_path, archive_sha256, archive_bytes)
+            _remove_uncommitted_archive(archive_path, archive_sha256, archive_bytes, archive_file)
             raise ChainRecoveryRefused(
                 f"refusing to re-anchor {store_path!r}: pending path {pending!r} appeared during recovery; "
                 "the store and competing pending path were not changed"
@@ -813,7 +838,7 @@ def recover_chain(
             final_companion = _companion_baseline(store_path)
         except ChainRecoveryRefused:
             os.unlink(pending)
-            _remove_uncommitted_archive(archive_path, archive_sha256, archive_bytes)
+            _remove_uncommitted_archive(archive_path, archive_sha256, archive_bytes, archive_file)
             raise
         if final_sha256 != survey.sha256 or final_companion != companion:
             # Unwind completely rather than leave a half-done recovery: the
@@ -822,7 +847,7 @@ def recover_chain(
             # worse than no file. Both are this operation's own, created
             # moments ago, so removing them restores the disk exactly.
             os.unlink(pending)
-            _remove_uncommitted_archive(archive_path, archive_sha256, archive_bytes)
+            _remove_uncommitted_archive(archive_path, archive_sha256, archive_bytes, archive_file)
             raise ChainRecoveryRefused(
                 f"refusing to re-anchor {store_path!r}: the store changed while the recovery ran (evidence sha256 "
                 f"{survey.sha256} -> {final_sha256}; companion {companion!r} -> {final_companion!r}) — another writer "

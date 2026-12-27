@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import gc
 import json
+import os
 from pathlib import Path
 
 import pytest
@@ -66,10 +67,11 @@ def test_a_recovery_that_finds_a_changed_store_records_its_refusal(tmp_path, mon
     store, folder = _damaged_store(tmp_path), str(tmp_path / "led")
     copy = evidence_recovery._copy_file
 
-    def copied_then_appended(src: str, dst: str) -> None:
-        copy(src, dst)
+    def copied_then_appended(src: str, dst: str) -> os.stat_result:
+        created = copy(src, dst)
         baseline = evidence_recovery._companion_baseline
         monkeypatch.setattr(evidence_recovery, "_companion_baseline", lambda path: (baseline(path), "moved"))
+        return created
 
     monkeypatch.setattr(evidence_recovery, "_copy_file", copied_then_appended)
     with pytest.raises(evidence_recovery.ChainRecoveryRefused, match="changed while the recovery ran"):
