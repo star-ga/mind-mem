@@ -244,10 +244,10 @@ def undo_failed_apply(
         why = f"its failed apply's undo is pending; run mm apply-undo <workspace> {os.path.basename(snap_dir)}"
         _mark_proposal_status(str(state.get("source_file") or ""), str(state.get("proposal_id") or ""), "deferred", reason=why)
         return False, busy_reply(snap_dir, busy)
-    _close(path, snap_dir, UNDONE)
     fire("undo_receipt")
     if receipt_path:
         update_receipt(receipt_path, report, delta, "rolled_back")
+    _close(path, snap_dir, UNDONE)  # last: until here a replay writes the receipt
     return True, message
 
 
@@ -313,7 +313,7 @@ def _close_committed(ws: str, path: str, journal: Journal) -> str | None:
     records = [rec for rec in full.records.values() if not is_gap(rec.block_id)]
     ids = sorted({rec.block_id for rec in records})
     if not ids:
-        receipt_applied(snap_dir)
+        receipt_applied(ws, snap_dir)
         _close(path, snap_dir, COMMITTED)
         return None
     try:
@@ -330,7 +330,7 @@ def _close_committed(ws: str, path: str, journal: Journal) -> str | None:
             for bid in ids:
                 require_admission(bid)
             note_settled(ws, [(rec.where, rec.block_id, rec.wrote, rec.wrote_wid) for rec in records if rec.where])
-            receipt_applied(snap_dir)
+            receipt_applied(ws, snap_dir)
             _close(path, snap_dir, COMMITTED)
     except GovernanceBypassError as exc:  # the gate refuses now: the journal stays, and the next replay records it
         return f"its commit cannot be recorded ({public_cause(exc)})"

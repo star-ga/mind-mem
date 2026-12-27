@@ -138,12 +138,13 @@ def finish(ws: str, snap_dir: str, reason: str) -> bool:
     return True
 
 
-def receipt_applied(snap_dir: str) -> None:
+def receipt_applied(ws: str, snap_dir: str) -> None:
     """The receipt of an apply that died after its commit point: without its last line no rollback would take it."""
-    from .apply_engine import update_receipt
+    from .apply_engine import update_last_apply_ts, update_receipt
 
     receipt = os.path.join(snap_dir, "APPLY_RECEIPT.md")
     if os.path.isfile(receipt) and [line for line in text_of(receipt).splitlines() if line.startswith("Result: ")][-1:] == [
         "Result: in_progress"
     ]:
+        update_last_apply_ts(ws)
         update_receipt(receipt, ["COMMIT SETTLED: the apply ended after its commit"], {}, "applied")

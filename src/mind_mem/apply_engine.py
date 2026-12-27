@@ -2073,7 +2073,6 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approve
         # re-raises it, so ApplyAborted never reaches a caller of apply_proposal.
         return False, with_pending_note(ws, with_kept_note(aborted.message))  # kept records, then pending entries, named
     fire("scope_closed")
-    shelve_committed(snap_dir)
 
     # 7. Generate DIFF text
     # Use actually_modified_files to ensure all touched files are included in diff
@@ -2088,8 +2087,9 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approve
     # 8. Commit receipt + update last_apply_ts (the proposal status was
     # recorded, and checked, inside the scope — step 6c)
     fire("apply_receipt")
-    update_receipt(receipt_path, post_report, delta, "applied", diff_text)
     update_last_apply_ts(ws)
+    update_receipt(receipt_path, post_report, delta, "applied", diff_text)
+    shelve_committed(snap_dir)  # last: until here a replay writes what an ended process did not
     _record_belief_update(ws, proposal.get("TargetBlock", ""), 1.0, "approve_apply")
     print(f"\n═══ APPLIED: {proposal_id} ═══")
     print(f"Receipt: {receipt_path}")
