@@ -32,6 +32,7 @@ from mind_mem.compliance.reason_screen import DETECTOR_FAILED, REFUSAL_KEYS, sto
 from mind_mem.evidence_objects import EvidenceChain
 from mind_mem.evidence_recovery import recover_chain
 from mind_mem.mm_cli import main
+from mind_mem.workspace_registry import register
 
 TARGET = "chain_recover.reason"
 
@@ -186,8 +187,10 @@ def test_a_store_named_with_no_workspace_takes_its_own_policy_not_that_of_the_cu
 
 
 def test_no_workspace_and_no_store_is_the_current_folder(ws, capsys, monkeypatch) -> None:
+    monkeypatch.delenv("MIND_MEM_WORKSPACE", raising=False)
     monkeypatch.chdir(ws)
     set_policy(ws, "redact")
+    register(ws)  # as ``mm trust .`` does
     assert main(["chain", "recover", "--confirm", "--reason", REASON]) == 0
     _no_value_in(_anchor_reason(ws))
     assert len(entries(ws, TARGET)) == 1
