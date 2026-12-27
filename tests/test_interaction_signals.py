@@ -142,6 +142,23 @@ class TestSignalStore:
             assert peer.observe(**given) is None
         assert left.stats().total == 3
 
+    def test_recent_signals_skip_bad_rows_and_span_chunks(self, store_path: str) -> None:
+        store = SignalStore(store_path)
+        for name in ("old", "middle", "latest"):
+            store.observe(
+                session_id=name,
+                previous_query="café" * 20000,
+                new_query=name,
+                signal_type=SignalType.REFINEMENT,
+                similarity=0.5,
+            )
+        path = Path(store_path)
+        lines = path.read_bytes().splitlines()
+        path.write_bytes(b"\r\n".join([*lines[:2], b"bad", lines[2], b"\xff"]))
+        assert SignalStore(store_path).recent_signals(2) == store.all_signals()[-2:]
+        assert store.recent_signals(0) == []
+        assert store.recent_signals(10) == store.all_signals()
+
     def test_reload_preserves_seen_ids(self, store_path: str) -> None:
         SignalStore(store_path).observe(
             session_id="s1",

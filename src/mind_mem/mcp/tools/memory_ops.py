@@ -502,7 +502,7 @@ def _mrr_drift(ws: str) -> dict[str, Any]:
     from mind_mem.interaction_signals import SignalStore
     from mind_mem.tracking import mrr_events_from_signals, mrr_from_events
 
-    signals = SignalStore(_signal_store_path(ws)).all_signals()[-_MRR_SIGNAL_SCAN_CAP:]
+    signals = SignalStore(_signal_store_path(ws)).recent_signals(_MRR_SIGNAL_SCAN_CAP)
     fingerprints: set[str] = set()
     for sig in signals:
         for query in (sig.previous_query, sig.new_query):

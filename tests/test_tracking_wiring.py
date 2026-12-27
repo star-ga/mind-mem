@@ -295,6 +295,15 @@ def _seed_scoreable(ws: str) -> None:
 
 
 class TestMRRDeltaInIndexStats:
+    def test_drift_reads_only_the_newest_window(self, monkeypatch) -> None:
+        ws = _ws(retrieval_metrics=True)
+        _seed_scoreable(ws)
+        monkeypatch.setattr(memory_ops_tools, "_MRR_SIGNAL_SCAN_CAP", 1)
+        monkeypatch.setattr(SignalStore, "all_signals", lambda self: pytest.fail("unbounded read"))
+        mrr = memory_ops_tools._mrr_drift(ws)
+        assert mrr["signals_scanned"] == 1
+        assert mrr["baseline_mrr"] == pytest.approx(1.0)
+
     def test_delta_is_reported_from_real_ledger_data(self) -> None:
         ws = _ws(retrieval_metrics=True)
         _seed_scoreable(ws)

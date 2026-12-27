@@ -35,7 +35,8 @@ import re
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import Any, Callable, Iterable, Mapping, Optional
+from itertools import islice
+from typing import Any, BinaryIO, Callable, Iterable, Iterator, Mapping, Optional
 
 from .mind_filelock import FileLock
 from .private_files import line_break, make_dirs, owner_only
@@ -271,6 +272,32 @@ class SignalStats:
         }
 
 
+def _lines_from_end(stream: BinaryIO) -> Iterator[str]:
+    """Read complete records backward. A UTF-8 character can span two chunks."""
+    position = stream.seek(0, os.SEEK_END)
+    suffix = b""
+    while position:
+        size = min(position, 64 * 1024)
+        position -= size
+        stream.seek(position)
+        parts = (stream.read(size) + suffix).split(b"\n")
+        suffix = parts[0]
+        for raw in reversed(parts[1:]):
+            yield raw.decode("utf-8", errors="replace")
+    if suffix:
+        yield suffix.decode("utf-8", errors="replace")
+
+
+def _decoded_signals(lines: Iterable[str]) -> Iterator[Signal]:
+    for line in lines:
+        if not line.strip():
+            continue
+        try:
+            yield Signal.from_dict(json.loads(line))
+        except (KeyError, ValueError, TypeError):
+            continue
+
+
 class SignalStore:
     """Append-only JSONL store for :class:`Signal` records.
 
@@ -400,29 +427,30 @@ class SignalStore:
         Corrupt or non-UTF-8 lines are skipped silently so a single bad
         record never blocks verification of the rest of the ledger.
         """
-        if not os.path.isfile(self._path):
+        return list(self._signals())
+
+    def _signals(self) -> Iterator[Signal]:
+        if os.path.isfile(self._path):
+            with open(self._path, "r", encoding="utf-8", errors="replace") as fh:
+                yield from _decoded_signals(fh)
+
+    def recent_signals(self, limit: int) -> list[Signal]:
+        """Return the newest valid records in the same order as all_signals."""
+        if limit <= 0 or not os.path.isfile(self._path):
             return []
-        signals: list[Signal] = []
-        with open(self._path, "r", encoding="utf-8", errors="replace") as fh:
-            for line in fh:
-                stripped = line.strip()
-                if not stripped:
-                    continue
-                try:
-                    signals.append(Signal.from_dict(json.loads(stripped)))
-                except (json.JSONDecodeError, KeyError, ValueError, TypeError):
-                    continue
+        with open(self._path, "rb") as fh:
+            signals = list(islice(_decoded_signals(_lines_from_end(fh)), limit))
+        signals.reverse()
         return signals
 
     def stats(self) -> SignalStats:
-        signals = self.all_signals()
         counts = {t: 0 for t in SignalType}
         sessions: set[str] = set()
-        for s in signals:
+        for s in self._signals():
             counts[s.signal_type] += 1
             sessions.add(s.session_id)
         return SignalStats(
-            total=len(signals),
+            total=sum(counts.values()),
             re_query=counts[SignalType.RE_QUERY],
             refinement=counts[SignalType.REFINEMENT],
             correction=counts[SignalType.CORRECTION],
