@@ -1272,7 +1272,7 @@ class EvidenceChain:
         Enforces per-line size cap and total-entry cap to protect against
         pathologically large chains that would OOM the process.
         """
-        previous_hash: str | None = None
+        previous_hash = _GENESIS_HASH
         loaded: list[EvidenceObject] = []
         with open(path, "r", encoding="utf-8") as fh:
             for line_num, line in enumerate(fh, 1):
@@ -1309,7 +1309,7 @@ class EvidenceChain:
                     )
                     self._mark_compromised(f"hash mismatch at line {line_num} — record was altered")
                     return
-                if previous_hash is not None and ev.previous_hash != previous_hash:
+                if ev.previous_hash != previous_hash:
                     _log.warning(
                         "evidence_chain_break",
                         line=line_num,

@@ -150,6 +150,19 @@ class TestATamperedChainRefusesToBeAppendedTo:
 class TestEveryLoadFailureFreezesTheChain:
     """Tamper is not the only way to lose the tail — caps do it too."""
 
+    def test_a_missing_first_record_freezes_the_chain(self, tmp_path):
+        path = tmp_path / "evidence.jsonl"
+        _seed(str(path), n=3)
+        rows = path.read_bytes().splitlines(keepends=True)
+        path.write_bytes(b"".join(rows[1:]))
+
+        reopened = EvidenceChain(store_path=str(path))
+        assert reopened.integrity_compromised
+        assert "line 1" in reopened.load_failure
+        assert not reopened.verify_chain()[0]
+        with pytest.raises(EvidenceChainCompromisedError):
+            reopened.create(action=EvidenceAction.APPLY, actor="writer", target_block_id="B-4", target_file="notes", payload=b"next")
+
     def test_an_entry_cap_hit_freezes_the_chain(self, tmp_path, monkeypatch):
         store = str(tmp_path / "evidence.jsonl")
         _seed(store, n=4)
