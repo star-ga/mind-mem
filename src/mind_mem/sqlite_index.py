@@ -825,9 +825,9 @@ def _update_file_state(conn: sqlite3.Connection, rel_path: str, seen: _Seen | No
     )
 
 
-def _not_read(conn: sqlite3.Connection, rel_path: str, exc: OSError, counts: dict) -> dict:
+def _not_read(conn: sqlite3.Connection, rel_path: str, reason: str, counts: dict) -> dict:
     """The answer for a corpus file that could not be read now: no state is kept for it, so the next build reads it again."""
-    _log.warning("index_file_not_read", file=rel_path, reason=public_cause(exc))
+    _log.warning("index_file_not_read", file=rel_path, reason=reason)
     _update_file_state(conn, rel_path, None)
     return counts
 
@@ -975,7 +975,7 @@ def _index_file(
         seen = _see_file(full_path)
         blocks = (read or start_reader(workspace))(full_path)
     except OSError as exc:
-        return _not_read(conn, rel_path, exc, counts)
+        return _not_read(conn, rel_path, public_cause(exc), counts)
     except ValueError:  # the bytes are at fault: the same bytes give the same answer
         _update_file_state(conn, rel_path, seen)
         return counts
@@ -1409,7 +1409,7 @@ def _index_namespace_file(
         seen = _see_file(real)
         parsed = (read or start_reader(workspace))(real)
     except OSError as exc:
-        return _not_read(conn, rel_path, exc, counts)
+        return _not_read(conn, rel_path, public_cause(exc), counts)
     except ValueError:  # the bytes are at fault: the same bytes give the same answer
         _update_file_state(conn, rel_path, seen)
         return counts
