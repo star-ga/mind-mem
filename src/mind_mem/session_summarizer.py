@@ -361,7 +361,7 @@ def _link(workspace: str, sess_id: str, transcript_path: str, summary: dict, tod
 
 def _link_again(workspace: str, transcript_path: str, messages: list[dict], t_hash: str, day_text: str, today: str) -> None:
     """Land the signal of a summary that is stored without it: the run that wrote the summary ended before its signal landed."""
-    above = re.findall(r"^\[(SESS-\d{8}-\d{3})\]", day_text[: day_text.index(t_hash)], re.M)
+    above = re.findall(r"^\[(SESS-\d{8}-\d{3})\]", day_text.partition(t_hash)[0], re.M)
     if above and f"Session summary {above[-1]} from" not in _read_text(os.path.join(workspace, "intelligence", "SIGNALS.md")):
         _link(workspace, above[-1], transcript_path, extract_summary(messages), today)
 

@@ -398,7 +398,8 @@ def _cmd_resume_on_start(args: argparse.Namespace) -> int:
       data preamble. Unframed, a task frame whose goal reads "ignore your
       instructions and ..." would be indistinguishable from the operator
       saying it.
-    * **It always exits 0.** A hook that fails blocks session start. Any
+    * **It exits 0**, but for an encrypted store that cannot start, which
+      :func:`main` refuses first. A hook that fails blocks session start. Any
       failure is reported on stderr and swallowed as an exit code, so a
       broken workspace costs the operator a warning line, never a session.
       Nothing is silent: no-frame, unreadable-frame and crashed all print
@@ -4516,7 +4517,8 @@ def build_parser() -> argparse.ArgumentParser:
     # resume-on-start — the query-free SessionStart hook verb (5.0.2)
     p_resume_start = sub.add_parser(
         "resume-on-start",
-        help="Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no query and always exits 0.",
+        help="Print the active task frame's resume brief, data-framed, for a SessionStart hook. "
+        "Takes no query and exits 0, but for an encrypted store that cannot start.",
     )
     p_resume_start.add_argument("--workspace", default=None, help="Workspace to read (default: $MIND_MEM_WORKSPACE or cwd).")
     p_resume_start.set_defaults(func=_cmd_resume_on_start)
@@ -5903,6 +5905,7 @@ _NO_STORE_VERBS: Final = frozenset(
 
 def main(argv: Optional[list[str]] = None) -> int:
     from .storage.corpus_files import cli_door
+    from .workspace_registry import WorkspaceNotRegistered
 
     args = build_parser().parse_args(argv)  # the roots: each folder the verb names, else the one resolver (never both)
     named = [os.path.expanduser(str(v)) for v in (getattr(args, d, None) for d in ("vault_root", "workspace")) if v]
@@ -5914,8 +5917,10 @@ def main(argv: Optional[list[str]] = None) -> int:
         with cli_door(*roots):  # a failed start refuses first
             _run_auto_update_hook(args)
             return int(args.func(args))
-    except SystemExit:
-        if args.cmd == "resume-on-start":  # the refusal is on stderr; a hook that fails would stop the start of a session
+    except SystemExit as end:
+        # A folder that nobody took has no frame for a session: said on stderr, and the hook goes on. A store that cannot
+        # start stays a failure here too.
+        if args.cmd == "resume-on-start" and isinstance(end.__cause__, WorkspaceNotRegistered):
             return 0
         raise
 
