@@ -58,11 +58,7 @@ def _tool_names(path: Path) -> list[str]:
     Static AST parsing — NOT a runtime import — so the count is identical in
     any environment, including CI jobs that do not install the ``mcp`` extra
     (the runtime-import approach returned 0 there and red-lit the build)."""
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    except (SyntaxError, OSError) as exc:  # pragma: no cover - defensive
-        print(f"WARN: could not parse {path.name}: {exc}", file=sys.stderr)
-        return []
+    tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
     names: list[str] = []
     for node in ast.walk(tree):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "tool" and node.args:
@@ -536,7 +532,11 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    n = count_tools()
+    try:
+        n = count_tools()
+    except (SyntaxError, OSError, UnicodeError) as exc:
+        print(f"Could not read all tool registrations. {exc}", file=sys.stderr)
+        return 2
     print(n)
     if args.check is not None and n != args.check:
         print(
@@ -557,8 +557,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"docs: all tool-count claims agree with {n}")
     if args.verbose:
         names: list[str] = []
-        for path in _tool_source_files():
-            names.extend(_tool_names(path))
+        try:
+            for path in _tool_source_files():
+                names.extend(_tool_names(path))
+        except (SyntaxError, OSError, UnicodeError) as exc:
+            print(f"Could not list all tool registrations. {exc}", file=sys.stderr)
+            return 2
         for name in sorted(names):
             print(f"  - {name}")
     return 0

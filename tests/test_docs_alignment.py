@@ -210,6 +210,17 @@ class TestStaticTestCount:
 
 
 class TestAuthorities:
+    @pytest.mark.parametrize("broken", [b"def (:", b"\xff", None])
+    def test_live_tool_count_refuses_partial_sources(self, tmp_path, monkeypatch, broken):
+        good, bad = tmp_path / "ok.py", tmp_path / "bad.py"
+        good.write_text("server.tool(search)\n", encoding="utf-8")
+        if broken is not None:
+            bad.write_bytes(broken)
+        monkeypatch.setattr(cmt, "_tool_source_files", lambda: [good, bad])
+        with pytest.raises(aa.AuthorityError, match="could not parse"):
+            aa.live_tool_count()
+        assert cmt.main([]) == 2
+
     def test_trained_tool_count_is_measured_from_git_history(self):
         """83, and measured -- not the 96 the card asserted or the hub's 84."""
         trained = cda.trained_tool_count()

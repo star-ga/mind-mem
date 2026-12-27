@@ -182,7 +182,13 @@ def static_test_count(root: Path | None = None) -> int:
 
 def live_tool_count() -> int:
     """Distinct MCP tool names the server registers today."""
-    return cmt.count_tools()
+    try:
+        count = cmt.count_tools()
+    except (OSError, SyntaxError, UnicodeError) as exc:
+        raise AuthorityError(f"could not parse live tool sources: {exc}") from exc
+    if not count:
+        raise AuthorityError("live sources registered no tools")
+    return count
 
 
 def _checked_members(tar: tarfile.TarFile, dest: str) -> list[tarfile.TarInfo]:
@@ -299,7 +305,10 @@ def trained_tool_count(revision: str = TRAINED_REVISION, root: Path | None = Non
             raise AuthorityError(f"revision {revision} exposed no MCP tool source files")
         names: set[str] = set()
         for path in files:
-            names.update(cmt._tool_names(path))
+            try:
+                names.update(cmt._tool_names(path))
+            except (OSError, SyntaxError, UnicodeError) as exc:
+                raise AuthorityError(f"could not parse {path.name} at revision {revision}: {exc}") from exc
     if not names:
         raise AuthorityError(f"revision {revision} registered no MCP tools -- counting rule broke")
     return len(names)

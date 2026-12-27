@@ -1149,7 +1149,10 @@ def check_experimental_is_not_shipped(auth: Authorities, root: Path | None = Non
             module = root / match.group("path")
             if not module.is_file():
                 continue
-            names = sorted(cmt._tool_names(module))
+            try:
+                names = sorted(cmt._tool_names(module))
+            except (OSError, SyntaxError, UnicodeError) as exc:
+                raise AuthorityError(f"could not parse {module}: {exc}") from exc
             if names:
                 out.append(
                     Finding(
@@ -1500,7 +1503,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.show:
         return 0
 
-    findings = scan_docs(auth)
+    try:
+        findings = scan_docs(auth)
+    except AuthorityError as exc:
+        print(f"Documentation check incomplete. {exc}", file=sys.stderr)
+        return 2
     live: list[Finding] = []
     if args.check_live:
         try:

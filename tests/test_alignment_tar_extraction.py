@@ -11,6 +11,7 @@ that escaped would be visible, not merely absent from the expected place.
 from __future__ import annotations
 
 import io
+import subprocess
 import tarfile
 from pathlib import Path
 
@@ -109,3 +110,14 @@ def _device(name: str) -> bytes:
     info.type = tarfile.CHRTYPE
     info.devmajor, info.devminor = 1, 3
     return _tar((info, None))
+
+
+def test_revision_count_refuses_a_partly_readable_archive(tmp_path, monkeypatch):
+    archive = _tar(
+        _file("src/mind_mem/mcp/tools/a.py", b"server.tool(search)\n"),
+        _file("src/mind_mem/mcp/tools/b.py", b"def (:\n"),
+    )
+    result = subprocess.CompletedProcess([], 0, stdout=archive, stderr=b"")
+    monkeypatch.setattr(aa.subprocess, "run", lambda *args, **kwargs: result)
+    with pytest.raises(aa.AuthorityError, match="could not parse b.py"):
+        aa.trained_tool_count(revision="example", root=tmp_path)
