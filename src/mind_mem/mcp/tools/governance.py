@@ -1173,6 +1173,10 @@ def scan() -> str:
 def list_contradictions() -> str:
     """List detected contradictions with resolution analysis."""
     ws = _workspace()
+    ws_err = _check_workspace(ws)
+    if ws_err:
+        return ws_err
+    start_reader(ws)
     denied = _root_corpus_denied(ws, ("decisions/DECISIONS.md", "intelligence/CONTRADICTIONS.md"))
     if denied is not None:
         return denied

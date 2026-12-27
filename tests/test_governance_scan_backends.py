@@ -114,6 +114,23 @@ def _markdown_workspace(ws: Path) -> None:
     (ws / "mind-mem.json").write_text(json.dumps({"recall": {"backend": "bm25"}}), encoding="utf-8")
 
 
+def test_list_contradictions_checks_workspace_before_reader(tmp_path, monkeypatch):
+    monkeypatch.setattr(governance, "_check_workspace", lambda ws: '{"error": "workspace unavailable"}')
+    monkeypatch.setattr(governance, "start_reader", lambda ws: pytest.fail("reader started too soon"))
+    with use_workspace(str(tmp_path)):
+        assert json.loads(governance.list_contradictions()) == {"error": "workspace unavailable"}
+
+
+def test_list_contradictions_starts_reader_before_scope(tmp_path, monkeypatch):
+    _markdown_workspace(tmp_path)
+    calls = []
+    monkeypatch.setattr(governance, "start_reader", calls.append)
+    monkeypatch.setattr(governance, "_root_corpus_denied", lambda *args: '{"error": "denied"}')
+    with use_workspace(str(tmp_path)):
+        assert json.loads(governance.list_contradictions())["error"] == "denied"
+    assert calls == [str(tmp_path)]
+
+
 def test_scan_markdown_counts_decisions(tmp_path: Path) -> None:
     """Default path is byte-for-byte legacy: total includes archived."""
     ws = tmp_path / "md"
