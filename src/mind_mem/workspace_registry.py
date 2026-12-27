@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from .block_create import BlockStoreError
-from .corpus_registry import BACKUP_DIRS, BACKUP_FILES, DATABASE_NAMES, SERVED_DIRS
+from .corpus_registry import BACKUP_DIRS, BACKUP_FILES, DATABASE_NAMES
 from .operator_text import command_hint
 from .private_files import owner_only
 
@@ -34,6 +34,7 @@ __all__ = [
     "exit_unless_selected",
     "forget",
     "holds_memory",
+    "is_nobodys",
     "is_registered",
     "late_refusal",
     "names_current_folder",
@@ -52,8 +53,8 @@ REGISTRY_ENV = "MIND_MEM_WORKSPACE_REGISTRY"
 #: More names than this under the memory folders and the folder counts without a read: a link can lead to any tree.
 _WALK_LIMIT = 100_000
 
-#: Where the compiled pages and the category pages lie, which have no block header, as :func:`mind_mem.archive_members.fold` writes it.
-_PAGES = ("entities/compiled/", "categories/")
+#: Where the compiled pages lie, which have no block header, as :func:`mind_mem.archive_members.fold` writes it.
+_PAGES = "entities/compiled/"
 
 #: The tables of ``recall.db`` that a search fills in a folder with no memory in it.
 _STATISTICS = frozenset({"retrieval_log", "calibration_feedback", "recall_outcome", "co_retrieval", "hard_negatives"})
@@ -183,8 +184,6 @@ def _is_served(folder: str, path: str) -> bool:
     name = fold(os.path.relpath(path, folder))
     if name.endswith(".md"):
         return name.startswith(_PAGES) or _holds_block(path)  # a compiled page has no block header
-    if name.startswith("mind/"):
-        return name.endswith(".mind")  # a kernel: its source is served, and its settings rank the hits
     return name.endswith(".mmcore") or (name.rpartition("/")[2] in DATABASE_NAMES and _holds_rows(path))
 
 
@@ -202,15 +201,24 @@ def _holds_index(folder: str) -> bool:
 def holds_memory(folder: str) -> bool:
     """True when a command could serve something of *folder*: its settings, a record in one of its memory folders, or an index.
 
-    A record is a block, a compiled or a category page, a kernel, a bundle or a row of a database of mind-mem. A project
-    with a ``tasks/`` folder of plain notes holds none. A folder that cannot be listed counts.
+    A record is a block, a compiled page, a bundle or a row of a database of mind-mem. A project with a ``tasks/`` folder
+    of plain notes holds none. Kernels and category pages do not count, because a project can have a ``mind/`` or a
+    ``categories/`` folder of its own: :func:`is_nobodys` keeps their readers out. A folder that cannot be listed counts.
     """
     if any(os.path.lexists(os.path.join(folder, name)) for name in BACKUP_FILES):
         return True
     try:
-        return any(_is_served(folder, path) for path in _files_under(folder, BACKUP_DIRS + SERVED_DIRS)) or _holds_index(folder)
+        return any(_is_served(folder, path) for path in _files_under(folder, BACKUP_DIRS)) or _holds_index(folder)
     except OSError:
         return True
+
+
+def is_nobodys(path: str) -> bool:
+    """True when *path* is the current folder, and nobody named it or took it as a workspace: a page that lies in it is not served."""
+    if os.path.isabs(os.environ.get("MIND_MEM_WORKSPACE", "").strip()):
+        return False
+    real = os.path.realpath(path or os.curdir)
+    return real == os.path.realpath(os.curdir) and not is_registered(real)
 
 
 def require(path: str) -> str:

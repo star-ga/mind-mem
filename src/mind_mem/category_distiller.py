@@ -620,8 +620,10 @@ class CategoryDistiller:
         then reads and concatenates the top-N category files (up to
         2000 chars each).  Used for anticipatory context assembly.
         """
+        from .workspace_registry import is_nobodys
+
         cat_dir = os.path.join(workspace, "categories")
-        if not os.path.isdir(cat_dir):
+        if not os.path.isdir(cat_dir) or is_nobodys(workspace):  # a clone can bring pages
             return ""
 
         query_lower = query.lower()

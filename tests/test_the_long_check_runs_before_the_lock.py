@@ -140,7 +140,7 @@ sys.addaudithook(hook)
 with bind_current_agent("bob"):
     contradiction_detector.check_proposal_contradictions(ws, proposal)
 seen = set(opened)
-print(len(seen), sorted(seen - set(contradiction_verdict._texts(ws))))
+print(len(seen), sorted(seen - {os.path.normpath(name) for name in contradiction_verdict._texts(ws)}))
 """
     pid = _stage_pair(ws)[0]
     config = os.path.join(ws, "mind-mem.json")

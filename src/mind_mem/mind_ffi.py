@@ -713,9 +713,12 @@ def list_kernels(directory: str) -> list[str]:
 def get_mind_dir(workspace: str = "") -> str:
     """Resolve the mind/ directory.
 
-    Checks workspace/mind/ first, then falls back to the package-level mind/.
+    Checks workspace/mind/ first, then falls back to the package-level mind/. The kernels of a current folder that nobody
+    took as a workspace are not read: a clone can bring them.
     """
-    if workspace:
+    from .workspace_registry import is_nobodys
+
+    if workspace and not is_nobodys(workspace):
         ws_mind = os.path.join(workspace, "mind")
         if os.path.isdir(ws_mind):
             return ws_mind

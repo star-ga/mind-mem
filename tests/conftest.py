@@ -445,3 +445,13 @@ def _isolate_client_config_relocation(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 from _pg_pool_guard import _shut_postgres_pools_the_test_opened  # noqa: E402,F401  (autouse: closes per-test Postgres pools)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _settings_end_with_their_module() -> Iterator[None]:
+    """What one module sets in ``MIND_MEM_*`` is gone in the next one: a config that a sweep named decided later tests."""
+    before = {key: value for key, value in os.environ.items() if key.startswith("MIND_MEM_")}
+    yield
+    for key in [key for key in os.environ if key.startswith("MIND_MEM_") and key not in before]:
+        del os.environ[key]
+    os.environ.update(before)

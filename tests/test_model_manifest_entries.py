@@ -121,6 +121,7 @@ def test_verifying_refuses_the_entry_added_after_signing(ckpt: Path, make: str, 
     assert set(result.signatures.values()) == {"not_checked"}
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no such file name")
 def test_the_line_break_name_cannot_stand_in_for_a_removed_file(ckpt: Path, one_signing_key: dict[str, bytes]) -> None:  # noqa: F811
     (ckpt / "sub").mkdir()
     (ckpt / "sub" / "c.json").write_text("{}", encoding="utf-8")

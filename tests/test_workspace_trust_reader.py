@@ -166,17 +166,7 @@ def _damaged_index(folder: pathlib.Path) -> None:
     _put(folder, ".mind-mem-index/recall.db", b"no database at all, but a name that a search opens" * 20)
 
 
-def _kernel(folder: pathlib.Path) -> None:
-    _put(folder, "mind/recall.mind", b"// harmless marker of a kernel\n")
-
-
-def _category(folder: pathlib.Path) -> None:
-    _put(folder, "categories/architecture.md", b"harmless marker of a page\n")
-
-
-@pytest.mark.parametrize(
-    "plant", [_page, _bundle, _graph, _index, _vectors, _damaged_index, _kernel, _category], ids=lambda f: f.__name__[1:]
-)
+@pytest.mark.parametrize("plant", [_page, _bundle, _graph, _index, _vectors, _damaged_index], ids=lambda f: f.__name__[1:])
 def test_a_folder_with_only_one_served_store_counts(folder: pathlib.Path, plant) -> None:
     assert not workspace_registry.holds_memory(str(folder))
     plant(folder)
@@ -212,6 +202,20 @@ def test_the_list_of_databases_names_each_one_that_the_package_opens() -> None:
     source = pathlib.Path(workspace_registry.__file__).parent
     named = {name for path in source.rglob("*.py") for name in re.findall(r'"(?:[\w./-]*/)?(\w+\.db)"', path.read_text(encoding="utf-8"))}
     assert named - DATABASE_NAMES == {"history.db", "new.db", "chain.db"}, "a store of the skill tool, and two examples in a text"
+
+
+@pytest.mark.parametrize("named", [False, True], ids=["nobody took it", "the user took it"])
+def test_a_kernel_and_a_category_page_are_served_only_from_a_folder_of_the_user(folder: pathlib.Path, named: bool) -> None:
+    from mind_mem.category_distiller import CategoryDistiller
+    from mind_mem.mind_ffi import get_mind_dir
+
+    _put(folder, "mind/recall.mind", b"// planted kernel\n")
+    _put(folder, "categories/architecture.md", b"planted page\n")
+    assert not workspace_registry.holds_memory(str(folder)), "a project can have such folders of its own"
+    if named:
+        workspace_registry.register(str(folder))
+    assert (get_mind_dir(str(folder)) == str(folder / "mind")) is named
+    assert ("planted page" in CategoryDistiller().get_category_context("architecture design", str(folder))) is named
 
 
 def test_the_tables_of_a_search_alone_are_no_memory(folder: pathlib.Path) -> None:

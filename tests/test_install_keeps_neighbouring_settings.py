@@ -4,15 +4,15 @@
 from __future__ import annotations
 
 import json
+import os
 import re
-import shlex
 from pathlib import Path
 
 import pytest
 import tomllib
 import yaml  # type: ignore[import-untyped]
 
-from mind_mem.hook_installer import AGENT_REGISTRY, install_all, install_config, uninstall_all
+from mind_mem.hook_installer import AGENT_REGISTRY, _hook_path, install_all, install_config, uninstall_all
 
 
 @pytest.fixture
@@ -79,7 +79,14 @@ def test_uninstall_takes_only_the_own_item_after_an_edit(shape: str, ws: str) ->
     assert (doc.get("read") or []) == ([had] if isinstance(had, str) else had)
 
 
-@pytest.mark.parametrize("name", ['dq"x', "back\\slash", "new\nline", "qu'ote", "hash # x", "a, b]", "emoji-\U0001f600", "del\x7fete"])
+_NOT_ON_WINDOWS = pytest.mark.skipif(os.name == "nt", reason="Windows has no such folder name")
+
+
+@pytest.mark.parametrize(
+    "name",
+    [pytest.param(name, marks=_NOT_ON_WINDOWS) for name in ('dq"x', "back\\slash", "new\nline")]
+    + ["qu'ote", "hash # x", "a, b]", "emoji-\U0001f600", "del\x7fete"],
+)
 def test_every_workspace_name_is_written_as_valid_yaml(name: str, ws: str, tmp_path: Path) -> None:
     folder = tmp_path / name
     folder.mkdir()
@@ -214,7 +221,7 @@ def _commands(path: Path) -> list[str]:
 def test_a_joined_command_of_the_user_survives(command: str, ws: str) -> None:
     path = _settings(ws, command)
     install_all(ws, agents=["claude-code"], include_mcp=False)
-    assert command in _commands(path) and f"mm status --workspace {shlex.quote(ws)}" in _commands(path)
+    assert command in _commands(path) and f"mm status --workspace {_hook_path(ws)}" in _commands(path)
     path = _settings(ws, command)
     uninstall_all(ws, agents=["claude-code"])
     assert _commands(path) == [command]

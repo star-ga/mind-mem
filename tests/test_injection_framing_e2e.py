@@ -37,6 +37,7 @@ import pytest
 
 from mind_mem.agent_bridge import KNOWN_AGENTS, AgentFormatter
 from mind_mem.data_marking import DATA_CLOSE, DATA_OPEN, DATA_PREAMBLE, mark, strip_markers
+from mind_mem.hook_installer import _hook_path
 from mind_mem.mcp.infra.workspace import use_workspace
 from mind_mem.mcp.tools.agent import agent_inject
 
@@ -390,7 +391,7 @@ class TestTheHookInstallsTheVerb:
 
         content = json.loads(install_config("claude-code", str(tmp_path), dry_run=True)["content"])
         commands = [inner.get("command") for entry in content["hooks"]["SessionStart"] for inner in entry.get("hooks", [])]
-        assert f"mm resume-on-start --workspace {shlex.quote(str(tmp_path))}" in commands, commands
+        assert f"mm resume-on-start --workspace {_hook_path(str(tmp_path))}" in commands, commands
 
     def test_the_installed_verb_actually_runs(self, tmp_path, capsys, monkeypatch) -> None:
         """Registered is not wired. Take the command string the installer

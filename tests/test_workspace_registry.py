@@ -171,6 +171,7 @@ def test_a_search_index_counts_without_its_files(given: pathlib.Path) -> None:
     (given / "mind-mem.json").unlink()
     shutil.rmtree(given / "decisions")
     assert workspace_registry.holds_memory(str(given)) is True
+    sqlite_index.close_all_conn_managers()  # Windows removes no file that is open
     shutil.rmtree(given / ".mind-mem-index")
     assert workspace_registry.holds_memory(str(given)) is False
     (given / ".mind-mem-vectors").mkdir()
@@ -275,7 +276,7 @@ def test_the_session_hooks_print_nothing_of_it(given: pathlib.Path) -> None:
 
 
 def test_the_installed_hooks_carry_the_workspace(tmp_path: pathlib.Path, monkeypatch) -> None:
-    from mind_mem.hook_installer import _merge_claude_hooks
+    from mind_mem.hook_installer import _hook_path, _merge_claude_hooks
 
     before = {"hooks": {"SessionStart": [{"command": "mm status"}], "Stop": [{"matcher": "", "hooks": [{"command": "mm status"}]}]}}
     first, _ = _merge_claude_hooks(before, "/data/one ws")
@@ -283,7 +284,7 @@ def test_the_installed_hooks_carry_the_workspace(tmp_path: pathlib.Path, monkeyp
     assert again == first and changed is False
     moved, changed = _merge_claude_hooks(first, "/data/two")
     assert changed is True
-    for merged, quoted in ((first, "'/data/one ws'"), (moved, "/data/two")):
+    for merged, quoted in ((first, _hook_path("/data/one ws")), (moved, _hook_path("/data/two"))):
         commands = {event: [h["command"] for e in entries for h in e["hooks"]] for event, entries in merged["hooks"].items()}
         assert commands == {
             "SessionStart": [f"mm status --workspace {quoted}", f"mm resume-on-start --workspace {quoted}"],

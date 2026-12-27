@@ -87,7 +87,7 @@ def _rollback(ws: str, message: str) -> bool:
 
 
 def _headers(ws: str, bid: str) -> int:
-    return _bytes(ws).decode("utf-8").split("\n").count(f"[{bid}]")
+    return _bytes(ws).decode("utf-8").splitlines().count(f"[{bid}]")
 
 
 def _landed(ws: str) -> list[str]:

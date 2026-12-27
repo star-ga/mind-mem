@@ -132,9 +132,10 @@ def _backups(path: str) -> Iterator[tuple[str, str]]:
     for backup in backups_of(path):
         try:
             with open(backup, encoding="utf-8", newline="") as handle:
-                yield backup, handle.read()
+                text = handle.read()
         except (OSError, UnicodeDecodeError):
             continue
+        yield backup, text  # after the file is closed: the caller can remove it, and Windows removes no open file
 
 
 def _json(text: str) -> Any:
@@ -235,6 +236,7 @@ def _text_removed(spec: AgentSpec, path: str, workspace: str) -> tuple[str, bool
 
 
 def _holds_ours(spec: AgentSpec, text: str) -> bool:
+    text = text.replace("\r\n", "\n")  # an editor of Windows saved the copy
     return without_read(text) != text if spec.config_fmt == "yaml-block" else bool(_blocks(spec, text))
 
 

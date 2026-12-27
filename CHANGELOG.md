@@ -233,10 +233,11 @@ finished removed every row, and on a Markdown store it removed the files that th
 
 - The rule for a folder that nobody named (`mm trust`) reads a corpus file with the
   parser that serves it, so a byte order mark no longer hides a block from the
-  rule. It also counts a compiled page, a category page, a kernel in `mind/`, a
-  `.mmcore` bundle, a search index and a database of mind-mem with rows, a file whose suffix has another case, and what a link under
-  the memory folders leads to. Files that a search leaves in an empty folder do not
-  count.
+  rule. It also counts a compiled page, a `.mmcore` bundle, a search index and a
+  database of mind-mem with rows, a file whose suffix has another case, and what a link
+  under the memory folders leads to. Files that a search leaves in an empty folder do not
+  count. Kernels in `mind/` and pages in `categories/` do not count either, and they are
+  not read from a current folder that nobody named or took.
 - A running server asks this rule again on each call, when it serves the current
   folder because `MIND_MEM_WORKSPACE` is not set. **Action** if a call answers
   `workspace_not_registered`: run `mm trust .` in that folder when you know who
