@@ -117,6 +117,14 @@ def _found(ws: str, word: str) -> list[str]:
     return [str(hit.get("_id")) for hit in sqlite_index.query_index(ws, word, limit=5)]
 
 
+def test_a_file_of_a_shared_folder_is_indexed_with_its_state(ws: str) -> None:
+    _add(ws, _block(1, "quokka"), "shared/decisions/DECISIONS.md")
+    sqlite_index.build_index(ws)
+    assert not sqlite_index.is_stale(ws)
+    _add(ws, _block(2, "wombat"), "shared/decisions/DECISIONS.md")
+    assert sqlite_index.is_stale(ws)
+
+
 def test_a_block_that_lands_while_its_file_is_indexed_is_found_after_the_next_build(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
     _add(ws, _block(1, "quokka"))
     real = sqlite_index._insert_block

@@ -972,12 +972,12 @@ def _index_file(
         return counts
 
     try:
-        seen = _see_file(full_path)
+        file_seen = _see_file(full_path)
         blocks = (read or start_reader(workspace))(full_path)
     except OSError as exc:
         return _not_read(conn, rel_path, public_cause(exc), counts)
     except ValueError:  # the bytes are at fault: the same bytes give the same answer
-        _update_file_state(conn, rel_path, seen)
+        _update_file_state(conn, rel_path, file_seen)
         return counts
 
     # Build current block map: {block_id: (block_dict, content_hash)}
@@ -1053,7 +1053,7 @@ def _index_file(
     counts["unchanged"] = len(unchanged_ids)
     counts["total"] = len(new_ids) + len(modified_ids)
 
-    _update_file_state(conn, rel_path, seen)
+    _update_file_state(conn, rel_path, file_seen)
     return counts
 
 
@@ -1406,12 +1406,12 @@ def _index_namespace_file(
         _update_file_state(conn, rel_path, None)
         return counts
     try:
-        seen = _see_file(real)
+        file_seen = _see_file(real)
         parsed = (read or start_reader(workspace))(real)
     except OSError as exc:
         return _not_read(conn, rel_path, public_cause(exc), counts)
     except ValueError:  # the bytes are at fault: the same bytes give the same answer
-        _update_file_state(conn, rel_path, seen)
+        _update_file_state(conn, rel_path, file_seen)
         return counts
     for block in parsed:
         block["_source_file"] = rel_path
@@ -1456,7 +1456,7 @@ def _index_namespace_file(
     _write_supersede_edges(conn, rel_path, namespace, kept)
     counts["new"] = len(kept)
     counts["total"] = len(kept)
-    _update_file_state(conn, rel_path, seen)
+    _update_file_state(conn, rel_path, file_seen)
     return counts
 
 
