@@ -41,7 +41,7 @@ def _hardening_refusal(ws: str, proposal: dict[str, Any], dry_run: bool) -> str 
         return f"Duplicate proposal (matches {dup_id})"
     print("  Dedup: PASS")
 
-    backlog_count, over_limit = ae.check_backlog_limit(ws)
+    backlog_count, over_limit = ae.check_backlog_limit(ws, staging=False)
     if over_limit:
         print(f"  FAIL: Backlog limit exceeded ({backlog_count} staged)")
         return f"Backlog limit exceeded ({backlog_count} staged)"

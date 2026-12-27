@@ -199,7 +199,7 @@ def queue_health(workspace: str) -> QueueHealth:
     from .apply_engine import _get_mode, check_backlog_limit, check_no_touch_window
 
     mode = str(_get_mode(root))
-    backlog_count, over_limit = check_backlog_limit(root)
+    backlog_count, over_limit = check_backlog_limit(root, staging=False)
     touch_ok, touch_reason = check_no_touch_window(root)
 
     scope = _current_scope()

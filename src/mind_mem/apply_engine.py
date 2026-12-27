@@ -1653,8 +1653,8 @@ def check_fingerprint_dedup(ws, proposal):
     return False, None
 
 
-def check_backlog_limit(ws):
-    """Count staged proposals. Returns (count, limit_exceeded)."""
+def check_backlog_limit(ws, *, staging=True):
+    """Staging needs a free slot. Applying an existing proposal needs none."""
     # Read limit from mind-mem.json (source of truth for config), not intel-state.json
     read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     config_path = os.path.join(ws, "mind-mem.json")
@@ -1670,7 +1670,7 @@ def check_backlog_limit(ws):
             continue
         blocks = read(path)
         count += sum(1 for b in blocks if b.get("Status") == "staged")
-    return count, count >= limit
+    return count, (count >= limit if staging else count > limit)
 
 
 def check_no_touch_window(ws):

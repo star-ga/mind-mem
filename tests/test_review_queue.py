@@ -130,6 +130,23 @@ class TestAge:
 
 
 class TestQueueHealth:
+    @pytest.mark.parametrize("count", [1, 2])
+    def test_full_queue_can_drain_but_cannot_grow(self, tmp_path, count):
+        from mind_mem.apply_engine import check_backlog_limit, find_proposal
+        from mind_mem.apply_gates import _hardening_refusal
+        from mind_mem.review_queue import queue_health
+
+        root = str(tmp_path)
+        ids = build_workspace(root, count, backlog_limit=1)
+        assert check_backlog_limit(root) == (count, True)
+        assert queue_health(root).backlog_over_limit == (count > 1)
+        proposal, _ = find_proposal(root, ids[0])
+        refusal = _hardening_refusal(root, proposal, dry_run=False)
+        if count == 1:
+            assert refusal is None
+        else:
+            assert "Backlog limit exceeded" in refusal
+
     def test_reports_the_governance_gates_that_cap_throughput(self, workspace):
         from mind_mem.review_queue import queue_health
 
