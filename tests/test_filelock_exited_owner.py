@@ -58,9 +58,29 @@ def test_the_windows_probe_asks_whether_the_process_ended(handle, waited, alive,
 
     kernel32 = SimpleNamespace(
         OpenProcess=lambda access, inherit, pid: calls.append(("open", access, pid)) or handle,
+        GetLastError=lambda: 87,
         WaitForSingleObject=wait,
         CloseHandle=lambda h: calls.append(("close", h)),
     )
     monkeypatch.setattr(ctypes, "windll", SimpleNamespace(kernel32=kernel32), raising=False)
     assert FileLock._pid_exists_win(4242) is alive
     assert calls == [("open", 0x100000, 4242)] + ([("wait", 44, 0), ("close", 44)] if handle else [])
+
+
+@pytest.mark.parametrize("error", [5, 0, 123])
+def test_an_inaccessible_process_keeps_its_claim(monkeypatch, error):
+    kernel = SimpleNamespace(OpenProcess=lambda *args: 0, GetLastError=lambda: error)
+    monkeypatch.setattr(ctypes, "windll", SimpleNamespace(kernel32=kernel), raising=False)
+    assert FileLock._pid_exists_win(4242)
+
+
+def test_a_failed_wait_closes_the_handle_and_keeps_the_claim(monkeypatch):
+    closed = []
+
+    def fail(*args):
+        raise OSError("cannot wait")
+
+    kernel = SimpleNamespace(OpenProcess=lambda *args: 44, WaitForSingleObject=fail, CloseHandle=closed.append)
+    monkeypatch.setattr(ctypes, "windll", SimpleNamespace(kernel32=kernel), raising=False)
+    assert FileLock._pid_exists_win(4242)
+    assert closed == [44]

@@ -777,12 +777,15 @@ class FileLock:
 
             kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
             handle = kernel32.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
-            ended = not handle or kernel32.WaitForSingleObject(handle, 0) == 0  # WAIT_OBJECT_0: it exited
-            if handle:
+            if not handle:
+                # ERROR_INVALID_PARAMETER means no such PID. Access denial proves nothing.
+                return kernel32.GetLastError() != 87
+            try:
+                return kernel32.WaitForSingleObject(handle, 0) != 0  # only WAIT_OBJECT_0 proves exit
+            finally:
                 kernel32.CloseHandle(handle)
-            return not ended
         except (OSError, ImportError, AttributeError):
-            return False
+            return True
 
     def _os_lock(self, fd: int) -> None:
         """Apply OS-level exclusive lock if available.
