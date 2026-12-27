@@ -254,7 +254,6 @@ def _rewrites_a_proposal_file(func: ast.AST) -> bool:
 NOT_A_PROPOSAL_FILE = {
     ("conflict_resolver.py", "generate_resolution_proposals"): "RESOLUTIONS_PROPOSED.md is advisory, not approvable",
     ("apply_engine.py", "write_receipt"): "APPLY_RECEIPT.md in the snapshot folder",
-    ("schema_version.py", "_migrate_v1_to_v2"): "mind-mem.json (it only creates the proposed/ folder)",
     ("validate_py.py", "run"): "the validation report file",
 }
 
