@@ -32,7 +32,7 @@ from mind_mem.event_fanout import (
     emit_event,
 )
 from mind_mem.proposal_fingerprint import checked_digest, expecting, moved_since_shown
-from mind_mem.storage import iter_active_blocks
+from mind_mem.storage import iter_blocks
 from mind_mem.storage.corpus_files import start_reader
 from mind_mem.v4.block_metadata import FLAG as _V4_METADATA_FLAG
 from mind_mem.v4.feature_flags import FeatureDisabledError as _V4FeatureDisabledError
@@ -42,7 +42,7 @@ from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import _is_db_locked, _sqlite_busy_error, mcp_tool_observe
 from ..infra.replies import caller_text, log_tail
 from ..infra.workspace import _check_workspace, _workspace
-from ._helpers import _read_scope_or_denied, get_logger, metrics
+from ._helpers import _read_scope_or_denied, _store_finding_counts, get_logger, metrics
 from ._helpers import traced as _traced
 
 _log = get_logger("mcp_server")
@@ -51,7 +51,7 @@ _log = get_logger("mcp_server")
 # ``scan`` keeps the exact legacy file-based behaviour so the default,
 # zero-config SQLite path stays byte-for-byte unchanged. Every other
 # backend (e.g. ``postgres``) keeps its blocks in the store, so ``scan``
-# must enumerate via :func:`mind_mem.storage.iter_active_blocks` instead
+# must enumerate via :func:`mind_mem.storage.iter_blocks` instead
 # of ``parse_file`` over on-disk Markdown that is the empty init template
 # on those backends (audit bugs #3 / #10). Kept in sync with
 # ``mind_mem.storage._MARKDOWN_BACKENDS``.
@@ -852,7 +852,7 @@ def _detect_statement_contradictions(blocks: list[dict[str, Any]]) -> list[dict[
     """Find pairwise statement-level contradictions among *blocks*.
 
     Backend-agnostic and self-contained: operates on already-enumerated
-    active block dicts (from :func:`mind_mem.storage.iter_active_blocks`),
+    active block dicts (from :func:`mind_mem.storage.iter_blocks`),
     so it behaves identically whether the blocks came from the Markdown
     corpus or a Postgres store. A pair is flagged when the two blocks are
     about the same subject (Jaccard topic overlap above
@@ -1050,7 +1050,12 @@ def _root_corpus_denied(ws: str, rel_paths: tuple[str, ...]) -> str | None:
     return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": "namespace access denied"})
 
 
-_SCAN_ROOT_FILES = ("decisions/DECISIONS.md", "intelligence/CONTRADICTIONS.md", "intelligence/SIGNALS.md")
+_SCAN_ROOT_FILES = (
+    "decisions/DECISIONS.md",
+    "intelligence/CONTRADICTIONS.md",
+    "intelligence/DRIFT.md",
+    "intelligence/SIGNALS.md",
+)
 
 
 @mcp_tool_observe
@@ -1065,7 +1070,7 @@ def scan() -> str:
     templates, so the contradiction / drift / decision counts were a
     silent no-op even when the store held contradictory blocks. The
     block enumeration now routes through
-    :func:`mind_mem.storage.iter_active_blocks`, so governance sees the
+    :func:`mind_mem.storage.iter_blocks`, so governance sees the
     configured backend's blocks. The Markdown / SQLite default path keeps
     its exact legacy file-based behaviour.
     """
@@ -1100,7 +1105,11 @@ def scan() -> str:
     else:
         # Non-Markdown backend (e.g. postgres) — the blocks of record live
         # in the store; enumerate via the shared backend-aware helper.
-        active_blocks = iter_active_blocks(ws)
+        from mind_mem.admissibility import admit_corpus
+
+        store_blocks = iter_blocks(ws, active_only=False)
+        checks["drift_items"], checks["pending_signals"] = _store_finding_counts(store_blocks)
+        active_blocks = admit_corpus(store_blocks)
         decision_blocks = [b for b in active_blocks if _is_decision_block(b)]
         checks["decisions"] = {
             "total": len(decision_blocks),
@@ -1138,19 +1147,11 @@ def scan() -> str:
             _log.warning("scan_store_contradiction_check_failed", error=str(exc))
             checks["contradictions"] = incomplete_contradiction_summary("statement-level contradiction scan failed before completion")
 
-    drift_path = os.path.join(ws, "intelligence", "DRIFT.md")
-    if os.path.isfile(drift_path):
-        drifts = read(drift_path)
-        checks["drift_items"] = len(drifts)
-    else:
-        checks["drift_items"] = 0
-
-    signals_path = os.path.join(ws, "intelligence", "SIGNALS.md")
-    if os.path.isfile(signals_path):
-        signals = read(signals_path)
-        checks["pending_signals"] = len(signals)
-    else:
-        checks["pending_signals"] = 0
+    if is_markdown:
+        drift_path = os.path.join(ws, "intelligence", "DRIFT.md")
+        checks["drift_items"] = len(read(drift_path)) if os.path.isfile(drift_path) else 0
+        signals_path = os.path.join(ws, "intelligence", "SIGNALS.md")
+        checks["pending_signals"] = len(read(signals_path)) if os.path.isfile(signals_path) else 0
 
     # External grounding (v4 ``world_staleness`` flag, default OFF). When
     # the flag is off this branch is not taken and no key is added, so the

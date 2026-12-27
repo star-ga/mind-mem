@@ -90,6 +90,20 @@ def _flag_enabled(ws: str, flag: str) -> bool:
     return is_enabled_for_workspace(ws, flag)
 
 
+def _store_finding_counts(blocks: list[dict[str, Any]]) -> tuple[int, int]:
+    """Count root findings, including signals that admission withholds from search."""
+    drift = pending = 0
+    for block in blocks:
+        source = str(block.get("_source_file") or "").replace("\\", "/")
+        bid = str(block.get("_id", ""))
+        if source == "intelligence/DRIFT.md" or (not source and bid.startswith("DREF-")):
+            drift += 1
+        elif source == "intelligence/SIGNALS.md" or (not source and bid.startswith("SIG-")):
+            if str(block.get("Status", "pending")).strip().lower() == "pending":
+                pending += 1
+    return drift, pending
+
+
 def _signal_store_path(ws: str) -> str:
     return os.path.join(ws, "memory", "interaction_signals.jsonl")
 

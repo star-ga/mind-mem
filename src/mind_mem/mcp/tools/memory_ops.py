@@ -50,6 +50,7 @@ from ._helpers import (
     _read_scope_or_denied,
     _retrieval_metrics_enabled,
     _signal_store_path,
+    _store_finding_counts,
     _workspace_view_denied,
     get_logger,
     metrics,
@@ -1266,6 +1267,7 @@ def memory_health() -> str:
     corpus_stats: dict[str, dict[str, int]] = {}
     total_blocks = 0
     total_active = 0
+    store_blocks = None
     if _is_markdown_backend(ws):
         for subdir in CORPUS_DIRS:
             dir_path = os.path.join(ws, subdir)
@@ -1338,8 +1340,10 @@ def memory_health() -> str:
         _log.debug("health_stale_check_skipped", error=str(exc))
 
     drift_path = os.path.join(ws, "intelligence", "DRIFT.md")
-    drift_count = 0
-    if os.path.isfile(drift_path):
+    drift_count = pending_signals = 0
+    if store_blocks is not None:
+        drift_count, pending_signals = _store_finding_counts(store_blocks)
+    elif os.path.isfile(drift_path):
         try:
             drift_count = len(read(drift_path))
         except (OSError, ValueError):
@@ -1404,8 +1408,7 @@ def memory_health() -> str:
         _log.debug("health_embedding_probe_skipped", error=str(exc))
 
     signals_path = os.path.join(ws, "intelligence", "SIGNALS.md")
-    pending_signals = 0
-    if os.path.isfile(signals_path):
+    if store_blocks is None and os.path.isfile(signals_path):
         try:
             sigs = read(signals_path)
             pending_signals = len([s for s in sigs if s.get("Status", "pending") == "pending"])

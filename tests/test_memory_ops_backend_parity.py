@@ -214,3 +214,23 @@ def test_store_deactivated_row_is_not_active_despite_its_metadata(tmp_path: Path
         health = json.loads(memory_health())
     assert health["total_blocks"] == 1
     assert health["total_active"] == 0
+
+
+def test_store_findings_count_in_both_reports(tmp_path, monkeypatch):
+    from mind_mem.mcp.tools.governance import scan
+
+    blocks = [
+        {"_id": "SIG-1", "Status": "pending"},
+        {"_id": "SIG-2", "Status": "rejected"},
+        {"_id": "DREF-1", "_source_file": "intelligence/DRIFT.md"},
+        {"_id": "DREF-2", "_source_file": "intelligence/DRIFT_ARCHIVE.md"},
+        {"_id": "D-1", "Status": "pending"},
+    ]
+    ws, _ = _store_workspace(tmp_path, monkeypatch, blocks)
+    with use_workspace(ws):
+        checks = json.loads(scan())["checks"]
+        health = json.loads(memory_health())
+    assert checks["decisions"]["total"] == 0
+    for result in (checks, health):
+        assert result["drift_items"] == 1
+        assert result["pending_signals"] == 1

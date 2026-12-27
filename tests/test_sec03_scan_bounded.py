@@ -137,7 +137,7 @@ def test_public_scan_surfaces_partial_coverage_without_counting_marker(monkeypat
     ws = tmp_path / "partial"
     _store_workspace(ws)
     monkeypatch.setattr(governance, "_resolve_backend", lambda _ws: "postgres")
-    monkeypatch.setattr(governance, "iter_active_blocks", lambda _ws: _blocks(120))
+    monkeypatch.setattr(governance, "iter_blocks", lambda _ws, *, active_only: _blocks(120))
     monkeypatch.setattr(governance, "MAX_SCAN_PAIRS", 50)
 
     with use_workspace(str(ws)):
@@ -165,7 +165,7 @@ def test_public_partial_scan_with_zero_findings_is_not_reported_clean(monkeypatc
     ws = tmp_path / "partial-zero"
     _store_workspace(ws)
     monkeypatch.setattr(governance, "_resolve_backend", lambda _ws: "postgres")
-    monkeypatch.setattr(governance, "iter_active_blocks", lambda _ws: _non_conflicting_blocks(3))
+    monkeypatch.setattr(governance, "iter_blocks", lambda _ws, *, active_only: _non_conflicting_blocks(3))
     monkeypatch.setattr(governance, "MAX_SCAN_PAIRS", 2)
 
     with use_workspace(str(ws)):
@@ -189,7 +189,7 @@ def test_public_complete_store_scan_keeps_legacy_summary_shape(monkeypatch, tmp_
     ws = tmp_path / "complete"
     _store_workspace(ws)
     monkeypatch.setattr(governance, "_resolve_backend", lambda _ws: "postgres")
-    monkeypatch.setattr(governance, "iter_active_blocks", lambda _ws: _blocks(2))
+    monkeypatch.setattr(governance, "iter_blocks", lambda _ws, *, active_only: _blocks(2))
     monkeypatch.setattr(governance, "MAX_SCAN_PAIRS", 50)
 
     with use_workspace(str(ws)):
@@ -204,7 +204,7 @@ def test_public_complete_zero_findings_keeps_legacy_summary_shape(monkeypatch, t
     ws = tmp_path / "complete-zero"
     _store_workspace(ws)
     monkeypatch.setattr(governance, "_resolve_backend", lambda _ws: "postgres")
-    monkeypatch.setattr(governance, "iter_active_blocks", lambda _ws: _non_conflicting_blocks(3))
+    monkeypatch.setattr(governance, "iter_blocks", lambda _ws, *, active_only: _non_conflicting_blocks(3))
     monkeypatch.setattr(governance, "MAX_SCAN_PAIRS", 3)
 
     with use_workspace(str(ws)):
@@ -220,7 +220,7 @@ def test_public_detector_failure_is_incomplete_instead_of_clean(monkeypatch, tmp
     ws = tmp_path / "failed"
     _store_workspace(ws)
     monkeypatch.setattr(governance, "_resolve_backend", lambda _ws: "postgres")
-    monkeypatch.setattr(governance, "iter_active_blocks", lambda _ws: _blocks(2))
+    monkeypatch.setattr(governance, "iter_blocks", lambda _ws, *, active_only: _blocks(2))
 
     def fail(_blocks):
         raise RuntimeError("synthetic detector failure")
