@@ -7818,3 +7818,11 @@ Acceptance:
 - `mismatch` and `not checked` are never reported as proof of an order. Mutation control: mapping either one to verified turns this test red.
 - A message from an earlier version is listed with its bytes unchanged.
 - The recall quarantine tests for agent messages stay green.
+
+## Borrowed metadata during recall (2026-12-27)
+
+Proposed research (P1). No measurements yet. Existing gates apply.
+
+Compare row, column and blocked storage for visibility, expiry and score scans before payload reads. Scope each view to a snapshot. Test compaction, deletion and access revocation between filtering and materialization. Recheck policy before returning content and reject stale handles.
+
+Require identical authorized results, ranking and tie order with existing quarantine tests unchanged. Measure bytes read, rebuild cost and p95 recall latency across selectivities.
