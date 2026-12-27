@@ -246,3 +246,26 @@ def test_indexed_query_parses_no_corpus_file(tmp_path: Any, monkeypatch: pytest.
     monkeypatch.setattr(block_parser, "parse_file", _refuse)
     got = _ids(_q(ws, "orchid ledger"))
     assert got[:2] == ["D-20261008-001", "D-20261006-001"]
+
+
+@pytest.mark.parametrize("rel", ["decisions/extra.md", "shared/decisions/DECISIONS.md"])
+def test_incremental_build_retries_a_failed_parse(tmp_path, monkeypatch, rel):
+    ws = _ws(tmp_path, "retry", {rel: _blk("D-1", "crocus ledger")}, acl=None)
+    real = sqlite_index.start_reader
+
+    def start(root):
+        read = real(root)
+
+        def parse(path):
+            if os.path.normpath(path).endswith(os.path.normpath(rel)):
+                raise ValueError("temporary parse failure")
+            return read(path)
+
+        return parse
+
+    with monkeypatch.context() as patch:
+        patch.setattr(sqlite_index, "start_reader", start)
+        build_index(ws)
+    assert not _q(ws, "crocus")
+    build_index(ws, incremental=True)
+    assert _ids(_q(ws, "crocus")) == ["D-1"]
