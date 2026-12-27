@@ -1670,7 +1670,10 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                 prior = conn.execute("SELECT value FROM meta WHERE key = 'release_set_hash'").fetchone()
                 if (prior["value"] if prior else None) != release_hash:
                     _log.info("release_set_changed", workspace=ws, files=len(corpus_rows))
-                    changed = list(corpus_rows) + ns_rows
+                    # Discovery no longer lists deleted files found by the directory walk.
+                    refresh = list(corpus_rows) + ns_rows
+                    paths = {rel for _, rel in refresh}
+                    changed = refresh + [row for row in changed if row[1] not in paths]
             else:
                 changed = list(corpus_rows) + ns_rows
                 # Clear the index for a full rebuild — the SAME set of tables

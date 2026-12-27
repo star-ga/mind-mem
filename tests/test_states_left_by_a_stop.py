@@ -150,3 +150,16 @@ def test_a_layout_marker_does_not_stay(ws: str) -> None:
 
     maintenance_migrate.migrate_maintenance(ws, verbose=False)
     assert not os.path.lexists(os.path.join(ws, "maintenance", ".layout-started"))
+
+
+def test_release_refresh_keeps_vanished_file_deletions(ws, monkeypatch):
+    path = os.path.join(ws, "decisions", "extra.md")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(BLOCK)
+    sqlite_index.build_index(ws)
+    assert _found(ws) == ["D-20260101-001"]
+    os.remove(path)
+    monkeypatch.setattr(sqlite_index, "_release_set", lambda workspace: frozenset({"D-20260101-002"}))
+    sqlite_index.build_index(ws, incremental=True)
+    assert _found(ws) == []
+    assert not sqlite_index.is_stale(ws)
