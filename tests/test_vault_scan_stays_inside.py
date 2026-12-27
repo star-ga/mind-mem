@@ -102,7 +102,10 @@ def test_the_command_line_scan_names_what_it_left_out(tmp_path: Path, capsys: py
 #: The child limits its own memory: a scan that reads a device without an end must fail, not fill the machine.
 _SCAN = """
 import json, resource, sys, time
-resource.setrlimit(resource.RLIMIT_AS, (1_500_000_000, 1_500_000_000))
+try:
+    resource.setrlimit(resource.RLIMIT_AS, (1_500_000_000, 1_500_000_000))
+except ValueError:  # macOS refuses this limit: there the time limit of the caller ends the child
+    assert sys.platform == "darwin"
 from mind_mem.agent_bridge import VaultBridge
 started = time.monotonic()
 blocks = VaultBridge(vault_root=sys.argv[1]).scan()

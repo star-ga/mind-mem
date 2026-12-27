@@ -223,9 +223,9 @@ def _remove_chain(ckpt: Path) -> None:
 def test_a_deep_folder_tree_is_walked_without_a_recursion_error(ckpt: Path) -> None:
     if os.mkdir not in os.supports_dir_fd:
         pytest.skip("no mkdir relative to a folder handle here")
-    fd = os.open(ckpt, os.O_RDONLY)
+    fd, levels = os.open(ckpt, os.O_RDONLY), sys.getrecursionlimit() + 50
     try:
-        for _ in range(sys.getrecursionlimit() + 50):  # one level at a time: pathlib's own mkdir recurses
+        for _ in range(levels):  # one level at a time: pathlib's own mkdir recurses
             os.mkdir("d", dir_fd=fd)
             fd, old = os.open("d", os.O_RDONLY, dir_fd=fd), fd
             os.close(old)
@@ -234,6 +234,10 @@ def test_a_deep_folder_tree_is_walked_without_a_recursion_error(ckpt: Path) -> N
     finally:
         os.close(fd)
     try:
+        if len(f"{ckpt}/leaf.bin") + 2 * levels >= os.pathconf(ckpt, "PC_PATH_MAX"):  # macOS: 1024, so no program can name the leaf
+            with pytest.raises(ManifestEntryError, match="unreadable_entry"):
+                compute_manifest_text(ckpt)
+            return
         assert any(p.endswith("/leaf.bin") for p in compute_manifest_text(ckpt)[1])
     finally:
         _remove_chain(ckpt)
