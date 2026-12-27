@@ -21,7 +21,7 @@ from __future__ import annotations
 import os
 import re
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 
@@ -1482,55 +1482,24 @@ def run_dream_cycle(
             errors=report.errors,
         )
 
-    # Pass 5: Integrity Summary
-    with timed("dream_pass_integrity_summary", _log):
-        try:
-            pass_integrity_summary(ws, report, dry_run=dry_run)
-        except Exception as exc:
-            msg = _pass_failed("Pass 5 (integrity summary)", exc)
-            errors = list(report.errors) + [msg]
-            report = DreamCycleReport(
-                timestamp=report.timestamp,
-                workspace=report.workspace,
-                entity_proposals=report.entity_proposals,
-                broken_citations=report.broken_citations,
-                stale_blocks=report.stale_blocks,
-                consolidation_candidates=report.consolidation_candidates,
-                recompaction_proposals=report.recompaction_proposals,
-                errors=tuple(errors),
-            )
-
-    # Pass 6: Auto-Repair (optional)
+    # Keep the published pass numbers. Write the summary after the
+    # optional repair so the file and the returned report agree.
     repair_actions: list[RepairAction] = []
     if auto_repair and not dry_run:
         with timed("dream_pass_auto_repair", _log):
             try:
                 repair_actions = pass_auto_repair(ws, report)
-                report = DreamCycleReport(
-                    timestamp=report.timestamp,
-                    workspace=report.workspace,
-                    entity_proposals=report.entity_proposals,
-                    broken_citations=report.broken_citations,
-                    stale_blocks=report.stale_blocks,
-                    consolidation_candidates=report.consolidation_candidates,
-                    recompaction_proposals=report.recompaction_proposals,
-                    repair_actions=tuple(repair_actions),
-                    errors=report.errors,
-                )
+                report = replace(report, repair_actions=tuple(repair_actions))
             except Exception as exc:
                 msg = _pass_failed("Pass 6 (auto-repair)", exc)
-                errors = list(report.errors) + [msg]
-                report = DreamCycleReport(
-                    timestamp=report.timestamp,
-                    workspace=report.workspace,
-                    entity_proposals=report.entity_proposals,
-                    broken_citations=report.broken_citations,
-                    stale_blocks=report.stale_blocks,
-                    consolidation_candidates=report.consolidation_candidates,
-                    recompaction_proposals=report.recompaction_proposals,
-                    repair_actions=tuple(repair_actions),
-                    errors=tuple(errors),
-                )
+                report = replace(report, errors=(*report.errors, msg))
+
+    with timed("dream_pass_integrity_summary", _log):
+        try:
+            pass_integrity_summary(ws, report, dry_run=dry_run)
+        except Exception as exc:
+            msg = _pass_failed("Pass 5 (integrity summary)", exc)
+            report = replace(report, errors=(*report.errors, msg))
 
     _log.info(
         "dream_cycle_complete",

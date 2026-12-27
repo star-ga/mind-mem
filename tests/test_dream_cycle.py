@@ -436,6 +436,29 @@ class TestDreamCycleReport:
 class TestRunDreamCycle:
     """Tests for the main run_dream_cycle entry point."""
 
+    def test_summary_and_returned_report_include_repairs(self, tmp_path, monkeypatch):
+        ws = _make_workspace(tmp_path)
+        action = dream_cycle.RepairAction("entity_created", "PER-1", "created a person")
+        monkeypatch.setattr(dream_cycle, "pass_auto_repair", lambda workspace, report: [action])
+        report = run_dream_cycle(ws, auto_repair=True)
+        assert report.repair_actions == (action,)
+        saved = next((tmp_path / "memory").glob("dream-cycle-*.md")).read_text(encoding="utf-8")
+        assert saved == dream_cycle._format_report_markdown(report)
+        assert "PER-1" in saved
+
+    def test_a_summary_error_preserves_completed_repairs(self, tmp_path, monkeypatch):
+        ws = _make_workspace(tmp_path)
+        action = dream_cycle.RepairAction("entity_created", "PER-1", "created a person")
+        monkeypatch.setattr(dream_cycle, "pass_auto_repair", lambda workspace, report: [action])
+
+        def fail(*args, **kwargs):
+            raise OSError("report unavailable")
+
+        monkeypatch.setattr(dream_cycle, "pass_integrity_summary", fail)
+        report = run_dream_cycle(ws, auto_repair=True)
+        assert report.repair_actions == (action,)
+        assert any("integrity summary" in error for error in report.errors)
+
     def test_full_cycle_empty_workspace(self, tmp_path):
         """Full cycle on an empty workspace produces zero findings."""
         ws = _make_workspace(tmp_path)
