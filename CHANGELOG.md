@@ -258,6 +258,11 @@ finished removed every row, and on a Markdown store it removed the files that th
 
 ### Fixed
 
+- A session summary that was written while another program held the signal list for too long lost its signal: the
+  next run skipped the transcript as done. The next run on the same day now writes the missing signal.
+- A command that waits too long for a lock (10 seconds for most files) ends with one `ERROR:` line that names the
+  lock and its holder, and exit status 1. It ended with a Python traceback. Run the
+  command again to finish its work.
 - `mm chain recover --confirm` seals a ledger whose first line was cut by a power loss. It refused, and no
   write was possible until the file was moved away by hand (`tests/test_evidence_chain_recovery.py`).
 - A vault write never changes a file of the store of a workspace above the
