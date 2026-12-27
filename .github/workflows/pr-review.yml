@@ -18,9 +18,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
-      LEAK_TERMS: ${{ secrets.LEAK_TERMS }}
-      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
-      GH_TOKEN: ${{ github.token }}
       PR: ${{ github.event.pull_request.number }}
       BASE: ${{ github.event.pull_request.base.sha }}
       HEAD: ${{ github.event.pull_request.head.sha }}
@@ -34,16 +31,28 @@ jobs:
           git log --format='%an <%ae>%n%B' "$BASE..$HEAD" > /tmp/pr.log
           jq -r '.pull_request.title, (.pull_request.body // "")' "$GITHUB_EVENT_PATH" > /tmp/pr.meta
           wc -c /tmp/pr.diff /tmp/pr.log
+      - name: Install the review command
+        # From the lock file, which has a hash for each package. This step sees no secret.
+        run: |
+          mkdir -p /tmp/review-cli
+          for f in package.json package-lock.json; do
+            git show "$BASE:.github/pr-review/$f" > "/tmp/review-cli/$f" 2>/dev/null || cp ".github/pr-review/$f" "/tmp/review-cli/$f"
+          done
+          cd /tmp/review-cli && npm ci --silent --no-audit --no-fund || echo "the review command was not installed"
       - name: Review and leak check
+        env:
+          LEAK_TERMS: ${{ secrets.LEAK_TERMS }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           # The model review runs through the review command on the review token; there is no metered-API path.
           # Without the token the review is reported as unavailable and the leak check alone decides the job.
-          if [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then npm install -g --silent @anthropic-ai/claude-code@2.1.311; fi
+          export PATH="/tmp/review-cli/node_modules/.bin:$PATH"
           # The checker runs from the base branch once it exists there, so a PR cannot weaken its own check.
           git show "$BASE:.github/scripts/pr_review.py" > /tmp/pr_review.py 2>/dev/null || cp .github/scripts/pr_review.py /tmp/pr_review.py
           # An older base-branch checker imports the API client at load time, before its leak check runs.
           # An empty stand-in lets its leak check run; its model call then fails and is reported as unavailable.
-          # No package is installed: this job holds secrets.
+          # No package is installed in this step: it holds secrets.
           if grep -q '^import anthropic' /tmp/pr_review.py; then stub=$(mktemp -d); : > "$stub/anthropic.py"; export PYTHONPATH="$stub"; fi
           # A stale verdict must not stand in for one this run produced.
           rm -f /tmp/leaks.txt
@@ -66,6 +75,8 @@ jobs:
             } > /tmp/review.md
           fi
       - name: Post or update the review comment
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           marker='<!-- pr-review -->'
           id=$(gh api "repos/${{ github.repository }}/issues/$PR/comments" --paginate --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | tail -1)

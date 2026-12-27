@@ -168,7 +168,7 @@ class ListFile:
                 not_checked="whether an older list was put back before this first look",
             )
         if known is None or counter > known:
-            sealed_mark.keep(self._root, counter, len(entries))
+            sealed_mark.keep(self._root, counter, raw)
         if known is None or counter >= known:  # an older list is no answer to the next question
             self._seen = (mark, entries, counter)
         return entries, counter
@@ -182,9 +182,9 @@ class ListFile:
         if self._is_mine(body, macs):
             files = {name: {"is": list(entry["is"]), "open": list(entry.get("open") or [])} for name, entry in said["files"].items()}
             return files, said["counter"]
-        if sealed_mark.was_empty(self._root) and not said["files"] and not self._any_sealed():
-            return {}, sealed_mark.highest(self._root) or 0  # nothing was sealed, and the owner set another passphrase
-        why = f"the list of the sealed files ({LIST}) does not open: the passphrase is another one, or the list was changed"
+        if sealed_mark.was_last(self._root, raw) and not said["files"] and not self._any_sealed():
+            return {}, said["counter"]  # the list that this account knows, with nothing sealed: the owner set another passphrase
+        why = f"the list of the sealed files ({LIST}) does not open: the passphrase or the salt is another one, or the list was changed"
         self._refuse(why, cause="decrypt_failed")
 
     def _gone(self) -> tuple[Entries, int] | None:
@@ -225,6 +225,7 @@ class ListFile:
         self._make_folder()
         macs = [self._mac_with(pair, _LABEL, raw).encode("ascii") for pair in self._pairs()]
         like = self._path if self.exists() else os.path.join(self._manager._keys_dir, "salt")
-        _write_key_material(self._path, b"\n".join([raw, *macs]) + b"\n", like=like)
-        sealed_mark.keep(self._root, now, len(entries))
+        whole = b"\n".join([raw, *macs]) + b"\n"
+        _write_key_material(self._path, whole, like=like)
+        sealed_mark.keep(self._root, now, whole)
         self._seen, self.not_made = None, ""

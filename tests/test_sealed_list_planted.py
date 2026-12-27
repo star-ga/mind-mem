@@ -91,6 +91,24 @@ def test_an_empty_list_of_another_passphrase_is_taken_by_the_account_that_knows_
     _accepts(ws)
 
 
+@pytest.mark.parametrize("more", [0, 1, 900])
+def test_an_account_that_last_saw_nothing_sealed_takes_no_false_list(ws: Path, tmp_path: Path, monkeypatch, more: int) -> None:  # noqa: F811
+    """Another account sealed the files since. Only the very list that this account knows is taken when its MAC does not fit."""
+    for rel in (DECISIONS, TASKS):
+        EncryptionManager(str(ws), GOOD).decrypt_file_in_place(str(ws / rel))
+    monkeypatch.setenv("MIND_MEM_WORKSPACE_REGISTRY", str(tmp_path / "other account"))
+    assert _ids(ws) == ALL_IDS
+    monkeypatch.setenv("MIND_MEM_WORKSPACE_REGISTRY", str(tmp_path / "first account"))
+    for rel in (DECISIONS, TASKS):
+        EncryptionManager(str(ws), GOOD).encrypt_file(str(ws / rel))
+    counter = _counter(ws)
+    _no_sealed_file(ws)
+    _plant_a_list(ws, counter + more)
+    for account in ("other account", "first account"):
+        monkeypatch.setenv("MIND_MEM_WORKSPACE_REGISTRY", str(tmp_path / account))
+        _refuses(ws)
+
+
 # -- a list nearer to the file ---------------------------------------------------------------------------------------------------
 
 

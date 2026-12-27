@@ -30,7 +30,7 @@ finished removed every row, and on a Markdown store it removed the files that th
   block, in all seven agent formats.
 - CI jobs that hold a repository secret install nothing without a hash. The
   red-team audit installs from `requirements-red-team.txt`, and the pull request
-  review installs no Python package.
+  review installs from a lock file, in a step that sees no secret.
 - **Action for hosts that share one Redis recall cache:** give them one key
   file (copy `~/.mind-mem/recall-cache.key`, or set
   `MIND_MEM_RECALL_CACHE_KEY_FILE`), or each one only hits its own entries.

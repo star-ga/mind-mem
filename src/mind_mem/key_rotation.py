@@ -171,7 +171,8 @@ def _finish(
     _replace_all(manager, staged, pending, plain)
     for folder in sorted({os.path.dirname(path) for path in files}):
         flush_folder(folder, strict=True)  # each new file is on the disk before the new salt is, or the salt is not written
-    _write_key_material(os.path.join(keys_dir, "salt"), pending.salt)
+    salt = os.path.join(keys_dir, "salt")
+    _write_key_material(salt, pending.salt, like=salt)  # users who share the workspace go on reading it
     flush_folder(keys_dir, strict=True)  # and the new salt before ``salt.next`` goes
     manager._others = []
     manager._take_keys(passphrase, pending.salt, pending.new)
@@ -279,7 +280,7 @@ def rotate(manager: EncryptionManager, new_passphrase: str, file_paths: list[str
         next_path = os.path.join(keys_dir, PENDING)
         try:
             if is_new:
-                _write_key_material(next_path, bytes_of(pending))
+                _write_key_material(next_path, bytes_of(pending), like=os.path.join(keys_dir, "salt"))
                 flush_folder(keys_dir, strict=True)  # without it on the disk no file may get the new seal
             _finish(manager, new_passphrase, pending, staged, named)
         except BaseException as exc:

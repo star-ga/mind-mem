@@ -12,6 +12,7 @@ later sees a higher counter and never a lower one.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import tempfile
@@ -22,7 +23,7 @@ from contextvars import ContextVar
 from .file_share import open_bytes, replace_file
 from .observability import get_logger
 
-__all__ = ["a_restore_runs", "highest", "keep", "restoring", "was_empty"]
+__all__ = ["a_restore_runs", "highest", "keep", "restoring", "was_last"]
 
 _log = get_logger("sealed_list")
 _RESTORES: ContextVar[bool] = ContextVar("mind_mem_sealed_restore", default=False)
@@ -36,13 +37,17 @@ def _file(root: str) -> str:
     return state_file(root, "sealed")
 
 
-def was_empty(root: str) -> bool:
-    """True when the last list that this account saw or wrote for *root* named no file."""
+def was_last(root: str, raw: bytes) -> bool:
+    """True when *raw* are the bytes of the last list that this account checked or wrote for *root*."""
     try:
         with open_bytes(_file(root)) as handle:
-            return bool(json.loads(handle.read())["files"] == 0)
+            return bool(json.loads(handle.read())["list"] == _digest(raw))
     except (OSError, ValueError, KeyError, TypeError):
         return False
+
+
+def _digest(raw: bytes) -> str:
+    return hashlib.sha256(raw).hexdigest()
 
 
 def highest(root: str) -> int | None:
@@ -63,8 +68,8 @@ def highest(root: str) -> int | None:
         return 0
 
 
-def keep(root: str, counter: int, files: int) -> None:
-    """Record *counter* and the number of the *files* that the list names, after the list that has it is on the disk.
+def keep(root: str, counter: int, raw: bytes) -> None:
+    """Record *counter* and the digest of *raw*, the bytes of the list that has it, after that list is on the disk.
 
     A home that cannot be written is said, and no failure."""
     path, fresh = _file(root), ""
@@ -72,7 +77,7 @@ def keep(root: str, counter: int, files: int) -> None:
         os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)
         handle, fresh = tempfile.mkstemp(prefix=".sealed-", dir=os.path.dirname(path))  # 0600
         with os.fdopen(handle, "w", encoding="utf-8", errors="surrogateescape") as out:
-            json.dump({"counter": counter, "files": files, "workspace": root}, out, ensure_ascii=False)
+            json.dump({"counter": counter, "list": _digest(raw), "workspace": root}, out, ensure_ascii=False)
             out.flush()
             os.fsync(out.fileno())  # an empty record after a power loss would take an older list
         replace_file(fresh, path)

@@ -344,3 +344,10 @@ def test_a_copy_of_the_workspace_inside_it_keeps_its_keys_and_stops_nothing(ws: 
     inner = shutil.move(str(tmp_path / "copy"), str(ws / "memory" / "copy"))
     EncryptionManager(str(ws), GOOD).rotate_key(NEXT)
     assert _opens(ws, NEXT) == list(ALL) and _opens(Path(inner), GOOD) == list(ALL)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX modes")
+def test_a_salt_that_a_group_reads_stays_readable_for_it(ws: Path) -> None:
+    (ws / KEYS / "salt").chmod(0o640)
+    EncryptionManager(str(ws), GOOD).rotate_key(NEXT)
+    assert (ws / KEYS / "salt").stat().st_mode & 0o777 == 0o640 and _opens(ws, NEXT) == list(ALL)
