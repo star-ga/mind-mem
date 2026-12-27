@@ -923,6 +923,8 @@ def _load_jsonl_entries(path: str) -> list[HashEntry]:
                 obj = json.loads(stripped)
             except json.JSONDecodeError as exc:
                 raise ValueError(f"Invalid JSON at line {line_num}: {exc}") from exc
+            if not isinstance(obj, dict):
+                raise ValueError(f"Expected JSON object at line {line_num}")
             try:
                 entries.append(
                     HashEntry(

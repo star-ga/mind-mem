@@ -268,6 +268,14 @@ class TestGetLatest:
 
 
 class TestExportImport:
+    @pytest.mark.parametrize("value", [None, [], 42, "text"])
+    def test_import_names_a_nonobject_row(self, tmp_path, chain, value):
+        path = tmp_path / "bad.jsonl"
+        path.write_text("\n" + json.dumps(value) + "\n", encoding="utf-8")
+        with pytest.raises(ValueError, match="object at line 2"):
+            chain.import_jsonl(str(path))
+        assert chain.length == 0
+
     def test_export_produces_valid_jsonl(self, populated_chain: HashChainV2, tmp_path: Path) -> None:
         out = str(tmp_path / "export.jsonl")
         populated_chain.export_jsonl(out)
