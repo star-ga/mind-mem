@@ -631,6 +631,14 @@ class TestSnapshotRestore:
         # No mutations after snapshot — diff should be empty.
         assert changes == []
 
+    def test_diff_reports_path_of_removed_row(self, store: PostgresBlockStore, admitted, admit_delete) -> None:
+        bid = "D-20260419-125"
+        store.write_block(_make_block(bid))
+        store.snapshot(snap_id="before-removal")
+        with admit_delete(store._workspace, bid):
+            assert store.delete_block(bid)
+        assert store.diff(snap_id="before-removal") == ["decisions/DECISIONS.md"]
+
     def test_diff_detects_modification(self, store: PostgresBlockStore, tmp_path: Path, admitted) -> None:
         store.write_block(_make_block("D-20260419-130", statement="Original"))
         snap_dir = str(tmp_path / "snap04")

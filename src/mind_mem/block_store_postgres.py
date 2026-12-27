@@ -1819,7 +1819,7 @@ class PostgresBlockStore(PostgresCreateMixin):
 
         sql = _sql(
             self._schema,
-            "SELECT COALESCE(live.file_path, snap.metadata->>'_source_file', snap.block_id) AS path,"
+            "SELECT COALESCE(live.file_path, NULLIF(snap.file_path, ''), snap.metadata->>'_source_file', snap.block_id) AS path,"
             "       CASE"
             "         WHEN live.id IS NULL       THEN 'removed'"
             "         WHEN snap.block_id IS NULL  THEN 'added'"
