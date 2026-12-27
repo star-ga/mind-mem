@@ -3223,7 +3223,10 @@ def _load_backend(workspace: str) -> str | RecallBackend | None:
             # falsely claim a BM25 scan even though the loader returns a
             # PostgresRecallBackend.
             if recall_backend == "sqlite":
-                return "sqlite"
+                from .sqlite_index import _in_index_fallback
+
+                if not _in_index_fallback(workspace):
+                    return "sqlite"
             if recall_backend == "vector":
                 try:
                     from .recall_vector import VectorBackend

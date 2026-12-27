@@ -158,6 +158,22 @@ class TestRecallRecursionFix(unittest.TestCase):
         self._build(ws2)
         self.assertTrue(os.path.isfile(db), "DB must exist again after second build")
 
+    def test_failed_index_query_scans_once_and_releases_guard(self):
+        import sqlite3
+        from unittest.mock import patch
+
+        from mind_mem import sqlite_index
+
+        ws = _write_workspace(self.tmp, "broken")
+        self._build(ws)
+        with patch.object(sqlite_index, "_bm25_weights", side_effect=sqlite3.OperationalError("index unavailable")) as weights:
+            hits = sqlite_index.query_index(ws, "hiking mountain")
+        weights.assert_called_once()
+        self.assertIn("SESSION-abc", [hit["_id"] for hit in hits])
+        self.assertTrue(all(hit["_fallback"] == "bm25_scan" for hit in hits))
+        self.assertFalse(sqlite_index._in_index_fallback(ws))
+        self.assertTrue(sqlite_index.query_index(ws, "hiking mountain"))
+
     def test_reentrant_guard_returns_empty_not_recursive(self):
         """The re-entrancy guard in query_index must return [] not recurse."""
         import sys

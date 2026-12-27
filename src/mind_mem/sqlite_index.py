@@ -310,6 +310,11 @@ atexit.register(close_all_conn_managers)
 _query_index_active: threading.local = threading.local()
 
 
+def _in_index_fallback(workspace: str) -> bool:
+    """Skip this index while its fallback selects the underlying store."""
+    return workspace in getattr(_query_index_active, "workspaces", ())
+
+
 def _get_conn_manager(workspace: str) -> ConnectionManager:
     """Return a shared ConnectionManager for *workspace*.
 
@@ -2221,9 +2226,7 @@ def _query_index_impl(
         )
         return []
 
-    db_path = _db_path(workspace)
-    if not os.path.isfile(db_path):
-        _log.info("index_missing_fallback", db=db_path)
+    def fallback() -> list[dict]:
         from .recall import recall
 
         _active.add(workspace)
@@ -2253,6 +2256,11 @@ def _query_index_impl(
             )
         finally:
             _active.discard(workspace)
+
+    db_path = _db_path(workspace)
+    if not os.path.isfile(db_path):
+        _log.info("index_missing_fallback", db=db_path)
+        return fallback()
 
     # Initialize calibration manager (optional — graceful degradation)
     _cal_mgr = None
@@ -2445,26 +2453,7 @@ def _query_index_impl(
             query=fts_query,
             msg="FTS5 query failed, falling back to in-memory BM25 scan",
         )
-        # Fallback to filesystem scan — results are still valid but may be slower
-        from .recall import recall
-
-        fallback_results = recall(
-            workspace,
-            query,
-            limit=limit,
-            active_only=active_only,
-            graph_boost=graph_boost,
-            retrieve_wide_k=retrieve_wide_k,
-            rerank=rerank,
-            rerank_debug=rerank_debug,
-            scoring_instant=scoring_instant,
-            since=since,
-            until=until,
-            lifecycle=lifecycle,
-            event_id=event_id,
-            min_maturity=min_maturity,
-            agent_id=agent_id,
-        )
+        fallback_results = fallback()
         for r in fallback_results:
             r["_fallback"] = "bm25_scan"
         return fallback_results
