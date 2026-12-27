@@ -22,6 +22,7 @@ def test_only_the_home_store_of_a_tool_output_is_no_workspace(name: str, tmp_pat
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))  # Windows reads the home folder from here
     monkeypatch.delenv("MIND_MEM_WORKSPACE", raising=False)
     folder = tmp_path / name
     path = folder / ".mind-mem" / "tool_outputs.db"

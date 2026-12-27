@@ -202,8 +202,7 @@ cat "$MM_WEIGHTS_ROOT/mm-workspace/train-output/corpus.jsonl" \
 # 2. Spin up Runpod H200 NVL (141GB), 100GB container + 100GB volume
 
 # 3. On pod — one-shot kickoff
-curl -sSL https://raw.githubusercontent.com/star-ga/mind-mem/main/benchmarks/runpod_kickoff.sh \
-    | bash
+curl -sSL https://raw.githubusercontent.com/star-ga/mind-mem/main/benchmarks/runpod_kickoff.sh | bash
 ```
 
 ## Citation
