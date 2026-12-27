@@ -203,3 +203,22 @@ class TestOpRoutingViaStore:
         blocks = parse_file(str(ws / "decisions" / "DECISIONS.md"))
         updated = next(b for b in blocks if b.get("_id") == "D-20260420-001")
         assert updated["Status"] == "archived"
+
+
+def test_row_ops_do_not_require_a_shadow_file(ws, monkeypatch):
+    from mind_mem import apply_engine
+
+    store = MagicMock(_schema="example")
+    op = {"op": "insert_after_block", "file": "tasks/TASKS.md", "target": "T-1", "patch": "[T-2]\nTitle: next"}
+    assert not (ws / op["file"]).exists()
+    monkeypatch.setattr(apply_engine, "get_by_id_current", lambda backend, bid: {"_id": bid})
+    append = MagicMock(return_value=(True, "append_block: wrote one"))
+    monkeypatch.setattr(apply_engine, "_op_append_block", append)
+    ok, message = execute_op(str(ws), op, store=store)
+    assert ok, message
+    append.assert_called_once_with(str(ws / op["file"]), op, store, ws=str(ws))
+
+    op.update(op="replace_range", range={"start": "first", "end": "last"})
+    ok, message = execute_op(str(ws), op, store=store)
+    assert not ok and "Markdown" in message
+    assert not (ws / op["file"]).exists()

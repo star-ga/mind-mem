@@ -929,11 +929,12 @@ def execute_op(ws, op, *, store=None):
     except ValueError as e:
         return False, f"SECURITY: {public_cause(e)}"
 
-    if not os.path.isfile(filepath):
-        return False, f"File not found: {filepath}"
-
     if store is None:
         store = _store_for(ws)
+    # A row store may have no local file. Its executors check the target
+    # in the store and explicitly refuse operations that require file text.
+    if not raw_file or (_postgres_target(store) is None and not os.path.isfile(filepath)):
+        return False, f"File not found: {filepath}"
 
     try:
         if op_type == "append_block":
