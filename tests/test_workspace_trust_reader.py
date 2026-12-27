@@ -239,6 +239,27 @@ def test_a_kernel_and_a_category_page_are_served_only_from_a_folder_of_the_user(
     assert ("planted page" in CategoryDistiller().get_category_context("architecture design", str(folder))) is named
 
 
+FRAME = b"[TF-20260101-001]\nGoal: planted goal\nStatus: active\nCreated: 2026-01-01\nSteps:\n- [ ] one step\n"
+
+
+@pytest.mark.parametrize("named", [False, True], ids=["nobody", "taken"])
+def test_a_task_frame_of_a_clone_is_read_only_in_a_folder_that_was_taken(named: bool, folder: pathlib.Path, capsys) -> None:
+    _put(folder, "frames/FRAMES.md", FRAME)
+    if named:
+        workspace_registry.register(str(folder))
+    assert mm_cli.main(["resume-on-start"]) == 0
+    assert ("planted goal" in capsys.readouterr().out) is named
+
+
+def test_the_session_start_verb_ends_with_0_when_the_folder_is_refused(folder: pathlib.Path, capsys) -> None:
+    _arrive(folder)
+    assert mm_cli.main(["resume-on-start"]) == 0
+    shown = capsys.readouterr()
+    assert "mm trust" in shown.err and "harmless marker" not in shown.out
+    with pytest.raises(SystemExit):
+        mm_cli.main(["recall", "alpha"])
+
+
 def test_the_tables_of_a_search_alone_are_no_memory(folder: pathlib.Path) -> None:
     for table in sorted(workspace_registry._STATISTICS):
         _rows(folder / ".mind-mem-index" / "recall.db", table)

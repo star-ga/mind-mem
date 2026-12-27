@@ -5910,9 +5910,14 @@ def main(argv: Optional[list[str]] = None) -> int:
     if store and named in ([], ["."]):  # ``mm chain ... --store FILE`` serves the folder of that file
         named = [os.path.dirname(os.path.realpath(os.path.expanduser(store)))]
     roots: Sequence[Any] = () if args.cmd in _NO_STORE_VERBS else named or (_workspace,)
-    with cli_door(*roots):  # a failed start refuses first
-        _run_auto_update_hook(args)
-        return int(args.func(args))
+    try:
+        with cli_door(*roots):  # a failed start refuses first
+            _run_auto_update_hook(args)
+            return int(args.func(args))
+    except SystemExit:
+        if args.cmd == "resume-on-start":  # the refusal is on stderr; a hook that fails would stop the start of a session
+            return 0
+        raise
 
 
 if __name__ == "__main__":  # pragma: no cover

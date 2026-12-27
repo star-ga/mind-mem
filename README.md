@@ -1829,7 +1829,7 @@ on another address, all callers share the part of that proxy.
 Without an ACL file a token reads the blocks of `shared` on REST and MCP HTTP.
 `mm http-serve` serves the whole workspace to each token. Start it with
 `MIND_MEM_HTTP_WHOLE_CORPUS=0` to bound a token there too; that is the default
-from 5.2.0 on.
+from 5.0.8 on.
 
 The standalone `mm http-serve` adapter also enforces route privileges. Its
 admin routes need `MIND_MEM_ADMIN_TOKEN`. Send either credential through

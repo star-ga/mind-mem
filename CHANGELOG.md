@@ -47,7 +47,7 @@ finished removed every row, and on a Markdown store it removed the files that th
   token reads there what it reads on REST and MCP HTTP without an ACL file: the blocks of `shared`, not the
   corpus at the root of the workspace. `/query`, `/walkthrough` and `/memories` then name the bound in
   `read_scope`, and an `agent_id` of another agent gets a 403. Without the setting each token reads the whole
-  workspace as before, and the server says so at its start. **From 5.2.0 on `0` is the default:** set `1` to
+  workspace as before, and the server says so at its start. **From 5.0.8 on `0` is the default:** set `1` to
   keep the whole workspace (`tests/test_http_token_read_scope.py`).
 - **Action for REST or MCP HTTP behind a reverse proxy on the same machine:** set `FORWARDED_ALLOW_IPS` to the
   address of the proxy. Without it `X-Forwarded-For` is not read any more, and all callers of the proxy share

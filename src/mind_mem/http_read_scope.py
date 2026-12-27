@@ -7,7 +7,7 @@ not the corpus at the root of the workspace; with one, this door serves no
 content. This door gives every token the whole workspace, and clients rely on
 it: a server says so at its start until the operator chose. With
 ``MIND_MEM_HTTP_WHOLE_CORPUS=0`` a token reads here what it reads on REST; that
-is the default from 5.2.0 on. A request that needs no token (the loopback
+is the default from 5.0.8 on. A request that needs no token (the loopback
 opt-in) names nobody and reads as a local operator does.
 """
 
@@ -37,7 +37,7 @@ def start_notice(workspace: str) -> str:
         return ""
     return (
         f"each token of this server reads the whole workspace. {WHOLE_CORPUS_ENV}=0 bounds a token to what it reads on REST,"
-        f" which is the default from 5.2.0 on; {WHOLE_CORPUS_ENV}=1 keeps this and ends this notice"
+        f" which is the default from 5.0.8 on; {WHOLE_CORPUS_ENV}=1 keeps this and ends this notice"
     )
 
 

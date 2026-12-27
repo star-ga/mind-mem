@@ -122,6 +122,16 @@ def test_uninstall_gives_the_files_back_when_the_package_is_gone(home: Path) -> 
     assert not rules.exists() and not (home / ".claude.json").exists()
 
 
+@pytest.mark.parametrize("form", ["two words", "one word"])
+def test_uninstall_takes_the_workspace_that_the_installer_got(form: str, home: Path) -> None:
+    ws = home / "my notes" / "ws"
+    _run("install.sh", home, "--no-install", "--workspace", str(ws), "--codex")
+    rules = ws / "AGENTS.md"
+    assert "mind-mem" in rules.read_text(encoding="utf-8"), "positive control: the instructions are in the workspace"
+    _run("uninstall.sh", home, "--codex", *(["--workspace", str(ws)] if form == "two words" else [f"--workspace={ws}"]))
+    assert not rules.exists() or "mind-mem" not in rules.read_text(encoding="utf-8")
+
+
 def test_uninstall_says_what_it_cannot_remove(home: Path) -> None:
     _run("install.sh", home, "--no-install", "--claude-code")
     alone = home / "alone" / "uninstall.sh"

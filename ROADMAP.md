@@ -184,7 +184,7 @@ the original reproduction re-run against the fixed tree.
   is now a contradiction, and `propose_update` returns a `contradicts` list naming the
   committed block (present only when one exists). Test: `tests/test_contradiction_changed_fact.py`.
 
-### Correctness — steps that are marked done before their last write (9 items, for 5.2.0)
+### Correctness — steps that are marked done before their last write (9 items, for 5.0.8)
 
 **Status:** 5.0.7 repairs 19 places where a process that ends between two writes of one step lost the second one.
 These nine are open. None of them loses a memory block.

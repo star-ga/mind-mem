@@ -191,7 +191,13 @@ def load_blocks(workspace: str, sources: Sequence[str], prefix: str) -> tuple[di
     unreadable one (no permission on the file or its parent) is a
     different fact and is warned about — ``os.path.isfile`` answers False
     to both, which is why the stat is spelled out.
+
+    A current folder that nobody named and nobody took gives no block: a clone can bring these files.
     """
+    from .workspace_registry import is_nobodys
+
+    if is_nobodys(workspace):
+        return ()
     read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     workspace_real = os.path.realpath(workspace)
     root = workspace_real + os.sep

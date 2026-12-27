@@ -42,6 +42,8 @@ script, or by `mm` when the script stands alone. With neither, only the MCP
 entries go, the script says so and ends with status 1.
 
 Options:
+  --workspace PATH  the workspace that was given to install.sh --workspace
+                    (repeatable); some clients keep their instructions there
   --dry-run         show what would be changed, change nothing
   --purge           also delete workspace data in ~/.mind-mem
   -h, --help        show this help and exit
@@ -52,6 +54,7 @@ purge=false
 dry_run=false
 selected=()
 registry=()
+workspaces=()
 all_registry=false
 while [ $# -gt 0 ]; do
   arg="$1"
@@ -66,6 +69,10 @@ while [ $# -gt 0 ]; do
       if [ $# -lt 2 ]; then err "--client needs a NAME"; exit 2; fi
       registry+=("$2"); shift ;;
     --client=*) registry+=("${arg#--client=}") ;;
+    --workspace)
+      if [ $# -lt 2 ] || [ -z "$2" ]; then err "--workspace needs a PATH"; exit 2; fi
+      workspaces+=("$2"); shift ;;
+    --workspace=?*) workspaces+=("${arg#--workspace=}") ;;
     *)
       err "unknown argument: $arg"
       usage >&2
@@ -188,9 +195,11 @@ $dry_run && mm_args+=(--dry-run)
 if ! $all_registry; then
   for name in ${selected[@]+"${selected[@]}"} ${registry[@]+"${registry[@]}"}; do mm_args+=(--agent "$name"); done
 fi
-# Some clients keep their instructions in the workspace: the one named, else the default of install.sh and the home folder.
-workspaces=("${MIND_MEM_WORKSPACE:-$HOME}")
-[ -z "${MIND_MEM_WORKSPACE:-}" ] && [ -d "$HOME/.mind-mem/workspace" ] && workspaces+=("$HOME/.mind-mem/workspace")
+# Some clients keep their instructions in the workspace: each one named, else the default of install.sh and the home folder.
+if [ "${#workspaces[@]}" -eq 0 ]; then
+  workspaces=("${MIND_MEM_WORKSPACE:-$HOME}")
+  [ -z "${MIND_MEM_WORKSPACE:-}" ] && [ -d "$HOME/.mind-mem/workspace" ] && workspaces+=("$HOME/.mind-mem/workspace")
+fi
 for workspace in "${workspaces[@]}"; do
   rc=0
   out=$(MIND_MEM_WORKSPACE="$workspace" mm_cli "${mm_args[@]}") || rc=$?
@@ -254,6 +263,7 @@ if $incomplete; then
 elif $dry_run; then
   info "Dry run complete. Nothing was changed."
 else
-  ok "Uninstall complete. Restart your AI coding clients to apply changes."
+  ok "Uninstall complete for: ${workspaces[*]}. Restart your AI coding clients to apply changes."
+  info "A workspace that you gave to install.sh --workspace: run this script again with --workspace PATH."
 fi
 echo ""

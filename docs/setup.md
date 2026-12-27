@@ -298,7 +298,7 @@ Coming from 5.0.5 or older, read [To 5.0.6](#to-506) first. The changelog names 
 - **After `mm token rotate`:** clients of REST and MCP HTTP send the new token. While `MIND_MEM_TOKENS` is set,
   `MIND_MEM_TOKEN` opens nothing.
 - **`mm http-serve` with a token:** set `MIND_MEM_HTTP_WHOLE_CORPUS=0` to give a token the blocks of `shared` only. That is
-  the default from 5.2.0 on.
+  the default from 5.0.8 on.
 - **A proxy on the same machine in front of REST or MCP HTTP:** set `FORWARDED_ALLOW_IPS` to its address.
 - **An endpoint that answers with a redirect** is refused: set its final URL.
 - **A corpus file that you edit by hand:** `mind-mem-verify` reports it (exit code 12). `mm anchor --accept-changed` takes
