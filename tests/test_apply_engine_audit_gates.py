@@ -131,7 +131,7 @@ class TestIntelScanGateProbesWhatItRuns:
     """The gate must ask the question the subprocess actually needs answered."""
 
     @staticmethod
-    def _stub_subprocess(monkeypatch) -> list[list[str]]:
+    def _stub_subprocess(monkeypatch, critical=0) -> list[list[str]]:
         calls: list[list[str]] = []
 
         def fake_run(cmd, **kwargs):
@@ -139,11 +139,18 @@ class TestIntelScanGateProbesWhatItRuns:
             if "mind_mem.validate_py" in cmd:
                 stdout = "TOTAL 0 issues\n"
             else:
-                stdout = "TOTAL 0 critical\n"
+                stdout = f"TOTAL: {critical} critical | 0 warnings | 1 info\n"
             return subprocess.CompletedProcess(args=cmd, returncode=0, stdout=stdout, stderr="")
 
         monkeypatch.setattr(apply_engine.subprocess, "run", fake_run)
         return calls
+
+    @pytest.mark.parametrize("critical", [10, 20, 100])
+    def test_nonzero_critical_count_blocks_apply(self, monkeypatch, tmp_path, critical) -> None:
+        self._stub_subprocess(monkeypatch, critical)
+        ok, report = check_preconditions(str(tmp_path))
+        assert not ok
+        assert f"intel_scan: FAIL (TOTAL: {critical} critical" in report[-1]
 
     def test_missing_source_file_does_not_skip_an_importable_module(self, monkeypatch, tmp_path) -> None:
         """No ``intel_scan.py`` on disk, module still importable → it must run.

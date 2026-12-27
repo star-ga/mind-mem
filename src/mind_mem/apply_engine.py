@@ -487,7 +487,7 @@ def check_preconditions(ws):
             if "critical" in line and "TOTAL" in line:
                 total_line = line.strip()
                 break
-        if "0 critical" in total_line:
+        if re.search(r"\b0 critical\b", total_line):
             report.append(f"intel_scan: PASS ({total_line})")
         else:
             detail = total_line
