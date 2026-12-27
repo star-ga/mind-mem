@@ -357,6 +357,16 @@ class TestMarkdownVault:
         assert records["notes/architecture.md"].links == ("connection-pool-outage", "nightly-compaction")
         assert records["notes/incidents/connection-pool-outage.md"].links == ("architecture",)
 
+    def test_qualified_links_distinguish_equal_stems(self, tmp_path: Path) -> None:
+        for folder, suffix in (("a", ".md"), ("notes", ".markdown")):
+            (tmp_path / folder).mkdir()
+            (tmp_path / folder / ("b" + suffix)).write_text(f"Note in {folder}", encoding="utf-8")
+        (tmp_path / "links.md").write_text("[[notes/b#heading|second]] and [[b]]", encoding="utf-8")
+        records = parse_payload("markdown", load_note_tree(str(tmp_path)))
+        index = resolve_links(records)
+        source = next(record for record in records if record.external_id == "links.md")
+        assert [index[name] for name in source.links] == ["notes/b.markdown", "a/b.md"]
+
     def test_link_names_resolve_to_notes_in_the_tree(self) -> None:
         records = parse_payload("markdown", load_note_tree(VAULT))
         index = resolve_links(records)

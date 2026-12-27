@@ -32,7 +32,7 @@ from __future__ import annotations
 from typing import Any, Iterable, Mapping, Sequence
 
 from ._shared import clean_text, first_str, flatten_metadata, merge_metadata, require_mapping
-from .fs_source import SourceNote, markdown_link_targets, wikilink_targets
+from .fs_source import NOTE_EXTENSIONS, SourceNote, markdown_link_targets, wikilink_targets
 from .records import ImportParseError, ImportRecord
 
 __all__ = [
@@ -78,16 +78,19 @@ def link_key_for(record: ImportRecord) -> str:
 def link_aliases(record: ImportRecord) -> tuple[str, ...]:
     """Every name *record* can be linked by, most specific first.
 
-    A note is addressable by its declared ``name`` and by its filename
-    stem — the two coincide in a well-kept auto-memory directory and
-    diverge in a vault whose notes carry a human title.
+    The relative path without its extension distinguishes notes that
+    share a filename. Keep both the declared name and the short stem.
     """
-    stem = record.external_id.rsplit("/", 1)[-1]
-    for suffix in (".md", ".markdown"):
+    path = record.external_id
+    stem = path.rsplit("/", 1)[-1]
+    aliases = [link_key_for(record)]
+    for suffix in NOTE_EXTENSIONS:
         if stem.endswith(suffix):
-            stem = stem[: -len(suffix)]
+            aliases.extend((stem[: -len(suffix)], path[: -len(suffix)]))
             break
-    return tuple(dict.fromkeys(name for name in (link_key_for(record), stem) if name))
+    else:
+        aliases.append(stem)
+    return tuple(dict.fromkeys(name for name in aliases if name))
 
 
 # ---------------------------------------------------------------------------
