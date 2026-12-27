@@ -231,6 +231,8 @@ def _load_bge(model_name: str, device: str) -> Any:
     global _BGE_LOADS
     from sentence_transformers import CrossEncoder  # type: ignore
 
+    from .llm_extractor import _gate_check_local
+
     key = (model_name, device)
     cached = _BGE_MODELS.get(key)
     if cached is not None:
@@ -238,6 +240,7 @@ def _load_bge(model_name: str, device: str) -> Any:
     with _BGE_LOAD_LOCK:
         cached = _BGE_MODELS.get(key)
         if cached is None:
+            _gate_check_local(model_name, label="sentence-transformers")  # that library runs the code files of a local folder
             cached = CrossEncoder(model_name, device=device)
             _BGE_MODELS[key] = cached
             _BGE_LOADS += 1

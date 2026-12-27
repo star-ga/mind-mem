@@ -36,6 +36,7 @@ from datetime import datetime, timezone
 from typing import Any, Iterable, Mapping, Optional
 
 from .archive_limits import ArchiveRefused, BoundedMember
+from .private_files import owner_only
 
 # ---------------------------------------------------------------------------
 # Format versioning
@@ -259,7 +260,7 @@ def build_core(
         tf.addfile(_tarinfo(_MANIFEST_ENTRY, len(manifest_bytes)), io.BytesIO(manifest_bytes))
     tar_bytes = tar_buf.getvalue()
 
-    with open(output_path, "wb") as raw:
+    with open(output_path, "wb", opener=owner_only) as raw:
         with gzip.GzipFile(fileobj=raw, mode="wb", compresslevel=6, filename="", mtime=0) as gz:
             gz.write(tar_bytes)
     return manifest

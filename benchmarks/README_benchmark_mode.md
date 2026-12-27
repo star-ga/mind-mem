@@ -12,7 +12,7 @@ redis-server --daemonize yes
 
 # Ollama + mind-mem:4b (local extractor LLM). Skip if already loaded.
 ollama serve &>/dev/null &
-ollama pull mind-mem:4b    # first run only
+mm install-model           # first run only: the pinned file, with its SHA-256 checked
 
 # Optional: a local proxy that routes the answerer to a hosted endpoint.
 # Skip if you point --answerer-model directly at an API, or if it's running.

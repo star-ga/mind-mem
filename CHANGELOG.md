@@ -277,7 +277,14 @@ finished removed every row, and on a Markdown store it removed the files that th
 - In the home folder, `mm tool-run` with no workspace no longer makes the next command refuse that folder.
 - `mm resume-on-start` ends with 0 also when the current folder is refused, and it reads no task frame of a folder
   that nobody took. `uninstall.sh` takes `--workspace`, as `install.sh` does.
-- `--scan-recent` says at its start that it reads the transcripts of every project of the user.
+- `--scan-recent` says at its start that it reads the transcripts of every project of the user, and so do the
+  scheduled jobs.
+- **Action if `recall.model` or a reranker names a local folder:** the folder passes the same audit as a local
+  extraction model before it is loaded. A folder with Python code or pickled weights is refused.
+- The gRPC server refuses a current folder that nobody took, as the other servers do. A `.mmcore` bundle is for its
+  owner only. More spellings of the end of the data frame are removed.
+- The code scanner of CI installs from `requirements-sast.txt` with hashes. The training kick-off script takes no
+  Hugging Face token, and the documents install the model with `mm install-model`.
 - The deletion journal and the yearly log archive are on the disk before the source is removed.
 - `update_field` in an apply says so when the audit row of the change could not be written.
 - A session summary that was written while another program held the signal list for too long lost its signal: the

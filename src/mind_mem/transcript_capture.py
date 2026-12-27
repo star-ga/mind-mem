@@ -306,7 +306,7 @@ def _walk_error(error: OSError) -> None:
 
 
 #: What a run of ``--scan-recent`` says before it reads.
-SCAN_NOTE = "Reading the Claude Code transcripts of every project of this user below ~/.claude/projects/, and those of the current folder."
+SCAN_NOTE = "Reading the Claude Code transcripts of every project of this user below ~/.claude/projects/."
 
 
 def find_recent_transcripts(days: int = 3) -> list[str]:
@@ -314,7 +314,6 @@ def find_recent_transcripts(days: int = 3) -> list[str]:
 
     Looks in common locations:
     - ~/.claude/projects/*/
-    - Current directory
 
     Returns list of .jsonl file paths sorted by modification time (newest first).
     """

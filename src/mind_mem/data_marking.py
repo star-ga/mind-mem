@@ -74,7 +74,7 @@ _MAX_STRIP_PASSES = 8
 _E = "eеεҽɛɇꬲᴇ℮Ꭼꓰ"
 _V = "vѵνᴠⅴ∨⋁Ꮩꓦ"
 _I = "iіιıɪɩӏǀꭵᎥꓲ"
-_D = "dԁɗđᎠᏧᑯꓓ"
+_D = "dԁɗđᴅᎠᏧᑯꓓ"
 _N = "nոռɴηνпɲɳꓠ"
 _C = "cсϲᴄⲥᏟꮯꓚ"
 _NAME = "".join(f"[{letters}]" for letters in (_E, _V, _I, _D, _E, _N, _C, _E))
@@ -84,14 +84,17 @@ _LETTERS = frozenset(_E + _V + _I + _D + _N + _C)
 #: both, and counts also with no last bracket. Each repeat stops at the next bracket: linear.
 #: Quotation marks and the written-out forms of a web page count as brackets of an end only: a quoted word stays.
 _TAG = re.compile(
-    rf"(?:<|\xab|&lt;|&#0*60;|&#x0*3c;)\s*[/\\][\s/\\]*{_NAME}"
-    r"(?:(?:[^\w<>\xab\xbb&-][^<>\xab\xbb&]*)?(?:>|\xbb|&gt;|&#0*62;|&#x0*3e;)|(?![\w-]))"
+    rf"(?:<|\xab|&lt;?|&#0*60;?|&#x0*3c;?)\s*(?:[/\\]|&sol;|&#0*47;?|&#x0*2f;?)[\s/\\]*{_NAME}"
+    r"(?:(?:[^\w<>\xab\xbb&-][^<>\xab\xbb&]*)?(?:>|\xbb|&gt;?|&#0*62;?|&#x0*3e;?)|(?![\w-]))"
     rf"|<\s*{_NAME}(?:[\s/]*|\s+[\w:-]+\s*=[^<>]*)>",  # a start, also with attributes
     re.IGNORECASE,
 )
 
 #: What a delimiter can begin with, in folded text.
 _BRACKET = frozenset("<\xab&")
+
+#: Letters in a black square or circle, which no compatibility form turns into the letter.
+_BOXED = {start + n: chr(ord("a") + n) for start in (0x1F150, 0x1F170) for n in range(26)}
 
 #: Signs that look like one of the delimiter's own and that the compatibility forms keep apart.
 _LOOK_ALIKES = str.maketrans(
@@ -160,7 +163,7 @@ def _plain(char: str) -> str:
     nothing when it is not shown."""
     if char in _LETTERS:  # a compatibility or case form would turn it into a letter that does not look alike
         return char
-    folded = unicodedata.normalize("NFKD", char).casefold().translate(_LOOK_ALIKES)
+    folded = unicodedata.normalize("NFKD", char).casefold().translate(_BOXED).translate(_LOOK_ALIKES)
     return "".join(sign for sign in folded if not _not_shown(sign))
 
 

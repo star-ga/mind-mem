@@ -56,7 +56,10 @@ Set these in your shell or in a `.env` file in the `deploy/` directory:
 ## Pulling a model into Ollama
 
 ```bash
-docker compose -f deploy/docker-compose.yml exec ollama ollama pull mind-mem:4b
+# On the host: download the pinned file and check it. Take the two lines and the Modelfile from the README ("Ollama").
+docker compose -f deploy/docker-compose.yml cp mind-mem-4b-Q4_K_M.gguf ollama:/tmp/
+docker compose -f deploy/docker-compose.yml cp Modelfile ollama:/tmp/
+docker compose -f deploy/docker-compose.yml exec -w /tmp ollama ollama create mind-mem:4b -f Modelfile
 ```
 
 ## GPU passthrough (Ollama)

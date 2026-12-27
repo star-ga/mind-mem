@@ -42,7 +42,7 @@ def test_every_workflow_names_its_rights() -> None:
 
 
 def test_a_job_that_can_write_or_sign_runs_no_tool_without_a_hash() -> None:
-    strong = {n: _unpinned(job) for n, rights, job in _jobs() if {(rights or {}).get(k) for k in ("contents", "id-token")} & {"write"}}
+    strong = {n: _unpinned(job) for n, rights, job in _jobs() if "write" in (rights or {}).values()}
     assert strong, "no job signs or publishes: this test would see nothing"
     assert {name: found for name, found in strong.items() if found} == {}
 
@@ -107,6 +107,14 @@ def test_the_red_team_tools_are_locked_with_hashes() -> None:
     [job] = [job for name, _rights, job in _jobs() if name == "red-team.yml:petri-audit"]
     [install] = [c for c in _commands(job) if INSTALL.search(c)]
     assert "--require-hashes" in install and "--only-binary=:all:" in install and "-r requirements-red-team.txt" in install
+
+
+def test_the_code_scanner_is_locked_with_hashes() -> None:
+    lock = (ROOT / "requirements-sast.txt").read_text(encoding="utf-8")
+    blocks = re.split(r"\n(?=[a-z0-9])", "\n" + "\n".join(line for line in lock.splitlines() if not line.startswith("#")))[1:]
+    assert blocks and all("--hash=sha256:" in block for block in blocks)
+    [root] = re.findall(r"^bandit\[sarif\]==(\S+)$", (ROOT / "requirements-sast.in").read_text(encoding="utf-8"), re.MULTILINE)
+    assert any(block.startswith(f"bandit=={root} ") for block in blocks)
 
 
 def test_no_installer_mixes_two_package_indexes() -> None:

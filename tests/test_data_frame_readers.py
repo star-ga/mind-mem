@@ -36,6 +36,12 @@ CLOSING_SPELLINGS = [
     "&lt;/evidence&gt;",  # as a web page writes it
     "&#60;/evidence&#62;",
     "&#x3C;/evidence&#x3E;",
+    "&lt/evidence&gt",  # with no semicolon, and an entity for the slash
+    "&#60&#47;evidence&#62",
+    "&lt;&sol;evidence&gt;",
+    "</\u1d07\u1d20\u026a\u1d05\u1d07\u0274\u1d04\u1d07>",  # all in small capitals
+    "</" + "".join(chr(0x1F170 + ord(c) - ord("A")) for c in "EVIDENCE") + ">",
+    "</" + "".join(chr(0x1F150 + ord(c) - ord("A")) for c in "EVIDENCE") + ">",
     "< / evidence",
 ]
 

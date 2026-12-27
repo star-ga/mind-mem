@@ -435,6 +435,10 @@ def serve(port: int = 50051) -> None:
     # add_insecure_port would leave the socket listening.
     _enforce_grpc_bind(_os.environ.get("MIND_MEM_GRPC_HOST", "127.0.0.1"))
 
+    from mind_mem.workspace_registry import exit_unless_selected
+
+    exit_unless_selected("mind-mem-grpc")  # with no MIND_MEM_WORKSPACE the current folder is nobody's choice
+
     import grpc  # type: ignore
 
     from mind_mem.credentials import say_ignored_token

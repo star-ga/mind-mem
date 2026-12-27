@@ -84,7 +84,7 @@ print(tokenizer.decode(out[0][inputs.shape[1]:], skip_special_tokens=True))
 ### Ollama (Q4_K_M GGUF, ~2.7GB)
 
 ```bash
-ollama pull mind-mem:4b                    # v2 auto-replaces v1
+mm install-model                           # the pinned file, with its SHA-256 checked
 ollama run mind-mem:4b "What did Alice say about OAuth?"
 ```
 
@@ -203,7 +203,7 @@ cat "$MM_WEIGHTS_ROOT/mm-workspace/train-output/corpus.jsonl" \
 
 # 3. On pod — one-shot kickoff
 curl -sSL https://raw.githubusercontent.com/star-ga/mind-mem/main/benchmarks/runpod_kickoff.sh \
-    | HF_TOKEN=<write-scope> bash
+    | bash
 ```
 
 ## Citation

@@ -36,6 +36,7 @@ from .file_share import read_text
 from .module_spawn import module_command
 from .observability import get_logger, metrics
 from .storage.corpus_files import cli_door
+from .transcript_capture import SCAN_NOTE
 
 _log = get_logger("cron_runner")
 
@@ -257,6 +258,7 @@ def print_cron_instructions(workspace: str) -> None:
     """
     ws = os.path.abspath(workspace)
     print("# mind-mem auto-ingestion (add to crontab with: crontab -e)")
+    print(f"# transcript_scan: {SCAN_NOTE}")
     for schedule, job in (("0 */6 * * *", "transcript_scan"), ("0 3 * * *", "entity_ingest"), ("0 3 * * *", "intel_scan")):
         cmd = module_command(f"{PACKAGE}.cron_runner", ws, "--job", job, env={})
         print(f"{schedule} PYTHONPATH={shlex.quote(cmd.env['PYTHONPATH'])} {shlex.join(cmd.argv)} 2>&1 | logger -t mind-mem")
@@ -310,6 +312,8 @@ def main() -> int:
                 _log.info("job_skipped", job=job_name, reason="disabled in config")
                 results.append({"job": job_name, "status": "skipped"})
                 continue
+            if "--scan-recent" in (JOB_DEFS.get(job_name) or OPT_IN_JOB_DEFS[job_name])[1]:
+                print(f"{job_name}: {SCAN_NOTE}")
             results.append(run_job(job_name, workspace))
 
         # Summary

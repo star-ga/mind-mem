@@ -554,6 +554,8 @@ class VectorBackend(RecallBackend):
                 sys.path[:] = [p for p in sys.path if os.path.realpath(p) != _scripts_real]
                 try:
                     from sentence_transformers import SentenceTransformer
+
+                    from .llm_extractor import _gate_check_local
                 finally:
                     sys.path[:] = _saved
                 cache_dir = os.environ.get("SENTENCE_TRANSFORMERS_HOME")
@@ -566,6 +568,7 @@ class VectorBackend(RecallBackend):
                     # preventing. Only rejection of this constructor keyword
                     # is a version incompatibility; encoder errors are not.
                     st_kwargs["local_files_only"] = True
+                _gate_check_local(self.model_name, label="sentence-transformers")  # that library runs the code files of a local folder
                 try:
                     self._model = SentenceTransformer(self.model_name, **st_kwargs)
                 except TypeError as exc:

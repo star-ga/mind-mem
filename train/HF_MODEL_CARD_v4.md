@@ -227,7 +227,7 @@ print(tokenizer.decode(out[0][inputs.shape[1] :], skip_special_tokens=True))
 ### Ollama (Q4_K_M GGUF, ~2.7 GB)
 
 ```bash
-ollama pull mind-mem:4b
+mm install-model   # downloads the pinned file, checks its SHA-256 and imports it
 ollama run mind-mem:4b "What is KIND_DECAY['cites']?"
 # → 0.8
 ```
