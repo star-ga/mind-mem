@@ -217,6 +217,13 @@ class TestFailedApplyClosesAsError:
         assert record["scope_outcome"] == OUTCOME_OK
         assert record["landed_count"] == 1
 
+    def test_op_failure_updates_the_proposal_after_undo(self, workspace, preconditions_pass, monkeypatch):
+        _fail_first_op(monkeypatch)
+        assert apply_proposal(workspace, PROPOSAL_ID) == (False, "Op 0 failed: boom")
+        path = os.path.join(workspace, "intelligence/proposed/DECISIONS_PROPOSED.md")
+        with open(path, encoding="utf-8") as handle:
+            assert "Status: rolled_back" in handle.read()
+
     def test_a_rolled_back_apply_closes_as_error(self, workspace: str, preconditions_pass: None, monkeypatch: pytest.MonkeyPatch) -> None:
         """The defect, stated as the gate: the close record must say ``error``."""
         _fail_first_op(monkeypatch)

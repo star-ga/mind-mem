@@ -2013,7 +2013,9 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approve
                 print(f"  [{i}] {op.get('op')}: {msg}")
                 if not ok:
                     print(f"\nOP FAILED at step {i} — rolling back.")
-                    _done, reply = undo_failed_apply(ws, snap_dir, receipt_path, ["ABORTED: op failure"], delta, f"Op {i} failed: {msg}")
+                    done, reply = undo_failed_apply(ws, snap_dir, receipt_path, ["ABORTED: op failure"], delta, f"Op {i} failed: {msg}")
+                    if done and not _mark_proposal_status(source_file, proposal_id, "rolled_back"):
+                        reply += " (the proposal status could not be recorded)"
                     raise ApplyAborted(i, reply, stage=STAGE_OP)
 
                 fire("between_ops")
