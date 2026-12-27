@@ -623,7 +623,7 @@ def _block_last_modified_date(block: dict[str, Any]) -> str | None:
     return None
 
 
-def _pass_stale_detection_store(workspace: str, stale_days: int) -> list[StaleBlock]:
+def _pass_stale_detection_store(workspace: str, stale_days: int, today: date) -> list[StaleBlock]:
     """Stale detection over a non-Markdown store's active blocks (bug 11).
 
     A store backend has no file mtime, so staleness is decided purely from the
@@ -635,8 +635,7 @@ def _pass_stale_detection_store(workspace: str, stale_days: int) -> list[StaleBl
     """
     from .storage import iter_active_blocks
 
-    cutoff = datetime.now() - timedelta(days=stale_days)
-    cutoff_str = cutoff.strftime("%Y-%m-%d")
+    cutoff_str = (today - timedelta(days=stale_days)).isoformat()
 
     stale: list[StaleBlock] = []
     for block in iter_active_blocks(workspace):
@@ -647,7 +646,7 @@ def _pass_stale_detection_store(workspace: str, stale_days: int) -> list[StaleBl
         if not mod_date or mod_date >= cutoff_str:
             continue
         try:
-            days = (datetime.now() - datetime.strptime(mod_date, "%Y-%m-%d")).days
+            days = (today - date.fromisoformat(mod_date)).days
         except ValueError:
             continue
         stale.append(
@@ -672,17 +671,20 @@ def pass_stale_detection(
 ) -> list[StaleBlock]:
     """Find blocks not updated in >stale_days (file mtime + embedded date)."""
     from .content_lifecycle import workspace_policy
+    from .scoring_instant import resolve_scoring_instant
 
     corpus_store(workspace)  # the store starts first: a failed encrypted start refuses before any read
 
     content_policy = workspace_policy(workspace)
     if content_policy is not None:
         return _pass_content_stale_detection(workspace, content_policy, stale_days, as_of=as_of)
-    # Backend-aware (audit bug 11): a non-Markdown store has no file mtime, so age blocks by their last-modified/embedded date instead.
+    # Preserve the local clock and rolling file age for ordinary runs.
+    # A replay date has a fixed UTC day boundary on every host.
+    reference = datetime.now() if as_of is None else datetime.combine(resolve_scoring_instant(as_of), datetime.min.time(), timezone.utc)
     if not _is_markdown_backend(workspace):
-        return _pass_stale_detection_store(workspace, stale_days)
+        return _pass_stale_detection_store(workspace, stale_days, reference.date())
 
-    cutoff = datetime.now() - timedelta(days=stale_days)
+    cutoff = reference - timedelta(days=stale_days)
     cutoff_str = cutoff.strftime("%Y-%m-%d")
     cutoff_ts = cutoff.timestamp()
 
@@ -713,7 +715,7 @@ def pass_stale_detection(
             if embedded_date and embedded_date < cutoff_str:
                 # Block date is old — check if file was also not touched recently
                 if file_is_old:
-                    days = (datetime.now() - datetime.strptime(embedded_date, "%Y-%m-%d")).days
+                    days = (reference.date() - date.fromisoformat(embedded_date)).days
                     stale.append(
                         StaleBlock(
                             block_id=block_id,
@@ -724,8 +726,9 @@ def pass_stale_detection(
                     )
             elif not embedded_date and file_is_old:
                 # No date in ID, but file is old
-                days = int((datetime.now().timestamp() - file_mtime) / 86400)
-                last_mod = datetime.fromtimestamp(file_mtime).strftime("%Y-%m-%d")
+                modified = datetime.fromtimestamp(file_mtime, tz=reference.tzinfo).date()
+                days = (reference.date() - modified).days if as_of is not None else int((reference.timestamp() - file_mtime) / 86400)
+                last_mod = modified.isoformat()
                 stale.append(
                     StaleBlock(
                         block_id=block_id,
@@ -1408,7 +1411,7 @@ def run_dream_cycle(
     stale_blocks: list[StaleBlock] = []
     with timed("dream_pass_stale_detection", _log):
         try:
-            stale_blocks = pass_stale_detection(ws, stale_days=stale_days)
+            stale_blocks = pass_stale_detection(ws, stale_days=stale_days, as_of=instant)
         except Exception as exc:
             msg = _pass_failed("Pass 3 (stale detection)", exc)
             errors.append(msg)

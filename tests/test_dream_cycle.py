@@ -3,7 +3,7 @@
 
 import os
 import time
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -194,6 +194,24 @@ class TestCitationRepair:
 
 class TestStaleDetection:
     """Tests for pass_stale_detection (Pass 3)."""
+
+    @pytest.mark.parametrize("markdown", [True, False])
+    def test_as_of_sets_cutoff_and_reported_age(self, tmp_path, monkeypatch, markdown):
+        import mind_mem.storage as storage
+
+        ws = _make_workspace(tmp_path)
+        source = tmp_path / "decisions" / "DECISIONS.md"
+        source.write_text("[D-20260101-001]\nStatement: Earlier\n\n[D-UNDATED]\nStatement: Undated\n", encoding="utf-8")
+        stamp = datetime(2026, 1, 2, 12, tzinfo=timezone.utc).timestamp()
+        os.utime(source, (stamp, stamp))
+        monkeypatch.setattr(dream_cycle, "_is_markdown_backend", lambda workspace: markdown)
+        monkeypatch.setattr(storage, "iter_active_blocks", lambda workspace: iter([{"_id": "D-20260101-001"}]))
+        assert pass_stale_detection(ws, stale_days=30, as_of=date(2026, 1, 15)) == []
+        rows = pass_stale_detection(ws, stale_days=30, as_of=date(2026, 2, 3))
+        expected = {"D-20260101-001": 33}
+        if markdown:
+            expected["D-UNDATED"] = 32
+        assert {row.block_id: row.days_stale for row in rows} == expected
 
     def test_detects_old_block(self, tmp_path):
         """Blocks with old dates in stale files are flagged."""
