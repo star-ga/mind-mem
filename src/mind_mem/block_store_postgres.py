@@ -1687,14 +1687,17 @@ class PostgresBlockStore(PostgresCreateMixin):
                         # In the DELETE's transaction: a journal write that fails fails the delete (the row stays).
                         cur.execute(sql_log, (block_id, deleted_content))
                         note_clock(cur)  # the time the readback of the door compares a re-created row with
-            # Reported after the transaction commits: a removal recorded
-            # for a DELETE that then rolled back would put a death in the
-            # chain that never happened.
-            receipt.record_removal(str(block_id), deleted_content if isinstance(deleted_content, str) else str(deleted_content))
-            _log.debug("block_store_delete", extra={"block_id": block_id})
-            return True
         except Exception as exc:
             raise BlockStoreError(f"delete_block failed for {block_id!r}: {exc}") from exc
+
+        # A receipt error cannot undo the committed deletion. Preserve its type.
+        try:
+            receipt.record_removal(str(block_id), deleted_content if isinstance(deleted_content, str) else str(deleted_content))
+        except Exception as exc:
+            exc.add_note(f"Deletion of {block_id!r} committed before removal reporting failed.")
+            raise
+        _log.debug("block_store_delete", extra={"block_id": block_id})
+        return True
 
     # ─── Snapshot surface ─────────────────────────────────────────────────────
 

@@ -791,3 +791,20 @@ class TestEveryStoreIsWired:
         )
         offenders = _ungoverned_deletes(fake)
         assert [o.split(":")[0] for o in offenders] == ["rogue_store.py"]
+
+
+def test_receipt_failure_after_delete_preserves_the_cause(tmp_path, monkeypatch):
+    from mind_mem.admission import AdmissionReceipt
+
+    case = _postgres_case(tmp_path, monkeypatch)
+    case.seed(SEED_ID, "example")
+
+    def fail(self, block_id, content):
+        raise OSError("receipt unavailable")
+
+    monkeypatch.setattr(AdmissionReceipt, "record_removal", fail)
+    with get_gate(case.workspace).admit_delete(SEED_ID, rationale="remove the example"):
+        with pytest.raises(OSError, match="receipt unavailable") as caught:
+            case.store.delete_block(SEED_ID)
+    assert "committed" in caught.value.__notes__[0]
+    assert not case.present(SEED_ID)
