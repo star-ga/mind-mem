@@ -11,6 +11,8 @@ import json
 import sqlite3
 from pathlib import Path
 
+import pytest
+
 from mind_mem.chat_generators import ChatRequest
 from mind_mem.chat_memory import chat_with_memory
 from mind_mem.edge_grounded_answer import build_context
@@ -483,3 +485,34 @@ def test_registered_mcp_chat_exposes_opt_in_graph_evidence(tmp_path: Path) -> No
     assert payload["grounded"] is True
     assert payload["graph_evidence"]["status"] == "served"
     assert "D-GRAPH" in payload["citations"]
+
+
+@pytest.mark.parametrize("fail_at", [2, 3, 5, 6, 8, 9])
+def test_graph_support_read_failure_withholds_every_source(tmp_path: Path, monkeypatch, fail_at: int) -> None:
+    import mind_mem.chat_memory as chat
+
+    ws = _workspace(tmp_path)
+    _edge(ws, "D-GRAPH")
+    read = chat._admitted_graph_blocks
+    calls = 0
+
+    def interrupted(*args):
+        nonlocal calls
+        calls += 1
+        if calls == fail_at:
+            raise OSError("support unavailable")
+        return read(*args)
+
+    monkeypatch.setattr(chat, "_admitted_graph_blocks", interrupted)
+    result = chat_with_memory(
+        str(ws),
+        "what does Alice depend on?",
+        graph_seed="alice",
+        recall_fn=lambda *_args: [],
+        generator=lambda request: "Alice depends on project [[D-GRAPH]].",
+    )
+    assert calls == fail_at
+    assert result.rejected and result.no_record
+    assert result.evidence == ()
+    assert result.graph_evidence["status"] == "unproven"
+    assert "context" not in result.graph_evidence

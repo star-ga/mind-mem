@@ -509,7 +509,7 @@ def _graph_context_for_chat(
     try:
         admitted_blocks = _admitted_graph_blocks(workspace, agent_id)
         admitted_ids = set(admitted_blocks)
-    except (OSError, ValueError, TypeError) as exc:
+    except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
         return None, _graph_evidence_payload(None, error=f"graph provenance unavailable: {public_cause(exc)}")
     try:
         graph = KnowledgeGraph.open_read_only(db_path)
@@ -573,7 +573,13 @@ def _graph_supporting_hits(
     source_ids = _graph_provenance_ids(context)
     if not source_ids:
         return []
-    allowed = _admitted_graph_blocks(workspace, agent_id)
+    try:
+        allowed = _admitted_graph_blocks(workspace, agent_id)
+    except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
+        # No partial evidence may survive a failed recheck. Every caller
+        # requires the complete source set or an unchanged fingerprint.
+        _log.warning("graph_support_unavailable", error=public_cause(exc))
+        return []
     candidates: dict[str, dict[str, Any] | None] = {}
     candidates.update({key: value for key, value in allowed.items() if key in source_ids})
     hits: list[dict[str, Any]] = []
