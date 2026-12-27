@@ -205,7 +205,7 @@ def strip_markers(text: str) -> str:
         if stripped == current:
             return stripped
         current = stripped
-    return "".join(char for char in current if not set(_plain(char)) & {"<", ">", "\xab", "\xbb"})
+    return "".join(char for char in current if not set(_plain(char)) & {"<", ">", "\xab", "\xbb", "&"})
 
 
 def mark(text: str) -> str:

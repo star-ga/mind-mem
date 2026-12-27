@@ -636,13 +636,38 @@ def _clear(path: str) -> None:
         shutil.rmtree(path)
 
 
+def _take_back(dst: str) -> None:
+    """Put back the folder *dst* that a swap left in one of its two other places.
+
+    Raises:
+        BlockStoreError: the swap did not end, and somebody made a new *dst* since: both hold files, and none is removed."""
+    new, old = dst + ".rollback_tmp", dst + ".rollback_old"
+    if all(os.path.isdir(path) and not os.path.islink(path) for path in (dst, new, old)):
+        raise BlockStoreError(
+            f"a restore of {os.path.basename(dst)}/ was stopped, and a new folder was made since. The files of before lie in "
+            f"{os.path.basename(old)}/: move the ones that you need back, remove {os.path.basename(new)}/, and run the step again"
+        )
+    for held in (old, new):
+        if not os.path.lexists(dst) and os.path.isdir(held) and not os.path.islink(held):
+            os.rename(held, dst)
+
+
+def take_back_swaps(ws: str) -> None:
+    """:func:`_take_back` for each folder that a restore swaps."""
+    root = os.path.realpath(ws)
+    for top in SNAPSHOT_DIRS:
+        _take_back(os.path.join(root, *top.split("/")))
+    intelligence = os.path.join(root, "intelligence")
+    names = os.listdir(intelligence) if os.path.isdir(intelligence) else []
+    for name in {n.rsplit(".rollback_", 1)[0] for n in names if n.endswith((".rollback_tmp", ".rollback_old"))}:
+        _take_back(os.path.join(intelligence, name))
+
+
 def _beside_for_swap(dst: str) -> str:
     """The free path beside *dst* for its new content. A swap that a kill ended with no *dst* is taken back first: the only
     copy of the live files lies in one of the two folders then."""
     new, old = dst + ".rollback_tmp", dst + ".rollback_old"
-    for held in (old, new):
-        if not os.path.lexists(dst) and os.path.isdir(held) and not os.path.islink(held):
-            os.rename(held, dst)
+    _take_back(dst)
     _clear(old)
     _clear(new)
     return new

@@ -85,6 +85,16 @@ def _proposal_marked(ws: str, receipt_path: str, reason: str) -> bool:
     return True
 
 
+def _journal_reasons(ws: str, snap_dir: str) -> list[str]:
+    """The reasons in the rollback journals of *snap_dir*: the pending ones and those that lie in the snapshot."""
+    from . import undo_journal
+
+    kept = [os.path.join(snap_dir, name) for name in os.listdir(snap_dir) if name.startswith("ROLLBACK_JOURNAL-")]
+    found = [undo_journal.load(path) for path in (*undo_journal.pending(ws), *kept)]
+    snap = os.path.basename(os.path.normpath(snap_dir))
+    return [text for j in found if j and j.snap_id == snap and (text := str(j.header.get("reason") or "").strip())]
+
+
 def reason_kept(ws: str, snap_dir: str, reason: str) -> bool:
     """True when the receipt of *snap_dir* or a proposal file holds the first line of *reason*."""
     from .apply_engine import _sanitize_reason_for_markdown
@@ -92,6 +102,8 @@ def reason_kept(ws: str, snap_dir: str, reason: str) -> bool:
     first = _sanitize_reason_for_markdown(reason.strip()).split("\n", 1)[0]
     proposed = os.path.join(ws, "intelligence", "proposed")
     names = sorted(os.listdir(proposed)) if os.path.isdir(proposed) else []
+    if any(first in _sanitize_reason_for_markdown(given).split("\n", 1)[0] for given in _journal_reasons(ws, snap_dir)):
+        return True  # a rollback that did not end: the step that completes it writes the reason
     places = [os.path.join(snap_dir, "APPLY_RECEIPT.md"), *(os.path.join(proposed, name) for name in names)]
     for place in places:
         try:
@@ -143,8 +155,12 @@ def receipt_applied(ws: str, snap_dir: str) -> None:
     from .apply_engine import update_last_apply_ts, update_receipt
 
     receipt = os.path.join(snap_dir, "APPLY_RECEIPT.md")
-    if os.path.isfile(receipt) and [line for line in text_of(receipt).splitlines() if line.startswith("Result: ")][-1:] == [
-        "Result: in_progress"
-    ]:
+    if not os.path.isfile(receipt):
+        return
+    text = text_of(receipt)
+    last = [line for line in text.splitlines() if line.startswith("Result: ")][-1:]
+    if last not in (["Result: applied"], ["Result: rolled_back"]):  # also a line that a full disk cut
+        if text and not text.endswith("\n"):
+            append_text(receipt, "\n")
         update_last_apply_ts(ws)
         update_receipt(receipt, ["COMMIT SETTLED: the apply ended after its commit"], {}, "applied")

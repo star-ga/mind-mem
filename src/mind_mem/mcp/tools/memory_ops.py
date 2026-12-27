@@ -1586,6 +1586,10 @@ def stale_blocks(limit: int = 20, clear_block_id: str = "") -> str:
                         "error": f"Invalid block_id format: {clear_block_id}",
                     }
                 )
+            if not scope.allows(clear_block_id):  # as the list does: a block of another namespace has no flag for this caller
+                return json.dumps(
+                    {"_schema_version": MCP_SCHEMA_VERSION, "action": "cleared", "block_id": clear_block_id, "was_stale": False}, indent=2
+                )
             cleared = cg.clear_staleness(clear_block_id)
             metrics.inc("mcp_stale_cleared")
             return json.dumps(

@@ -1567,7 +1567,7 @@ def memory_evolution(block_id: str, action: str = "get") -> str:
         db_path = block_meta_db_path(ws)
         mgr = BlockMetadataManager(db_path)
 
-        if action == "update":
+        if action == "update" and scope.allows(block_id):  # a block of another namespace gets the answer of ``get``
             importance = mgr.update_importance(block_id)
             metrics.inc("mcp_evolution_updates")
             return json.dumps(

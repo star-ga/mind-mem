@@ -55,6 +55,7 @@ from .block_store import (
     _read_manifest,  # noqa: F401 — re-exported; tests import from apply_engine
     _safe_child_path,
     _safe_copy,  # noqa: F401 — re-exported; tests import from apply_engine
+    take_back_swaps,
 )
 from .compliance.reason_screen import LateRefusal, ReasonRefusal, screen_reason
 from .corpus_registry import SNAPSHOT_DIRS
@@ -757,6 +758,7 @@ def rewind_snapshot(ws, snap_dir, *, action=RESTORE_VERB, actor="apply_engine", 
 
     with contextlib.ExitStack() as held:
         hold_apply_locks(ws, held)
+        take_back_swaps(ws)  # before the record opens: the ledger lies in one of these folders
         record, door_metadata = _rewind_record(ws, snap_dir)
         receipt_now = current_admission()
         ids = set(record["reinstated_block_ids"]) | set(record["withdrawn_block_ids"])
@@ -1728,9 +1730,7 @@ def check_deferred_cooldown(ws, proposal):
 
 def update_last_apply_ts(ws):
     """Record the timestamp of the last apply."""
-    state = _load_intel_state(ws)
-    state["last_apply_ts"] = _utc_stamp()
-    _save_intel_state(ws, state)
+    _save_intel_state(ws, {"last_apply_ts": _utc_stamp()})
 
 
 def generate_diff_text(ws, snap_dir, files_touched):
@@ -1783,14 +1783,14 @@ def _load_intel_state(ws):
         return {}
 
 
-def _save_intel_state(ws, state):
-    """Save intel-state.json atomically (write to temp, then rename).
+def _save_intel_state(ws, change):
+    """Write the keys of *change* into intel-state.json, in one step (a temp file, then a rename).
 
-    Uses FileLock to prevent race conditions with intel_scan.py's save_intel_state which locks the same file.
+    Read and write run under the one lock that the scan takes too: counters that it saved between them would be lost.
     """
     path = os.path.join(ws, "memory/intel-state.json")
     with FileLock(path):
-        atomic_write(path, json.dumps(state, indent=2) + "\n")
+        atomic_write(path, json.dumps({**_load_intel_state(ws), **change}, indent=2) + "\n")
 
 
 # ═══════════════════════════════════════════════
@@ -2263,6 +2263,7 @@ def _rollback_steps(ws, receipt_ts, reason, strict, late):
         print(f"Restoring from snapshot: {snap_dir}")
         metadata = {"door": "apply_engine.rollback", "receipt_ts": receipt_ts, "proposal_id": rolled_back_proposal, "strict": bool(strict)}
         metadata["rolled_back_by"] = resolve_approver()  # named: _rollback_refusal asked for it
+        late.ask(lambda: reason_kept(ws, snap_dir, reason))  # the journal and the steps below store it, and each can fail
         refusal = rollback_applied(ws, snap_dir, metadata, reason)
     if refusal is not None:
         late.refused()
@@ -2274,7 +2275,6 @@ def _rollback_steps(ws, receipt_ts, reason, strict, late):
             return False, refusal
         return False, (refusal.key if isinstance(refusal, ReasonRefusal) else None)
 
-    late.ask(lambda: reason_kept(ws, snap_dir, reason))  # the steps below store the reason, and can fail before or after it
     print("\n--- Post-rollback checks ---")
     postcheck_ok, report = check_preconditions(ws)
     for r in report:

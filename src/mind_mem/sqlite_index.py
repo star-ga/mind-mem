@@ -826,9 +826,10 @@ def _update_file_state(conn: sqlite3.Connection, rel_path: str, seen: _Seen | No
 
 
 def _not_read(conn: sqlite3.Connection, rel_path: str, reason: str, counts: dict) -> dict:
-    """The answer for a corpus file that could not be read now: no state is kept for it, so the next build reads it again."""
+    """The answer for a corpus file that could not be read now: its state matches no file any more, so the next build reads it
+    again. The row stays: a file that is removed meanwhile is found by it, and its blocks go."""
     _log.warning("index_file_not_read", file=rel_path, reason=reason)
-    _update_file_state(conn, rel_path, None)
+    conn.execute("UPDATE file_state SET size = -1, hash = '' WHERE path = ?", (rel_path,))
     return counts
 
 
@@ -966,6 +967,7 @@ def _index_file(
         if existing_hashes:
             old_ids = list(existing_hashes.keys())
             _delete_blocks(conn, old_ids, rel_path)
+            conn.execute("DELETE FROM index_meta WHERE file_path = ?", (rel_path,))  # a file that comes back is new
             counts["deleted"] = len(old_ids)
         conn.execute("DELETE FROM supersede_edges WHERE source_file = ?", (rel_path,))
         _update_file_state(conn, rel_path, None)

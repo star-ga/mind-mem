@@ -154,16 +154,6 @@
   "count": 1,
   "reason": "benchmark arenas, seed workspaces and score files"
  },
- "src/mind_mem/block_store.py::MarkdownBlockStore.restore::os.rename": {
-  "class": "OPERATOR_REWIND",
-  "count": 2,
-  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
- },
- "src/mind_mem/block_store.py::MarkdownBlockStore.restore::os.unlink": {
-  "class": "OPERATOR_REWIND",
-  "count": 4,
-  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
- },
  "src/mind_mem/block_store.py::MarkdownBlockStore.restore::shutil.copy2": {
   "class": "OPERATOR_REWIND",
   "count": 3,
@@ -172,11 +162,6 @@
  "src/mind_mem/block_store.py::MarkdownBlockStore.restore::shutil.copytree": {
   "class": "OPERATOR_REWIND",
   "count": 2,
-  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
- },
- "src/mind_mem/block_store.py::MarkdownBlockStore.restore::shutil.rmtree": {
-  "class": "OPERATOR_REWIND",
-  "count": 4,
   "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
  },
  "src/mind_mem/block_store.py::_atomic_write::create_beside": {
@@ -209,6 +194,16 @@
   "count": 1,
   "reason": "copies ledger files into a snapshot folder"
  },
+ "src/mind_mem/block_store.py::_clear::os.unlink": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
+ },
+ "src/mind_mem/block_store.py::_clear::shutil.rmtree": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
+ },
  "src/mind_mem/block_store.py::_record_deletion::open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -218,6 +213,21 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "copies a corpus file INTO a snapshot folder (the source is only read)"
+ },
+ "src/mind_mem/block_store.py::_swap_folder::os.rename": {
+  "class": "OPERATOR_REWIND",
+  "count": 2,
+  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
+ },
+ "src/mind_mem/block_store.py::_swap_folder::os.unlink": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
+ },
+ "src/mind_mem/block_store.py::_take_back::os.rename": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "explicit whole-snapshot rewind under a RESTORE admission (protocol restore)"
  },
  "src/mind_mem/block_store_postgres.py::PostgresBlockStore.snapshot::open": {
   "class": "NON_CORPUS",

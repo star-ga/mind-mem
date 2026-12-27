@@ -1,10 +1,10 @@
 {
- "src/mind_mem/encryption.py::_replace_corpus_file::os.fdopen": {
+ "src/mind_mem/encryption.py::_replace_corpus_file::create_beside": {
   "class": "CORPUS_PRIMITIVE",
   "count": 1,
   "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
  },
- "src/mind_mem/encryption.py::_replace_corpus_file::replace_file": {
+ "src/mind_mem/encryption.py::_replace_corpus_file::os.fdopen": {
   "class": "CORPUS_PRIMITIVE",
   "count": 1,
   "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
@@ -14,10 +14,10 @@
   "count": 1,
   "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
  },
- "src/mind_mem/encryption.py::_write_key_material::replace_file": {
-  "class": "NON_CORPUS",
+ "src/mind_mem/encryption.py::_replace_corpus_file::replace_file": {
+  "class": "CORPUS_PRIMITIVE",
   "count": 1,
-  "reason": "key material, salt and directory fsync of the key folder"
+  "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
  },
  "src/mind_mem/encryption.py::_write_key_material::os.unlink": {
   "class": "NON_CORPUS",
@@ -25,6 +25,11 @@
   "reason": "key material, salt and directory fsync of the key folder"
  },
  "src/mind_mem/encryption.py::_write_key_material::os.write": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "key material, salt and directory fsync of the key folder"
+ },
+ "src/mind_mem/encryption.py::_write_key_material::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "key material, salt and directory fsync of the key folder"
@@ -59,17 +64,22 @@
   "count": 1,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
  },
- "src/mind_mem/evidence_recovery.py::recover_chain::replace_file": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
- },
  "src/mind_mem/evidence_recovery.py::recover_chain::os.unlink": {
   "class": "NON_CORPUS",
   "count": 2,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
  },
+ "src/mind_mem/evidence_recovery.py::recover_chain::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
+ },
  "src/mind_mem/extraction_feedback.py::ExtractionFeedback._quarantine::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/extraction_feedback.py::ExtractionFeedback._save::create_beside": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -79,12 +89,12 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/extraction_feedback.py::ExtractionFeedback._save::replace_file": {
+ "src/mind_mem/extraction_feedback.py::ExtractionFeedback._save::os.unlink": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/extraction_feedback.py::ExtractionFeedback._save::os.unlink": {
+ "src/mind_mem/extraction_feedback.py::ExtractionFeedback._save::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -94,12 +104,12 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/federation_connect.py::_write_config::replace_file": {
+ "src/mind_mem/federation_connect.py::_write_config::os.unlink": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/federation_connect.py::_write_config::os.unlink": {
+ "src/mind_mem/federation_connect.py::_write_config::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -159,12 +169,12 @@
   "count": 1,
   "reason": "the ingestion pipeline's own WAL and checkpoint files"
  },
- "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.compact::stage_file": {
+ "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.compact::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the ingestion pipeline's own WAL and checkpoint files"
  },
- "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.compact::replace_file": {
+ "src/mind_mem/ingestion_pipeline.py::WriteAheadLog.compact::stage_file": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the ingestion pipeline's own WAL and checkpoint files"
@@ -229,6 +239,16 @@
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
+ "src/mind_mem/maintenance_migrate.py::migrate_maintenance::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/maintenance_migrate.py::migrate_maintenance::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
  "src/mind_mem/maintenance_migrate.py::migrate_maintenance::shutil.move": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -279,26 +299,6 @@
   "count": 1,
   "reason": "lock claim files"
  },
- "src/mind_mem/model_pin.py::download::create_beside": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "the model file of the install command: a temporary file beside it, which takes its place when its digest is right or is removed"
- },
- "src/mind_mem/model_pin.py::download::os.fdopen": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "the model file of the install command: a temporary file beside it, which takes its place when its digest is right or is removed"
- },
- "src/mind_mem/model_pin.py::download::os.replace": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "the model file of the install command: a temporary file beside it, which takes its place when its digest is right or is removed"
- },
- "src/mind_mem/model_pin.py::download::os.unlink": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "the model file of the install command: a temporary file beside it, which takes its place when its digest is right or is removed"
- },
  "src/mind_mem/mm_cli.py::_cmd_audit_model::open": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -329,14 +329,24 @@
   "count": 1,
   "reason": "CLI outputs: model files, keys, config, export and conversion files the operator names"
  },
- "src/mind_mem/encryption.py::_replace_corpus_file::create_beside": {
-  "class": "CORPUS_PRIMITIVE",
-  "count": 1,
-  "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
- },
- "src/mind_mem/extraction_feedback.py::ExtractionFeedback._save::create_beside": {
+ "src/mind_mem/model_pin.py::download::create_beside": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+  "reason": "the model file of the install command: a temporary file beside it, which takes its place when its digest is right or is removed"
+ },
+ "src/mind_mem/model_pin.py::download::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the model file of the install command: a temporary file beside it, which takes its place when its digest is right or is removed"
+ },
+ "src/mind_mem/model_pin.py::download::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the model file of the install command: a temporary file beside it, which takes its place when its digest is right or is removed"
+ },
+ "src/mind_mem/model_pin.py::download::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the model file of the install command: a temporary file beside it, which takes its place when its digest is right or is removed"
  }
 }

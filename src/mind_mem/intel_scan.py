@@ -1364,8 +1364,15 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
 # ═══════════════════════════════════════════════
 
 
-@plain_output()
 def main():
+    from .storage.corpus_files import cli_door
+
+    with cli_door():  # a lock that waits too long: one ERROR line, not a traceback
+        _main()
+
+
+@plain_output()
+def _main():
     import argparse
 
     parser = argparse.ArgumentParser(description="Mind Mem Intelligence Scanner v2.0")

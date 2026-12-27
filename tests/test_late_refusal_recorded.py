@@ -118,8 +118,8 @@ def test_a_rollback_that_cannot_finish_says_whether_its_reason_was_kept(ws, monk
     set_policy(ws, "redact")
     undo = apply_engine.rollback_applied
 
-    def then_gone(ws_path: str, snap_dir: str, metadata: dict) -> object:
-        refusal = undo(ws_path, snap_dir, metadata)
+    def then_gone(ws_path: str, snap_dir: str, *more: object) -> object:
+        refusal = undo(ws_path, snap_dir, *more)
         Path(snap_dir, "APPLY_RECEIPT.md").unlink()
         return refusal
 

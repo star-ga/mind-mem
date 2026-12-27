@@ -285,6 +285,13 @@ finished removed every row, and on a Markdown store it removed the files that th
   owner only. More spellings of the end of the data frame are removed.
 - The code scanner of CI installs from `requirements-sast.txt` with hashes. The training kick-off script takes no
   Hugging Face token, and the documents install the model with `mm install-model`.
+- A corpus file that was removed and came back with the same text is found again. The index took its blocks for
+  unchanged and did not add them.
+- `stale_blocks(clear_block_id=...)` and `memory_evolution(action="update")` change nothing for a caller who may not
+  read the block.
+- An apply no longer writes over the counters that a scan saved at the same moment.
+- A restore that a kill stopped between its two renames of a folder is taken back before the next one begins. When a new
+  folder was made since, the restore refuses and names both.
 - The deletion journal and the yearly log archive are on the disk before the source is removed.
 - `update_field` in an apply says so when the audit row of the change could not be written.
 - A session summary that was written while another program held the signal list for too long lost its signal: the

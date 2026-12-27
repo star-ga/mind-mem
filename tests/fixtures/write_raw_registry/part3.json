@@ -24,6 +24,11 @@
   "count": 1,
   "reason": "shared ledger and ACL files of a multi-agent workspace"
  },
+ "src/mind_mem/online_trainer.py::_write_cursor::create_beside": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
  "src/mind_mem/online_trainer.py::_write_cursor::os.fdopen": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -119,12 +124,12 @@
   "count": 1,
   "reason": "a marker under .mind-mem-wal/unsealed while the undo window holds a sealed file in plaintext, so the next window seals it after a crash"
  },
- "src/mind_mem/schema_version.py::_migrate_v1_to_v2::open": {
+ "src/mind_mem/schema_version.py::_migrate_v1_to_v2::atomic_write": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
- "src/mind_mem/schema_version.py::_migrate_v2_to_v21::open": {
+ "src/mind_mem/schema_version.py::_migrate_v2_to_v21::atomic_write": {
   "class": "NON_CORPUS",
   "count": 2,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
@@ -224,6 +229,11 @@
   "count": 1,
   "reason": "apply undo journal under .mind-mem-wal and its seal into the snapshot folder"
  },
+ "src/mind_mem/usage_meter.py::_write_ledger::create_beside": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
  "src/mind_mem/usage_meter.py::_write_ledger::os.fdopen": {
   "class": "NON_CORPUS",
   "count": 1,
@@ -298,15 +308,5 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "write-id sidecar map under .mind-mem-wal/wid (temp file and replace)"
- },
- "src/mind_mem/usage_meter.py::_write_ledger::create_beside": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
- },
- "src/mind_mem/online_trainer.py::_write_cursor::create_beside": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  }
 }
