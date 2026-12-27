@@ -344,6 +344,29 @@ def _next_sess_id(day_text: str, today_compact: str) -> str:
     return f"SESS-{today_compact}-{max((int(x) for x in used), default=0) + 1:03d}"
 
 
+def _link(workspace: str, sess_id: str, transcript_path: str, summary: dict, today: str) -> None:
+    """Land the signal that names the summary *sess_id*."""
+    name = encodable_text(os.path.basename(transcript_path))
+    counts = f"{summary['message_count']} msgs, {len(summary['topics'])} topics, {len(summary['decisions'])} decisions"
+    signal = {
+        "line": 0,
+        "type": "summary",
+        "text": f"Session summary {sess_id} from {name} ({counts})",
+        "pattern": "auto-capture-summary",
+        "confidence": "medium",
+        "priority": "P2",
+        "structure": {"subject": sess_id, "object": name, "tags": ["session-summary"]},
+    }
+    append_signals(workspace, [signal], today)
+
+
+def _link_again(workspace: str, transcript_path: str, messages: list[dict], t_hash: str, day_text: str, today: str) -> None:
+    """Land the signal of a summary that is stored without it: the run that wrote the summary ended before its signal landed."""
+    above = re.findall(r"^\[(SESS-\d{8}-\d{3})\]", day_text[: day_text.index(t_hash)], re.M)
+    if above and f"Session summary {above[-1]} from" not in _read_text(os.path.join(workspace, "intelligence", "SIGNALS.md")):
+        _link(workspace, above[-1], transcript_path, extract_summary(messages), today)
+
+
 def write_summary(
     workspace: str,
     transcript_path: str,
@@ -364,6 +387,8 @@ def write_summary(
     t_hash = file_hash(transcript_path) if transcript_hash is None else transcript_hash  # dedup key and TranscriptHash
     if t_hash in (day_text := _read_text(summary_file)):
         _log.info("summary_skipped_dedup", transcript=transcript_path, hash=t_hash)
+        if not dry_run:
+            _link_again(workspace, transcript_path, messages, t_hash, day_text, today)
         return None
 
     summary = extract_summary(messages)
@@ -408,25 +433,7 @@ def write_summary(
             append_text(summary_file, f"{header}{block}\n---\n\n")
             verify_text_block(summary_file, block, read=blocks_reader(start_reader(workspace)))  # read-after-write, still under the lock
 
-    linking_signal = [
-        {
-            "line": 0,
-            "type": "summary",
-            "text": f"Session summary {sess_id} from {encodable_text(os.path.basename(transcript_path))} "
-            f"({summary['message_count']} msgs, "
-            f"{len(summary['topics'])} topics, "
-            f"{len(summary['decisions'])} decisions)",
-            "pattern": "auto-capture-summary",
-            "confidence": "medium",
-            "priority": "P2",
-            "structure": {
-                "subject": sess_id,
-                "object": encodable_text(os.path.basename(transcript_path)),
-                "tags": ["session-summary"],
-            },
-        }
-    ]
-    append_signals(workspace, linking_signal, today)
+    _link(workspace, sess_id, transcript_path, summary, today)
 
     _log.info(
         "summary_written",

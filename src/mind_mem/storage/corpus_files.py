@@ -227,7 +227,8 @@ def cli_door(*roots: str | Callable[[], str] | None) -> Iterator[Reader | None]:
     no folder, so a named workspace never starts the current folder). The resolver itself can be given, so that its
     refusal is answered here too. The current folder as an argument (``.``, the default of most entries) is served
     only by the rule of :mod:`mind_mem.workspace_registry`. A refusal, at the door or late
-    in the body, prints :func:`refusal_line` on stderr and exits 1, never a traceback. What the body prints passes
+    in the body, prints :func:`refusal_line` on stderr and exits 1, never a traceback. A lock that another program held
+    too long is answered the same way. What the body prints passes
     :func:`~mind_mem.terminal_text.plain_output`. Gives the reader of the
     first root when that root is a workspace itself, else None::
 
@@ -237,6 +238,7 @@ def cli_door(*roots: str | Callable[[], str] | None) -> Iterator[Reader | None]:
     import os
     import sys
 
+    from ..mind_filelock import LockTimeout
     from ..terminal_text import plain, plain_output
     from ..workspace_registry import names_current_folder, require
 
@@ -262,6 +264,9 @@ def cli_door(*roots: str | Callable[[], str] | None) -> Iterator[Reader | None]:
         if not is_refusal(exc):
             raise
         print(plain(refusal_line(exc, named or ".")), file=sys.stderr)
+        raise SystemExit(1) from exc
+    except LockTimeout as exc:
+        print(plain(f"ERROR: another program was writing for too long; run the command again to finish. {exc}"), file=sys.stderr)
         raise SystemExit(1) from exc
 
 
