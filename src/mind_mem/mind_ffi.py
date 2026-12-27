@@ -718,7 +718,9 @@ def get_mind_dir(workspace: str = "") -> str:
     """
     from .workspace_registry import is_nobodys
 
-    if workspace and not is_nobodys(workspace):
+    if workspace and is_nobodys(workspace):
+        workspace = ""
+    if workspace:
         ws_mind = os.path.join(workspace, "mind")
         if os.path.isdir(ws_mind):
             return ws_mind
