@@ -23,7 +23,9 @@ standing in front of is non-empty.
 from __future__ import annotations
 
 import os
+import shutil
 import sys
+import tempfile
 import unittest
 import warnings
 from unittest import mock
@@ -163,6 +165,14 @@ class TestMainNeverBindsUnauthenticated(_EnvIsolated):
     is never started.
     """
 
+    def setUp(self) -> None:
+        """The folder of the test run holds a corpus that nobody took as a workspace: an empty one is the current folder."""
+        super().setUp()
+        here, empty = os.getcwd(), tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, empty, ignore_errors=True)
+        self.addCleanup(os.chdir, here)
+        os.chdir(empty)
+
     def test_oidc_env_and_wildcard_host_never_reaches_mcp_run(self) -> None:
         from mind_mem.mcp import server as srv
 
@@ -237,7 +247,7 @@ if __name__ == "__main__":
     unittest.main()
 
 
-def test_http_transport_serves_streamable_http_not_deprecated_sse(monkeypatch) -> None:
+def test_http_transport_serves_streamable_http_not_deprecated_sse(monkeypatch, tmp_path) -> None:
     """``--transport http`` must hand FastMCP the Streamable HTTP transport.
 
     It used to pass ``transport="sse"``, so the listener served a GET-only
@@ -257,6 +267,7 @@ def test_http_transport_serves_streamable_http_not_deprecated_sse(monkeypatch) -
         seen["transport"] = transport
         seen.update(kwargs)
 
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(mcp_server.mcp, "run", _capture)
     monkeypatch.setenv("MIND_MEM_TOKEN", "t0ken-for-the-verifier")
     monkeypatch.delenv("MIND_MEM_ADMIN_TOKEN", raising=False)

@@ -56,7 +56,7 @@ def _stage_ops(ws: str, pid: str, ops: list[dict[str, str]]) -> str:
         lines += [f"- op: {op['op']}"] + [f"  {k}: {v}" for k, v in op.items() if k != "op"]
     lines += [
         "FilesTouched:",
-        f"- {CORPUS.replace(os.sep, '/')}",
+        *(f"- {name}" for name in dict.fromkeys(op["file"] for op in ops)),
         "Sources:",
         "- test evidence",
         "ProposedBy: test-proposer",
