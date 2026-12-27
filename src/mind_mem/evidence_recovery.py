@@ -783,80 +783,82 @@ def recover_chain(
                 f"{source_sha256}); the archive has been removed and the store is untouched"
             )
 
-        _fsync_directory(archive_path)
-        # An archive is not a place anything appends to again. Dropping the
-        # write bits will not stop a determined root, and is not meant to:
-        # it stops the ordinary accident of a tool opening the nearest
-        # matching filename for append. Keep the archived evidence readable
-        # only by its owner rather than widening access during recovery.
+        pending_file = None
         try:
-            os.chmod(archive_path, 0o400)
-        except OSError:  # pragma: no cover - platform dependent
-            _log.info("evidence_archive_chmod_skipped", path=archive_path)
+            _fsync_directory(archive_path)
+            # An archive is not a place anything appends to again. Dropping the
+            # write bits will not stop a determined root, and is not meant to:
+            # it stops the ordinary accident of a tool opening the nearest
+            # matching filename for append. Keep the archived evidence readable
+            # only by its owner rather than widening access during recovery.
+            try:
+                os.chmod(archive_path, 0o400)
+            except OSError:  # pragma: no cover - platform dependent
+                _log.info("evidence_archive_chmod_skipped", path=archive_path)
 
-        anchor = EvidenceChain()._forge(
-            previous_hash=_GENESIS_HASH,
-            action=RECOVERY_ACTION,
-            actor=actor,
-            target_block_id="",
-            target_file=os.path.basename(archive_path),
-            # The payload being attested to IS the archived history, so its
-            # digest is the payload hash — not a value carried alongside one.
-            payload_hash=archive_sha256,
-            metadata=_anchor_metadata(survey, archive_path, archive_sha256, screened.text, companion),
-            confidence=1.0,
-        )
-
-        # Write the new segment beside the store and rename it into place: a
-        # reader sees either the damaged history or the anchored new one.
-        line = json.dumps(anchor.to_dict(), separators=(",", ":")) + "\n"
-        try:
-            with open(pending, "x", encoding="utf-8", opener=owner_only) as handle:
-                handle.write(line)
-                handle.flush()
-                os.fsync(handle.fileno())
-        except FileExistsError as exc:
-            # A path can appear after the precheck. Never follow a symlink or
-            # truncate that winner; remove only the archive this operation made.
-            _remove_uncommitted_archive(archive_path, archive_sha256, archive_bytes, archive_file)
-            raise ChainRecoveryRefused(
-                f"refusing to re-anchor {store_path!r}: pending path {pending!r} appeared during recovery; "
-                "the store and competing pending path were not changed"
-            ) from exc
-
-        # Last look before the store is replaced. The append lock serialises
-        # every writer in this release, but the release that caused this
-        # damage — 3.8.3 — has no lock at all, so on a workspace where one is
-        # still installed the store can move while a locked process works.
-        # A record that landed after the archive was taken is not in the
-        # archive, and `os.replace` would destroy it with no trace. Checking
-        # here narrows the window to the instant between this digest and the
-        # rename; it cannot close it, which is why the operator is told to
-        # stop the writers first.
-        final_sha256, _ = _sha256_and_size(store_path)
-        try:
-            final_companion = _companion_baseline(store_path)
-        except ChainRecoveryRefused:
-            os.unlink(pending)
-            _remove_uncommitted_archive(archive_path, archive_sha256, archive_bytes, archive_file)
-            raise
-        if final_sha256 != survey.sha256 or final_companion != companion:
-            # Unwind completely rather than leave a half-done recovery: the
-            # archive is now a *prefix* of the store, not the history, and a
-            # file named for archived history that is missing a record is
-            # worse than no file. Both are this operation's own, created
-            # moments ago, so removing them restores the disk exactly.
-            os.unlink(pending)
-            _remove_uncommitted_archive(archive_path, archive_sha256, archive_bytes, archive_file)
-            raise ChainRecoveryRefused(
-                f"refusing to re-anchor {store_path!r}: the store changed while the recovery ran (evidence sha256 "
-                f"{survey.sha256} -> {final_sha256}; companion {companion!r} -> {final_companion!r}) — another writer "
-                "appended, and replacing the store now would destroy a record the archive does not hold. Nothing was "
-                "kept: the store is untouched and the partial archive was removed. Stop every writer on this workspace "
-                "and re-run"
+            anchor = EvidenceChain()._forge(
+                previous_hash=_GENESIS_HASH,
+                action=RECOVERY_ACTION,
+                actor=actor,
+                target_block_id="",
+                target_file=os.path.basename(archive_path),
+                # The payload being attested to IS the archived history, so its
+                # digest is the payload hash — not a value carried alongside one.
+                payload_hash=archive_sha256,
+                metadata=_anchor_metadata(survey, archive_path, archive_sha256, screened.text, companion),
+                confidence=1.0,
             )
 
-        replace_file(pending, store_path)
+            # Write the new segment beside the store and rename it into place: a
+            # reader sees either the damaged history or the anchored new one.
+            line = json.dumps(anchor.to_dict(), separators=(",", ":")) + "\n"
+            try:
+                with open(pending, "x", encoding="utf-8", opener=owner_only) as handle:
+                    pending_file = os.fstat(handle.fileno())
+                    handle.write(line)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+            except FileExistsError as exc:
+                if pending_file is not None:
+                    raise
+                raise ChainRecoveryRefused(
+                    f"refusing to re-anchor {store_path!r}: pending path {pending!r} appeared during recovery; "
+                    "the store and competing pending path were not changed"
+                ) from exc
+
+            # Last look before the store is replaced. The append lock serialises
+            # every writer in this release, but the release that caused this
+            # damage — 3.8.3 — has no lock at all, so on a workspace where one is
+            # still installed the store can move while a locked process works.
+            # A record that landed after the archive was taken is not in the
+            # archive, and `os.replace` would destroy it with no trace. Checking
+            # here narrows the window to the instant between this digest and the
+            # rename; it cannot close it, which is why the operator is told to
+            # stop the writers first.
+            final_sha256, _ = _sha256_and_size(store_path)
+            final_companion = _companion_baseline(store_path)
+            if final_sha256 != survey.sha256 or final_companion != companion:
+                raise ChainRecoveryRefused(
+                    f"refusing to re-anchor {store_path!r}: the store changed while the recovery ran (evidence sha256 "
+                    f"{survey.sha256} -> {final_sha256}; companion {companion!r} -> {final_companion!r}) — another writer "
+                    "appended, and replacing the store now would destroy a record the archive does not hold. Nothing was "
+                    "kept: the store is untouched and the partial archive was removed. Stop every writer on this workspace "
+                    "and re-run"
+                )
+
+            if not os.path.samestat(os.stat(pending, follow_symlinks=False), pending_file):
+                raise ChainRecoveryRefused(f"pending path {pending!r} changed during recovery")
+            if not os.path.samestat(os.stat(archive_path, follow_symlinks=False), archive_file):
+                raise ChainRecoveryRefused(f"archive path {archive_path!r} changed during recovery")
+            replace_file(pending, store_path)
+        except Exception:
+            # Once replacement succeeds the archive belongs to the new
+            # segment, even if a later notification or directory sync fails.
+            try:
+                _remove_created_file(pending, pending_file)
+            finally:
+                _remove_uncommitted_archive(archive_path, archive_sha256, archive_bytes, archive_file)
+            raise
         late.stored()
         _fsync_directory(store_path)
 

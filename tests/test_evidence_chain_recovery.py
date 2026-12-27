@@ -1030,3 +1030,35 @@ def test_archive_error_removes_only_the_new_copy(tmp_path, monkeypatch, failure)
         assert archive.read_bytes() == b"other history"
     else:
         assert not archive.exists()
+
+
+@pytest.mark.parametrize("failure", ["sync", "replace"])
+def test_pending_error_unwinds_both_files_and_allows_retry(tmp_path, monkeypatch, failure):
+    import mind_mem.evidence_recovery as recovery
+
+    store = _genesis_restart_store(tmp_path)
+    before = _sha256_file(store)
+    pending = store + ".reanchor-pending"
+    real_sync = os.fsync
+
+    def sync(fd):
+        if os.path.exists(pending) and os.path.samestat(os.fstat(fd), os.stat(pending)):
+            raise OSError("pending sync")
+        real_sync(fd)
+
+    def replace(source, destination):
+        assert source == pending
+        assert destination == store
+        raise OSError("pending replace")
+
+    with monkeypatch.context() as patch:
+        if failure == "sync":
+            patch.setattr(os, "fsync", sync)
+        else:
+            patch.setattr(recovery, "replace_file", replace)
+        with pytest.raises(OSError, match=f"pending {failure}"):
+            recover_chain(store, actor="operator", confirm=True)
+    assert _sha256_file(store) == before
+    assert not os.path.lexists(pending)
+    assert not any(ARCHIVE_INFIX in name for name in os.listdir(os.path.dirname(store)))
+    assert recover_chain(store, actor="operator", confirm=True).archive_sha256 == before
