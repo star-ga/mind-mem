@@ -613,3 +613,31 @@ class TestMutationTwin:
         view = waste_view(workspace)
         with pytest.raises(AssertionError):
             assert RELEASE_DECISION not in view.unserved_ids
+
+
+def test_run_precision_groups_credits_without_rescanning_each_run(monkeypatch) -> None:
+    reads = 0
+
+    class Outcome:
+        block_id = SERVED_A
+
+        def __init__(self, key, verdict):
+            self.key = key
+            self.verdict = verdict
+
+        @property
+        def query_id(self):
+            nonlocal reads
+            reads += 1
+            return self.key
+
+    runs = [av.ObservedRun("q", "fact", (SERVED_A,), "ledger", str(n)) for n in range(100)]
+    rows = [Outcome(run.run_id, av.OUTCOME_SUCCESS) for run in runs[:-1]]
+    rows.extend([rows[0], Outcome("99", av.OUTCOME_FAILURE), Outcome("unknown", av.OUTCOME_SUCCESS)])
+    monkeypatch.setattr(av, "observed_runs", lambda ws: runs)
+    monkeypatch.setattr(av, "credit_rows", lambda ws: rows)
+
+    result = run_precision(".")
+    assert (result.joined_runs, result.served, result.credited) == (100, 100, 99)
+    assert result.credit_rows_with_unjoinable_query_id == 1
+    assert reads <= 3 * len(rows)

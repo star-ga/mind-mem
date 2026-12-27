@@ -663,15 +663,24 @@ def run_precision(workspace: str) -> RunPrecision:
     ledger_runs = tuple(run for run in observed_runs(workspace) if run.run_id)
     rows = credit_rows(workspace)
     by_run = {run.run_id: run for run in ledger_runs}
-    joinable = [row for row in rows if row.query_id in by_run]
-    unjoinable = len(rows) - len(joinable)
+    credited_by_run: dict[str, set[str]] = {}
+    unjoinable = 0
+    for row in rows:
+        rid = row.query_id
+        if rid not in by_run:
+            unjoinable += 1
+            continue
+        # A failed outcome still joins this run and counts its served IDs.
+        credited_ids = credited_by_run.setdefault(rid, set())
+        if row.verdict == OUTCOME_SUCCESS:
+            credited_ids.add(row.block_id)
 
     if not ledger_runs:
         reason = "served-set ledger holds no rows"
         if not ledger_enabled(workspace):
             reason += " (this workspace opted out: served_ledger.enabled is false in mind-mem.json)"
         return RunPrecision(False, reason, 0, 0, 0, 0, 0.0, unjoinable)
-    if not joinable:
+    if not credited_by_run:
         return RunPrecision(
             available=False,
             reason=(
@@ -687,16 +696,14 @@ def run_precision(workspace: str) -> RunPrecision:
             credit_rows_with_unjoinable_query_id=unjoinable,
         )
 
-    joined_run_ids = {row.query_id for row in joinable}
     served = 0
     credited = 0
     served_by_intent: dict[str, int] = {}
     credited_by_intent: dict[str, int] = {}
     runs_by_intent: dict[str, int] = {}
-    for rid in sorted(joined_run_ids):
+    for rid, credited_here in credited_by_run.items():
         run = by_run[rid]
         ids = tuple(i for i in run.ids if i)
-        credited_here = {row.block_id for row in joinable if row.query_id == rid and row.verdict == OUTCOME_SUCCESS}
         hits = sum(1 for i in ids if i in credited_here)
         served += len(ids)
         credited += hits
@@ -707,7 +714,7 @@ def run_precision(workspace: str) -> RunPrecision:
         available=True,
         reason="",
         runs=len(ledger_runs),
-        joined_runs=len(joined_run_ids),
+        joined_runs=len(credited_by_run),
         served=served,
         credited=credited,
         precision=_ratio(credited, served),
