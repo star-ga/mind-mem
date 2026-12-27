@@ -1106,3 +1106,16 @@ def test_the_head_sidecar_is_replaced_atomically_and_leaves_no_debris(tmp_path: 
     assert leftovers == [], f"the atomic head write left debris behind: {leftovers}"
     assert _head_file(ws).read_text(encoding="utf-8").strip() == row_hash(read_served_runs(ws)[-1])
     assert verify_served_chain(ws).ok is True
+
+
+@pytest.mark.parametrize("field, value", [("seq", None), ("ids", 5)])
+def test_invalid_field_types_return_a_failed_verdict(tmp_path, field, value):
+    ws = _ws(tmp_path, enabled=True)
+    row = _append(ws, ["D-1"])
+    assert row is not None
+    data = row.to_row()
+    data[field] = value
+    Path(ledger_path(ws)).write_text(json.dumps(data) + "\n", encoding="utf-8")
+    verdict = verify_served_chain(ws)
+    assert not verdict.ok
+    assert "unreadable row" in verdict.reason

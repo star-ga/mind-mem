@@ -412,10 +412,13 @@ def decode_row(row: dict[str, Any]) -> ServedRun | ServedRunV2:
     if not isinstance(row, dict):
         raise ValueError(f"row must be a JSON object, got {type(row).__name__}")
     keys = frozenset(row)
-    if keys == V1_KEYS:
-        return ServedRun.from_row(dict(row))
-    if keys == V2_KEYS:
-        return ServedRunV2.from_row(dict(row))
+    try:
+        if keys == V1_KEYS:
+            return ServedRun.from_row(dict(row))
+        if keys == V2_KEYS:
+            return ServedRunV2.from_row(dict(row))
+    except (TypeError, OverflowError) as exc:
+        raise ValueError("invalid field type in served row") from exc
     raise ValueError(
         f"row keys {sorted(keys)} match neither the v1 schema {sorted(V1_KEYS)} "
         f"nor the v2 schema {sorted(V2_KEYS)}; mixed and unknown shapes are refused"
