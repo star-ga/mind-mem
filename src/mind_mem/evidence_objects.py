@@ -998,8 +998,7 @@ class EvidenceChain:
     def _mark_compromised(self, reason: str) -> None:
         """Freeze the chain and record why the stored history was rejected.
 
-        Called from :meth:`_load_from_file` only, before it abandons the
-        load. Every reason — tamper, unparseable line, broken linkage, or
+        Called when a reader abandons the load. Every reason — tamper, unparseable line, broken linkage, or
         a size/entry cap — means the same thing for the write path: the
         real tail of the chain is unknown, so nothing may be appended.
         """
@@ -1009,7 +1008,11 @@ class EvidenceChain:
 
     def _read_store(self, store_path: str) -> None:
         """Load the stored chain and record how far into the file we read."""
-        self._load_from_file(store_path)
+        try:
+            self._load_from_file(store_path)
+        except UnicodeDecodeError:
+            self._mark_compromised("evidence history contains invalid UTF-8")
+            return
         try:
             self._store_offset = os.path.getsize(store_path)
         except OSError:  # pragma: no cover - stat failing right after a read

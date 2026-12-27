@@ -181,6 +181,17 @@ class TestEveryLoadFailureFreezesTheChain:
             )
         assert _genesis_rooted(store) == 1
 
+    def test_invalid_text_freezes_the_chain_without_losing_the_file(self, tmp_path):
+        path = tmp_path / "evidence.jsonl"
+        _seed(str(path), n=1)
+        data = path.read_bytes() + b"\xff\n"
+        path.write_bytes(data)
+        reopened = EvidenceChain(store_path=str(path))
+        assert reopened.integrity_compromised
+        assert "UTF-8" in reopened.load_failure
+        assert not reopened.verify_chain()[0]
+        assert path.read_bytes() == data
+
     def test_an_unparseable_line_freezes_the_chain(self, tmp_path):
         store = str(tmp_path / "evidence.jsonl")
         _seed(store, n=2)
