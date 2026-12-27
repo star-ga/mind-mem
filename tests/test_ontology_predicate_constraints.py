@@ -192,6 +192,9 @@ class TestTheGateRefusesTheEdgeEndToEnd:
         )
         with pytest.raises(OntologyViolation):
             self._add(g, "Dog", Predicate.AUTHORED_BY, "Ada", "B-2")
+        with pytest.raises(OntologyViolation):
+            self._add(g, "Dog", Predicate.AUTHORED_BY, "Unknown", "B-3")
+        assert g.entities.lookup("Unknown") is None
 
     def test_a_valid_edge_still_lands_with_the_gate_on(self, tmp_path, onto):
         """Positive control: the gate refuses violations, not everything."""

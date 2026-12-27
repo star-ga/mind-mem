@@ -119,6 +119,21 @@ class TestEdges:
         with pytest.raises(ValueError, match="source_block_id"):
             graph.add_edge("A", Predicate.DEPENDS_ON, "B", source_block_id="")
 
+    @pytest.mark.parametrize(
+        "invalid",
+        [
+            {"confidence": 2.0},
+            {"valid_from": "bad date"},
+            {"valid_until": "bad date"},
+            {"valid_from": "2026-02-02", "valid_until": "2026-02-01"},
+        ],
+    )
+    def test_refused_edge_leaves_endpoints_unknown(self, graph: KnowledgeGraph, invalid) -> None:
+        with pytest.raises(ValueError):
+            graph.add_edge("Alice", Predicate.SUPPORTS, "Bob", source_block_id="D-001", **invalid)
+        assert graph.entities.lookup("Alice") is None
+        assert graph.entities.lookup("Bob") is None
+
     def test_duplicate_edge_is_idempotent(self, graph: KnowledgeGraph) -> None:
         for _ in range(3):
             graph.add_edge("A", Predicate.DEPENDS_ON, "B", source_block_id="D-001")

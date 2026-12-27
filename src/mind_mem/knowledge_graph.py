@@ -1012,8 +1012,8 @@ class KnowledgeGraph:
         # committed under a wider one.
         stamped_metadata = stamp_schema_version(metadata)
         require_admission(edge_id(subject, pred, object, source_block_id))
-        s_id = self.entities.resolve(subject)
-        o_id = self.entities.resolve(object)
+        if not _canonicalise(subject) or not _canonicalise(object):
+            raise ValueError("entity name must not be empty")
         if not 0.0 <= confidence <= 1.0:
             raise ValueError(f"confidence must be in [0, 1], got {confidence!r}")
         # Validate timestamps up front so malformed ISO 8601 is caught
@@ -1026,14 +1026,17 @@ class KnowledgeGraph:
             if _parse_iso8601(valid_until) < _parse_iso8601(valid_from):
                 raise ValueError("valid_until must be >= valid_from")
 
-        # ONTOLOGY GATE — what this edge may CONNECT, checked after both ends
-        # resolve (their types are needed) and before anything is written.
-        #
-        # Default OFF. Turning it on rejects edges the store previously
-        # accepted, so it is opt-in per the versioning rule; and an untyped
-        # entity fails a constrained side, which would refuse most writes in a
-        # store that predates typing until its entities are typed.
-        self._enforce_ontology(s_id, pred, o_id)
+        # Do all remaining checks before resolve can create either endpoint.
+        metadata_text = _json.dumps(stamped_metadata, separators=(",", ":"), default=str, sort_keys=True)
+        with self._lock:
+            if str(self._ontology_mode or "off").lower() != "off":
+                self._enforce_ontology(
+                    self.entities.lookup(subject) or _canonicalise(subject),
+                    pred,
+                    self.entities.lookup(object) or _canonicalise(object),
+                )
+            s_id = self.entities.resolve(subject)
+            o_id = self.entities.resolve(object)
 
         edge = Edge(
             subject=s_id,
@@ -1061,15 +1064,7 @@ class KnowledgeGraph:
                     edge.confidence,
                     edge.valid_from,
                     edge.valid_until,
-                    # default=str handles datetime / set / other non-
-                    # JSON-native metadata values gracefully instead of
-                    # crashing mid-insert.
-                    _json.dumps(
-                        edge.metadata,
-                        separators=(",", ":"),
-                        default=str,
-                        sort_keys=True,
-                    ),
+                    metadata_text,
                 ),
             )
             self._conn.commit()
