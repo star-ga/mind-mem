@@ -670,6 +670,28 @@ class TestSnapshotRestore:
 
 
 class TestConcurrency:
+    def test_expired_lease_and_late_release(self, store: PostgresBlockStore):
+        from contextlib import ExitStack
+
+        from mind_mem.mind_filelock import LockTimeout
+
+        with ExitStack() as old, ExitStack() as new:
+            old.enter_context(store.lock(blocking=False))
+            with pytest.raises(LockTimeout), store.lock(blocking=False):
+                pytest.fail("a current claim was replaced")
+            with store._get_pool().connection() as conn:
+                conn.execute(
+                    psycopg.sql.SQL("UPDATE {}.workspace_lock SET expires_at = NOW() - INTERVAL '1 second'").format(
+                        psycopg.sql.Identifier(store._schema)
+                    )
+                )
+            new.enter_context(store.lock(blocking=False))
+            old.close()
+            with pytest.raises(LockTimeout), store.lock(blocking=False):
+                pytest.fail("the late release removed the next claim")
+        with store.lock(blocking=False):
+            pass
+
     def test_concurrent_writes_are_serialized(self, store: PostgresBlockStore, admitted) -> None:
         """Multiple threads writing distinct blocks must all succeed."""
         errors: list[Exception] = []

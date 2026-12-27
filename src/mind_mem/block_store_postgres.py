@@ -1851,9 +1851,8 @@ class PostgresBlockStore(PostgresCreateMixin):
     def lock(self, *, blocking: bool = True, timeout: float = 30.0) -> Any:
         """Acquire an exclusive workspace-wide lock via the Postgres ``workspace_lock`` table.
 
-        Uses ``INSERT … ON CONFLICT DO NOTHING`` within a transaction to
-        simulate advisory locking. The returned object is a context manager;
-        the lock row is deleted on ``__exit__``.
+        Each claim lasts until release or the five-minute expiry. Reclaim
+        expired rows atomically. A late release only removes its own claim.
 
         Args:
             blocking: When ``True`` (default), poll until the lock is free or
@@ -1872,10 +1871,15 @@ class PostgresBlockStore(PostgresCreateMixin):
         self._ensure_schema()
         pool = self._get_pool()
         lock_id = "workspace"
-        holder = str(os.getpid())
+        from uuid import uuid4
+
+        holder = f"{os.getpid()}-{uuid4().hex}"
         sql_acquire = _sql(
             self._schema,
-            "INSERT INTO {s}.workspace_lock (lock_id, holder) VALUES (%s, %s) ON CONFLICT (lock_id) DO NOTHING",
+            "INSERT INTO {s}.workspace_lock AS held (lock_id, holder) VALUES (%s, %s)"
+            " ON CONFLICT (lock_id) DO UPDATE SET holder = EXCLUDED.holder,"
+            " acquired_at = EXCLUDED.acquired_at, expires_at = EXCLUDED.expires_at"
+            " WHERE held.expires_at <= NOW()",
         )
         sql_release = _sql(
             self._schema,
