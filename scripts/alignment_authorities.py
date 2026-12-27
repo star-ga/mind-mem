@@ -139,7 +139,7 @@ def test_functions_in_source(
     filename: str = "<test module>",
     *,
     classes: tuple[str, ...] = tuple(_PYTEST_DEFAULTS["python_classes"]),
-    functions: tuple[str, ...] = ("test_*",),
+    functions: tuple[str, ...] = tuple(_PYTEST_DEFAULTS["python_functions"]),
 ) -> int:
     """Test functions pytest would collect from *source*, counted without importing it.
 

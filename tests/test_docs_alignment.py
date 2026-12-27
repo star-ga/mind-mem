@@ -138,6 +138,11 @@ class TestStaticTestCount:
         src = "def test_a(): pass\n\nclass TestX:\n    def test_b(self): pass\n    def test_c(self): pass\n"
         assert aa.test_functions_in_source(src) == 3
 
+    def test_default_function_prefix_accepts_names_without_an_underscore(self):
+        source = "def testfoo(): pass\nclass TestExample:\n    def testMethod(self): pass\n"
+        assert aa.test_functions_in_source(source) == 2
+        assert aa.test_functions_in_source(source, functions=("test_*",)) == 0
+
     def test_nested_test_classes_are_counted(self):
         src = "class TestOuter:\n    class TestInner:\n        def test_deep(self): pass\n"
         assert aa.test_functions_in_source(src) == 1
