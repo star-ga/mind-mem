@@ -1967,6 +1967,7 @@ def recall(
                         lifecycle=lifecycle,
                         event_id=event_id,
                         min_maturity=min_maturity,
+                        include_pending=include_pending,
                         _allow_decompose=False,
                         _skip_validity=_skip_validity,
                     )

@@ -744,3 +744,19 @@ def test_a_current_index_resolves_no_live_statuses(tmp_path: Any, monkeypatch: p
     # And the override helper is a no-op on the empty map.
     hits = [{"_id": SEED, "status": "active"}]
     assert adm.with_live_statuses(hits, {}) is hits
+
+
+def test_decomposed_queries_honor_pending_opt_in(tmp_path, monkeypatch):
+    from mind_mem import _recall_core
+
+    ws = _new_ws(tmp_path, "parts")
+    signal = "SIG-20260829-001"
+    _write(ws, "intelligence/SIGNALS.md", _block(signal, QUERY, "pending"))
+    _config(ws, vector=False)
+    monkeypatch.setattr(_recall_core, "_HAS_INTENT_ROUTER", False)
+    monkeypatch.setattr(_recall_core, "detect_query_type", lambda q: "multi-hop" if q == "combined" else "single-hop")
+    monkeypatch.setattr(_recall_core, "decompose_query", lambda q: [QUERY, "unrelated"])
+
+    assert signal in _served_ids(recall(ws, QUERY, include_pending=True))
+    assert signal not in _served_ids(recall(ws, "combined"))
+    assert signal in _served_ids(recall(ws, "combined", include_pending=True))
