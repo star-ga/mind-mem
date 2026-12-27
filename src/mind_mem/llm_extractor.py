@@ -924,8 +924,12 @@ def extract_relations(
         conf = tri.get("confidence", 0.5)
         try:
             conf = float(conf)
+        except OverflowError:
+            continue
         except (ValueError, TypeError):
             conf = 0.5
+        if not math.isfinite(conf):
+            continue
         conf = max(0.0, min(1.0, conf))
         validated.append(
             {

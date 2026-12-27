@@ -73,6 +73,18 @@ class TestRelationTriple:
 class TestExtractRelations:
     """llm_extractor.extract_relations — schema-constrained triple parsing."""
 
+    def test_only_finite_relation_scores_can_be_clamped(self, monkeypatch) -> None:
+        import mind_mem.llm_extractor as extractor
+
+        scores = [float("nan"), float("inf"), "-Infinity", "NaN", 10**400, 1.1, -0.1, 0.75]
+        payload = json.dumps(
+            [{"subject": "A", "predicate": "part_of", "object": "B", "confidence": score} for score in scores]
+        )
+        monkeypatch.setattr(extractor, "is_available", lambda *args, **kwargs: True)
+        monkeypatch.setattr(extractor, "_query_llm", lambda *args, **kwargs: payload)
+        rows = extractor.extract_relations("A is part of B")
+        assert [row["confidence"] for row in rows] == [1.0, 0.0, 0.75]
+
     def test_parses_and_validates_triples(self, monkeypatch) -> None:
         import mind_mem.llm_extractor as llm
 
