@@ -247,6 +247,7 @@ print(json.dumps([ok, refused]))
 """
 
 
+@pytest.mark.timeout(900)  # each restore waits for the lock behind two busy writers: 1 to 4 minutes on a busy machine
 def test_each_write_answered_ok_is_in_a_file_that_opens(ws: Path, tmp_path: Path) -> None:
     """Two processes write to a sealed file while restores put one set of keys, then the other one, in place."""
     first = backup(ws)
