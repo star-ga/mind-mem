@@ -262,6 +262,7 @@ def test_the_commands_do_not_lock_the_user_out_of_an_empty_folder(folder: pathli
 def started(folder: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> pathlib.Path:
     """The folder after the start of a server in it: it is empty, so the start took it."""
     monkeypatch.setattr(workspace_registry, "_unnamed", set())
+    monkeypatch.setattr(workspace_registry, "_served", set())
     monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
     workspace_registry.exit_unless_selected("server")
     return folder

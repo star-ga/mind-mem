@@ -62,6 +62,8 @@ _STATISTICS = frozenset({"retrieval_log", "calibration_feedback", "recall_outcom
 
 #: The current folders that this process uses as its workspace with nobody naming them.
 _unnamed: set[str] = set()
+#: Those of them that a server of this process serves (:func:`served_workspace`): only :func:`late_refusal` asks about them.
+_served: set[str] = set()
 
 
 class WorkspaceNotRegistered(BlockStoreError):
@@ -270,7 +272,7 @@ def served_workspace() -> str:
     """:func:`selected_workspace` for a server that starts now: :func:`late_refusal` asks again while it runs."""
     path = selected_workspace()
     if not os.path.isabs(os.environ.get("MIND_MEM_WORKSPACE", "").strip()):
-        _unnamed.add(path)
+        _served.add(path)
     return path
 
 
@@ -282,7 +284,7 @@ def late_refusal(served: str) -> dict[str, Any] | None:
     The body carries the base name of the folder, not its path.
     """
     real = os.path.realpath(served)
-    if real not in _unnamed:
+    if real not in _served:
         return None
     try:
         require(real)
