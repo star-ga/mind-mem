@@ -511,3 +511,17 @@ def test_positive_control_the_signal_leg_writes_when_the_gate_admits(door) -> No
     run_bootstrap(door, out=io.StringIO())
 
     assert signals_path.read_bytes() != before, "the signal leg wrote nothing even when admitted"
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_bootstrap_respects_explicit_workspace_flag(tmp_path, monkeypatch, enabled):
+    ws, other = str(tmp_path / "ws"), str(tmp_path / "other")
+    init(ws)
+    init(other)
+    _set_flag(ws, enabled)
+    monkeypatch.setenv("MIND_MEM_CONFIG", _set_flag(other, not enabled))
+    calls = []
+    monkeypatch.setattr("mind_mem.bootstrap_corpus.run_bootstrap", lambda path, **kwargs: calls.append(path))
+
+    assert main([ws]) == (0 if enabled else 2)
+    assert calls == ([ws] if enabled else [])

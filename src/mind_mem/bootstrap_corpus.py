@@ -39,7 +39,7 @@ pins the table it reads.
 
 Flag-gated, default OFF: ``mind-mem.json`` → ``v4.bootstrap_corpus.enabled``.
 With the flag off :func:`main` writes nothing, reads nothing, and probes the
-flag through :func:`~mind_mem.v4.feature_flags.is_enabled_quiet` so the OFF path
+flag through :func:`~mind_mem.v4.feature_flags.is_enabled_for_workspace` so the OFF path
 emits no log line the unwired build would not have emitted.
 
 Usage::
@@ -90,7 +90,7 @@ INGEST_TIER = IngestTier.AUTO_CAPTURE
 _ALL_TIME_DAYS = 3650
 
 
-def flag_enabled() -> bool:
+def flag_enabled(workspace: str = "") -> bool:
     """True when ``v4.bootstrap_corpus.enabled`` is set.
 
     Uses the QUIET probe. :func:`~mind_mem.v4.feature_flags.is_enabled` warns
@@ -99,9 +99,9 @@ def flag_enabled() -> bool:
     never had the door, and this restoration lands under "flag-off is
     byte-identical".
     """
-    from .v4.feature_flags import is_enabled_quiet
+    from .v4.feature_flags import is_enabled_for_workspace
 
-    return is_enabled_quiet(FLAG)
+    return is_enabled_for_workspace(workspace, FLAG)
 
 
 @dataclass(frozen=True)
@@ -391,7 +391,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--max-transcripts", type=int, default=0, help="Limit number of transcripts to process (0 = unlimited)")
     with cli_door((args := parser.parse_args(argv)).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
         # The flag check comes BEFORE anything is read, so an OFF run touches no transcript, opens no workspace, and creates no gate.
-        if not flag_enabled():
+        if not flag_enabled(args.workspace):
             print(FLAG_OFF_MESSAGE, file=sys.stderr)
             return 2
 
