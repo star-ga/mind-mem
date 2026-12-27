@@ -84,3 +84,20 @@ def test_a_failed_wait_closes_the_handle_and_keeps_the_claim(monkeypatch):
     monkeypatch.setattr(ctypes, "windll", SimpleNamespace(kernel32=kernel), raising=False)
     assert FileLock._pid_exists_win(4242)
     assert closed == [44]
+
+
+@pytest.mark.parametrize("api", ["flock", "locking", "seek"])
+def test_stale_probe_propagates_io_errors(tmp_path, monkeypatch, api):
+    import errno
+
+    def fail(*args):
+        raise OSError(errno.EIO, "cannot access lock")
+
+    lock = FileLock(str(tmp_path / "target"))
+    posix = SimpleNamespace(LOCK_EX=2, LOCK_NB=4, flock=fail)
+    monkeypatch.setitem(sys.modules, "fcntl", posix if api == "flock" else None)
+    monkeypatch.setitem(sys.modules, "msvcrt", SimpleNamespace(LK_NBLCK=1, locking=fail))
+    monkeypatch.setattr("mind_mem.mind_filelock._seek_lock_region", fail if api == "seek" else lambda fd: None)
+    with pytest.raises(OSError) as caught:
+        lock._try_os_lock(123)
+    assert caught.value.errno == errno.EIO

@@ -746,28 +746,24 @@ class FileLock:
         raises for the second and silently succeeds for the third.
         """
         try:
-            import fcntl
-        except ImportError:
-            pass
-        else:
             try:
+                import fcntl
+            except ImportError:
+                try:
+                    import msvcrt
+                except ImportError:
+                    return None
+                _seek_lock_region(fd)
+                msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)  # type: ignore[attr-defined]
+            else:
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                return True
-            except OSError as e:
-                return None if e.errno in _UNSUPPORTED_LOCK_ERRNOS else False
-        try:
-            import msvcrt
-        except ImportError:
-            return None
-        try:
-            _seek_lock_region(fd)
-            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)  # type: ignore[attr-defined]
-            return True
-        except OSError as e:
-            # An lseek failure lands here too. Its errno is not in the
-            # unsupported set, so it reads as "somebody else holds it" —
-            # which is the conservative answer: wait, never break.
-            return None if e.errno in _UNSUPPORTED_LOCK_ERRNOS else False
+        except OSError as exc:
+            if exc.errno in _UNSUPPORTED_LOCK_ERRNOS:
+                return None
+            if _is_lock_contention(exc):
+                return False
+            raise
+        return True
 
     @staticmethod
     def _pid_exists_win(pid: int) -> bool:
