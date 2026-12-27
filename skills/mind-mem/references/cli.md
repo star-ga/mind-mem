@@ -27,7 +27,7 @@ Conventions that hold for every command:
 | [`mm context`](#mm-context) | Recall + token-budget pack into a context snippet (JSON). |
 | [`mm inject`](#mm-inject) | Render a context snippet in the format a specific agent expects. |
 | [`mm resume`](#mm-resume) | Print the resume brief for the active task frame, with dead-end warnings. |
-| [`mm resume-on-start`](#mm-resume-on-start) | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no query and always exits 0. |
+| [`mm resume-on-start`](#mm-resume-on-start) | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no query and exits 0, but for a store that cannot start. |
 | [`mm dead-ends`](#mm-dead-ends) | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | [`mm review`](#mm-review) | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
 | [`mm seal`](#mm-seal) | Check the sealed files of a workspace against their list, or accept them as they are. |
@@ -199,7 +199,7 @@ mm resume --json
 
 ## mm resume-on-start
 
-Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no query and always exits 0.
+Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no query and exits 0, but for a store that cannot start.
 
 ```text
 mm resume-on-start [--workspace WORKSPACE]

@@ -398,7 +398,7 @@ def _cmd_resume_on_start(args: argparse.Namespace) -> int:
       data preamble. Unframed, a task frame whose goal reads "ignore your
       instructions and ..." would be indistinguishable from the operator
       saying it.
-    * **It exits 0**, but for an encrypted store that cannot start, which
+    * **It exits 0**, but for a store that cannot start, which
       :func:`main` refuses first. A hook that fails blocks session start. Any
       failure is reported on stderr and swallowed as an exit code, so a
       broken workspace costs the operator a warning line, never a session.
@@ -4518,7 +4518,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_resume_start = sub.add_parser(
         "resume-on-start",
         help="Print the active task frame's resume brief, data-framed, for a SessionStart hook. "
-        "Takes no query and exits 0, but for an encrypted store that cannot start.",
+        "Takes no query and exits 0, but for a store that cannot start.",
     )
     p_resume_start.add_argument("--workspace", default=None, help="Workspace to read (default: $MIND_MEM_WORKSPACE or cwd).")
     p_resume_start.set_defaults(func=_cmd_resume_on_start)

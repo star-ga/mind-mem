@@ -2,7 +2,7 @@
 
 All notable changes to MIND-Mem are documented in this file.
 
-## [5.0.7] - 2026-12-26
+## [5.0.7] - 2026-12-27
 
 This release repairs approvals, sealed files, file handling, the servers and the search filters. Read the
 entries with **Action** before you update. The short list is in [To 5.0.7](docs/setup.md#to-507).
@@ -276,7 +276,7 @@ finished removed every row, and on a Markdown store it removed the files that th
   that were changed since the snapshot.
 - In the home folder, `mm tool-run` with no workspace no longer makes the next command refuse that folder.
 - `mm resume-on-start` ends with 0 also when the current folder is refused, and it reads no task frame of a folder
-  that nobody took. `uninstall.sh` takes `--workspace`, as `install.sh` does.
+  that nobody took. A store that cannot start still ends it with 1. `uninstall.sh` takes `--workspace`, as `install.sh` does.
 - `--scan-recent` says at its start that it reads the transcripts of every project of the user, and so do the
   scheduled jobs.
 - **Action if `recall.model` or a reranker names a local folder:** save the model as safetensors with no code files, or

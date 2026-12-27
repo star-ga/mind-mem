@@ -76,6 +76,16 @@ def test_a_folder_that_nobody_took_is_refused_by_name(given: pathlib.Path, reque
     assert "harmless marker" not in out + err and requests == []
 
 
+@pytest.mark.parametrize("backend", ["encrypted", "markdwon"])
+def test_a_store_that_cannot_start_fails_the_session_start_verb(tmp_path: pathlib.Path, monkeypatch, capsys, backend: str) -> None:
+    (tmp_path / "ws").mkdir()
+    (tmp_path / "ws" / "mind-mem.json").write_text('{"block_store": {"backend": "%s"}}' % backend, encoding="utf-8")
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", str(tmp_path / "ws"))
+    monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE", raising=False)
+    status, out, err = _mm(["resume-on-start"], capsys)
+    assert status == 1 and out == "" and "ERROR: " in err
+
+
 @pytest.mark.parametrize("value", [".", "../given"])
 def test_a_relative_variable_is_the_current_folder(given: pathlib.Path, monkeypatch, capsys, value: str) -> None:
     monkeypatch.setenv("MIND_MEM_WORKSPACE", value)
