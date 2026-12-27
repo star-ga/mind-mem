@@ -20,7 +20,6 @@ USERS_OWN = {
     "backup_restore.py::backup_workspace::.open": "writes into the open file beside it, which is for its owner only",
     "client_config_io.py::atomic_write_text::os.makedirs": "the config folder of another program",
     "context_core.py::build_core::os.makedirs": "the output path that the caller names, for a bundle that is given away",
-    "context_core.py::build_core::open": "the output path that the caller names, for a bundle that is given away",
     "core_export.py::write_okf_bundle::.mkdir": "the output folder that the caller names, for a bundle that is given away",
     "core_export.py::write_okf_bundle::.write_text": "the output folder that the caller names, for a bundle that is given away",
     "mm_cli.py::_cmd_doctor::sqlite3.connect": "the call stands behind a test that the database exists",
