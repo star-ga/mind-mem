@@ -521,7 +521,7 @@ def answer(
 
     # Freeze iterable options before reading twice; a generator expression
     # must not silently turn the second read into a different query.
-    for name in ("predicates", "known_block_ids"):
+    for name in ("predicates", "known_block_ids", "admitted_source_ids"):
         if context_kwargs.get(name) is not None:
             context_kwargs[name] = tuple(context_kwargs[name])
     ctx = build_context(kg, seed, **context_kwargs)
