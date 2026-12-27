@@ -284,3 +284,16 @@ def test_pack_applies_bound_agent_acl_to_always_namespace(tmp_path: Path, monkey
         payload = json.loads(pack_recall_budget("ordinary", max_tokens=1000, limit=10))
     assert "BEHAVIOR-1" not in [item.get("_id") for item in payload.get("included", [])]
     assert payload.get("always_injected", {}).get("count", 0) == 0
+
+
+def test_pack_preserves_the_ranked_query_error(tmp_path: Path, monkeypatch) -> None:
+    from mind_mem.mcp.tools.recall import _MAX_QUERY_LEN, _recall_impl
+
+    ws = str(tmp_path / "overlong")
+    init(ws)
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    query = "x" * (_MAX_QUERY_LEN + 1)
+    with use_workspace(ws):
+        packed = pack_recall_budget(query, max_tokens=1000, limit=10)
+        assert packed == _recall_impl(query, limit=10)
+    assert json.loads(packed)["code"] == "MM-4003"

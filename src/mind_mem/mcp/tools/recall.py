@@ -1535,8 +1535,11 @@ def pack_recall_budget(
         return json.dumps({"error": "query must be a non-empty string"})
     attestation: dict[str, Any] | None = None
     if query.strip():
-        raw = json.loads(_recall_impl(query, limit=limit, scoring_instant=scoring_instant or None))
+        response = _recall_impl(query, limit=limit, scoring_instant=scoring_instant or None)
+        raw = json.loads(response)
         if isinstance(raw, dict):
+            if "error" in raw:
+                return response
             results = raw.get("results", []) or []
             attestation = raw.get("attestation")
         elif isinstance(raw, list):
