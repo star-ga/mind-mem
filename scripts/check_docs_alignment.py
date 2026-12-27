@@ -1447,7 +1447,7 @@ def apply_fixes(findings: list[Finding], root: Path | None = None) -> tuple[int,
         for finding in sorted(items, key=lambda f: (f.lineno, f.start), reverse=True):
             idx = finding.lineno - 1
             line = lines[idx]
-            if line[finding.start : finding.end].lstrip("+") != finding.claimed:
+            if line[finding.start : finding.end] not in (finding.claimed, finding.claimed + "+"):
                 # The line moved under us; refuse to guess.
                 skipped.append(finding)
                 continue

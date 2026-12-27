@@ -603,6 +603,14 @@ class TestFixMode:
         assert (fixed, skipped) == (1, [])
         assert linked.read_text(encoding="utf-8") == "The live server exposes [102](https://example.test) MCP tools.\n"
 
+    def test_fix_replaces_a_count_including_its_trailing_plus(self, tmp_path):
+        doc = tmp_path / "README.md"
+        line = "The suite has 7,500+ test functions."
+        doc.write_text(line + "\n", encoding="utf-8")
+        findings = cda.scan_line(doc.name, 1, line, make_authorities())
+        assert cda.apply_fixes(findings, tmp_path) == (1, [])
+        assert doc.read_text(encoding="utf-8") == "The suite has 9,707 test functions.\n"
+
     def test_fix_refuses_a_finding_whose_line_moved(self, tmp_path):
         doc = tmp_path / "docs" / "x.md"
         doc.parent.mkdir(parents=True)
