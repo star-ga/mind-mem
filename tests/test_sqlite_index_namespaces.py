@@ -250,7 +250,8 @@ def test_indexed_query_parses_no_corpus_file(tmp_path: Any, monkeypatch: pytest.
 
 @pytest.mark.parametrize("rel", ["decisions/extra.md", "shared/decisions/DECISIONS.md"])
 def test_incremental_build_retries_a_failed_parse(tmp_path, monkeypatch, rel):
-    ws = _ws(tmp_path, "retry", {rel: _blk("D-1", "crocus ledger")}, acl=None)
+    ws = _ws(tmp_path, "retry", {rel: _blk("D-1", "crocus ledger")})
+    agent = "eve" if rel.startswith("shared/") else None
     real = sqlite_index.start_reader
 
     def start(root):
@@ -266,9 +267,9 @@ def test_incremental_build_retries_a_failed_parse(tmp_path, monkeypatch, rel):
     with monkeypatch.context() as patch:
         patch.setattr(sqlite_index, "start_reader", start)
         build_index(ws)
-    assert not _q(ws, "crocus")
+    assert not _q(ws, "crocus", agent)
     build_index(ws, incremental=True)
-    assert _ids(_q(ws, "crocus")) == ["D-1"]
+    assert _ids(_q(ws, "crocus", agent)) == ["D-1"]
 
 
 def test_filtered_query_keeps_the_superseding_head(tmp_path):
