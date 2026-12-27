@@ -2087,6 +2087,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approve
 
     # 8. Commit receipt + update last_apply_ts (the proposal status was
     # recorded, and checked, inside the scope — step 6c)
+    fire("apply_receipt")
     update_receipt(receipt_path, post_report, delta, "applied", diff_text)
     update_last_apply_ts(ws)
     _record_belief_update(ws, proposal.get("TargetBlock", ""), 1.0, "approve_apply")

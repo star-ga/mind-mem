@@ -34,6 +34,7 @@ from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
 from . import undo_journal
+from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
 from .journal_check import close_hint, why_refused
 from .landed_text import note_settled
@@ -244,6 +245,7 @@ def undo_failed_apply(
         _mark_proposal_status(str(state.get("source_file") or ""), str(state.get("proposal_id") or ""), "deferred", reason=why)
         return False, busy_reply(snap_dir, busy)
     _close(path, snap_dir, UNDONE)
+    fire("undo_receipt")
     if receipt_path:
         update_receipt(receipt_path, report, delta, "rolled_back")
     return True, message
