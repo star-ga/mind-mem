@@ -84,10 +84,6 @@ def preview_diff(workspace: str, item: ReviewItem, *, max_lines: int = MAX_DIFF_
     if not declared:
         return PreviewResult(item.proposal_id, False, reason="proposal names no files to change")
 
-    missing = [rel for rel in declared if not os.path.isfile(os.path.join(root, rel))]
-    if missing:
-        return PreviewResult(item.proposal_id, False, reason=f"file not found in workspace: {missing[0]}")
-
     # The apply does not always write where the op says. ``_op_append_block``
     # hands the parsed block to ``store.write_block``, which routes on the
     # block-id PREFIX and ignores ``op["file"]`` entirely — and nothing in
@@ -101,7 +97,13 @@ def preview_diff(workspace: str, item: ReviewItem, *, max_lines: int = MAX_DIFF_
     # broken proposal. It is seeded only when it exists, and ``_render``
     # renders a non-existent "before" as an all-added diff.
     targets = _with_routed_targets(declared, item)
-    seedable = tuple(rel for rel in targets if os.path.isfile(os.path.join(root, rel)))
+    try:
+        seedable = tuple(rel for rel in targets if os.path.isfile(_source_path(root, rel)))
+    except (OSError, ValueError):
+        return PreviewResult(item.proposal_id, False, reason="cannot resolve a target inside the workspace")
+    missing = [rel for rel in declared if rel not in seedable]
+    if missing:
+        return PreviewResult(item.proposal_id, False, reason=f"file not found in workspace: {missing[0]}")
 
     from .governance_gate import evict_gate
 
@@ -328,12 +330,20 @@ def _with_routed_targets(declared: Sequence[str], item: ReviewItem) -> tuple[str
     return tuple(out)
 
 
+def _source_path(root: str, relative: str) -> str:
+    """Check declared and routed paths again at each read, including parent links."""
+    path = os.path.realpath(os.path.join(root, relative))
+    if os.path.commonpath((root, path)) != root:
+        raise ValueError("preview target outside the workspace")
+    return path
+
+
 def _seed(root: str, sandbox: str, targets: Sequence[str]) -> None:
     """Copy the touched files into the sandbox, preserving relative paths."""
     for rel in targets:
         destination = os.path.join(sandbox, rel)
         os.makedirs(os.path.dirname(destination), exist_ok=True)
-        shutil.copy2(os.path.join(root, rel), destination)
+        shutil.copy2(_source_path(root, rel), destination)
 
 
 def _replay(sandbox: str, item: ReviewItem, store: Any) -> str:
@@ -377,7 +387,7 @@ def _render(root: str, sandbox: str, targets: Sequence[str], *, max_lines: int) 
     """Unified diff of workspace vs sandbox, truncated to *max_lines*."""
     chunks: list[str] = []
     for rel in targets:
-        before = _lines(os.path.join(root, rel))
+        before = _lines(_source_path(root, rel))
         after = _lines(os.path.join(sandbox, rel))
         diff = list(difflib.unified_diff(before, after, fromfile=f"a/{rel}", tofile=f"b/{rel}", lineterm=""))
         if diff:

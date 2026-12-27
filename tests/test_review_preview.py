@@ -68,6 +68,29 @@ class TestPreviewDiff:
         assert result.available
         assert result.sandbox_removed
 
+    @pytest.mark.parametrize("parent", [False, True])
+    def test_preview_refuses_external_links(self, workspace, tmp_path, parent):
+        from pathlib import Path
+
+        from mind_mem.review_preview import preview_diff
+        from mind_mem.review_queue import load_queue
+
+        root, _ = workspace
+        item = load_queue(root)[0]
+        target = Path(root) / DECISION_FILE
+        if parent:
+            target = target.parent
+        outside = tmp_path / "ws-other"
+        target.rename(outside)
+        try:
+            target.symlink_to(outside, target_is_directory=parent)
+        except OSError:
+            pytest.skip("cannot create a symbolic link")
+        result = preview_diff(root, item)
+        assert not result.available
+        assert "inside the workspace" in result.reason
+        assert not result.diff_text
+
     def test_reports_unavailable_when_a_touched_file_is_missing(self, workspace):
         from mind_mem.review_preview import preview_diff
         from mind_mem.review_queue import load_queue
