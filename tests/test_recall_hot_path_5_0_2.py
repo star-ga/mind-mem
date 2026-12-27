@@ -366,3 +366,17 @@ def test_recall_stamps_last_accessed_from_the_resolved_instant(workspace: str) -
     stamped = [r for r in rows if r[2]]
     assert stamped, "last_accessed was never written — the instant is still not threaded through"
     assert all(r[2].startswith("2026-09-03") for r in stamped), "last_accessed did not come from the recall's own instant"
+
+
+def test_decomposition_carries_truncation_and_backend(workspace, monkeypatch):
+    from mind_mem import _recall_core
+
+    monkeypatch.setattr(_recall_core, "_HAS_INTENT_ROUTER", False)
+    monkeypatch.setattr(_recall_core, "detect_query_type", lambda q: "multi-hop" if q == "combined" else "single-hop")
+    monkeypatch.setattr(_recall_core, "decompose_query", lambda q: ["compiler", "evidence chain"])
+    monkeypatch.setattr(_recall_core, "MAX_BLOCKS_PER_QUERY", 3)
+    hits = _recall_core.recall(workspace, "combined", limit=10, scoring_instant=_INSTANT)
+    assert hits
+    assert hits.execution_backend == "bm25"
+    assert hits.degraded["reason"] == "corpus_truncated"
+    assert int(hits.degraded["blocks_scored"]) == 3

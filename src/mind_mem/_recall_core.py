@@ -1935,6 +1935,9 @@ def recall(
         sub_queries = decompose_query(query)
         if len(sub_queries) > 1:
             _log.info("multihop_decomposition", sub_queries=sub_queries, count=len(sub_queries))
+            from .hybrid_recall import _merge_leg_markers
+
+            markers = [_degraded_marker] if _degraded_marker else []
             merged: dict[str, dict] = {}  # _id -> best result
             sub_limit = max(5, limit // len(sub_queries))
             for sq in sub_queries:
@@ -1979,7 +1982,11 @@ def recall(
                     raise
                 except Exception as e:
                     _log.warning("sub_query_recall_failed", sub_query=sq, error=str(e))
+                    markers.append({"leg": "bm25", "reason": "sub_query_failed"})
                     continue
+                marker = getattr(sub_results, "degraded", None)
+                if marker and marker not in markers:
+                    markers.append(marker)
                 for r in sub_results:
                     rid = r["_id"]
                     if rid not in merged or r["score"] > merged[rid]["score"]:
@@ -1998,12 +2005,13 @@ def recall(
             if as_of is not None:
                 all_merged = _apply_as_of_projection(all_merged, workspace, as_of)
             all_merged = reapply_supersession(_rank_replaced_below_live(all_merged))
-            return apply_guardrail_surfacing(
+            surfaced = apply_guardrail_surfacing(
                 all_merged[:limit],
                 workspace=workspace,
                 context=_guardrail_ctx,
                 policy=_guardrail_policy,
             )
+            return _project_recall_carrier(surfaced, surfaced, degraded=_merge_leg_markers(*markers), execution_backend="bm25")
 
     # Month normalization: inject numeric month tokens for date matching
     query_tokens = expand_months(query, query_tokens)
