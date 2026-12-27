@@ -269,3 +269,13 @@ def test_incremental_build_retries_a_failed_parse(tmp_path, monkeypatch, rel):
     assert not _q(ws, "crocus")
     build_index(ws, incremental=True)
     assert _ids(_q(ws, "crocus")) == ["D-1"]
+
+
+def test_filtered_query_keeps_the_superseding_head(tmp_path):
+    fields = "Lifecycle: ephemeral\nEventId: spring\nMaturity: 0.9\n"
+    body = _blk("D-20261006-001", "orchid ledger", extra=fields)
+    body += _blk("D-20261008-001", "replacement", extra=fields + "Supersedes: D-20261006-001\n")
+    ws = _ws(tmp_path, "heads", {"decisions/DECISIONS.md": body})
+    build_index(ws)
+    hits = _q(ws, "orchid", lifecycle="ephemeral", event_id="spring", min_maturity=0.5)
+    assert _ids(hits)[:2] == ["D-20261008-001", "D-20261006-001"]

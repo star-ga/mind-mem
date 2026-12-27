@@ -2091,8 +2091,7 @@ def _row_to_hit(row: sqlite3.Row, score: float) -> dict:
     }
     if row["dia_id"]:
         hit["DiaID"] = row["dia_id"]
-    if row["date"]:
-        hit["Date"] = row["date"]
+    hit.update(_filter_fields(row, block_data))
     return hit
 
 
