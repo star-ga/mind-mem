@@ -268,6 +268,13 @@ class TestProposalDeterminism:
 
 @pytest.mark.unit
 class TestRelationsOf:
+    @pytest.mark.parametrize("direction", ["both", "incoming", "outgoing"])
+    def test_self_edges_appear_once_per_source(self, kg, direction) -> None:
+        for source in ("D-002", "D-001"):
+            kg.add_edge("A", Predicate.SUPPORTS, "A", source_block_id=source)
+        edges = kg.relations_of("A", direction=direction)["supports"]
+        assert [edge.source_block_id for edge in edges] == ["D-001", "D-002"]
+
     def test_buckets_have_all_five_keys(self, kg) -> None:
         buckets = kg.relations_of("A")
         assert set(buckets.keys()) == set(FIVE)

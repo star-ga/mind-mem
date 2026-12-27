@@ -1503,20 +1503,10 @@ class KnowledgeGraph:
         is ``"outgoing"`` (subject→object), ``"incoming"`` (object→subject),
         or ``"both"``.
         """
-        direction = direction.lower()
-        if direction not in {"outgoing", "incoming", "both"}:
-            raise ValueError("direction must be 'outgoing', 'incoming', or 'both'")
-        buckets: dict[str, list[Edge]] = {value: [] for value in TYPED_RELATION_VALUES}
-        for value in TYPED_RELATION_VALUES:
-            pred = Predicate.from_str(value)
-            collected: list[Edge] = []
-            if direction in {"outgoing", "both"}:
-                collected.extend(self.edges_from(entity, predicate=pred, include_expired=include_expired))
-            if direction in {"incoming", "both"}:
-                collected.extend(self.edges_to(entity, predicate=pred, include_expired=include_expired))
-            collected.sort(key=lambda e: (-e.confidence, e.subject, e.object, e.source_block_id))
-            buckets[value] = collected
-        return buckets
+        return {
+            value: self.edges_of(entity, direction=direction, predicate=value, include_expired=include_expired)
+            for value in TYPED_RELATION_VALUES
+        }
 
     def edges_from(
         self,
