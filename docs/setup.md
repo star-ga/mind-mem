@@ -292,6 +292,8 @@ Coming from 5.0.5 or older, read [To 5.0.6](#to-506) first. The changelog names 
 - **Update every program of a workspace together.** 5.0.6 cannot open a sealed file that 5.0.7 wrote.
 - **Run `mm doctor` once in each workspace.** It closes files that other accounts of the machine can open, and lists API
   keys that no server accepts any more.
+- **Rebuild the search index once:** `python3 -m mind_mem.sqlite_index build -w <workspace> --full`. An earlier version
+  could miss a block that landed while its file was being indexed.
 - **Run `mm install-all` once** when you use the openclaw hook: an update of the package does not change its copy.
 - **After `mm token rotate`:** clients of REST and MCP HTTP send the new token. While `MIND_MEM_TOKENS` is set,
   `MIND_MEM_TOKEN` opens nothing.

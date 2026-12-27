@@ -258,8 +258,26 @@ finished removed every row, and on a Markdown store it removed the files that th
 
 ### Fixed
 
+- A block that was written into a corpus file while that file was being indexed was marked as indexed, and recall
+  missed it until the file changed again. The next build now reads the file again. The same holds for a file that
+  could not be read once. **Action:** run `python3 -m mind_mem.sqlite_index build -w <workspace> --full`
+  once after the update: it finds blocks that the index of an earlier version missed.
+- An apply that ended after its writes and before its receipt (a kill, a full disk) could never be rolled back: the
+  receipt stayed `in_progress`. The next apply or `mm wal-replay` now completes the receipt. The same holds for the
+  receipt of a failed apply that was undone.
+- A rollback that ended early and was completed by a replay now keeps the reason that the operator gave.
+- A line that a full disk cut in a log no longer takes the next line with it: the ingest log, the deletion journal,
+  the undo journal, the signal store, the anchor history, the training queue and the decrypt trail.
+- Steps that were marked as done before all of their writes were through now set the mark last: the config drift row,
+  `mm wal-resolve --restore`, the maintenance layout move, the summary block and the folder swap of a restore.
+- `mind-mem-migrate` never writes over a `mind-mem.json` that does not parse, and it replaces the file in one step.
+  It took such a file for an empty one and removed all settings.
+- The deletion journal and the yearly log archive are on the disk before the source is removed.
+- `update_field` in an apply says so when the audit row of the change could not be written.
 - A session summary that was written while another program held the signal list for too long lost its signal: the
   next run skipped the transcript as done. The next run on the same day now writes the missing signal.
+  No command lists summaries of earlier versions that have no signal. To find them, compare the `[SESS-...]` ids in
+  `summaries/daily/` with the lines `Excerpt: Session summary` in `intelligence/SIGNALS.md`.
 - A command that waits too long for a lock (10 seconds for most files) ends with one `ERROR:` line that names the
   lock and its holder, and exit status 1. It ended with a Python traceback. Run the
   command again to finish its work.
