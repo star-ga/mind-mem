@@ -71,7 +71,7 @@ def _mm(argv: list[str], capsys: pytest.CaptureFixture[str]) -> tuple[int, str, 
 )
 def test_a_folder_that_nobody_took_is_refused_by_name(given: pathlib.Path, requests: list[str], capsys, argv: list[str]) -> None:
     status, out, err = _mm(argv, capsys)
-    assert status != 0
+    assert (status == 0) is (argv == ["resume-on-start"])  # a hook that fails stops the start of a session: it says why on stderr
     assert os.path.realpath(given) in err and "mm trust" in err
     assert "harmless marker" not in out + err and requests == []
 
