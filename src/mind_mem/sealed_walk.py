@@ -18,7 +18,7 @@ from typing import TYPE_CHECKING
 from .aside import ASIDE_DIR
 from .corpus_registry import CORPUS_DIRS
 from .file_share import open_bytes
-from .sealed_names import fold, is_linked
+from .sealed_names import is_linked
 from .sealed_presence import has_own_keys
 from .sealed_set import KEYS_DIR
 
@@ -155,7 +155,7 @@ def not_reached(manager: EncryptionManager, walk: Walk, listed: dict[str, str]) 
         if os.path.lexists(path) and is_linked(root, path):
             out[path] = f"{name} (a link stands in its place)"
             continue
-        if real in walk.read or real in out or not os.path.lexists(path) or _read_as(real, walk.read):
+        if real in walk.read or real in out or not os.path.lexists(path):
             continue
         above = next((folder for folder in walk.inner if real.startswith(os.path.realpath(folder) + os.sep)), None)
         why = "it was not read"
@@ -164,12 +164,6 @@ def not_reached(manager: EncryptionManager, walk: Walk, listed: dict[str, str]) 
             why = _own_keys(where)
         out[real] = f"{name} ({why})"
     return sorted(out.values())
-
-
-def _read_as(real: str, read: frozenset[str]) -> bool:
-    """True when *real* was read under another spelling: macOS opens a name in either Unicode form and in either case."""
-    same = [path for path in read if fold(path, True) == fold(real, True)]
-    return any(os.path.samefile(path, real) for path in same)
 
 
 def _own_keys(where: str) -> str:

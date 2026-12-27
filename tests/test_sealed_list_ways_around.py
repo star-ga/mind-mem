@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import builtins
 import json
 import os
 import shutil
@@ -16,10 +17,12 @@ from _sealed_ws import GOOD, KEYS, NEXT
 from _stops import stops_at
 from test_sealed_list import DECISIONS, IDS, PLAIN, TASKS, _delete, _ids, _plaintext, _write, old, ws  # noqa: F401 - the fixtures
 
+from mind_mem import sealed_names
 from mind_mem.backup_restore import backup_workspace, restore_workspace
 from mind_mem.encryption import EncryptionManager, has_magic
 from mind_mem.mm_cli import main as mm
 from mind_mem.sealed_list import LIST
+from mind_mem.sealed_names import fold
 from mind_mem.sealed_text import text_of
 from mind_mem.storage import get_block_store
 from mind_mem.storage.refusal import StoreRefused
@@ -394,6 +397,47 @@ def test_a_name_in_either_unicode_form_opens(old: Path, form: str) -> None:  # n
     assert _ids(old) == ALL_IDS | {"PRJ-001"}
     (old / other).unlink()
     assert "gone" in _refuses(old)
+
+
+def _names_as_on_macos(monkeypatch: pytest.MonkeyPatch, root: Path) -> None:
+    """From now on a path below *root* opens the file that is there under another spelling of its name, as on macOS."""
+    names, top = os.listdir, str(root)
+
+    def there(path: object) -> object:
+        if not isinstance(path, (str, os.PathLike)) or not os.fspath(path).startswith(top + os.sep):
+            return path
+        folder = top
+        for part in os.fspath(path)[len(top) + 1 :].split(os.sep):
+            try:
+                same = [name for name in names(folder) if fold(name, True) == fold(part, True)]
+            except OSError:
+                same = []
+            folder = os.path.join(folder, part if part in same or not same else same[0])
+        return folder
+
+    for place, name in ((os, "stat"), (os, "lstat"), (os, "open"), (builtins, "open"), (os, "remove"), (os, "unlink")):
+        real = getattr(place, name)
+        monkeypatch.setattr(place, name, lambda path, *args, _real=real, **kwargs: _real(there(path), *args, **kwargs))
+    replace = os.replace
+    monkeypatch.setattr(os, "replace", lambda src, dst, **kwargs: replace(there(src), there(dst), **kwargs))
+    monkeypatch.setattr(sealed_names, "OPENS_EACH_SPELLING", True)
+
+
+@pytest.mark.skipif(os.name != "posix", reason="Windows asks for its files with functions of its own")
+@pytest.mark.parametrize("name, later", [("caf\u00e9", "cafe\u0301"), ("cafe\u0301", "caf\u00e9"), ("cup", "Cup")])
+def test_one_file_is_not_two_where_each_spelling_opens_it(old: Path, name: str, later: str, monkeypatch: pytest.MonkeyPatch) -> None:  # noqa: F811
+    path, renamed = (old / "entities" / f"{word}.md" for word in (name, later))
+    path.write_text("[PRJ-001]\nDate: 2026-01-01\nStatus: active\nStatement: the cup\n", encoding="utf-8")
+    EncryptionManager(str(old), GOOD).encrypt_file(str(path))
+    path.rename(renamed)
+    _names_as_on_macos(monkeypatch, old.parent)
+    assert os.path.lexists(path) and _ids(old) == ALL_IDS | {"PRJ-001"}
+    for _ in range(2):
+        assert _mm("seal", "check") == 0
+        EncryptionManager(str(old), GOOD).rotate_key(GOOD)
+        assert _ids(old) == ALL_IDS | {"PRJ-001"}
+    assert _mm("seal", "accept") == 0 and _mm("seal", "check") == 0 and _ids(old) == ALL_IDS | {"PRJ-001"}
+    assert [entry for entry in os.listdir(old / "entities") if fold(entry, True) == fold(f"{name}.md", True)] == [f"{later}.md"]
 
 
 @pytest.mark.skipif(os.name != "posix" or os.uname().sysname != "Linux", reason="two files whose names differ in the Unicode form")

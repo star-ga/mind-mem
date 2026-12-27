@@ -114,7 +114,8 @@ class SealedList(ListFile):
 
     def listed(self) -> dict[str, str]:
         """The path on the disk of each file that the list names."""
-        return {rel: on_disk(self._root, rel) for rel in self._entries()}
+        folders: dict[str, list[str]] = {}
+        return {rel: on_disk(self._root, rel, folders) for rel in self._entries()}
 
     def _ignores_case(self) -> bool:
         from .archive_members import ignores_case

@@ -13,11 +13,14 @@ compared in form NFC.
 from __future__ import annotations
 
 import os
+import sys
 import unicodedata
 
 __all__ = ["asked_in", "fold", "is_linked", "on_disk", "path_in"]
 
 _NOT_LISTED = "intelligence/applied/"
+#: macOS keeps the spelling of a name and opens the file under each other one.
+OPENS_EACH_SPELLING = sys.platform == "darwin"
 
 
 def fold(name: str, ignores_case: bool = False) -> str:
@@ -58,22 +61,37 @@ def asked_in(root: str, path: str, above: set[str]) -> str | None:
     return listable(asked[len(outermost) + 1 :])
 
 
-def on_disk(root: str, rel: str) -> str:
-    """The path of the listed file *rel*: as the list spells it, or as the disk does when only that spelling is there."""
+def on_disk(root: str, rel: str, folders: dict[str, list[str]] | None = None) -> str:
+    """The path of the listed file *rel*: as the list spells it, or as the disk does when only that spelling is there.
+
+    macOS opens a file under each spelling, so there the names of the folder tell which one the disk has: one file must not
+    be met as two. *folders* keeps the names of the folders that were read, for a caller that asks for many files.
+    """
     path = os.path.join(root, *rel.split("/"))
-    if rel.isascii() or os.path.lexists(path):
+    if not os.path.lexists(path) if OPENS_EACH_SPELLING else rel.isascii() or os.path.lexists(path):
         return path
-    folder = root
+    folder, folders = root, {} if folders is None else folders
     for part in rel.split("/"):
-        try:
-            names = [part] if os.path.lexists(os.path.join(folder, part)) else os.listdir(folder)
-        except OSError:
-            return path
-        there = next((name for name in names if fold(name) == fold(part)), None)
-        if there is None:
-            return path
-        folder = os.path.join(folder, there)
+        if OPENS_EACH_SPELLING or not os.path.lexists(os.path.join(folder, part)):
+            try:
+                names = folders[folder] if folder in folders else folders.setdefault(folder, os.listdir(folder))
+            except OSError:
+                return path
+            there = part if part in names else _spelled(part, names)
+            if there is None:
+                return path
+            part = there
+        folder = os.path.join(folder, part)
     return folder
+
+
+def _spelled(part: str, names: list[str]) -> str | None:
+    """The one of *names* that is *part* in the other Unicode form, or in another case where the disk opens that too."""
+    for ignores_case in (False, True) if OPENS_EACH_SPELLING else (False,):
+        for name in names:
+            if fold(name, ignores_case) == fold(part, ignores_case):
+                return name
+    return None
 
 
 def is_linked(root: str, path: str) -> bool:
