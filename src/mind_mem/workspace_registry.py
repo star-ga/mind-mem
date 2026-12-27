@@ -192,15 +192,17 @@ def _is_served(folder: str, path: str) -> bool:
 def _holds_index(folder: str) -> bool:
     """True when *folder* holds a search index or another state database: tools answer from it, also where no Markdown file is.
 
-    A search makes ``recall.db`` in any folder, with tables for its own statistics: those rows are no memory.
+    A search makes ``recall.db`` in any folder, with tables for its own statistics: those rows are no memory. In the home
+    folder, the store that ``mm tool-run`` keeps for the user with no workspace is no workspace either.
     """
+    own = os.path.realpath(os.path.join(os.path.expanduser("~"), ".mind-mem", "tool_outputs.db"))
     if os.path.lexists(os.path.join(folder, ".mind-mem-vectors", "index.json")):
         return True
     return any(
         _holds_rows(os.path.join(folder, state, name), _STATISTICS)
         for state in (".mind-mem", ".mind-mem-audit", ".mind-mem-index")
         for name in DATABASE_NAMES
-        if os.path.lexists(os.path.join(folder, state, name))
+        if os.path.lexists(os.path.join(folder, state, name)) and os.path.realpath(os.path.join(folder, state, name)) != own
     )
 
 

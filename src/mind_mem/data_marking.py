@@ -82,16 +82,22 @@ _LETTERS = frozenset(_E + _V + _I + _D + _N + _C)
 
 #: Any spelling of either delimiter, in text that :func:`_plain` has folded. An end has a slash or a backslash, or
 #: both, and counts also with no last bracket. Each repeat stops at the next bracket: linear.
+#: Quotation marks and the written-out forms of a web page count as brackets of an end only: a quoted word stays.
 _TAG = re.compile(
-    rf"<\s*[/\\][\s/\\]*{_NAME}(?:(?:[^\w<>-][^<>]*)?>|(?![\w-]))"
+    rf"(?:<|\xab|&lt;|&#0*60;|&#x0*3c;)\s*[/\\][\s/\\]*{_NAME}"
+    r"(?:(?:[^\w<>\xab\xbb&-][^<>\xab\xbb&]*)?(?:>|\xbb|&gt;|&#0*62;|&#x0*3e;)|(?![\w-]))"
     rf"|<\s*{_NAME}(?:[\s/]*|\s+[\w:-]+\s*=[^<>]*)>",  # a start, also with attributes
     re.IGNORECASE,
 )
 
+#: What a delimiter can begin with, in folded text.
+_BRACKET = frozenset("<\xab&")
+
 #: Signs that look like one of the delimiter's own and that the compatibility forms keep apart.
 _LOOK_ALIKES = str.maketrans(
-    "\u2039\u2329\u27e8\u3008\u276e\u2770\u02c2\u1438\u203a\u232a\u27e9\u3009\u276f\u2771\u02c3\u1433\u2044\u2215\u29f8\u2216\u29f5",
-    "<<<<<<<<>>>>>>>>///\\\\",
+    "\u2039\u2329\u27e8\u3008\u276e\u2770\u02c2\u1438\u203a\u232a\u27e9\u3009\u276f\u2771\u02c3\u1433\u2044\u2215\u29f8\u2216\u29f5"
+    "\u276c\u227a\u22d6\u29fc\u2a9d\u276d\u227b\u22d7\u29fd\u2a9e\u300a\u27ea\u226a\u300b\u27eb\u226b",
+    "<<<<<<<<>>>>>>>>///\\\\" + "<<<<<>>>>>" + "\xab\xab\xab\xbb\xbb\xbb",
 )
 
 #: Code points that show as nothing and are in none of the categories that :func:`_plain` drops: the fillers,
@@ -169,7 +175,7 @@ def _without_tags(text: str) -> str:
     """One pass: *text* without each spelling of a delimiter; every other character stays as it is."""
     if text.isascii() and not _ASCII_CONTROL.search(text):
         return _TAG.sub("", text)
-    if not any("<" in _plain(char) for char in set(text)):
+    if not any(_BRACKET & set(_plain(char)) for char in set(text)):
         return text
     plain = [_plain(char) for char in text]
     at = [index for index, signs in enumerate(plain) for _ in signs]  # the place in *text* of each folded sign
@@ -196,7 +202,7 @@ def strip_markers(text: str) -> str:
         if stripped == current:
             return stripped
         current = stripped
-    return "".join(char for char in current if not set(_plain(char)) & {"<", ">"})
+    return "".join(char for char in current if not set(_plain(char)) & {"<", ">", "\xab", "\xbb"})
 
 
 def mark(text: str) -> str:

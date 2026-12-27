@@ -184,17 +184,16 @@ the original reproduction re-run against the fixed tree.
   is now a contradiction, and `propose_update` returns a `contradicts` list naming the
   committed block (present only when one exists). Test: `tests/test_contradiction_changed_fact.py`.
 
-### Correctness — steps that are marked done before their last write (9 items, for 5.0.8)
+### Correctness — steps that are marked done before their last write (8 items, for 5.0.8)
 
-**Status:** 5.0.7 repairs 19 places where a process that ends between two writes of one step lost the second one.
-These nine are open. None of them loses a memory block.
+**Status:** 5.0.7 repairs 20 places where a process that ends between two writes of one step lost the second one.
+These eight are open. None of them loses a memory block.
 
 **Owned work:**
 
 - [ ] `mm import`: a second run writes the audit record of blocks that an earlier run landed without one.
 - [ ] `mind-mem-verify` names a delete on a PostgreSQL or encrypted store that has no removal row.
 - [ ] `mm import` and deletes: the missing row is written from the batch and from the deletion journal.
-- [ ] A rewind of a snapshot never puts the old `mind-mem.json` on the disk, not even for a moment.
 - [ ] A repeated outcome report folds into the provider reliability profile when the first one did not.
 - [ ] A repeated outcome report writes the trajectory file when it is missing.
 - [ ] Lifecycle rows of compaction and of the memory tiers are written with the change, or by the next sweep.

@@ -14,7 +14,17 @@ from collections.abc import Callable
 
 import pytest
 
-from mind_mem import block_store, maintenance_migrate, private_files, schema_version, session_summarizer, sqlite_index, wal_resolve
+from mind_mem import (
+    apply_engine,
+    block_store,
+    maintenance_migrate,
+    private_files,
+    schema_version,
+    session_summarizer,
+    sqlite_index,
+    transcript_capture,
+    wal_resolve,
+)
 from mind_mem.governance_gate import get_gate
 from mind_mem.ingestion_pipeline import WriteAheadLog
 from mind_mem.init_workspace import init
@@ -237,6 +247,41 @@ def test_a_folder_swap_that_a_kill_ended_is_taken_back(left: str, tmp_path) -> N
     os.makedirs(new)
     block_store._swap_folder(new, dst)
     assert os.listdir(tmp_path) == ["memory"] and os.listdir(dst) == []
+
+
+@pytest.mark.parametrize("manifest", [True, False], ids=["manifest", "no manifest"])
+def test_a_rewind_never_writes_the_settings_of_the_snapshot(manifest: bool, ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    config = os.path.join(ws, "mind-mem.json")
+    snap = apply_engine.create_snapshot(ws, "20260101-000000")
+    if not manifest:
+        os.remove(os.path.join(snap, "MANIFEST.json"))
+    with open(config, encoding="utf-8") as handle:
+        changed = {**json.load(handle), "changed_later": True}
+    with open(config, "w", encoding="utf-8") as handle:
+        json.dump(changed, handle)
+    real, seen = shutil.copy2, []
+
+    def copy(src: str, dst: str, **more: object) -> object:
+        seen.append(os.path.basename(str(dst)))
+        return real(src, dst, **more)
+
+    monkeypatch.setattr(block_store.shutil, "copy2", copy)
+    with apply_engine.contextlib.ExitStack() as held, monkeypatch.context() as patch:
+        patch.setattr(apply_engine, "_live_config_kept", lambda _ws: held)  # the restore alone, without the step that puts it back
+        patch.setattr(apply_engine, "refuse_unproven", lambda _snap: None)
+        apply_engine.rewind_snapshot(ws, snap)
+    assert seen and "mind-mem.json" not in seen
+    with open(config, encoding="utf-8") as handle:
+        assert json.load(handle) == changed
+
+
+def test_the_scan_of_transcripts_says_whose_it_reads(ws: str, tmp_path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    monkeypatch.setenv("HOME", str(tmp_path))
+    monkeypatch.chdir(tmp_path)
+    for module in (transcript_capture, session_summarizer):
+        monkeypatch.setattr("sys.argv", ["scan", ws, "--scan-recent"])
+        module.main()
+        assert "every project of this user" in capsys.readouterr().out.splitlines()[0]
 
 
 def test_a_summary_that_a_full_disk_cut_is_written_again(ws: str, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:

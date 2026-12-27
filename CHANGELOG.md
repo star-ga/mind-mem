@@ -272,6 +272,12 @@ finished removed every row, and on a Markdown store it removed the files that th
   `mm wal-resolve --restore`, the maintenance layout move, the summary block and the folder swap of a restore.
 - `mind-mem-migrate` never writes over a `mind-mem.json` that does not parse, and it replaces the file in one step.
   It took such a file for an empty one and removed all settings.
+- A rewind of a snapshot never writes the old `mind-mem.json`, not even for a moment: a kill in it lost the settings
+  that were changed since the snapshot.
+- In the home folder, `mm tool-run` with no workspace no longer makes the next command refuse that folder.
+- `mm resume-on-start` ends with 0 also when the current folder is refused, and it reads no task frame of a folder
+  that nobody took. `uninstall.sh` takes `--workspace`, as `install.sh` does.
+- `--scan-recent` says at its start that it reads the transcripts of every project of the user.
 - The deletion journal and the yearly log archive are on the disk before the source is removed.
 - `update_field` in an apply says so when the audit row of the change could not be written.
 - A session summary that was written while another program held the signal list for too long lost its signal: the

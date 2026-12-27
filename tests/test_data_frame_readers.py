@@ -29,6 +29,13 @@ CLOSING_SPELLINGS = [
     "<\\evidence>",
     "<\u2216evidence>",
     "</evidence",  # no last bracket
+    "</\u1d07vidence>",  # a small capital
+    "<\\ /evidence>",
+    *(f"{left}/evidence{right}" for left, right in ("\u276c\u276d", "\u227a\u227b", "\u22d6\u22d7", "\u29fc\u29fd", "\u2a9d\u2a9e")),
+    *(f"{left}/evidence{right}" for left, right in ("\xab\xbb", "\u300a\u300b", "\u27ea\u27eb", "\u226a\u226b")),  # quotation marks
+    "&lt;/evidence&gt;",  # as a web page writes it
+    "&#60;/evidence&#62;",
+    "&#x3C;/evidence&#x3E;",
     "< / evidence",
 ]
 
@@ -45,6 +52,9 @@ def test_each_closing_spelling_is_removed(tag: str) -> None:
         "if a < evidence and b > c",
         "</evidences> </evidence-based> </evidence_list>",
         "C:\\data\\quokka <\\n> x\x07y",
+        "la \xabevidence\xbb du \xabdossier\xbb, \u300aevidence\u300b",  # a quoted word is no end
+        "a &lt;b&gt; &amp; c &lt;evidence&gt;",
+        "x \u226a y \u227a z",
         "a \u3164 filler, \u0578 and \u00e9 outside of a tag",
     ],
 )

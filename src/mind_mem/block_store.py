@@ -187,7 +187,8 @@ _log = get_logger("block_store")
 # ─── Snapshot constants (v3.2.0 §1.4 PR-3) ───────────────────────────────────
 
 # Config / root files always included in every snapshot for rollback integrity.
-SNAPSHOT_FILES: list[str] = ["AGENTS.md", "MEMORY.md", "IDENTITY.md", "mind-mem.json"]
+_CONFIG = "mind-mem.json"
+SNAPSHOT_FILES: list[str] = ["AGENTS.md", "MEMORY.md", "IDENTITY.md", _CONFIG]
 
 
 # ─── Snapshot helper functions ────────────────────────────────────────────────
@@ -1389,6 +1390,8 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                     refused_ledgers.append(rel_posix)
                     continue
                 safe_manifest.append(rel_posix)
+                if rel_posix == _CONFIG and os.path.lexists(dst):
+                    continue  # a restore puts back memory, never the settings: they do not leave the disk, not even for a moment
                 if os.path.exists(src):  # nosec — src is the resolved absolute path returned by _safe_child_path; path traversal already rejected above
                     make_dirs(os.path.dirname(dst))  # nosec — dst validated by _safe_child_path
                     with FileLock(dst):  # an explicit rewind (OPERATOR_REWIND): no door write lands in it unnamed
@@ -1464,7 +1467,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                 dst = _safe_child_path(ws, f)
             except ValueError:
                 continue
-            if os.path.isfile(src):
+            if os.path.isfile(src) and not (f == _CONFIG and os.path.lexists(dst)):
                 shutil.copy2(src, dst)
 
         self._note_every_corpus_file(ws)

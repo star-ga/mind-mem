@@ -305,6 +305,10 @@ def _walk_error(error: OSError) -> None:
         raise error
 
 
+#: What a run of ``--scan-recent`` says before it reads.
+SCAN_NOTE = "Reading the Claude Code transcripts of every project of this user below ~/.claude/projects/, and those of the current folder."
+
+
 def find_recent_transcripts(days: int = 3) -> list[str]:
     """Find recent Claude Code transcript JSONL files.
 
@@ -355,6 +359,7 @@ def main() -> None:
         if args.transcript:
             transcripts = [args.transcript]
         elif args.scan_recent:
+            print(SCAN_NOTE)
             transcripts = find_recent_transcripts(days=args.days)
             if not transcripts:
                 print(f"No transcripts found in last {args.days} day(s)")

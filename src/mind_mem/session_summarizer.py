@@ -43,7 +43,7 @@ from .private_files import make_dirs
 from .sealed_text import append_text, blocks_reader, text_of
 from .secret_text import privacy_filter
 from .storage.corpus_files import cli_door, start_reader
-from .transcript_capture import TRANSCRIPT_PATTERNS, encodable_text, find_recent_transcripts, read_transcript
+from .transcript_capture import SCAN_NOTE, TRANSCRIPT_PATTERNS, encodable_text, find_recent_transcripts, read_transcript
 
 _log = get_logger("session_summarizer")
 
@@ -467,6 +467,7 @@ def main() -> None:
         if args.transcript:
             transcripts = [args.transcript]
         elif args.scan_recent:
+            print(SCAN_NOTE)
             transcripts = find_recent_transcripts(days=args.days)
             if not transcripts:
                 print(f"No transcripts found in last {args.days} day(s)")
