@@ -17,7 +17,7 @@ from typing import Any
 from .file_share import OWNER_ONLY
 from .shared_store import follow_folder, workspace_above
 
-__all__ = ["OWNER_FOLDER", "connect_private", "leads_out", "make_dirs", "named_output", "owner_only"]
+__all__ = ["OWNER_FOLDER", "connect_private", "leads_out", "line_break", "make_dirs", "named_output", "owner_only"]
 
 #: The mode of a new folder of a store.
 OWNER_FOLDER = 0o700
@@ -63,6 +63,20 @@ def owner_only(path: str, flags: int) -> int:
     if made:
         follow_folder(path)
     return fd
+
+
+def line_break(path: str | os.PathLike[str]) -> str:
+    """What a writer puts before the next line of the log *path*: a line end when a stop or a full disk cut the last line.
+
+    Without it the next line runs into the cut one, and every reader skips both."""
+    try:
+        with open(path, "rb") as handle:
+            if handle.seek(0, os.SEEK_END) == 0:
+                return ""
+            handle.seek(-1, os.SEEK_END)
+            return "" if handle.read(1) == b"\n" else "\n"
+    except FileNotFoundError:
+        return ""
 
 
 def named_output(path: str, flags: int) -> int:

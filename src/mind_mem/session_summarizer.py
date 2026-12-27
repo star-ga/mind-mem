@@ -303,7 +303,6 @@ def format_summary_block(
         # and a block that states its own withheld status is auditable by reading it.
         f"Status: {SUMMARY_STATUS.value}",
         f"Source: {esc(encodable_text(transcript_path))}",
-        f"TranscriptHash: {transcript_hash}",
         f"Messages: {summary['message_count']}",
         f"Roles: {esc(', '.join(f'{k}={v}' for k, v in summary['roles'].items()))}",
     ]
@@ -321,7 +320,7 @@ def format_summary_block(
             item = f"[{d['confidence']}] {d['type']}: {d['excerpt'][:80]}"
             lines.append(f"  - {esc(item, list_item=True)}")
 
-    lines.append("")
+    lines += [f"TranscriptHash: {transcript_hash}", ""]  # last: a block that was cut by a full disk is not taken for a whole one
     return "\n".join(lines)
 
 
@@ -429,7 +428,9 @@ def write_summary(
             target_file=summary_file,
             metadata={"source": encodable_text(os.path.basename(transcript_path)), "transcript_hash": t_hash},
         ):
-            header = "" if day_text else f"# Session Summaries — {today}\n\n---\n\n"  # read under this lock: a new (or empty) day file
+            header = f"# Session Summaries — {today}\n\n---\n\n"  # read under this lock: a new (or empty) day file
+            if day_text:
+                header = "" if day_text.endswith("\n") else "\n"  # the end of a line that a full disk cut
             append_text(summary_file, f"{header}{block}\n---\n\n")
             verify_text_block(summary_file, block, read=blocks_reader(start_reader(workspace)))  # read-after-write, still under the lock
 

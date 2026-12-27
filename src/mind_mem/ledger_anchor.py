@@ -36,7 +36,7 @@ from typing import Any, Optional
 
 from .observability import get_logger
 from .path_redact import public_cause
-from .private_files import make_dirs, owner_only
+from .private_files import line_break, make_dirs, owner_only
 
 _log = get_logger("ledger_anchor")
 
@@ -111,7 +111,7 @@ class AnchorHistory:
         )
         with self._lock:
             with open(self._path, "a", encoding="utf-8", opener=owner_only) as fh:
-                fh.write(json.dumps(entry.as_dict(), separators=(",", ":")) + "\n")
+                fh.write(line_break(self._path) + json.dumps(entry.as_dict(), separators=(",", ":")) + "\n")
                 fh.flush()
                 os.fsync(fh.fileno())
         return entry

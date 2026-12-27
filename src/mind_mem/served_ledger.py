@@ -112,7 +112,7 @@ from .file_share import atomic_write, read_text
 from .mind_filelock import FileLock
 from .path_redact import public_cause
 from .preimage import preimage
-from .private_files import make_dirs, owner_only
+from .private_files import line_break, make_dirs, owner_only
 
 # ``RUN_TAG`` and ``run_id`` are re-exported, not defined here. This module
 # *stores* the run identity; since RA.1's residual closed it no longer
@@ -907,17 +907,8 @@ def _write_row(workspace: str | Path, row: ServedRun | ServedRunV2) -> None:
     make_dirs(path.parent)
     line = json.dumps(row.to_row(), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
     with open(path, "a", encoding="utf-8", opener=owner_only) as handle:
-        handle.write(("" if _ends_with_newline(path) else "\n") + line + "\n")
+        handle.write(line_break(path) + line + "\n")
     _write_head(workspace, row_hash(row))
-
-
-def _ends_with_newline(path: Path) -> bool:
-    """False when a stop lost only the line end of a whole last row: the next row would run into it."""
-    with open(path, "rb") as handle:
-        if handle.seek(0, os.SEEK_END) == 0:
-            return True
-        handle.seek(-1, os.SEEK_END)
-        return handle.read(1) == b"\n"
 
 
 def _write_head(workspace: str | Path, head: str) -> None:

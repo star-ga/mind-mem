@@ -1085,13 +1085,14 @@ def _op_update_field(filepath, op, ws=None, *, store):
                 agent=op.get("agent", "apply_engine"),
                 reason=op.get("reason", ""),
             )
-        except Exception as exc:  # pragma: no cover — audit is best-effort
+        except Exception as exc:  # the change stands, and the reply names the missing row
             _log.warning(
                 "field_audit_record_failed",
                 target=target,
                 field=field,
                 error=str(exc),
             )
+            return True, f"update_field: {target}.{field} = {value}; WARNING: the audit row of this change was not written"
 
     return True, f"update_field: {target}.{field} = {value}"
 
@@ -2262,7 +2263,7 @@ def _rollback_steps(ws, receipt_ts, reason, strict, late):
         print(f"Restoring from snapshot: {snap_dir}")
         metadata = {"door": "apply_engine.rollback", "receipt_ts": receipt_ts, "proposal_id": rolled_back_proposal, "strict": bool(strict)}
         metadata["rolled_back_by"] = resolve_approver()  # named: _rollback_refusal asked for it
-        refusal = rollback_applied(ws, snap_dir, metadata)
+        refusal = rollback_applied(ws, snap_dir, metadata, reason)
     if refusal is not None:
         late.refused()
         msg = f"ERROR: refusing rollback of {receipt_ts}: {refusal}"

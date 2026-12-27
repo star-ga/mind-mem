@@ -32,7 +32,7 @@ def _altered(ws: str, snap_dir: str) -> str:
     return undo_journal.altered_state(snap_dir, recorded) if recorded else ""
 
 
-def rollback_applied(ws: str, snap_dir: str, metadata: dict[str, Any]) -> str | None:
+def rollback_applied(ws: str, snap_dir: str, metadata: dict[str, Any], reason: str = "") -> str | None:
     """The operator rollback of the applied apply of *snap_dir*: ``None`` when done, else the refusal (nothing changed)."""
     from .apply_writes import note_kept
 
@@ -56,7 +56,7 @@ def rollback_applied(ws: str, snap_dir: str, metadata: dict[str, Any]) -> str | 
     @contextmanager
     def scope(plan: UndoResult) -> Iterator[None]:
         with base(plan):
-            opened.append(undo_journal.reopen(ws, journal, "rollback"))  # before the first write, fsynced
+            opened.append(undo_journal.reopen(ws, journal, "rollback", reason))  # before the first write, fsynced
             yield
 
     try:

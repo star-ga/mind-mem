@@ -21,9 +21,9 @@ from collections.abc import Callable
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
-from .file_share import read_text  # noqa: E402
+from .file_share import atomic_write, read_text  # noqa: E402
 from .observability import get_logger  # noqa: E402
-from .private_files import make_dirs, owner_only  # noqa: E402
+from .private_files import make_dirs  # noqa: E402
 from .storage.corpus_files import refusal_line  # noqa: E402
 from .terminal_text import plain_output  # noqa: E402
 from .workspace_registry import WorkspaceNotRegistered, require_argument  # noqa: E402
@@ -170,13 +170,11 @@ def _migrate_v1_to_v2(workspace: str) -> None:
     if os.path.isfile(config_path):
         try:
             config = json.loads(read_text(config_path))
-        except (json.JSONDecodeError, OSError):
-            config = {}
+        except (json.JSONDecodeError, OSError) as exc:  # never written over: it can hold the settings of the user
+            raise MigrationError(f"{config_path}: {exc}") from exc
 
     config["schema_version"] = "2.0.0"
-    with open(config_path, "w", encoding="utf-8", opener=owner_only) as f:
-        json.dump(config, f, indent=2)
-        f.write("\n")
+    atomic_write(config_path, json.dumps(config, indent=2) + "\n")
 
 
 def _migrate_v2_to_v21(workspace: str) -> None:
@@ -198,9 +196,7 @@ def _migrate_v2_to_v21(workspace: str) -> None:
                 state = json.load(f)
             if "self_correcting_mode" in state and "governance_mode" not in state:
                 state["governance_mode"] = state.pop("self_correcting_mode")
-                with open(state_path, "w", encoding="utf-8", opener=owner_only) as f:
-                    json.dump(state, f, indent=2)
-                    f.write("\n")
+                atomic_write(state_path, json.dumps(state, indent=2) + "\n")
         except (json.JSONDecodeError, OSError) as exc:
             raise MigrationError(f"{state_path}: {exc}") from exc
 
@@ -217,9 +213,7 @@ def _migrate_v2_to_v21(workspace: str) -> None:
                 config["schema_version"] = "2.1.0"
                 changed = True
             if changed:
-                with open(config_path, "w", encoding="utf-8", opener=owner_only) as f:
-                    json.dump(config, f, indent=2)
-                    f.write("\n")
+                atomic_write(config_path, json.dumps(config, indent=2) + "\n")
         except (json.JSONDecodeError, OSError) as exc:
             raise MigrationError(f"{config_path}: {exc}") from exc
 

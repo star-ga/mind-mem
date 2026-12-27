@@ -69,7 +69,7 @@ from .model_gate import (
     rollback_weights,
     set_active_weights,
 )
-from .private_files import make_dirs, owner_only
+from .private_files import line_break, make_dirs, owner_only
 from .storage.corpus_files import cli_door
 
 _DEFAULT_BUFFER_CAP: int = 100_000
@@ -356,6 +356,7 @@ def run_harvest_job(
         path = queue_path(ws)
         make_dirs(os.path.dirname(path))
         with open(path, "a", encoding="utf-8", opener=owner_only) as fh:
+            fh.write(line_break(path))
             for t in tuples:
                 fh.write(json.dumps({**t.as_dict(), "harvested_at": stamp}, separators=(",", ":")) + "\n")
             fh.flush()

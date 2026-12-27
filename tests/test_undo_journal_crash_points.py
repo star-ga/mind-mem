@@ -132,6 +132,7 @@ def test_a_crash_at_each_point_is_settled_by_the_replay(backend, point, mode, tm
             with open(os.path.join(snap_dir, "APPLY_RECEIPT.md"), encoding="utf-8") as handle:
                 receipt = handle.read()
             assert "Result: rolled_back" in receipt and receipt.count("RolledBack:") == 1, "the receipt does not say rolled_back once"
+            assert "The reason given: crash points" in receipt, "the reason of the operator is lost"
             assert _proposal_status(ws, pid) == "rolled_back", "the replay did not set the proposal to rolled_back"
         if backend == "sealed":  # the window's crash left the corpus in plaintext with a marker; the replay sealed it again
             from mind_mem.rollback_window import _encryption_of

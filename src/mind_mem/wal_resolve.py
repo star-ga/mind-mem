@@ -142,15 +142,16 @@ def _plan(ws: str, journal: Any) -> dict[str, str]:
 
 
 def _resolved(entry_path: str, entry: dict[str, Any]) -> None:
-    """Close *entry*: the entry and its copy move to ``resolved/<id>/`` (kept, not deleted)."""
+    """Close *entry*: the entry and its copy move to ``resolved/<id>/`` (kept, not deleted). The copy moves last: while the
+    entry is open, a second run finds the copy."""
     folder = os.path.dirname(entry_path)
     dest = os.path.join(folder, "resolved", str(entry.get("id")))
     make_dirs(dest)
-    if entry.get("backup") and os.path.isfile(os.path.join(folder, str(entry["backup"]))):
-        shutil.move(os.path.join(folder, str(entry["backup"])), os.path.join(dest, str(entry["backup"])))
     with open(os.path.join(dest, "entry.json"), "w", encoding="utf-8", opener=owner_only) as handle:
         json.dump({**entry, "status": "resolved"}, handle, indent=2)
     os.remove(entry_path)
+    if entry.get("backup") and os.path.isfile(os.path.join(folder, str(entry["backup"]))):
+        shutil.move(os.path.join(folder, str(entry["backup"])), os.path.join(dest, str(entry["backup"])))
 
 
 def _restore_named(ws: str, entry_path: str, entry: dict[str, Any], want: dict[str, str]) -> tuple[bool, str]:

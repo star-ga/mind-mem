@@ -381,7 +381,7 @@ def cleanup_daily_logs(ws: str, days: int = 180, dry_run: bool = False) -> list[
         with FileLock(log_path):  # a sealed log or archive is opened with its key; a sealed log seals the archive too
             log_key = sealed_key(log_path)
             content = text_of(log_path)
-            append_text(archive_path, f"\n# {date_str}\n\n{content}\n---\n", seal_with=log_key)
+            append_text(archive_path, f"\n# {date_str}\n\n{content}\n---\n", seal_with=log_key, fsync=True)
 
             os.remove(log_path)
             removed(log_path, log_key)

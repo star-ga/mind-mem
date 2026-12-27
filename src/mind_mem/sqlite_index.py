@@ -49,6 +49,7 @@ from .enums import TaskStatus
 from .extractor import extract_facts
 from .index_day_heal import heal_undated_rows
 from .observability import get_logger, metrics
+from .path_redact import public_cause
 from .preimage import checked_join
 from .private_files import connect_private, make_dirs
 from .recall import (
@@ -798,24 +799,37 @@ def _vanished_indexed_files(conn: sqlite3.Connection, discovered: set[str]) -> l
     return [(corpus_label_for(rel), rel) for rel in stale]
 
 
-def _update_file_state(conn: sqlite3.Connection, workspace: str, rel_path: str) -> None:
-    """Update file_state for a corpus file."""
-    ws = os.path.abspath(workspace)
-    full_path = os.path.join(ws, rel_path)
+_Seen = tuple[os.stat_result, str, int]
 
-    if not os.path.isfile(full_path):
-        conn.execute("DELETE FROM file_state WHERE path = ?", (rel_path,))
-        return
 
+def _see_file(full_path: str) -> _Seen:
+    """What ``file_state`` says about a corpus file. Taken BEFORE the file is read for its rows: an edit that lands between
+    the two then differs from the state, and the next build reads the file again."""
     stat = os.stat(full_path)
     h = _file_hash(full_path)
     # Observed AFTER the hash: an edit that lands while hashing has an mtime
     # inside the racy window of this instant, so the query path re-hashes it.
-    observed_ns = time.time_ns()
+    return stat, h, time.time_ns()
+
+
+def _update_file_state(conn: sqlite3.Connection, rel_path: str, seen: _Seen | None) -> None:
+    """Store what was *seen* of a corpus file; ``None``: the file is gone."""
+    if seen is None:
+        conn.execute("DELETE FROM file_state WHERE path = ?", (rel_path,))
+        return
+
+    stat, h, observed_ns = seen
     conn.execute(
         "INSERT OR REPLACE INTO file_state (path, mtime, mtime_ns, size, hash, ctime_ns, ino, observed_ns) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (rel_path, stat.st_mtime, stat.st_mtime_ns, stat.st_size, h, stat.st_ctime_ns, stat.st_ino, observed_ns),
     )
+
+
+def _not_read(conn: sqlite3.Connection, rel_path: str, exc: OSError, counts: dict) -> dict:
+    """The answer for a corpus file that could not be read now: no state is kept for it, so the next build reads it again."""
+    _log.warning("index_file_not_read", file=rel_path, reason=public_cause(exc))
+    _update_file_state(conn, rel_path, None)
+    return counts
 
 
 # ---------------------------------------------------------------------------
@@ -954,13 +968,16 @@ def _index_file(
             _delete_blocks(conn, old_ids, rel_path)
             counts["deleted"] = len(old_ids)
         conn.execute("DELETE FROM supersede_edges WHERE source_file = ?", (rel_path,))
-        _update_file_state(conn, workspace, rel_path)
+        _update_file_state(conn, rel_path, None)
         return counts
 
     try:
+        seen = _see_file(full_path)
         blocks = (read or start_reader(workspace))(full_path)
-    except (OSError, UnicodeDecodeError, ValueError):
-        _update_file_state(conn, workspace, rel_path)
+    except OSError as exc:
+        return _not_read(conn, rel_path, exc, counts)
+    except ValueError:  # the bytes are at fault: the same bytes give the same answer
+        _update_file_state(conn, rel_path, seen)
         return counts
 
     # Build current block map: {block_id: (block_dict, content_hash)}
@@ -1036,7 +1053,7 @@ def _index_file(
     counts["unchanged"] = len(unchanged_ids)
     counts["total"] = len(new_ids) + len(modified_ids)
 
-    _update_file_state(conn, workspace, rel_path)
+    _update_file_state(conn, rel_path, seen)
     return counts
 
 
@@ -1386,12 +1403,15 @@ def _index_namespace_file(
     full_path = os.path.join(root, *rel_path.split("/"))
     real = os.path.realpath(full_path)
     if os.path.islink(full_path) or not real.startswith(root + os.sep) or not os.path.isfile(real):
-        _update_file_state(conn, workspace, rel_path)
+        _update_file_state(conn, rel_path, None)
         return counts
     try:
+        seen = _see_file(real)
         parsed = (read or start_reader(workspace))(real)
-    except (OSError, UnicodeDecodeError, ValueError):
-        _update_file_state(conn, workspace, rel_path)
+    except OSError as exc:
+        return _not_read(conn, rel_path, exc, counts)
+    except ValueError:  # the bytes are at fault: the same bytes give the same answer
+        _update_file_state(conn, rel_path, seen)
         return counts
     for block in parsed:
         block["_source_file"] = rel_path
@@ -1436,7 +1456,7 @@ def _index_namespace_file(
     _write_supersede_edges(conn, rel_path, namespace, kept)
     counts["new"] = len(kept)
     counts["total"] = len(kept)
-    _update_file_state(conn, workspace, rel_path)
+    _update_file_state(conn, rel_path, seen)
     return counts
 
 

@@ -180,7 +180,8 @@ def _finish(ws: str, path: str, journal: Journal, result: UndoResult | None) -> 
     if journal.header.get("door") == "rollback":
         if journal.status != UNDONE:
             undo_journal.set_status(path, UNDONE)  # the undo ran; finish writes receipt and proposal, then closes it
-        ok = finish(ws, snap_dir, AFTER_CRASH + named)
+        given = str(journal.header.get("reason") or "").strip()
+        ok = finish(ws, snap_dir, AFTER_CRASH + named + (f"\nThe reason given: {given}" if given else ""))
         return f"rollback of {journal.snap_id} completed{named}" + ("" if ok else "; its receipt or proposal is not written yet")
     retried = journal.status == UNDO_PENDING
     why = "failed apply undone by retry" if retried else "the apply ended before its commit"

@@ -38,7 +38,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Iterable, Mapping, Optional
 
-from .private_files import make_dirs, owner_only
+from .private_files import line_break, make_dirs, owner_only
 
 # ---------------------------------------------------------------------------
 # Signal taxonomy
@@ -346,7 +346,7 @@ class SignalStore:
                 metadata=dict(metadata or {}),
             )
             with open(self._path, "a", encoding="utf-8", opener=owner_only) as fh:
-                fh.write(json.dumps(record.to_dict(), separators=(",", ":")) + "\n")
+                fh.write(line_break(self._path) + json.dumps(record.to_dict(), separators=(",", ":")) + "\n")
                 fh.flush()
                 os.fsync(fh.fileno())
             self._seen_ids.add(sid)

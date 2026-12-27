@@ -949,7 +949,6 @@ class GovernanceGate:
         """
         if reason == self._last_drift_reason:
             return
-        self._last_drift_reason = reason
         try:
             self._write_records(
                 DRIFT_VERB,
@@ -963,6 +962,7 @@ class GovernanceGate:
         except Exception:  # pragma: no cover - a ledger that cannot record must not swallow the write
             _log.error("governance_gate.drift_record_failed", workspace=self._ws, reason=reason)
             raise
+        self._last_drift_reason = reason  # after the row: a failed one is written by the next governed write
 
     def _governance_mode(self) -> str:
         """The drift gate's reading of ``governance_mode``. Fail closed.

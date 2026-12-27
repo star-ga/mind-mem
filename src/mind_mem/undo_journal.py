@@ -49,7 +49,7 @@ from .admission import current_admission
 from .file_share import atomic_write, read_text
 from .observability import get_logger
 from .path_redact import public_cause
-from .private_files import owner_only
+from .private_files import line_break, owner_only
 from .write_ids import ensure_wal_dir
 
 _log = get_logger("undo_journal")
@@ -102,7 +102,7 @@ def journal_path(ws: str, token: str) -> str:
 
 def _append(path: str, line: dict[str, Any]) -> None:
     with open(path, "a", encoding="utf-8", opener=owner_only) as handle:
-        handle.write(json.dumps(line, sort_keys=True, default=str) + "\n")
+        handle.write(line_break(path) + json.dumps(line, sort_keys=True, default=str) + "\n")
         handle.flush()
         os.fsync(handle.fileno())
 
@@ -345,18 +345,19 @@ def _source_here(ws: str, header: dict[str, Any]) -> str:
     return os.path.join(os.path.realpath(ws), os.path.relpath(source, old)) if old and source.startswith(old + os.sep) else ""
 
 
-def reopen(ws: str, journal: Journal, door: str) -> str:
+def reopen(ws: str, journal: Journal, door: str, reason: str = "") -> str:
     """Before an operator rollback's first write: its journal goes back into the WAL folder, ``undo_pending``, fsynced.
 
     A crash inside the rollback then leaves a pending journal that the next replay or
     ``mm apply-undo`` completes, and ``mm record-integrity`` names until it is settled.
     Only the Markdown records are written; the Postgres rows stay in ``apply_undo``.
+    *reason* is what the operator gave: the step that completes a crashed rollback writes it into the receipt.
     """
     folder = os.path.join(os.path.realpath(ws), _WAL_DIR)
     ensure_wal_dir(folder)
     token = f"{door}-{os.getpid()}-{journal.snap_id}"
     path = journal_path(ws, token)
-    head = {**journal.header, "k": "head", "token": token, "ws": os.path.realpath(ws), "door": door}
+    head = {**journal.header, "k": "head", "token": token, "ws": os.path.realpath(ws), "door": door, "reason": reason}
     lines: list[dict[str, Any]] = [{**head, "source_file": _source_here(ws, journal.header)}]
     for where in sorted(set(journal.trails) | set(journal.created_files)):
         lines.append({"k": "file", "where": where, "created": where in journal.created_files, "trail": journal.trails.get(where, 0)})

@@ -49,7 +49,7 @@ from .file_share import create_beside, open_text, replace_file
 from .landed_text import note_texts, note_whole_file
 from .mind_filelock import FileLock
 from .observability import get_logger
-from .private_files import make_dirs, owner_only
+from .private_files import line_break, make_dirs, owner_only
 from .sealed_window import note_write
 from .value_lines import VALUE_LINE
 
@@ -627,6 +627,37 @@ def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
         raise
 
 
+def _clear(path: str) -> None:
+    """Remove a folder of an earlier swap, or the link in its place (never what the link leads to)."""
+    if os.path.islink(path):
+        os.unlink(path)
+    elif os.path.isdir(path):
+        shutil.rmtree(path)
+
+
+def _beside_for_swap(dst: str) -> str:
+    """The free path beside *dst* for its new content. A swap that a kill ended with no *dst* is taken back first: the only
+    copy of the live files lies in one of the two folders then."""
+    new, old = dst + ".rollback_tmp", dst + ".rollback_old"
+    for held in (old, new):
+        if not os.path.lexists(dst) and os.path.isdir(held) and not os.path.islink(held):
+            os.rename(held, dst)
+    _clear(old)
+    _clear(new)
+    return new
+
+
+def _swap_folder(new: str, dst: str) -> None:
+    """Put the folder *new* in the place of *dst*; the old one goes last, so a kill at any point leaves a whole copy."""
+    old = dst + ".rollback_old"
+    if os.path.islink(dst):
+        os.unlink(dst)
+    elif os.path.isdir(dst):
+        os.rename(dst, old)
+    os.rename(new, dst)
+    _clear(old)
+
+
 def _record_deletion(workspace: str, block_id: str, content: str) -> None:
     """Append a deletion receipt to ``memory/deleted_blocks.jsonl``.
 
@@ -642,7 +673,9 @@ def _record_deletion(workspace: str, block_id: str, content: str) -> None:
         "content": content,
     }
     with FileLock(log_path), open(log_path, "a", encoding="utf-8", opener=owner_only) as f:  # the lock memory_ops.delete_memory_item takes
-        f.write(json.dumps(entry, default=str) + "\n")
+        f.write(line_break(log_path) + json.dumps(entry, default=str) + "\n")
+        f.flush()
+        os.fsync(f.fileno())  # on the disk before the block goes
 
 
 class CorpusEncodingError(BlockStoreError, ValueError):
@@ -1394,21 +1427,13 @@ class MarkdownBlockStore(MarkdownCreateMixin):
             except ValueError:
                 continue
             if os.path.isdir(src):
-                tmp_dst = dst + ".rollback_tmp"
-                if os.path.islink(tmp_dst):
-                    os.unlink(tmp_dst)
-                elif os.path.isdir(tmp_dst):
-                    shutil.rmtree(tmp_dst)
+                tmp_dst = _beside_for_swap(dst)
                 shutil.copytree(src, tmp_dst, ignore=_drop_symlinks)
                 # ``memory/`` is swapped wholesale here; carry the live
                 # ledgers across so the rmtree below cannot destroy them.
                 _carry_ledgers_into(ws, dst, tmp_dst)
                 snapshot_rewind.carry_unlisted(dst, tmp_dst)
-                if os.path.islink(dst):
-                    os.unlink(dst)
-                elif os.path.isdir(dst):
-                    shutil.rmtree(dst)
-                os.rename(tmp_dst, dst)
+                _swap_folder(tmp_dst, dst)
 
         intel_snap = _safe_intel_root(snap_dir)
         intel_ws = os.path.join(ws, "intelligence")
@@ -1428,18 +1453,10 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                 if os.path.isfile(src):
                     shutil.copy2(src, dst)
                 elif os.path.isdir(src):
-                    tmp_dst = dst + ".rollback_tmp"
-                    if os.path.islink(tmp_dst):
-                        os.unlink(tmp_dst)
-                    elif os.path.isdir(tmp_dst):
-                        shutil.rmtree(tmp_dst)
+                    tmp_dst = _beside_for_swap(dst)
                     shutil.copytree(src, tmp_dst, ignore=_drop_symlinks)
                     snapshot_rewind.carry_unlisted(dst, tmp_dst)
-                    if os.path.islink(dst):
-                        os.unlink(dst)
-                    elif os.path.isdir(dst):
-                        shutil.rmtree(dst)
-                    os.rename(tmp_dst, dst)
+                    _swap_folder(tmp_dst, dst)
 
         for f in SNAPSHOT_FILES:
             try:

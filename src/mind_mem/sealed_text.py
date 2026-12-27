@@ -158,16 +158,20 @@ def rewrite_text(path: str, text: str, key: Any) -> None:
         raise ValueError(f"the sealed write of {os.path.basename(path)!r} did not read back as written")
 
 
-def append_text(path: str, text: str, *, seal_with: Any = None) -> None:
+def append_text(path: str, text: str, *, seal_with: Any = None, fsync: bool = False) -> None:
     """Append *text* to *path*: in text mode to a plain or missing file, as before; to a sealed file, whole and sealed.
 
     *seal_with* is the key of the source when *text* came from a sealed file: the target is then sealed too, a missing
     or plain one in the same write (its old text and *text*), so sealed text never lands plain on disk.
+    *fsync* is for a caller that removes the source next: a plain append is on the disk before the call returns.
     """
     key = sealed_key(path)
     if key is None and seal_with is None:
         with open(path, "a", encoding="utf-8", opener=owner_only) as handle:
             handle.write(text)
+            if fsync:
+                handle.flush()
+                os.fsync(handle.fileno())
         return
     if key is None:
         try:

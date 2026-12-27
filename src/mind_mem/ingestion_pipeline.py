@@ -77,7 +77,7 @@ from .file_share import atomic_write, read_text, replace_file, stage_file
 from .ingest_landing import collect_duplicates, land_once
 from .ingest_webhook import WebhookSetup, build_webhook_handler, require_safe_bind
 from .path_redact import public_cause
-from .private_files import make_dirs, owner_only
+from .private_files import line_break, make_dirs, owner_only
 
 _log = logging.getLogger("mind_mem.ingestion_pipeline")
 
@@ -211,7 +211,7 @@ class WriteAheadLog:
             if self._size() + len(line) > self.max_bytes:
                 raise OSError(errno.EFBIG, "the ingest log is at its size limit until a drain pass applies it")
             with open(self._path, "a", encoding="utf-8", opener=owner_only) as fh:
-                fh.write(line)
+                fh.write(line_break(self._path) + line)
                 fh.flush()
                 os.fsync(fh.fileno())
 
@@ -304,12 +304,14 @@ class WriteAheadLog:
 
     def truncate(self) -> None:
         with self._lock:
-            with open(self._path, "w", encoding="utf-8", opener=owner_only):
-                pass
             # The checkpoint is an offset INTO this file. Leaving it
             # behind after emptying the log would make ``pending()``
             # skip the next N records written — silent data loss, the
-            # exact failure the WAL exists to prevent.
+            # exact failure the WAL exists to prevent. So it goes to 0 first.
+            if os.path.lexists(self.checkpoint_path):
+                self._set_applied(0)
+            with open(self._path, "w", encoding="utf-8", opener=owner_only):
+                pass
             try:
                 os.unlink(self.checkpoint_path)
             except FileNotFoundError:

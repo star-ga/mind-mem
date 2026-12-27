@@ -22,7 +22,7 @@ import json
 import os
 
 from ...audit_context import current_agent
-from ...private_files import make_dirs, owner_only
+from ...private_files import line_break, make_dirs, owner_only
 from ...sealed_set import check_in_set, check_to_open
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
@@ -86,7 +86,7 @@ def _append_decrypt_audit(ws: str, path: str, *, mode: str) -> None:
         # decrypt calls; ``chattr +a`` on the file then makes the
         # append-only property OS-enforced (T-007).
         with open(log_path, "a", encoding="utf-8", opener=owner_only) as f:
-            f.write(json.dumps(record, sort_keys=True) + "\n")
+            f.write(line_break(log_path) + json.dumps(record, sort_keys=True) + "\n")
         # Owner-only: this trail records which sensitive files were
         # decrypted and by whom — a recon/repudiation leak if world-readable
         # on a shared host. chmod each append (idempotent, cheap).
