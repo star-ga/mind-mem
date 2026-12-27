@@ -24,7 +24,7 @@ from datetime import datetime, timedelta, timezone
 
 from .admissibility import admit_workspace_blocks
 from .block_create import BlockStoreError, verify_text_block
-from .block_parser import canonical_day
+from .block_parser import canonical_day, parse_blocks
 from .derivation_sources import derived_from_field
 from .enums import INITIAL_STATUS, IngestTier, TaskStatus
 from .file_share import atomic_write, open_text, read_text
@@ -1062,13 +1062,24 @@ def write_drift(drift_signals, ws, report):
     store, existing, existing_max = _recorded_findings(ws, "DREF", path)
     today = datetime.now().strftime("%Y%m%d")
 
-    new_blocks = []
-    for i, signal in enumerate(drift_signals):
-        dref_id = f"DREF-{today}-{existing_max + i + 1:03d}"
+    def key(name, summary, evidence):
+        # Incident summaries truncate the cause. Two classes can share
+        # that prefix, but each incident belongs to just one class.
+        ids = tuple(sorted(map(str, (evidence or [])[:10]))) if name == "repeated_incidents" else ()
+        return str(name), str(summary), ids
 
-        # Skip if similar signal already recorded today
-        if signal["signal"] in existing and today[:8] in existing:
+    seen = {
+        key(block.get("Signal"), block.get("Summary"), block.get("Evidence"))
+        for block in parse_blocks(existing)
+        if block["_id"].startswith(f"DREF-{today}-")
+    }
+    new_blocks = []
+    for signal in drift_signals:
+        finding = key(signal["signal"], signal["summary"], signal.get("evidence"))
+        if finding in seen:
             continue
+        seen.add(finding)
+        dref_id = f"DREF-{today}-{existing_max + len(new_blocks) + 1:03d}"
 
         new_blocks.append(
             {

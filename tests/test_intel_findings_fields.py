@@ -139,3 +139,21 @@ def test_the_scan_loads_only_admitted_blocks_and_names_the_file_of_each(ws: str)
         for block in blocks:
             assert not os.path.isabs(block["_source_file"]) and not block["_source_file"].startswith(".."), (key, block["_source_file"])
     assert "decisions" in data and "contradictions" in data and "drift" in data
+
+
+def test_repeated_incidents_keep_distinct_classes_on_the_same_day(ws: str) -> None:
+    from mind_mem.intel_scan import IntelReport, write_drift
+
+    report = IntelReport()
+    first = {"severity": "high", "signal": "repeated_incidents", "summary": "cause A", "evidence": [D1]}
+    second = {**first, "summary": "cause B", "evidence": [D2]}
+    third = {**second, "evidence": [D3]}
+    write_drift([first], ws, report)
+    write_drift([first, second, second, third], ws, report)
+    write_drift([second, first, third], ws, report)
+    rows = _public(ws, "intelligence/DRIFT.md")
+    assert [(row["Summary"], row["Evidence"]) for row in rows] == [
+        ("cause A", [D1]),
+        ("cause B", [D2]),
+        ("cause B", [D3]),
+    ]
