@@ -993,14 +993,30 @@ def write_contradictions(contradictions, ws, report):
     store, existing, existing_max = _recorded_findings(ws, "C", path)
     today = datetime.now().strftime("%Y%m%d")
 
-    new_blocks = []
-    for i, c in enumerate(contradictions):
-        cid = f"C-{today}-{existing_max + i + 1:03d}"
+    def key(severity, objects, evidence):
+        # A scan can visit the decisions in either order. Keep each line
+        # of evidence with its decision and retain changes in severity.
+        if not isinstance(objects, list) or not isinstance(evidence, list) or len(objects) != 2 or len(evidence) != 2:
+            return None
+        return str(severity), tuple(sorted(zip(objects, evidence, strict=True)))
 
-        # Skip if signatures already recorded
-        sig_pair = f"{c['sig1']['sig']['id']} vs {c['sig2']['sig']['id']}"
-        if sig_pair in existing:
+    seen = {
+        key(block.get("Severity"), block.get("Objects"), block.get("Evidence"))
+        for block in parse_blocks(existing)
+        if block["_id"].startswith("C-")
+    }
+    new_blocks = []
+    for c in contradictions:
+        objects = [c["sig1"]["decision"], c["sig2"]["decision"]]
+        evidence = [
+            f"{c['sig1']['sig']['id']}: {c['sig1']['sig'].get('domain')}/{c['sig1']['sig'].get('modality')}",
+            f"{c['sig2']['sig']['id']}: {c['sig2']['sig'].get('domain')}/{c['sig2']['sig'].get('modality')}",
+        ]
+        finding = key(c["severity"], objects, evidence)
+        if finding in seen:
             continue
+        seen.add(finding)
+        cid = f"C-{today}-{existing_max + len(new_blocks) + 1:03d}"
 
         new_blocks.append(
             {
@@ -1009,12 +1025,9 @@ def write_contradictions(contradictions, ws, report):
                 "Severity": c["severity"],
                 "Type": "decision_vs_decision",
                 "Statement": c["reason"],
-                "Objects": [c["sig1"]["decision"], c["sig2"]["decision"]],
-                **derived_from_field((c["sig1"]["decision"], c["sig2"]["decision"])),
-                "Evidence": [
-                    f"{c['sig1']['sig']['id']}: {c['sig1']['sig'].get('domain')}/{c['sig1']['sig'].get('modality')}",
-                    f"{c['sig2']['sig']['id']}: {c['sig2']['sig'].get('domain')}/{c['sig2']['sig'].get('modality')}",
-                ],
+                "Objects": objects,
+                **derived_from_field(objects),
+                "Evidence": evidence,
                 "ProposedFix": "manual_review",
                 "Status": _finding_status(),
                 "Resolution": "none",

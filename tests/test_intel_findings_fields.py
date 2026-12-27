@@ -77,6 +77,48 @@ def test_each_contradiction_is_written_with_every_field(ws: str) -> None:
     assert report.lines == ["  INFO: Wrote 2 new contradiction(s) to CONTRADICTIONS.md"]
 
 
+def test_repeated_contradictions_keep_each_decision_with_its_evidence(ws: str) -> None:
+    from mind_mem.intel_scan import IntelReport, write_contradictions
+
+    first = _contradiction("critical", {"id": "SIG-2"})
+    reverse = {**first, "sig1": first["sig2"], "sig2": first["sig1"]}
+    other = {**first, "sig2": {**first["sig2"], "decision": D3}}
+    report = IntelReport()
+    write_contradictions([first, reverse, other], ws, report)
+    write_contradictions([reverse, first, other], ws, report)
+
+    rows = _public(ws, "intelligence/CONTRADICTIONS.md")
+    assert [row["Objects"] for row in rows] == [[D1, D2], [D1, D3]]
+    assert [row["_id"][-3:] for row in rows] == ["001", "002"]
+    assert report.lines == ["  INFO: Wrote 2 new contradiction(s) to CONTRADICTIONS.md"]
+
+
+def test_contradictions_compare_prior_store_rows_one_pair_at_a_time(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import intel_scan, storage
+
+    class RowStore:
+        def get_all(self, *, active_only: bool) -> list[dict[str, Any]]:
+            assert not active_only
+            return [
+                {
+                    "_id": f"C-20000101-{i:03d}",
+                    "Severity": "critical",
+                    "Objects": [D1, D2],
+                    "Evidence": [f"{left}: deploy/must", f"{right}: None/None"],
+                }
+                for i, (left, right) in enumerate([("SIG-20260101-001", "SIG-2"), ("SIG-3", "SIG-4")], 1)
+            ]
+
+    written: list[dict[str, Any]] = []
+    monkeypatch.setattr(storage, "get_block_store", lambda root: RowStore())
+    monkeypatch.setattr(intel_scan, "_write_findings", lambda root, store, blocks, **kwargs: written.extend(blocks))
+    old = _contradiction("critical", {"id": "SIG-2"})
+    new = _contradiction("critical", {"id": "SIG-4"})
+    intel_scan.write_contradictions([old, new], ws, intel_scan.IntelReport())
+
+    assert [row["Evidence"] for row in written] == [["SIG-20260101-001: deploy/must", "SIG-4: None/None"]]
+
+
 def test_no_contradiction_writes_nothing(ws: str) -> None:
     from mind_mem.intel_scan import IntelReport, write_contradictions
 
