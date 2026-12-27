@@ -1397,7 +1397,7 @@ def _scan_supersession(hits: list[dict], corpus: list[dict]) -> list[dict]:
             "tags": tags,
             "file": block.get("_source_file", "?"),
             "line": block.get("_line", 0),
-            "status": block.get("Status", ""),
+            **_filter_view(block),
         }
 
     return order_by_supersession(hits, heads, fetch)
@@ -2596,7 +2596,7 @@ def recall(
                         "tags": nb_tags,
                         "file": nb.get("_source_file", "?"),
                         "line": nb.get("_line", 0),
-                        "status": nb.get("Status", ""),
+                        **_filter_view(nb),
                         "via_graph": True,
                     }
                 )
@@ -2694,7 +2694,7 @@ def recall(
                             "excerpt": get_excerpt(block),
                             "file": block.get("_source_file", "?"),
                             "line": block.get("_line", 0),
-                            "status": block.get("Status", ""),
+                            **_filter_view(block),
                         }
                         if block.get("DiaID"):
                             result["DiaID"] = block["DiaID"]
@@ -2772,7 +2772,7 @@ def recall(
                             "excerpt": get_excerpt(block),
                             "file": block.get("_source_file", "?"),
                             "line": block.get("_line", 0),
-                            "status": block.get("Status", ""),
+                            **_filter_view(block),
                         }
                         if block.get("DiaID"):
                             result["DiaID"] = block["DiaID"]
@@ -2848,7 +2848,7 @@ def recall(
                             "tags": tags_str,
                             "file": block.get("_source_file", "?"),
                             "line": block.get("_line", 0),
-                            "status": block.get("Status", ""),
+                            **_filter_view(block),
                             "via_chain": True,
                         }
                         if block.get("DiaID"):

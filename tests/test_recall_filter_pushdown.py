@@ -473,3 +473,23 @@ def test_any_filter_set_is_presence_not_truthiness(kwargs, expected) -> None:
     full = dict(since=None, until=None, lifecycle=None, event_id=None, min_maturity=None)
     full.update(kwargs)
     assert _any_filter_set(**full) is expected  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize("via", ["graph", "supersession"])
+def test_expanded_hits_keep_the_preselected_filter_fields(tmp_path, monkeypatch, via):
+    from mind_mem import _recall_core
+
+    ws = str(tmp_path / "filtered")
+    _seed(ws, "scan")
+    seed, other = "D-20240601-001", "D-20240601-002"
+    fields = "Date: 2024-06-11\nStatus: active\nLifecycle: ephemeral\nEventId: EV-C\nMaturity: 0.9\n"
+    link = f"Supersedes: {seed}\n" if via == "supersession" else ""
+    with open(os.path.join(ws, "decisions", "DECISIONS.md"), "w", encoding="utf-8") as fh:
+        fh.write(f"[{seed}]\n{fields}Statement: crocus ledger\n\n---\n\n[{other}]\n{fields}{link}Statement: ferry schedule\n")
+    monkeypatch.setattr(_recall_core, "build_xref_graph", lambda blocks: {seed: {other}})
+    hits = recall(
+        ws, "crocus", graph_boost=via == "graph", since="2024-06-01", until="2024-06-30",
+        lifecycle="ephemeral", event_id="EV-C", min_maturity=0.8, scoring_instant=_INSTANT,
+    )
+    assert set(_ids(hits)) == {seed, other}
+    assert all(hit["EventId"] == "EV-C" and hit["Maturity"] == "0.9" for hit in hits)
