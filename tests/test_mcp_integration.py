@@ -455,6 +455,15 @@ class TestToolResponseSchema:
         assert "error" in parsed
         assert "Invalid proposal ID" in parsed["error"]
 
+    @pytest.mark.parametrize("name, identifier", [("reject_proposal", "P-20260101-001"), ("rollback_proposal", "20260101-123456")])
+    def test_reason_excludes_internal_whitespace(self, server, workspace, monkeypatch, name, identifier):
+        monkeypatch.setenv("MIND_MEM_WORKSPACE", str(workspace))
+        monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+        result = _call_tool(getattr(server, name), identifier, "abc  \t\n\u2003defg")
+        reply = json.loads(result)
+        assert "non-whitespace" in reply["error"]
+        assert reply["reason_length"] == 7
+
     def test_rollback_invalid_ts_returns_error(self, server, workspace, monkeypatch):
         monkeypatch.setenv("MIND_MEM_WORKSPACE", str(workspace))
         monkeypatch.setenv("MIND_MEM_SCOPE", "admin")

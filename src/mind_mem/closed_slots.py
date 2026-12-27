@@ -450,7 +450,7 @@ def stage_slot_update(
         raise ClosedSlotError("value must be a non-empty string")
     if len(value) > 500:
         raise ClosedSlotError("value exceeds the 500-character Statement limit")
-    if not isinstance(rationale, str) or len(rationale.strip()) < 8:
+    if not isinstance(rationale, str) or sum(not char.isspace() for char in rationale) < 8:
         raise ClosedSlotError("rationale must be at least 8 non-whitespace characters")
     declaration = require_slot(workspace, namespace, slot)
     value, rationale, provenance = _screen_slot_write(

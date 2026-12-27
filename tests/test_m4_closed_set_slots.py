@@ -464,3 +464,11 @@ def test_apply_rejects_multi_block_payload_containing_a_slot(tmp_path: Path) -> 
     ordinary = {"_id": "D-20260914-002", "Statement": "free form", "Status": "active"}
     with pytest.raises(SlotInvariantError, match="exactly one block"):
         _validate_slot_payload(str(ws), [slot, ordinary], active_blocks=[])
+
+
+def test_padding_cannot_extend_a_short_slot_rationale(tmp_path: Path) -> None:
+    from mind_mem.closed_slots import ClosedSlotError
+
+    ws = _workspace(tmp_path, declarations=_decl())
+    with pytest.raises(ClosedSlotError, match="non-whitespace"):
+        stage_slot_update(str(ws), "profile", "status", "on", rationale="a      b")

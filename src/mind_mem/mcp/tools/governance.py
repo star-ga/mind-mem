@@ -1424,7 +1424,8 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
     ws = _workspace()
     if not proposal_id or not proposal_id.strip():
         return json.dumps({"error": "proposal_id is required"})
-    if len(reason.strip()) < 8:
+    reason_length = sum(not char.isspace() for char in reason)
+    if reason_length < 8:
         return json.dumps(
             {
                 "error": (
@@ -1432,7 +1433,7 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
                     "Rejections without a written reason leave no audit trail."
                 ),
                 "proposal_id": proposal_id,
-                "reason_length": len(reason.strip()),
+                "reason_length": reason_length,
             }
         )
 
@@ -1470,7 +1471,7 @@ def reject_proposal(proposal_id: str, reason: str) -> str:
 
 @mcp_tool_observe
 def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
-    """Rollback an applied proposal by its receipt timestamp, with a written reason (>= 8 characters).
+    """Rollback an applied proposal by its receipt timestamp, with a written reason (>= 8 non-whitespace characters).
 
     v3.6.1: the reason is appended to APPLY_RECEIPT.md and to the proposal as a
     ``Reason:`` line. The ``v4.redaction`` policy screens it after the read-only
@@ -1492,7 +1493,8 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
     if not re.match(r"^\d{8}-\d{6}(?:-\d{1,2})?\Z", receipt_ts):
         return json.dumps({"error": f"Invalid receipt timestamp format: {receipt_ts}. Expected YYYYMMDD-HHMMSS."})
 
-    if len(reason.strip()) < 8:
+    reason_length = sum(not char.isspace() for char in reason)
+    if reason_length < 8:
         return json.dumps(
             {
                 "error": (
@@ -1501,7 +1503,7 @@ def rollback_proposal(receipt_ts: str, reason: str = "") -> str:
                     "revert happened."
                 ),
                 "receipt_ts": receipt_ts,
-                "reason_length": len(reason.strip()),
+                "reason_length": reason_length,
             }
         )
 
