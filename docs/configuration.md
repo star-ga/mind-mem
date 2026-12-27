@@ -531,7 +531,7 @@ authorize writes or certify semantic correctness.
 | `"openai-compatible"` | Any OpenAI-compatible endpoint (LM Studio, llama-server, TGI, OpenAI itself, Anthropic via proxy, etc.) | Set `MIND_MEM_LLM_BASE_URL` and optional `MIND_MEM_LLM_API_KEY` |
 | `"llama-cpp"` | In-process `llama-cpp-python` | `pip install llama-cpp-python`; set `extraction.model` to GGUF path |
 | `"transformers"` | In-process HuggingFace transformers | `pip install transformers torch`; slowest, no daemon required |
-| `"auto"` | Try each in order (ollama → mindllm → vllm → openai-compatible → llama-cpp → transformers) until one returns a non-empty response | Missing-key default |
+| `"auto"` | Try ollama, then each local model server that answers (vllm and openai-compatible among them), then llama-cpp, then transformers, until one returns a non-empty response | Missing-key default |
 
 ### mind-mem:4b (Recommended)
 

@@ -18,6 +18,9 @@ COPY mcp_server.py ./
 COPY src/ src/
 # The CLI manual skill ships as package data (pyproject data-files).
 COPY skills/ skills/
+# The kernels and the gateway hook ship as package data too (pyproject data-files).
+COPY mind/ mind/
+COPY hooks/ hooks/
 
 # Upgrade the base-image pip/setuptools first: python:3.12-slim ships an
 # older pip (25.0.1) carrying fixable CVEs (e.g. CVE-2025-8869,

@@ -135,9 +135,9 @@ Minimal config:
 
 ### LLM backend selection (v3.1.0)
 
-`extraction.backend` missing-key default is `auto`. The probe order is
-`ollama`, `mindllm`, `vllm`, `openai-compatible`, `llama-cpp`, then
-`transformers`. `extraction.model` missing-key default is `qwen3.5:9b`.
+`extraction.backend` missing-key default is `auto`. It tries `ollama`, then
+each local model server that answers (`vllm` and `openai-compatible` among
+them), then `llama-cpp`, then `transformers`. `extraction.model` missing-key default is `qwen3.5:9b`.
 `mind-mem:4b` with `backend` `ollama` is the recommended local tag, and
 `extraction.enabled` stays `false` until you turn it on.
 

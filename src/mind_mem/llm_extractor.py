@@ -19,7 +19,7 @@ Config (mind-mem.json):
 
 Backends (tried in order when backend="auto"):
     1. ollama
-    2. mindllm
+    2. the local STARGA model server
     3. vllm
     4. openai-compatible
     5. llama-cpp
@@ -612,8 +612,8 @@ def _query_llm(
 ) -> str:
     """Dispatch to the named backend. Returns empty string on failure.
 
-    Order for ``auto`` mode: ollama → mindllm → vllm → openai-compatible →
-    llama-cpp → transformers. Each is tried until one returns a non-empty string.
+    ``auto`` tries each backend of the list below in its order, until one
+    returns a non-empty string.
     ``ollama_url`` pins the ollama endpoint (``extraction.ollama_url``);
     when ``None`` it resolves via ``OLLAMA_HOST`` env → ``localhost:11434``.
 
