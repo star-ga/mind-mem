@@ -956,7 +956,8 @@ def _index_file(
     existing_hashes = {}
     existing_admitted: dict[str, bool] = {}
     for row in conn.execute(
-        "SELECT block_id, content_hash, admitted FROM index_meta WHERE file_path = ?",
+        "SELECT block_id, content_hash, admitted FROM index_meta WHERE file_path = ?"
+        " AND EXISTS (SELECT 1 FROM blocks WHERE blocks.id = index_meta.block_id)",  # 5.0.6 left rows of files that went
         (rel_path,),
     ).fetchall():
         existing_hashes[row["block_id"]] = row["content_hash"]

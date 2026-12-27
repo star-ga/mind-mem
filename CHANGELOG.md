@@ -279,8 +279,9 @@ finished removed every row, and on a Markdown store it removed the files that th
   that nobody took. `uninstall.sh` takes `--workspace`, as `install.sh` does.
 - `--scan-recent` says at its start that it reads the transcripts of every project of the user, and so do the
   scheduled jobs.
-- **Action if `recall.model` or a reranker names a local folder:** the folder passes the same audit as a local
-  extraction model before it is loaded. A folder with Python code or pickled weights is refused.
+- **Action if `recall.model` or a reranker names a local folder:** save the model as safetensors with no code files, or
+  set `MIND_MEM_TRUST_WITHOUT_AUDIT=1` after you checked the folder. Such a folder now passes the audit of a local
+  extraction model before it is loaded, and one with, for example, Python code or pickled weights is refused.
 - The gRPC server refuses a current folder that nobody took, as the other servers do. A `.mmcore` bundle is for its
   owner only. More spellings of the end of the data frame are removed.
 - The code scanner of CI installs from `requirements-sast.txt` with hashes. The training kick-off script takes no
@@ -289,7 +290,7 @@ finished removed every row, and on a Markdown store it removed the files that th
   unchanged and did not add them.
 - `stale_blocks(clear_block_id=...)` and `memory_evolution(action="update")` change nothing for a caller who may not
   read the block.
-- An apply no longer writes over the counters that a scan saved at the same moment.
+- An apply and a scan that run at the same time no longer write over the time of the apply or the counters of the scan.
 - A restore that a kill stopped between its two renames of a folder is taken back before the next one begins. When a new
   folder was made since, the restore refuses and names both.
 - The deletion journal and the yearly log archive are on the disk before the source is removed.

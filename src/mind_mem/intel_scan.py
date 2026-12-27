@@ -237,6 +237,9 @@ def save_intel_state(ws, state):
     """Save intel-state.json atomically (write to temp, then rename), under a file lock: one scanner writes at a time."""
     path = f"{ws}/memory/intel-state.json"
     with FileLock(path):
+        now = load_intel_state(ws)
+        if "last_apply_ts" in now:  # an apply that ran since the scan read the file
+            state = {**state, "last_apply_ts": now["last_apply_ts"]}
         atomic_write(path, json.dumps(state, indent=2, default=str) + "\n")
 
 

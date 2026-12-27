@@ -395,7 +395,7 @@ When `recall.backend` is `"vector"`, these additional keys configure the vector 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `recall.provider` | string | `"local"` | Vector storage provider. Valid values: `"local"` (JSON file index), `"qdrant"` (Qdrant server), `"pinecone"` (Pinecone cloud). |
-| `recall.model` | string | `"all-MiniLM-L6-v2"` | Embedding model name for the vector backend. |
+| `recall.model` | string | `"all-MiniLM-L6-v2"` | Embedding model name for the vector backend. A local folder passes the audit of `mm audit-model` before it is loaded. |
 | `recall.index_path` | string | `".mind-mem-vectors"` | Directory for the local vector index files. Relative to workspace root. |
 | `recall.dimension` | int | `null` | Embedding dimension. Auto-detected from the model if not set. |
 
@@ -870,7 +870,7 @@ Environment variables take precedence over config file values where applicable.
 | `MIND_MEM_LOG_LEVEL` | Logging level for structured JSON logging. Valid values: `DEBUG`, `INFO`, `WARNING`, `ERROR`. Default: `INFO`. |
 | `MIND_MEM_LIB` | Absolute path to the compiled MIND kernel shared library (`libmindmem.so` / `libmindmem.dylib`). Overrides the default search paths. Must point to a file within the `lib/` directory of the MIND-Mem installation for security. |
 | `MIND_MEM_HOME` | Not read any more: the OpenClaw hook runs the installed package. |
-| `MIND_MEM_TRUST_WITHOUT_AUDIT` | `1`: load a local checkpoint folder that the model gate refuses, code files included, and record it in the gate ledger. Without it, and for every hub name, the in-process model backend loads weights and settings only. |
+| `MIND_MEM_TRUST_WITHOUT_AUDIT` | `1`: load a local checkpoint folder that the model gate refuses, code files included, and record it in the gate ledger. Without it, and for every hub name, the in-process model backend loads weights and settings only. It also holds for a local folder in `recall.model` or of a reranker. |
 | `MIND_MEM_VLLM_URL` | Base URL for a local vLLM OpenAI-compatible server. Default: `http://127.0.0.1:8000/v1`. Used only when `extraction.backend` is `"vllm"` or `"auto"`. |
 | `MIND_MEM_LLM_BASE_URL` | Base URL for any OpenAI-compatible endpoint (LM Studio, llama-server, TGI, OpenAI, etc.). No default. Used only when `extraction.backend` is `"openai-compatible"` or `"auto"`. |
 | `MIND_MEM_LLM_API_KEY` | Optional API key for the `openai-compatible` backend. Sent as `Authorization: Bearer <key>`. Not required for local endpoints. |

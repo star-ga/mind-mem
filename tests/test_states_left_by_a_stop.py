@@ -150,4 +150,3 @@ def test_a_layout_marker_does_not_stay(ws: str) -> None:
 
     maintenance_migrate.migrate_maintenance(ws, verbose=False)
     assert not os.path.lexists(os.path.join(ws, "maintenance", ".layout-started"))
-    assert shutil.which("sh")

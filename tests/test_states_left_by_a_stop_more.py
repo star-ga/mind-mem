@@ -38,8 +38,10 @@ def test_a_scan_that_waits_too_long_says_so_in_one_line(ws: str, monkeypatch: py
 
     monkeypatch.setattr(intel_scan, "write_contradictions", busy)
     monkeypatch.setattr(sys, "argv", ["mind-mem-scan", ws])
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit) as end:
         intel_scan.main()
+    said = [line for line in capsys.readouterr().err.splitlines() if line.startswith("ERROR: ")]
+    assert end.value.code == 1 and len(said) == 1 and "CONTRADICTIONS.md.lock" in said[0]
 
 
 def test_a_receipt_whose_last_line_was_cut_is_completed(apply_ws: str) -> None:  # noqa: F811

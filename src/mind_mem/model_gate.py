@@ -60,7 +60,10 @@ from pathlib import Path
 from typing import Any
 
 from .file_share import read_text, replace_file
+from .observability import get_logger
 from .private_files import make_dirs
+
+_log = get_logger("model_gate")
 
 # Reasons returned in ``GateDecision.reason``. Strings (not enums) so
 # they round-trip through JSON cleanly.
@@ -281,7 +284,10 @@ def gate_check(
             "trust_without_audit": False,
         }
         reg[str(root)] = new_entry
-        _save_registry(reg)
+        try:
+            _save_registry(reg)
+        except OSError as exc:  # the audit stands; with no entry the next load audits again
+            _log.warning("gate_registry_not_written", error=type(exc).__name__)
         if passed:
             reason = REASON_DRIFT_RE_AUDITED if drift else REASON_AUDITED_NOW
         else:
