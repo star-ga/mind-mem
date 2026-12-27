@@ -746,3 +746,22 @@ class TestMutationTwin:
 
         with pytest.raises(AssertionError, match="memory/INBOX.md"):
             _assert_tables_agree(_BLOCK_PREFIX_MAP, starved)
+
+
+@pytest.mark.parametrize("name", ["BRIEFINGS.md", "IMPACT.md"])
+def test_failed_derived_write_keeps_the_previous_report(workspace, monkeypatch, name):
+    from mind_mem import file_share, intel_scan
+
+    path = Path(intel_scan.write_derived(workspace, name, "earlier report"))
+    before = set(path.parent.iterdir())
+
+    def refuse_replacement(staged, destination):
+        assert Path(destination) == path
+        assert Path(staged).read_text(encoding="utf-8") == "later report"
+        raise OSError("replacement failed")
+
+    monkeypatch.setattr(file_share, "replace_file", refuse_replacement)
+    with pytest.raises(OSError, match="replacement failed"):
+        intel_scan.write_derived(workspace, name, "later report")
+    assert path.read_text(encoding="utf-8") == "earlier report"
+    assert set(path.parent.iterdir()) == before

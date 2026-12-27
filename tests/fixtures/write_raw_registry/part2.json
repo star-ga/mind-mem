@@ -209,7 +209,7 @@
   "count": 1,
   "reason": "intelligence reports, state and derived snapshot files"
  },
- "src/mind_mem/intel_scan.py::write_derived::open": {
+ "src/mind_mem/intel_scan.py::write_derived::atomic_write": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "intelligence reports, state and derived snapshot files"

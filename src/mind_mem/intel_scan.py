@@ -163,7 +163,7 @@ def read_derived(ws, filename):
         try:
             with open(path, "r", encoding="utf-8") as handle:
                 return handle.read()
-        except OSError:
+        except FileNotFoundError:
             continue
     return ""
 
@@ -172,8 +172,7 @@ def write_derived(ws, filename, text):
     """Replace a derived artefact at its non-corpus location."""
     path = derived_path(ws, filename)
     make_dirs(os.path.dirname(path))
-    with open(path, "w", encoding="utf-8", opener=owner_only) as handle:
-        handle.write(text)
+    atomic_write(path, text, fsync=True)
     return path
 
 

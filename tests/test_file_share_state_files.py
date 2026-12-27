@@ -316,6 +316,7 @@ SHARED = {
     "ingestion_pipeline.py::WriteAheadLog._set_applied",
     "ingestion_pipeline.py::WriteAheadLog.compact",
     "intel_scan.py::save_intel_state",
+    "intel_scan.py::write_derived",
     "llm_noise_profile.py::LLMNoiseProfiler.save",
     "memory_index.py::_write_if_changed",
     "mm_cli.py::config_set",
