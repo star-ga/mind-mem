@@ -21,7 +21,6 @@ FIXED = {
     "src/mind_mem/block_store.py::_beside_for_swap": "a folder: a link with its name is unlinked, and copytree creates it anew",
     "src/mind_mem/block_store.py::_take_back": "only a real folder moves back; a link with its name stays where it is",
     "src/mind_mem/evidence_recovery.py::recover_chain": "opened with mode x, and a name that is taken refuses the recovery",
-    "src/mind_mem/hash_chain_v2.py::convert_from_v1": "whatever has the name, a link too, is removed before the database is created",
 }
 
 

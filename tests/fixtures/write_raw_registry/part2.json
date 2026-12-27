@@ -124,14 +124,9 @@
   "count": 1,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
  },
- "src/mind_mem/hash_chain_v2.py::convert_from_v1._clear_staging::os.remove": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
- },
  "src/mind_mem/hash_chain_v2.py::convert_from_v1::os.replace": {
   "class": "NON_CORPUS",
-  "count": 1,
+  "count": 2,
   "reason": "audit, evidence and receipt chain files (append-only ledgers and their exports)"
  },
  "src/mind_mem/hash_chain_v2.py::write_head::atomic_write": {

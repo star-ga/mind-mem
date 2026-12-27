@@ -369,6 +369,39 @@ class TestMigrateFromV1:
         new_chain = convert_from_v1(v1_path, new_db)
         assert new_chain.length == 2
 
+    @pytest.mark.parametrize("name", ["migrated.db", "migrated"])
+    def test_migration_publishes_the_destination_head(self, tmp_path, name):
+        from mind_mem.hash_chain_v2 import head_path, verify_head
+
+        source = str(tmp_path / "history.jsonl")
+        self._make_v1_jsonl(source)
+        destination = str(tmp_path / name)
+        Path(head_path(destination)).write_text("old\n", encoding="utf-8")
+        convert_from_v1(source, destination)
+        verdict = verify_head(destination)
+        assert verdict.ok and verdict.sealed and verdict.length == 2
+        assert sorted(p.name for p in tmp_path.iterdir() if p.name.endswith(".head")) == ["migrated.head"]
+
+    def test_failed_migration_keeps_the_old_pair_and_clears_staging(self, tmp_path, monkeypatch):
+        source = str(tmp_path / "history.jsonl")
+        self._make_v1_jsonl(source)
+        destination = tmp_path / "history.db"
+        head = tmp_path / "history.head"
+        destination.write_bytes(b"previous database")
+        head.write_bytes(b"previous head")
+        original = HashChainV2.append
+
+        def fail_after_append(self, *args, **kwargs):
+            original(self, *args, **kwargs)
+            raise OSError("interrupted migration")
+
+        monkeypatch.setattr(HashChainV2, "append", fail_after_append)
+        with pytest.raises(OSError, match="interrupted migration"):
+            convert_from_v1(source, str(destination))
+        assert destination.read_bytes() == b"previous database"
+        assert head.read_bytes() == b"previous head"
+        assert set(tmp_path.iterdir()) == {Path(source), destination, head}
+
     def test_convert_missing_file_raises(self, tmp_path: Path) -> None:
         with pytest.raises((FileNotFoundError, MigrationError)):
             convert_from_v1(str(tmp_path / "nope.jsonl"), str(tmp_path / "out.db"))

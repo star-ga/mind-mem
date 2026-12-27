@@ -35,6 +35,7 @@ import hashlib
 import json
 import os
 import sqlite3
+import tempfile
 import threading
 import uuid
 from contextlib import contextmanager
@@ -1037,23 +1038,25 @@ def convert_from_v1(old_chain_path: str, new_db_path: str) -> HashChainV2:
     # failure on entry N leaves 1..N-1 behind: a destination chain that verifies
     # internally while being silently truncated, which is worse than no chain.
     # os.replace is atomic on POSIX and Windows.
-    staging = f"{new_db_path}.migrating"
+    directory = os.path.dirname(os.path.abspath(new_db_path))
+    make_dirs(directory)
+    destination_head = head_path(new_db_path)
+    if os.path.normcase(destination_head) == os.path.normcase(new_db_path):
+        raise MigrationError("the destination and its head need distinct paths")
+    if os.path.isdir(destination_head):
+        raise MigrationError("the destination head is a directory")
+    if not prepared and os.path.lexists(destination_head):
+        raise MigrationError("an empty migration cannot replace an existing ledger head")
 
-    def _clear_staging() -> None:
-        for leftover in (staging, f"{staging}-wal", f"{staging}-shm"):
-            try:
-                os.remove(leftover)
-            except OSError:
-                pass
-
-    _clear_staging()
-    try:
+    # Both staging names must be distinct from the live pair, including
+    # when the destination has no extension. Clean up only this attempt.
+    with tempfile.TemporaryDirectory(dir=directory) as folder:
+        staging = os.path.join(folder, "chain.db")
         staged = HashChainV2(staging)
         for block_id, action, content, original_ts in prepared:
             staged.append(block_id, action, content, timestamp=original_ts)
         os.replace(staging, new_db_path)
-    except BaseException:
-        _clear_staging()
-        raise
+        if prepared:
+            os.replace(head_path(staging), destination_head)
 
     return HashChainV2(new_db_path)
