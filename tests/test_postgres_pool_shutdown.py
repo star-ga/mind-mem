@@ -148,3 +148,23 @@ print('pool_registered', not pool.closed)
     assert proc.stdout.strip() == "pool_registered True"
     assert "PythonFinalizationError" not in proc.stderr
     assert "cannot join thread at interpreter shutdown" not in proc.stderr
+
+
+def test_peer_reopens_a_closed_shared_pool(monkeypatch, clean_pool_registry):
+    class Pool:
+        def __init__(self, *args, **kwargs):
+            self.closed = False
+
+        def close(self):
+            self.closed = True
+
+    monkeypatch.setattr(bsp, "_require_psycopg", lambda: (object(), Pool))
+    first, peer = (bsp.PostgresBlockStore("postgresql://invalid", schema="shared") for _ in range(2))
+    original = peer._get_pool()
+    assert first._get_pool() is original
+    first.close()
+    assert original.closed
+    replacement = peer._get_pool()
+    assert replacement is not original
+    assert not replacement.closed
+    assert first._get_pool() is replacement

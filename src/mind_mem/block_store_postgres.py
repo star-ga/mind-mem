@@ -917,7 +917,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         with _pool_registry_lock:
             if _pool_registry_shutdown:
                 raise RuntimeError("Postgres connection-pool registry is shut down")
-            if self._pool is not None:
+            if self._pool is not None and not getattr(self._pool, "closed", False):
                 return self._pool
         _, ConnectionPool = _require_psycopg()
         with self._init_lock:
@@ -925,7 +925,7 @@ class PostgresBlockStore(PostgresCreateMixin):
             with _pool_registry_lock:
                 if _pool_registry_shutdown:
                     raise RuntimeError("Postgres connection-pool registry is shut down")
-                if self._pool is not None:
+                if self._pool is not None and not getattr(self._pool, "closed", False):
                     return self._pool
                 pool = _pool_registry.get(key)
                 if pool is None or pool.closed:
