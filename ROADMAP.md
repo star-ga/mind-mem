@@ -184,6 +184,26 @@ the original reproduction re-run against the fixed tree.
   is now a contradiction, and `propose_update` returns a `contradicts` list naming the
   committed block (present only when one exists). Test: `tests/test_contradiction_changed_fact.py`.
 
+### Correctness — steps that are marked done before their last write (9 items, for 5.2.0)
+
+**Status:** 5.0.7 repairs 19 places where a process that ends between two writes of one step lost the second one.
+These nine are open. None of them loses a memory block.
+
+**Owned work:**
+
+- [ ] `mm import`: a second run writes the audit record of blocks that an earlier run landed without one.
+- [ ] `mind-mem-verify` names a delete on a PostgreSQL or encrypted store that has no removal row.
+- [ ] `mm import` and deletes: the missing row is written from the batch and from the deletion journal.
+- [ ] A rewind of a snapshot never puts the old `mind-mem.json` on the disk, not even for a moment.
+- [ ] A repeated outcome report folds into the provider reliability profile when the first one did not.
+- [ ] A repeated outcome report writes the trajectory file when it is missing.
+- [ ] Lifecycle rows of compaction and of the memory tiers are written with the change, or by the next sweep.
+- [ ] `mm skill-optimize` stores the id of a signal that is there already in the row of its mutation.
+- [ ] `mm doctor` lists session summaries that have no signal (read only).
+
+**Acceptance:** for each item a test ends the process between the two writes, runs the step again and finds both.
+The confidence values of blocks stay best effort, and the documents say so.
+
 ### Model — retrained `mind-mem-4b` (1 item, in progress since early October 2026)
 
 - [~] **Retrain `mind-mem-4b` on a newer base model.** In progress since early October 2026 as a full fine-tune of a newer 4B open-weight base. The base checkpoint's identity and licence are recorded in the model card and the training manifest. Acceptance rule: 100% on every gate and every benchmark under the fairness rules. The held-out split is scored only as an aggregate. Every number is reported three ways (full, dev, held-out), with the official answer key as the headline. No benchmark label reaches the model at runtime. No change is kept if it lowers the held-out score or any other gate. The published weights are a full fine-tune of the previous 4B base built against an earlier tree, so they describe a tool
