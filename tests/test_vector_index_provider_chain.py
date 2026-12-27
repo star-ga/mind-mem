@@ -178,3 +178,22 @@ class TestAnExhaustedChainSaysWhatHappened:
         with pytest.raises(OSError) as caught:
             vb._embed_for_provider(["anything"])
         assert "gated repo" in str(caught.value)
+
+
+@pytest.mark.parametrize("status", ["quarantined", "pending", "unknown"])
+def test_index_withholds_ineligible_text_before_embedding(tmp_path, monkeypatch, status):
+    ws = _workspace(tmp_path)
+    decisions = Path(ws) / "decisions" / "DECISIONS.md"
+    text = decisions.read_text(encoding="utf-8")
+    decisions.write_text(text.replace("Status: active", f"Status: {status}", 1), encoding="utf-8")
+
+    backend = VectorBackend({"provider": "sqlite_vec"})
+    captured = []
+
+    def collect(workspace, metadata, texts, allow_lesser):
+        captured.extend(zip(metadata, texts))
+
+    monkeypatch.setattr(backend, "_index_sqlite_vec", collect)
+    backend.index(ws)
+    assert [row["_id"] for row, _ in captured] == ["DEC-20260101-002"]
+    assert "ferry" in captured[0][1]

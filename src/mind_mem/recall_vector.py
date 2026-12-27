@@ -1085,6 +1085,10 @@ class VectorBackend(RecallBackend):
                     b["_source_label"] = label
                     all_blocks.append(b)
 
+            # Resolve releases across files before any provider can see the text.
+            from .admissibility import admit_corpus
+
+            all_blocks = admit_corpus(all_blocks, workspace=workspace)
             if not all_blocks:
                 if unread:
                     raise IndexBuildError(f"no block was read and {unread} corpus files cannot be parsed; the old index is kept")
