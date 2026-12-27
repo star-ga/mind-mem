@@ -79,6 +79,11 @@ class TestApplyEventIdFilter:
         ids = [h["_id"] for h in result]
         assert ids == ["A", "C"]
 
+    @pytest.mark.parametrize("event", ["", " \t "])
+    def test_blank_event_matches_neither_missing_nor_empty_fields(self, event):
+        hits = self._make_hits() + [{"_id": "E", "EventId": "   "}]
+        assert _apply_event_id_filter(hits, event) == []
+
     def test_filter_excludes_no_event_id(self):
         hits = self._make_hits()
         result = _apply_event_id_filter(hits, "EVT-001")
@@ -179,3 +184,11 @@ class TestRecallEventIdFilter:
         results_upper = recall(workspace, "deployment incident", limit=10, event_id="INC-2026-ALPHA")
         results_lower = recall(workspace, "deployment incident", limit=10, event_id="inc-2026-alpha")
         assert {r["_id"] for r in results_upper} == {r["_id"] for r in results_lower}
+
+
+def test_blank_event_cannot_select_store_rows():
+    from mind_mem.block_store_postgres import PostgresBlockStore
+    from mind_mem.recall_conditions import RecallConditions
+
+    store = PostgresBlockStore("postgresql://invalid")
+    assert store._conditions_sql(None, RecallConditions(event_id=" ")) == (" AND FALSE", [])

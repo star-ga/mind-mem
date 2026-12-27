@@ -1457,6 +1457,8 @@ class PostgresBlockStore(PostgresCreateMixin):
             parts.append(" AND lower(btrim(COALESCE(NULLIF(NULLIF(metadata->>'Lifecycle', ''), '[]'), 'durable'), %s)) = %s")
             bound += [_STATUS_TRIM_CHARS, conditions.lifecycle.strip().lower()]
         if conditions.event_id is not None:
+            if not conditions.event_id.strip():
+                return " AND FALSE", []
             parts.append(" AND lower(btrim(COALESCE(NULLIF(metadata->>'EventId', '[]'), ''), %s)) = %s")
             bound += [_STATUS_TRIM_CHARS, conditions.event_id.strip().lower()]
         if conditions.active_only:

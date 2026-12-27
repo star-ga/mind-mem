@@ -1020,6 +1020,8 @@ def _apply_event_id_filter(hits: list[dict], event_id: str) -> list[dict]:
         Subset of hits whose ``EventId`` matches ``event_id``.
     """
     target = event_id.strip().lower()
+    if not target:
+        return []
     result = []
     for h in hits:
         raw = h.get("EventId") or h.get("event_id") or ""
