@@ -1119,3 +1119,35 @@ def test_invalid_field_types_return_a_failed_verdict(tmp_path, field, value):
     verdict = verify_served_chain(ws)
     assert not verdict.ok
     assert "unreadable row" in verdict.reason
+
+
+def test_first_append_can_resume_from_the_empty_head(tmp_path, monkeypatch):
+    from mind_mem import served_ledger
+
+    ws = _ws(tmp_path, enabled=True)
+    write = served_ledger._write_head
+
+    def stop_after_row(workspace, head):
+        if head != GENESIS_ROW_HASH:
+            raise OSError("stopped after row")
+        write(workspace, head)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(served_ledger, "_write_head", stop_after_row)
+        with pytest.raises(OSError, match="stopped after row"):
+            _append(ws, ["D-1"])
+    assert len(read_served_runs(ws)) == 1
+    assert not verify_served_chain(ws).ok
+    next_row = _append(ws, ["D-2"])
+    assert next_row is not None and next_row.seq == 1
+    assert verify_served_chain(ws).ok
+
+
+def test_first_row_with_a_removed_head_still_refuses_append(tmp_path):
+    from mind_mem.served_ledger import ServedLedgerCorruptedError
+
+    ws = _ws(tmp_path, enabled=True)
+    _append(ws, ["D-1"])
+    _head_file(ws).unlink()
+    with pytest.raises(ServedLedgerCorruptedError):
+        _append(ws, ["D-2"])

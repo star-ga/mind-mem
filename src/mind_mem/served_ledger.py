@@ -645,7 +645,7 @@ def _next_link(workspace: str | Path) -> tuple[int, str]:
     last = _last_row(workspace)
     head = _read_head(workspace)
     if last is None:
-        if head is None:
+        if head is None or head == GENESIS_ROW_HASH:
             return 0, GENESIS_ROW_HASH
         raise ServedLedgerCorruptedError(
             f"the served ledger holds no row but {HEAD_RELPATH} still seals "
@@ -909,6 +909,10 @@ def _write_row(workspace: str | Path, row: ServedRun | ServedRunV2) -> None:
     path = Path(ledger_path(workspace))
     make_dirs(path.parent)
     line = json.dumps(row.to_row(), sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    if row.seq == 0:
+        # A stop after the first row now leaves its predecessor on disk,
+        # just as for later rows. A missing head still fails closed.
+        _write_head(workspace, GENESIS_ROW_HASH)
     with open(path, "a", encoding="utf-8", opener=owner_only) as handle:
         handle.write(line_break(path) + line + "\n")
     _write_head(workspace, row_hash(row))
