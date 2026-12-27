@@ -127,6 +127,21 @@ class TestSignalStore:
         lines = Path(store_path).read_text(encoding="utf-8").splitlines()
         assert len(lines) == 1
 
+    def test_alternating_writers_skip_each_others_signals(self, store_path: str) -> None:
+        left, right = SignalStore(store_path), SignalStore(store_path)
+        for n, (writer, peer) in enumerate(((left, right), (right, left), (left, right))):
+            given = dict(
+                session_id="shared",
+                previous_query="café",
+                new_query=f"café {n}",
+                signal_type=SignalType.REFINEMENT,
+                similarity=0.5,
+                timestamp="2026-04-13T00:00:00Z",
+            )
+            assert writer.observe(**given) is not None
+            assert peer.observe(**given) is None
+        assert left.stats().total == 3
+
     def test_reload_preserves_seen_ids(self, store_path: str) -> None:
         SignalStore(store_path).observe(
             session_id="s1",

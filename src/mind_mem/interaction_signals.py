@@ -32,12 +32,12 @@ import hashlib
 import json
 import os
 import re
-import threading
 import time
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable, Iterable, Mapping, Optional
 
+from .mind_filelock import FileLock
 from .private_files import line_break, make_dirs, owner_only
 
 # ---------------------------------------------------------------------------
@@ -283,21 +283,32 @@ class SignalStore:
     def __init__(self, path: str) -> None:
         self._path = os.path.abspath(path)
         make_dirs(os.path.dirname(self._path))
-        self._lock = threading.RLock()
         self._seen_ids: set[str] = set()
-        if os.path.isfile(self._path):
-            self._load_ids()
+        self._loaded: os.stat_result | None = None
 
     @property
     def path(self) -> str:
         return self._path
 
     def _load_ids(self) -> None:
-        # errors="replace" keeps the loader robust against binary
-        # corruption at the tail of the JSONL file (e.g., a partial
-        # write during a crash). Bad bytes decode to the replacement
-        # character, json.loads then skips the line cleanly.
+        """Refresh the append-only index under the same lock as the write."""
+        try:
+            current = os.stat(self._path)
+        except FileNotFoundError:
+            self._seen_ids.clear()
+            self._loaded = None
+            return
+        offset = 0
+        if self._loaded is not None and os.path.samestat(self._loaded, current):
+            if current.st_size == self._loaded.st_size and current.st_mtime_ns == self._loaded.st_mtime_ns:
+                return
+            if current.st_size > self._loaded.st_size:
+                offset = self._loaded.st_size
+        if not offset:
+            self._seen_ids.clear()
+        # A peer can append between observations. Read only its new lines.
         with open(self._path, "r", encoding="utf-8", errors="replace") as fh:
+            fh.seek(offset)
             for line in fh:
                 stripped = line.strip()
                 if not stripped:
@@ -309,6 +320,7 @@ class SignalStore:
                 sid = data.get("signal_id") if isinstance(data, dict) else None
                 if isinstance(sid, str):
                     self._seen_ids.add(sid)
+        self._loaded = current
 
     def observe(
         self,
@@ -331,7 +343,8 @@ class SignalStore:
         """
         ts = timestamp or time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         sid = _signal_id(session_id, previous_query, new_query, ts)
-        with self._lock:
+        with FileLock(self._path):
+            self._load_ids()
             if sid in self._seen_ids:
                 return None
             record = Signal(
@@ -349,6 +362,7 @@ class SignalStore:
                 fh.write(line_break(self._path) + json.dumps(record.to_dict(), separators=(",", ":")) + "\n")
                 fh.flush()
                 os.fsync(fh.fileno())
+                self._loaded = os.fstat(fh.fileno())
             self._seen_ids.add(sid)
             return record
 
