@@ -22,6 +22,7 @@ from test_undo_operator_steps import ws  # noqa: F401  (a fixture)
 
 from mind_mem import apply_engine, evidence_recovery, model_gate, rollback_finish
 from mind_mem.compliance import audit, reason_screen
+from mind_mem.wal_resolve import wal_replay
 
 MARKDOWN = pytest.mark.parametrize("ws", ["markdown"], indirect=True)
 MODES = pytest.mark.parametrize("mode", ["flag", "redact"])
@@ -32,6 +33,12 @@ def _told_apart(ws_path: str, target: str) -> None:
     assert "not stored" not in first["reason"]
     assert second["reason"] == f"not stored: the operation did not keep the text of entry {first['seq']}"
     assert files_holding(ws_path, GITHUB_CANARY) == []
+
+
+def _kept_by_the_journal(ws_path: str) -> None:
+    """The one entry stands, no second one says "not stored": the journal of the rollback holds the screened reason."""
+    assert len(ledger_entries(ws_path, "rollback.reason")) == 1
+    assert files_holding(ws_path, "the change quoted") and files_holding(ws_path, GITHUB_CANARY) == []
 
 
 def tree_digest(folder: str) -> dict[str, bytes]:
@@ -129,7 +136,7 @@ def test_a_rollback_that_cannot_finish_says_whether_its_reason_was_kept(ws, monk
         monkeypatch.setattr(rollback_finish, "_proposal_marked", lambda *_args: False)
     assert not rollback(ws, snap, REASON)[0]
     if receipt == "gone":
-        _told_apart(ws, "rollback.reason")
+        _kept_by_the_journal(ws)
     else:
         assert len(ledger_entries(ws, "rollback.reason")) == 1, "the receipt holds the text"
 
@@ -142,7 +149,7 @@ def test_a_rollback_whose_receipt_cannot_be_written_records_that(ws, monkeypatch
     Path(ws, "intelligence", "applied", snap, "APPLY_RECEIPT.md").chmod(0o444)
     with pytest.raises(PermissionError):
         rollback(ws, snap, REASON)
-    _told_apart(ws, "rollback.reason")
+    _kept_by_the_journal(ws)
 
 
 @MARKDOWN
@@ -163,7 +170,10 @@ def test_a_rollback_that_raises_after_the_undo_says_whether_its_reason_was_kept(
     if step == "after the receipt":
         assert len(ledger_entries(ws, "rollback.reason")) == 1, "the receipt holds the text"
     else:
-        _told_apart(ws, "rollback.reason")
+        _kept_by_the_journal(ws)
+        monkeypatch.undo()
+        assert wal_replay(ws)[0]
+        assert "the change quoted" in Path(ws, "intelligence", "applied", snap, "APPLY_RECEIPT.md").read_text(encoding="utf-8")
 
 
 @MARKDOWN

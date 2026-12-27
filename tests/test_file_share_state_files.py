@@ -327,6 +327,8 @@ SHARED = {
     "vector_sqlite_generation.py::_write_meta",
     "restore_files.py::write_file",
     "restore_plan.py::_move",  # the file that moves away can have a reader; its target is new
+    "schema_version.py::_migrate_v1_to_v2",
+    "schema_version.py::_migrate_v2_to_v21",
     "sealed_mark.py::keep",
     "self_update.py::_write_state",
     "served_ledger.py::_write_head",

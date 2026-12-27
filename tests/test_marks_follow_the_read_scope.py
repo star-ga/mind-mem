@@ -20,14 +20,16 @@ def _flags(path: str) -> list[str]:
 
 
 @pytest.mark.parametrize("who, block, goes", [("eve", "D-ROOT-ACT", False), ("eve", "D-SHARED-ACT", True), ("ops", "D-ROOT-ACT", True)])
-def test_a_staleness_flag_is_cleared_only_by_a_caller_who_sees_the_block(who: str, block: str, goes: bool, ws, call) -> None:  # noqa: F811
+def test_a_staleness_flag_is_cleared_only_by_a_caller_who_sees_the_block(who: str, block: str, goes: bool, ws, call, monkeypatch) -> None:  # noqa: F811
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")  # the two marks need it already; the read scope of the agent holds as well
     assert block in _flags(str(ws))
     answer = json.loads(call("stale_blocks", who, clear_block_id=block))
     assert answer["was_stale"] is goes and (block in _flags(str(ws))) is not goes
 
 
 @pytest.mark.parametrize("who, updated", [("eve", False), ("ops", True)])
-def test_the_importance_of_a_hidden_block_is_not_computed_for_the_caller(who: str, updated: bool, ws, call) -> None:  # noqa: F811
+def test_the_importance_of_a_hidden_block_is_not_computed_for_the_caller(who: str, updated: bool, ws, call, monkeypatch) -> None:  # noqa: F811
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
     answer = json.loads(call("memory_evolution", who, block_id="D-ROOT-ACT", action="update"))
     assert (answer.get("action") == "updated") is updated
 
