@@ -191,8 +191,13 @@ def test_an_older_file_with_an_older_list_refuses_a_read_of_one_block(ws: Path) 
     _accepts(ws)
 
 
+def _closed_to_others(path: Path) -> bool:
+    """True when only the owner can open *path*. Windows has no such bits: there the profile folder of the user closes it."""
+    return os.name != "posix" or path.stat().st_mode & 0o077 == 0
+
+
 def test_another_account_takes_the_workspace_one_time_with_a_warning(ws: Path, logged) -> None:  # noqa: F811
-    assert _ids(ws) == ALL_IDS and _known(ws).stat().st_mode & 0o077 == 0
+    assert _ids(ws) == ALL_IDS and _closed_to_others(_known(ws))
     _known(ws).unlink()  # as on another machine
     logged.clear()
     assert _ids(ws) == ALL_IDS and _known(ws).is_file()

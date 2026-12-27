@@ -34,8 +34,8 @@ def test_a_start_refuses_and_makes_nothing(ws: Path) -> None:  # noqa: F811
     before = tree(ws)
     with pytest.raises(DataKeyMissing) as said:
         EncryptionManager(str(ws), GOOD)
-    message = str(said.value)
-    assert _KMS_DEK_FILE in message and any(rel in message.replace(os.sep, "/") for rel in SEALED) and "mind-mem-backup restore" in message
+    message = str(said.value).replace(repr(os.sep)[1:-1], "/")  # the paths are quoted, so Windows shows each separator twice
+    assert _KMS_DEK_FILE in message and any(rel in message for rel in SEALED) and "mind-mem-backup restore" in message
     assert cause_of_start(said.value) == "data_key_missing" and tree(ws) == before
 
 

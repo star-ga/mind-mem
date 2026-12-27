@@ -170,7 +170,7 @@ def test_a_restore_waits_while_a_block_is_written(ws: Path) -> None:
     order.append("restore")
     thread.join()
     aside = Path(got["moved_aside"])
-    assert order == ["writer", "restore"] and read(aside, SEALED[0]) == b"the last word\n"
+    assert order == ["writer", "restore"] and read(aside, SEALED[0]).splitlines() == [b"the last word"]
     assert has_magic((aside / SEALED[0]).read_bytes()[:6]), "the text of a sealed file went aside as plain text"
 
 
