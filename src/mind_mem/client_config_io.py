@@ -23,6 +23,7 @@ goes through these helpers:
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import json
 import os
@@ -116,7 +117,8 @@ def backup_file(path: str, step: str = "") -> str:
         except FileExistsError:
             dest = f"{path}{BACKUP_INFIX}{stamp}-{n}"
             n += 1
-    shutil.copystat(path, dest)  # mode and times, as ``copy2`` kept them
+    with contextlib.suppress(PermissionError):  # a file system that sets no mode: the copy stays for its owner only
+        shutil.copystat(path, dest)  # mode and times, as ``copy2`` kept them
     return dest
 
 
@@ -130,7 +132,8 @@ def atomic_write_text(path: str, text: str) -> None:
         with os.fdopen(fd, "w", encoding="utf-8", newline="") as fh:
             fh.write(text)
         if os.path.isfile(path):
-            shutil.copymode(path, tmp)
+            with contextlib.suppress(PermissionError):
+                shutil.copymode(path, tmp)
         replace_file(tmp, path)
     except BaseException:
         if os.path.exists(tmp):

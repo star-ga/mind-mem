@@ -333,5 +333,10 @@
   "class": "CORPUS_PRIMITIVE",
   "count": 1,
   "reason": "encrypt_file and decrypt_file_in_place: the whole corpus file through a same-folder temp file and os.replace, under the file lock they hold (held-aware inside an undo window)"
+ },
+ "src/mind_mem/extraction_feedback.py::ExtractionFeedback._save::create_beside": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  }
 }

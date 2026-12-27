@@ -53,7 +53,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -66,7 +65,7 @@ from .cognitive_forget import estimate_tokens
 # Re-exported, not defined here: the recall scoring path catches this and
 # must not load this ledger to do so. See error_codes.DailyTokenCapExceeded.
 from .error_codes import DailyTokenCapExceeded
-from .file_share import read_text, replace_file
+from .file_share import create_beside, read_text, replace_file
 from .observability import get_logger
 from .private_files import make_dirs
 
@@ -280,7 +279,7 @@ def _write_ledger(workspace: str, days: Mapping[str, DayUsage]) -> str:
     kept = dict(sorted(days.items())[-RETENTION_DAYS:])
     payload = {"version": LEDGER_VERSION, "days": {d: u.as_dict() for d, u in kept.items()}}
     make_dirs(os.path.dirname(path))
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".usage-", suffix=".tmp")
+    fd, tmp = create_beside(path)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, indent=2, sort_keys=True)

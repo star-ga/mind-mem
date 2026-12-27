@@ -54,6 +54,8 @@ import re
 import unicodedata
 from functools import lru_cache
 
+from .corpus_registry import BACKUP_DIRS
+
 #: Opening delimiter. Kept identical to the token ``chain_of_note`` has used
 #: since v3.4.0 so an operator reading a condensation prompt and an operator
 #: reading an injected snippet see the same vocabulary.
@@ -122,6 +124,10 @@ _OUTSIDE = {
 
 #: More words than these in one name go inside of the frame.
 _MOST_WORDS = 2
+#: A word in a name: also one with its first letter in upper case behind another one, or with digits behind it.
+_WORD_IN_NAME = re.compile(r"[A-Z]?[a-z]{2,}|[A-Z]{2,}(?![a-z])")
+_ID_PREFIX = re.compile(r"\A[A-Z]{1,8}-")
+_FOLDERS = frozenset({*BACKUP_DIRS, "applied", "compiled", "maintenance", "proposed", "snapshots", "state", "weekly"})
 
 
 def may_stand_outside(field: str, value: str) -> bool:
@@ -133,12 +139,13 @@ def may_stand_outside(field: str, value: str) -> bool:
 def _reads_as_words(field: str, value: str) -> bool:
     """True when *value* joins more words than a name does: a sentence with hyphens for its spaces is a sentence.
 
-    The prefix of an id (``PRJ``) and the ending of a file are no such words.
+    The prefix of an id (``PRJ``), the ending of a file and the folders of a workspace are no such words.
     """
-    parts = value.split("/") if field == "file" else [value.partition("-")[2] if field == "id" else value]
     if field == "file":
-        parts[-1] = os.path.splitext(parts[-1])[0]
-    return any(sum(word.isalpha() for word in re.split(r"[-_.:]+", part)) > _MOST_WORDS for part in parts)
+        value = " ".join(part for part in os.path.splitext(value)[0].split("/") if part not in _FOLDERS)
+    elif field == "id":
+        value = _ID_PREFIX.sub("", value)
+    return len(_WORD_IN_NAME.findall(value)) > _MOST_WORDS
 
 
 @lru_cache(maxsize=4096)

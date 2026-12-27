@@ -298,5 +298,15 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "write-id sidecar map under .mind-mem-wal/wid (temp file and replace)"
+ },
+ "src/mind_mem/usage_meter.py::_write_ledger::create_beside": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/online_trainer.py::_write_cursor::create_beside": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  }
 }

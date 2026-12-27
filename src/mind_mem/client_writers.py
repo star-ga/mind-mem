@@ -194,7 +194,7 @@ def _without_spans(text: str, spans: list[tuple[int, int]]) -> str:
 
 def _toml(text: str) -> dict[str, Any]:
     try:
-        return tomllib.loads(text)
+        return tomllib.loads(text.removeprefix("\ufeff"), parse_float=str)  # as text: ``nan`` is not equal to itself
     except tomllib.TOMLDecodeError as exc:
         raise UnsafeConfigError(f"the file is not valid TOML ({exc}); left untouched, add the entry in `content` by hand") from exc
 
@@ -202,6 +202,8 @@ def _toml(text: str) -> dict[str, Any]:
 def _checked_codex(before: str, after: str, own: dict[str, Any] | None) -> str:
     """*after*, when it says what *before* says with *own* as the entry of mind-mem (``None``: without it), else a refusal."""
     was, now = _toml(before), _toml_or_none(after)
+    if not isinstance(was.get("mcp_servers") or {}, dict):
+        raise UnsafeConfigError("`mcp_servers` of this file is no table; left untouched, edit it by hand")
     servers = {name: entry for name, entry in (was.get("mcp_servers") or {}).items() if name != "mind-mem"}
     if own is not None:
         servers["mind-mem"] = own
@@ -215,7 +217,7 @@ def _checked_codex(before: str, after: str, own: dict[str, Any] | None) -> str:
 
 def _toml_or_none(text: str) -> dict[str, Any] | None:
     try:
-        return tomllib.loads(text)
+        return tomllib.loads(text.removeprefix("\ufeff"), parse_float=str)
     except tomllib.TOMLDecodeError:
         return None
 

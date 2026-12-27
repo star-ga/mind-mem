@@ -141,17 +141,21 @@ def test_the_comment_above_the_next_codex_section_stays(ws: str, tmp_path: Path)
         '[mcp_servers]\nother = { command = "x" }\n',
         'note = """\n[mcp_servers.mind-mem]\ncommand = "mine"\n"""\n',
         "not toml [\n",
+        '[[mcp_servers]]\nname = "other"\n',
+        'mcp_servers = "x"\n',
+        '\ufeffmodel = "x"\n',
+        "limit = nan\n",
     ],
-    ids=["inline", "dotted", "table", "text", "invalid"],
+    ids=["inline", "dotted", "table", "text", "invalid", "list", "string", "mark", "nan"],
 )
 def test_a_codex_file_stays_valid_or_stays_as_it_is(before: str, ws: str) -> None:
     path = _write(_codex(ws), before)
     install_all(ws, agents=["codex"])
     after = path.read_text(encoding="utf-8")
     if after != before:
-        doc = tomllib.loads(after)
+        doc = tomllib.loads(after.removeprefix("\ufeff"), parse_float=str)
         assert "command" in doc["mcp_servers"].pop("mind-mem")
-        assert {k: v for k, v in doc.items() if v} == tomllib.loads(before)
+        assert {k: v for k, v in doc.items() if v} == tomllib.loads(before.removeprefix("\ufeff"), parse_float=str)
     uninstall_all(ws, agents=["codex"])
     assert path.read_text(encoding="utf-8").strip() == before.strip()
 

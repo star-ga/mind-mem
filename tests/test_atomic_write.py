@@ -7,6 +7,7 @@ import errno
 import json
 import os
 import stat
+import struct
 from pathlib import Path
 
 import pytest
@@ -151,3 +152,29 @@ def test_the_sweep_of_old_vector_metadata_removes_what_an_interrupted_write_left
     atomic_write(kept, "{}")
     vector_sqlite_generation._drop_old_meta_files(str(tmp_path), {kept})
     assert sorted(os.listdir(folder)) == sorted([os.path.basename(kept), os.path.basename(other)])
+
+
+def _list_for(user: int) -> bytes:
+    """An access list: *user* reads and writes, the group of the file has nothing."""
+    entries = ((1, 6, 0xFFFFFFFF), (2, 6, user), (4, 0, 0xFFFFFFFF), (0x10, 6, 0xFFFFFFFF), (0x20, 0, 0xFFFFFFFF))
+    return struct.pack("<I", 2) + b"".join(struct.pack("<HHI", *entry) for entry in entries)
+
+
+@pytest.mark.skipif(not hasattr(os, "setxattr"), reason="Linux access lists")
+def test_the_limit_of_an_access_list_becomes_no_right_of_the_group(tmp_path: Path) -> None:
+    from mind_mem.block_store import _atomic_write
+
+    name = "system.posix_acl_access"
+    for write in (lambda path: file_share.atomic_write(path, "new"), lambda path: _atomic_write(str(path), "new")):
+        target = tmp_path / "DECISIONS.md"
+        target.unlink(missing_ok=True)
+        target.write_text("old", encoding="utf-8")
+        target.chmod(0o600)
+        try:
+            os.setxattr(target, name, _list_for(4242))
+        except OSError:
+            pytest.skip("this file system has no access lists")
+        assert _mode(target) == 0o660, "the bits of the group show the limit"
+        write(target)
+        assert target.read_text(encoding="utf-8") == "new"
+        assert os.getxattr(target, name) == _list_for(4242) if _mode(target) & 0o070 else _mode(target) == 0o600

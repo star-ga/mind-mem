@@ -123,7 +123,7 @@ def write_file(tar: tarfile.TarFile, member: tarfile.TarInfo, plan: RestorePlan)
                 with suppress(OSError):
                     shutil.copymode(dest, fresh)
                 rel = os.path.relpath(dest, os.path.realpath(plan.workspace)).replace(os.sep, "/")
-                if plan.is_kept(rel):
+                while plan.is_kept(rel) and os.path.lexists(dest):  # also a text that an editor saved in the meantime
                     plan.move_aside(rel)
             replace_file(fresh, dest)
             note_whole_file(dest)

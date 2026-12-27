@@ -9,6 +9,7 @@ import re
 from typing import Any
 
 from .operator_text import redact_dsn, redact_one_dsn
+from .shared_store import set_mode
 
 __all__ = ["config_for_archive", "open_owner_only"]
 
@@ -19,8 +20,7 @@ _URL = re.compile(r"[a-z][a-z0-9+.\-]*://", re.IGNORECASE)
 def open_owner_only(path: str, flags: int) -> int:
     """An ``opener`` for :func:`open`: a file that it creates or empties has mode 0600, whatever the umask is."""
     fd = os.open(path, flags | getattr(os, "O_BINARY", 0), 0o600)
-    if hasattr(os, "fchmod"):  # the file was there: its mode is one of an earlier run
-        os.fchmod(fd, 0o600)
+    set_mode(fd, 0o600)  # the file was there: its mode is one of an earlier run
     return fd
 
 

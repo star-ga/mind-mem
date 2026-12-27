@@ -17,11 +17,10 @@ from __future__ import annotations
 import contextlib
 import json
 import os
-import tempfile
 import time
 from typing import Any
 
-from .file_share import read_text, replace_file
+from .file_share import create_beside, read_text, replace_file
 from .observability import get_logger
 from .private_files import make_dirs
 
@@ -139,7 +138,7 @@ class ExtractionFeedback:
         # here fires every 10 records; a process killed mid-dump would
         # leave a half-written file that no longer parses, and the whole
         # measured history would be dropped on the next load.
-        fd, tmp = tempfile.mkstemp(dir=directory, prefix=".extraction-feedback-", suffix=".tmp")
+        fd, tmp = create_beside(self.path)
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as f:
                 json.dump(data, f, indent=2)

@@ -162,16 +162,36 @@ def _vectors(folder: pathlib.Path) -> None:
     _put(folder, ".mind-mem-vectors/index.json", b"{}")
 
 
+def _causes(folder: pathlib.Path) -> None:
+    _rows(folder / ".mind-mem-index" / "causal.db", "causal_edges")
+
+
+def _neighbours(folder: pathlib.Path) -> None:
+    _rows(folder / ".mind-mem" / "block_meta.db", "co_occurrence")
+
+
 def _damaged_index(folder: pathlib.Path) -> None:
     _put(folder, ".mind-mem-index/recall.db", b"no database at all, but a name that a search opens" * 20)
 
 
-@pytest.mark.parametrize("plant", [_page, _bundle, _graph, _index, _vectors, _damaged_index], ids=lambda f: f.__name__[1:])
+PLANTS = (_page, _bundle, _graph, _index, _vectors, _damaged_index, _causes, _neighbours)
+
+
+@pytest.mark.parametrize("plant", PLANTS, ids=lambda f: f.__name__[1:])
 def test_a_folder_with_only_one_served_store_counts(folder: pathlib.Path, plant) -> None:
     assert not workspace_registry.holds_memory(str(folder))
     plant(folder)
     with pytest.raises(workspace_registry.WorkspaceNotRegistered):
         workspace_registry.require(str(folder))
+
+
+def test_a_current_folder_that_an_argument_names_keeps_its_kernels(folder: pathlib.Path, monkeypatch) -> None:
+    from mind_mem.mind_ffi import get_mind_dir
+
+    monkeypatch.setattr(workspace_registry, "_unnamed", set())
+    _put(folder, "mind/recall.mind", b"// kernel of the user\n")
+    workspace_registry.require_argument(str(folder))
+    assert get_mind_dir(str(folder)) == str(folder / "mind")
 
 
 def test_a_database_and_a_folder_of_the_project_are_no_memory(folder: pathlib.Path) -> None:
@@ -212,6 +232,7 @@ def test_a_kernel_and_a_category_page_are_served_only_from_a_folder_of_the_user(
     _put(folder, "mind/recall.mind", b"// planted kernel\n")
     _put(folder, "categories/architecture.md", b"planted page\n")
     assert not workspace_registry.holds_memory(str(folder)), "a project can have such folders of its own"
+    workspace_registry.selected_workspace()  # the current folder, which nobody named
     if named:
         workspace_registry.register(str(folder))
     assert (get_mind_dir(str(folder)) == str(folder / "mind")) is named

@@ -178,5 +178,10 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "removes the plain copies that a stopped read of 5.0.6 or older left in the folder for temporary files; no file of a workspace"
+ },
+ "src/mind_mem/private_files.py::named_output::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the opener of an export that the user names: a new file gets mode 0600; each open that takes it is listed with its own class"
  }
 }

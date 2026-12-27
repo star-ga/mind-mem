@@ -75,7 +75,7 @@ from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .path_redact import public_cause
 from .payload_admission import admit_payload
-from .private_files import make_dirs, owner_only
+from .private_files import make_dirs, named_output, owner_only
 
 _log = get_logger("audit_chain")
 
@@ -660,7 +660,7 @@ class AuditChain:
             Number of entries exported.
         """
         entries = self.entries()
-        with open(output_path, "w", encoding="utf-8", opener=owner_only) as f:
+        with open(output_path, "w", encoding="utf-8", opener=named_output) as f:
             f.write(
                 json.dumps(
                     {

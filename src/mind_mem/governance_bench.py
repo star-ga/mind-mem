@@ -29,7 +29,7 @@ from .conflict_resolver import resolve_contradictions as _resolve
 from .drift_detector import DriftDetector
 from .observability import get_logger
 from .path_redact import public_cause
-from .private_files import make_dirs, owner_only
+from .private_files import make_dirs, named_output, owner_only
 from .storage.corpus_files import start_reader
 
 _log = get_logger("governance_bench")
@@ -213,12 +213,13 @@ class GovernanceBench:
         if not self._results:
             self._results = self.run_all()
 
+        opener = named_output if output_path is not None else owner_only
         if output_path is None:
             audit_dir = os.path.join(self.workspace, ".mind-mem-audit")
             make_dirs(audit_dir)
             output_path = os.path.join(audit_dir, "governance-bench.json")
 
-        with open(output_path, "w", encoding="utf-8", opener=owner_only) as f:
+        with open(output_path, "w", encoding="utf-8", opener=opener) as f:
             json.dump(self._results, f, indent=2, default=str)
 
         _log.info("governance_bench_saved", output=output_path)

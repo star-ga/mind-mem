@@ -318,3 +318,5 @@ def test_doctor_removes_the_copies_that_stopped_reads_of_an_earlier_version_left
     (folder / ".mm-decrypt-link0000.md").symlink_to(folder / "notes.md")
     assert drop_opened_copies() == 1 and drop_opened_copies() == 0
     assert {entry.name for entry in folder.iterdir()} == {*names[1:], ".mm-decrypt-link0000.md"}
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "no such folder"))
+    assert drop_opened_copies() == 0

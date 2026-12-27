@@ -8,6 +8,7 @@ be a regular file with the new content.
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import io
 import json
@@ -312,12 +313,14 @@ def test_init_makes_no_file_behind_a_link_to_nothing(name: str, tmp_path: Path, 
     assert name in capsys.readouterr().err and list(outside.iterdir()) == []
 
 
-def test_text_is_not_added_to_a_file_outside_of_the_workspace(tmp_path: Path) -> None:
-    from mind_mem.private_files import connect_private, owner_only
+@pytest.mark.parametrize("config", [True, False], ids=["with a config", "without one"])
+def test_text_is_not_added_to_a_file_outside_of_the_workspace(tmp_path: Path, config: bool) -> None:
+    from mind_mem.private_files import connect_private, named_output, owner_only
 
     ws, outside = tmp_path / "ws", tmp_path / "outside.txt"
-    ws.mkdir()
-    _put(ws / "mind-mem.json", {})
+    (ws / "decisions").mkdir(parents=True)
+    if config:
+        _put(ws / "mind-mem.json", {})
     outside.write_text(CANARY, encoding="utf-8")
     for name in ("log", "text", "nothing"):
         (ws / name).symlink_to(outside if name != "nothing" else tmp_path / "absent")
@@ -329,6 +332,18 @@ def test_text_is_not_added_to_a_file_outside_of_the_workspace(tmp_path: Path) ->
     with pytest.raises(sqlite3.OperationalError):
         connect_private(ws / "nothing")
     assert not (tmp_path / "absent").exists()
+    other = tmp_path / "other.db"
+    with contextlib.closing(sqlite3.connect(other)) as conn, conn:
+        conn.execute("CREATE TABLE theirs (x)")
+    before = other.read_bytes()
+    (ws / "recall.db").symlink_to(other)
+    with pytest.raises(sqlite3.OperationalError, match="leads out of the workspace"):
+        connect_private(ws / "recall.db")
+    assert other.read_bytes() == before
+    (ws / "export").symlink_to(tmp_path / "named")
+    with open(ws / "export", "w", encoding="utf-8", opener=named_output) as handle:  # the user named it
+        handle.write("export")
+    assert _text(tmp_path / "named") == "export"
 
 
 def test_a_link_of_the_owner_is_followed(tmp_path: Path) -> None:

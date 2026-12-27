@@ -62,7 +62,7 @@ from .mind_filelock import FileLock, LockTimeout
 from .observability import get_logger, metrics
 from .payload_admission import admit_payload
 from .preimage import preimage
-from .private_files import make_dirs, owner_only
+from .private_files import make_dirs, named_output, owner_only
 from .q1616 import hex_q16_16
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for the runtime
@@ -849,7 +849,7 @@ class EvidenceChain:
             except (OSError, LockTimeout):
                 _log.info("evidence_export_without_lock", path=self._store_path)
         make_dirs(os.path.dirname(os.path.abspath(path)))
-        with open(path, "w", encoding="utf-8", opener=owner_only) as fh:
+        with open(path, "w", encoding="utf-8", opener=named_output) as fh:
             for ev in self._entries:
                 fh.write(json.dumps(ev.to_dict(), separators=(",", ":")) + "\n")
         _log.info("evidence_chain_exported", entries=len(self._entries), path=path)

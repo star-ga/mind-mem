@@ -48,6 +48,8 @@ def _move(here: str, there: str) -> None:
             pass
         else:
             flush_folder(os.path.dirname(there))
+            if not os.path.samestat(os.lstat(here), os.lstat(there)):
+                return  # an editor saved a new text there: the caller finds it and moves it too
             os.remove(here)
             flush_folder(os.path.dirname(here))
             return

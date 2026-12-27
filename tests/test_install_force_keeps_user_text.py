@@ -7,6 +7,7 @@ Every client of the registry is covered, with a file of the user in the place of
 from __future__ import annotations
 
 import json
+import os
 import re
 from pathlib import Path
 
@@ -141,6 +142,18 @@ def test_uninstall_gives_back_the_text_that_an_earlier_forced_install_replaced(w
     path.with_name(path.name + ".bak-mind-mem-20260102-000000").write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
     uninstall_all(ws, agents=["opencode"])
     assert path.read_text(encoding="utf-8") == f"{MINE}\n"
+
+
+def test_uninstall_after_an_edit_leaves_the_old_text_in_the_backup_of_an_earlier_version(ws: str) -> None:
+    path = Path(AGENT_REGISTRY["opencode"].expand_path(ws))
+    install_config("opencode", ws)
+    backup = path.with_name(path.name + ".bak-mind-mem-20260101-000000")
+    backup.write_text(f"{MINE}\n", encoding="utf-8")
+    later = backup.stat().st_ctime + 3600
+    os.utime(path, (later, later))  # the user edited the file after the install
+    told = json.dumps(uninstall_all(ws, agents=["opencode"]))
+    assert backup.name in told, "the answer names the backup"
+    assert not path.exists() and backup.read_text(encoding="utf-8") == f"{MINE}\n"
 
 
 def test_uninstall_does_not_give_back_a_text_that_the_user_removed(ws: str) -> None:

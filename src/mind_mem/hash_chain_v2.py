@@ -45,7 +45,7 @@ from typing import Iterator, Optional
 from .file_share import atomic_write, read_text
 from .path_redact import public_cause
 from .preimage import preimage
-from .private_files import connect_private, make_dirs, owner_only
+from .private_files import connect_private, make_dirs, named_output
 from .sqlite_wal import enable_wal
 
 # Genesis sentinel — 128 zeros (SHA3-512 produces 128 hex chars)
@@ -597,7 +597,7 @@ class HashChainV2:
         with self._session() as conn:
             rows = conn.execute("SELECT * FROM hash_chain ORDER BY rowid ASC").fetchall()
 
-        with open(output_path, "w", encoding="utf-8", opener=owner_only) as fh:
+        with open(output_path, "w", encoding="utf-8", opener=named_output) as fh:
             for row in rows:
                 entry = _row_to_entry(row)
                 fh.write(

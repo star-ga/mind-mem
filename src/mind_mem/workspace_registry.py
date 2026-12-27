@@ -60,7 +60,7 @@ _PAGES = "entities/compiled/"
 _STATISTICS = frozenset({"retrieval_log", "calibration_feedback", "recall_outcome", "co_retrieval", "hard_negatives"})
 
 
-#: The current folders that a server of this process took as its workspace with nobody naming them.
+#: The current folders that this process uses as its workspace with nobody naming them.
 _unnamed: set[str] = set()
 
 
@@ -188,14 +188,18 @@ def _is_served(folder: str, path: str) -> bool:
 
 
 def _holds_index(folder: str) -> bool:
-    """True when *folder* holds a search index: a search answers from it, also where no Markdown file is.
+    """True when *folder* holds a search index or another state database: tools answer from it, also where no Markdown file is.
 
     A search makes ``recall.db`` in any folder, with tables for its own statistics: those rows are no memory.
     """
-    database = os.path.join(folder, ".mind-mem-index", "recall.db")
     if os.path.lexists(os.path.join(folder, ".mind-mem-vectors", "index.json")):
         return True
-    return os.path.lexists(database) and _holds_rows(database, _STATISTICS)
+    return any(
+        _holds_rows(os.path.join(folder, state, name), _STATISTICS)
+        for state in (".mind-mem", ".mind-mem-audit", ".mind-mem-index")
+        for name in DATABASE_NAMES
+        if os.path.lexists(os.path.join(folder, state, name))
+    )
 
 
 def holds_memory(folder: str) -> bool:
@@ -214,11 +218,10 @@ def holds_memory(folder: str) -> bool:
 
 
 def is_nobodys(path: str) -> bool:
-    """True when *path* is the current folder, and nobody named it or took it as a workspace: a page that lies in it is not served."""
-    if os.path.isabs(os.environ.get("MIND_MEM_WORKSPACE", "").strip()):
-        return False
+    """True when *path* is a folder that this process uses with nobody naming it (:func:`require`), and that no one took as a
+    workspace: a page that lies in it is not served."""
     real = os.path.realpath(path or os.curdir)
-    return real == os.path.realpath(os.curdir) and not is_registered(real)
+    return real in _unnamed and not is_registered(real)
 
 
 def require(path: str) -> str:
@@ -230,6 +233,7 @@ def require(path: str) -> str:
     real = os.path.realpath(path)
     if not is_registered(real) and holds_memory(real):
         raise WorkspaceNotRegistered(real)
+    _unnamed.add(real)
     return real
 
 

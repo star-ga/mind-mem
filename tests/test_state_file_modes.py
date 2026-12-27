@@ -207,7 +207,8 @@ def test_doctor_closes_what_an_earlier_version_left_open_and_says_so(places, tmp
     _mm("index")
     (project / "index.md").chmod(0o644)  # written by `mm index`
     (project / "categories").mkdir(mode=0o755)
-    for name in ("categories/architecture.md", "index.db"):
+    (project / "trajectories").mkdir(mode=0o755)
+    for name in ("categories/architecture.md", "index.db", "trajectories/T.md"):
         (project / name).write_text("text of a block\n", encoding="utf-8")
     (tmp_path / "frames").mkdir()
     (project / "agents").rmdir() if (project / "agents").is_dir() else None
@@ -222,7 +223,8 @@ def test_doctor_closes_what_an_earlier_version_left_open_and_says_so(places, tmp
     assert action["links_not_followed"] == ["agents"]
     assert _mode(project / "categories") == 0o700 and _mode(project / "categories" / "architecture.md") == 0o600
     assert _mode(project / "index.db") == 0o600
-    assert action["closed"] == 9 and action["open_to_their_group"] == 2 and "chmod" in action["to_share"]
+    assert _mode(project / "trajectories" / "T.md") == 0o600
+    assert action["closed"] == 11 and action["open_to_their_group"] == 2 and "chmod" in action["to_share"]
     assert _mode(project / ".mind-mem-index") == _mode(project / "memory") == 0o700
     assert _mode(project / ".mind-mem-index" / "recall.db") == _mode(project / "mind-mem.json") == _mode(project / "index.md") == 0o600
     assert _mode(project / "log.md") == 0o644

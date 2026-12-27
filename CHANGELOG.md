@@ -439,12 +439,15 @@ finished removed every row, and on a Markdown store it removed the files that th
   your folder or your other files. To share a store with a group, give the group
   the rights and others none (`chmod -R g+rwX,o= <entries>`, `mind-mem.json` with
   them): `mm doctor` leaves such an entry as it is, and a new entry of that store is
-  open to the group too. On a file system that sets no modes a write goes on.
+  open to the group too. Give the folders `g+s` as well, so that each new entry gets the group. A
+  file with an access list (`setfacl`) keeps the list, and its group gets no right from it. On a
+  file system that sets no modes a write goes on.
 - A report, a page or another whole text that a command writes takes the place of a
   link that leads out of the workspace; the file behind the link stays as it is.
   **Action** if a log or a ledger of your store is such a link: move the file into the
   workspace, or make the folder the link. Text is not added behind the link any more.
-  `mind-mem-init` refuses a link to a file that does not exist.
+  `mind-mem-init` refuses a link to a file that does not exist. The same is so for a
+  database, and for a workspace that has no `mind-mem.json`.
 - `mm tool-run` masks keys, tokens and passwords of a known shape as `[REDACTED]`
   before it stores or prints the output and the command line. **Action** if you
   need such a value from the output: run the command without `mm tool-run`.
@@ -500,7 +503,7 @@ finished removed every row, and on a Markdown store it removed the files that th
 - `mm install` and `mm install-all` with `--force` no longer replace the
   instruction files of the user. They replace only the mind-mem block of an
   earlier install or of another workspace, and a block that the user changed
-  stays. `mm uninstall-all` gives back the text that an earlier forced install
+  stays. `mm uninstall-all` gives back, in a file that nobody edited since, the text that an earlier forced install
   had replaced, from its backup. The README, the install guide and the
   bootstrap script no longer use `--force` for a first install.
 - **Action** if you ran `--force` with an earlier version: run

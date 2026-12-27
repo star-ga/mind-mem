@@ -28,6 +28,7 @@ _ENTRIES = frozenset(BACKUP_DIRS + SNAPSHOT_DIRS + BACKUP_FILES) | {
     "maintenance",
     "MEMORY.md",
     "categories",
+    "trajectories",
     "index.db",
     "index.db-wal",
     "index.db-shm",
@@ -128,7 +129,7 @@ def drop_opened_copies() -> int:
     Only regular files of this user that are older than an hour: a running program of that version needs its own.
     """
     dropped = 0
-    with os.scandir(tempfile.gettempdir()) as entries:
+    with contextlib.suppress(OSError), os.scandir(tempfile.gettempdir()) as entries:  # a folder that this user cannot list
         for entry in entries:
             if not _OPENED_COPY.fullmatch(entry.name) or not entry.is_file(follow_symlinks=False):
                 continue

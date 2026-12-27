@@ -52,7 +52,7 @@ from typing import Any, Optional
 
 from .corpus_registry import BACKUP_DIRS, CORPUS_DIRS, SERVED_DIRS, SNAPSHOT_DIRS, is_ledger_target
 from .file_share import read_text, replace_file
-from .shared_store import set_mode
+from .shared_store import set_mode, take_group
 
 CONFIG_FILE = "mind-mem.json"
 STATE_PREFIX = ".mind-mem"
@@ -230,9 +230,11 @@ def write_note(target: str, text: str) -> str:
     """
     folder = os.path.dirname(target)
     try:
-        mode: Optional[int] = os.stat(target).st_mode & 0o7777
+        held = os.stat(target)
+        mode: Optional[int] = held.st_mode & 0o7777
+        group = held.st_gid
     except FileNotFoundError:
-        mode = None
+        mode, group = None, -1
     while True:
         tmp = os.path.join(folder, f".mm-{secrets.token_hex(8)}.tmp")
         try:
@@ -243,7 +245,7 @@ def write_note(target: str, text: str) -> str:
     try:
         with fh:
             if mode is not None and hasattr(os, "fchmod"):
-                set_mode(fh.fileno(), mode)
+                set_mode(fh.fileno(), take_group(fh.fileno(), mode, group))
             elif mode is not None:
                 os.chmod(tmp, mode)
             fh.write(text)

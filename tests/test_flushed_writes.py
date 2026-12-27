@@ -122,3 +122,21 @@ def test_a_file_that_goes_aside_has_its_new_name_on_the_disk_before_the_old_one_
     assert there.read_text(encoding="utf-8") == "the text" and not here.exists()
     if links:
         assert steps == ["flush aside", "old name goes", f"flush {tmp_path.name}"]
+
+
+@pytest.mark.skipif(os.name != "posix", reason="a file gets a second name on POSIX")
+def test_a_text_that_an_editor_saves_during_the_move_is_not_removed(tmp_path: Path, monkeypatch) -> None:
+    from mind_mem import restore_plan
+
+    here, there = tmp_path / "here", tmp_path / "aside" / "here"
+    there.parent.mkdir()
+    here.write_text("the old text", encoding="utf-8")
+
+    def an_editor_saves(_folder: str) -> None:
+        fresh = tmp_path / "fresh"
+        fresh.write_text("the text of the editor", encoding="utf-8")
+        os.replace(fresh, here)
+
+    monkeypatch.setattr(restore_plan, "flush_folder", an_editor_saves)
+    restore_plan._move(str(here), str(there))
+    assert there.read_text(encoding="utf-8") == "the old text" and here.read_text(encoding="utf-8") == "the text of the editor"

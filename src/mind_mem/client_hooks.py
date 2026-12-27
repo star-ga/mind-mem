@@ -138,6 +138,17 @@ def _backups(path: str) -> Iterator[tuple[str, str]]:
         yield backup, text  # after the file is closed: the caller can remove it, and Windows removes no open file
 
 
+#: Seconds between the backup of an install and its write of the file.
+_SAME_INSTALL = 30.0
+
+
+def _is_unedited(path: str) -> bool:
+    """True when the file *path* was last written with its newest backup, by an install. A text that is in no part of an edited
+    file is one that the user took out: it stays in the backup."""
+    newest = max((os.stat(backup).st_ctime for backup in backups_of(path)), default=0.0)
+    return os.stat(path).st_mtime - newest < _SAME_INSTALL
+
+
 def _json(text: str) -> Any:
     try:
         return json.loads(text) if text.strip() else {}
@@ -278,7 +289,7 @@ def uninstall_config(agent: str, workspace: str, *, dry_run: bool = False) -> di
             return {**base, "written": True, "removed": True, "restored": True, "content": original}
     if not text.strip():  # nothing but what the install wrote
         if spec.config_fmt in ("text-block", "yaml-block"):  # an earlier ``--force`` put the block in the place of the user's text
-            for backup, original in _backups(path):
+            for backup, original in _backups(path) if _is_unedited(path) else ():
                 if BEFORE_MERGE in os.path.basename(backup):  # that install kept the text: the user took it out later
                     continue
                 if original.strip() and not _holds_ours(spec, original):
@@ -289,6 +300,9 @@ def uninstall_config(agent: str, workspace: str, *, dry_run: bool = False) -> di
         gone = {**base, "removed": True, "deleted": True, "content": ""}
         if not _as_installed(spec, target, workspace):  # the user had set something on an entry of mind-mem
             gone["backup"] = backup_file(target, "uninstall")
+        if spec.config_fmt in ("text-block", "yaml-block"):
+            kept = [backup for backup, original in _backups(path) if original.strip() and not _holds_ours(spec, original)]
+            gone.update({"earlier_text": kept[0]} if kept else {})
         os.unlink(target)
         return gone
     return {**write_result(agent, path, text, merged=True, step="uninstall"), "removed": True}

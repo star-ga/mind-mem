@@ -17,7 +17,7 @@ from typing import Any
 from .file_share import OWNER_ONLY
 from .shared_store import follow_folder, workspace_above
 
-__all__ = ["OWNER_FOLDER", "connect_private", "leads_out", "make_dirs", "owner_only"]
+__all__ = ["OWNER_FOLDER", "connect_private", "leads_out", "make_dirs", "named_output", "owner_only"]
 
 #: The mode of a new folder of a store.
 OWNER_FOLDER = 0o700
@@ -65,6 +65,11 @@ def owner_only(path: str, flags: int) -> int:
     return fd
 
 
+def named_output(path: str, flags: int) -> int:
+    """An ``opener`` for a file that the user names, an export for one: new for its owner only, and a link is the user's own."""
+    return os.open(path, flags, OWNER_ONLY)
+
+
 def connect_private(path: str | os.PathLike[str], **options: Any) -> sqlite3.Connection:
     """``sqlite3.connect(path, **options)`` for a database file that is made here when it is missing.
 
@@ -73,6 +78,10 @@ def connect_private(path: str | os.PathLike[str], **options: Any) -> sqlite3.Con
     if os.fspath(path) not in ("", ":memory:"):
         if os.path.islink(path) and not os.path.exists(path):
             raise sqlite3.OperationalError(f"{os.path.basename(os.fspath(path))} is a link to a file that does not exist")
+        if leads_out(os.fspath(path)):  # it can come with a clone, and lead into the database of another program
+            name = os.path.basename(os.fspath(path))
+            way_out = "move the database into the workspace, or make its folder the link"
+            raise sqlite3.OperationalError(f"{name} is a link that leads out of the workspace: {way_out}")
         try:
             os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, OWNER_ONLY))
             follow_folder(path)

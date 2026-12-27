@@ -28,7 +28,7 @@ import time
 from collections.abc import Callable
 from typing import BinaryIO, TextIO, TypeVar
 
-from .shared_store import follow_folder, set_mode, take_group
+from .shared_store import copy_access_list, follow_folder, has_access_list, set_mode, take_group
 
 _T = TypeVar("_T")
 
@@ -95,7 +95,11 @@ def create_beside(
     fd, path = tempfile.mkstemp(prefix=prefix, suffix=".tmp", dir=folder)
     if sys.platform != "win32":  # Windows has no owner and group bits, and a read-only temporary file could not be removed
         try:
-            if there is not None and stat.S_ISREG(there.st_mode):
+            if there is not None and stat.S_ISREG(there.st_mode) and has_access_list(os.fspath(target)):
+                mode = take_group(fd, mode, there.st_gid)  # the bits of the group are the limit of its access list here
+                if mode & stat.S_IRWXO or not copy_access_list(os.fspath(target), fd):
+                    set_mode(fd, mode & ~stat.S_IRWXG)
+            elif there is not None and stat.S_ISREG(there.st_mode):
                 set_mode(fd, take_group(fd, mode, there.st_gid))
             else:
                 set_mode(fd, mode)
@@ -137,9 +141,12 @@ def as_open_as(path: str, like: str) -> None:
         return
     with contextlib.suppress(OSError):
         wanted = os.stat(like)
+        rights = wanted.st_mode & 0o777
+        if has_access_list(os.fspath(like)):
+            rights &= ~stat.S_IRWXG
         if os.stat(path).st_gid != wanted.st_gid:
             os.chown(path, -1, wanted.st_gid)
-        os.chmod(path, wanted.st_mode & 0o777)
+        os.chmod(path, rights)
 
 
 def atomic_write(path: str | os.PathLike[str], data: str | bytes, *, new_mode: int | None = OWNER_ONLY, fsync: bool = False) -> None:

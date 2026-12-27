@@ -47,13 +47,12 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 import threading
 from collections import deque
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Mapping, Optional, Sequence
 
-from .file_share import read_text, replace_file
+from .file_share import create_beside, read_text, replace_file
 from .model_gate import (
     EVENT_REVERTED,
     MIN_IMPROVEMENT_DEFAULT,
@@ -279,7 +278,7 @@ def _write_cursor(workspace: str, cursor: Mapping[str, Any]) -> None:
     """
     path = cursor_path(workspace)
     make_dirs(os.path.dirname(path))
-    fd, tmp = tempfile.mkstemp(prefix=".cursor.", dir=os.path.dirname(path))
+    fd, tmp = create_beside(path)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(dict(cursor), fh, indent=2, sort_keys=True)
