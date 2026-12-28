@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import contextlib
+import gzip
 import hashlib
 import inspect
 import io
@@ -23,6 +24,7 @@ from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
+import _storing_programs
 from _reply_sweep import _argument
 from test_acl_user_scope_read_only import D1, _probe_args
 
@@ -36,10 +38,11 @@ ONLINE = frozenset({"self-update", "install-model"})
 
 def credential(door: str, argument: str, form: str) -> str:
     """A made credential of its own for each argument, so that a find names the argument."""
-    return "glpat-" + hashlib.sha256(f"{door}|{argument}|{form}".encode()).hexdigest()[:26]
+    word = hashlib.sha256(f"{door}|{argument}|{form}".encode()).hexdigest()[:26]
+    return f"{word}@mail.example" if form == "a mail address" else f"glpat-{word}"
 
 
-FORMS = {"alone": "{}", "in a sentence": "the frost telemetry note {} ends here"}
+FORMS = {"alone": "{}", "in a sentence": "the frost telemetry note {} ends here", "a mail address": "ask {} for the frost telemetry"}
 
 
 def leaf_verbs() -> dict[str, argparse.ArgumentParser]:
@@ -79,6 +82,7 @@ def all_doors() -> list[str]:
         *(f"http:{route.name}" for route in ROUTES),
         *(f"rest:{name}" for name in rest_routes()),
         *(f"mm:{name}" for name in leaf_verbs()),
+        *_storing_programs.doors(),
     ]
 
 
@@ -127,6 +131,8 @@ def _drive_tool(name: str, ws: str, ext: str) -> Planted:
         for form, frame in FORMS.items():
             made = credential(f"mcp:{name}", argument, form)
             value = _shaped(found, frame.format(made))
+            if name == "ontology_load" and argument == "spec":
+                value = json.dumps({"version": made, "types": {"THING": {"name": "THING", "required": ["a"]}}})
             if value is None:
                 continue
             rate_limit._rate_limiters.clear()
@@ -209,7 +215,7 @@ def _verb_defaults(ws: str, ext: str) -> dict[str, str]:
     Path(note).write_text("# note\n\na plain line\n", encoding="utf-8")
     values = {"workspace": ws, "vault_root": os.path.join(ext, "vault"), "relative_path": "n.md", "path": note, "src": D1, "dst": D1}
     values |= {"block_id": D1, "query": "frost", "text": "a plain note", "to": "bot", "id": D1, "entity": "alpha", "handle": "absent"}
-    values |= {"key": "recall.note", "value": "plain", "body": "plain body", "title": "a title", "type": "note", "predicate": "related_to"}
+    values |= {"key": "limits.note", "value": "plain", "body": "plain body", "title": "a title", "type": "note", "predicate": "related_to"}
     values |= {"reason": "a reason for the walk", "actor": "walker", "dsn": "postgres://u@127.0.0.1:9/x", "endpoint": "http://127.0.0.1:9"}
     values |= {"command": sys.executable, "client": "claude", "agent": "generic", "snapshot": "20260101-000000", "entry": "absent"}
     return values
@@ -244,7 +250,8 @@ def _drive_verb(name: str, ws: str, ext: str) -> Planted:
 
 def _bytes(path: Path) -> bytes:
     try:
-        return path.read_bytes()
+        data = path.read_bytes()
+        return gzip.decompress(data) if data[:2] == b"\x1f\x8b" else data
     except FileNotFoundError:  # the write-ahead file of a database goes when its last reader closes
         return b""
 
@@ -252,9 +259,18 @@ def _bytes(path: Path) -> bytes:
 def stored_by(door: str, ws: str, ext: str, *folders: str) -> dict[str, list[str]]:
     """``argument -> files``: where the credential of each argument of *door* was found, below *folders*, right after its call."""
     kind, name = door.split(":", 1)
-    drive = {"mcp": _drive_tool, "http": _drive_http, "rest": _drive_rest, "mm": _drive_verb}[kind]
+    drive = {"mcp": _drive_tool, "http": _drive_http, "rest": _drive_rest, "mm": _drive_verb}.get(kind)
     held: dict[str, list[str]] = {}
-    for argument, made in drive(name, ws, ext):
+    if kind == "mm" and name == "config set":  # the settings are changed only when their binding is in order
+        from mind_mem import mm_cli
+
+        _storing_programs._quietly(lambda: mm_cli.main(["bind", "--workspace", ws, "--rebind"]))
+
+    def plant(at: str, form: str) -> tuple[str, str]:
+        made = credential(at, "text", form)
+        return made, FORMS[form].format(made)
+
+    for argument, made in drive(name, ws, ext) if drive else _storing_programs.drive(door, ws, plant, list(FORMS)):
         files = [path for folder in folders for path in Path(folder).rglob("*") if path.is_file() and not path.is_symlink()]
         if where := sorted(path.name for path in files if made.encode() in _bytes(path)):
             held[argument] = sorted({*held.get(argument, []), *where})

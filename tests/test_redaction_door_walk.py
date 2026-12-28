@@ -22,7 +22,9 @@ from mind_mem.mcp.infra.acl import cross_client_reader_config_keys
 from mind_mem.v4.feature_flags import ALL_V4_FLAGS
 
 FIXTURE = Path(__file__).parent / "fixtures" / "storing_doors.json"
-LISTED: dict[str, list[str]] = json.loads(FIXTURE.read_text(encoding="utf-8"))
+#: What each door stores with no policy, or the reason in words why it stores nothing.
+STORED: dict[str, list[str] | str] = json.loads(FIXTURE.read_text(encoding="utf-8"))
+LISTED: dict[str, list[str]] = {door: [] if isinstance(kept, str) else kept for door, kept in STORED.items()}
 
 
 @pytest.fixture(scope="module")
@@ -61,9 +63,13 @@ def _walk(door: str, place: tuple[str, str], tmp_path: Path, mode: str | None) -
     return stored_by(door, *place, str(tmp_path), os.environ["HOME"], os.environ["MIND_MEM_WORKSPACE_REGISTRY"])
 
 
+def test_each_door_lands_or_says_why_it_stores_nothing() -> None:
+    assert [door for door, kept in STORED.items() if not kept or isinstance(kept, str) and len(kept.split()) < 4] == []
+
+
 def test_each_door_of_the_registers_is_in_the_walk(place: tuple[str, str]) -> None:
     doors = all_doors()
-    assert len(doors) > 190  # the registers are read
+    assert len(doors) > 210  # the registers are read
     assert sorted(set(doors) - set(LISTED)) == [], "a new door: drive it, and list what it stores with no policy"
     assert sorted(set(LISTED) - set(doors)) == []
     verbs = {name.split()[0] for name in leaf_verbs()}

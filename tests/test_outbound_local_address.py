@@ -219,7 +219,18 @@ def test_a_local_address_cannot_send_the_request_on(
 
 LOCAL = ["127.0.0.1", "127.9.9.9", "127.1", "2130706433", "0x7f000001", "0.0.0.0", "localhost", "LOCALHOST.", "a.localhost", "[::1]"]
 LOCAL += ["10.1.2.3", "172.20.0.4", "192.168.1.9", "169.254.1.1", "100.64.3.2", "100.127.255.254", "[fd00::5]", "[fe80::1]"]
-LOCAL += ["[::ffff:10.0.0.1]", "ollama", "gpu-box.lan", "gpu.local", "m.internal", "m.home.arpa", "user:pw@127.0.0.1"]
+LOCAL += [
+    "[fec0::1]",
+    "[::10.0.0.1]",
+    "%31%32%37.0.0.1",
+    "[::ffff:10.0.0.1]",
+    "ollama",
+    "gpu-box.lan",
+    "gpu.local",
+    "m.internal",
+    "m.home.arpa",
+    "user:pw@127.0.0.1",
+]
 
 
 @pytest.mark.parametrize("host", LOCAL)
@@ -256,3 +267,18 @@ def test_the_options_fit_a_client_without_the_version_check(proxy: Proxy, monkey
         def __init__(self, url: str, **options: Any) -> None: ...
 
     assert "check_compatibility" not in outbound_http.qdrant_direct(Old, "http://127.0.0.1:6333")
+
+
+def test_the_trace_exporter_asks_a_local_collector_directly(proxy: Proxy, monkeypatch: pytest.MonkeyPatch) -> None:
+    _environment(monkeypatch, proxy, "http_proxy")
+
+    class Exporter:
+        def __init__(self, endpoint: str, channel_options: Any = None) -> None: ...
+
+    class Old:
+        def __init__(self, endpoint: str) -> None: ...
+
+    assert outbound_http.grpc_direct(Exporter, "127.0.0.1:4317") == {"channel_options": (("grpc.enable_http_proxy", 0),)}
+    assert outbound_http.grpc_direct(Old, "http://93.184.216.34:4317") == {}
+    with pytest.raises(ValueError, match="exporter"):
+        outbound_http.grpc_direct(Old, "127.0.0.1:4317")
