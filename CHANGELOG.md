@@ -17,36 +17,42 @@ All notable changes to MIND-Mem are documented in this file.
   Before, each token read the whole workspace. To keep that, start the server with `MIND_MEM_HTTP_WHOLE_CORPUS=1`.
 - **Action if your model server or federation peer is at a private address behind a proxy:** a loopback or private
   address is asked directly now, not over the proxy of the environment. A public address keeps the proxy.
-- **Action if `v4.redaction` is on:** every call that stores something passes the policy before it starts: all storing MCP
-  tools, the writing routes of `mm http-serve`, the key route of REST and the storing `mm` commands. Graph edges and
+- **Action if `v4.redaction` is on:** every call that stores something passes the policy before it starts: all storing
+  MCP tools, the writing routes of `mm http-serve`, the key route of REST and the storing `mm` commands. Graph edges and
   their proposals, entity merges, search signals, outcomes, calibration feedback, the reason of a delete, vault notes
-  and anchors are among them. An entity name, an id or a path with a finding refuses the call. The search log keeps
-  a question without its findings, and no answer is kept in the recall cache. The signals that the capture programs, the
+  and anchors are among them. An entity name, an id or a path with a finding refuses the call. The search log keeps a
+  question without its findings, and no answer is kept in the recall cache. The signals that the capture programs, the
   transcript scan and the entity scan write pass it too: with `reject` such a signal is left out, and the count is on
   stderr. The request headers that go into the evidence chain are looked at as well: a mail address in `X-MindMem-Actor`
-  refuses the call. A name of a snapshot
-  (`20261227-223103`) no longer counts as a card number.
+  refuses the call. A name of a snapshot (`20261227-223103`) no longer counts as a card number.
 - **Action if `v4.redaction` is not an object, or its `enabled` is not true or false:** that was "off". It is a
   malformed policy now, and a storing call is refused with `compliance_config_invalid`. The same holds for a
   `mind-mem.json` that cannot be read or does not parse, and for a `v4` that is no object: correct the file. A workspace
   with no settings file has no policy, and a byte order mark at the start of the file is read over.
-- **Action for the Go client with a server at a private address behind a proxy:** the default client asks a local address
-  directly, and refuses a redirect from it to another host. A client that you give with `WithHTTPClient` is not changed.
-- **Action if a server runs without the passphrase of a workspace with sealed files:** each write is refused with the cause
-  `passphrase_missing`. A search refuses there too, because an answer without the sealed files would look whole. A look
-  at one block of a plain file, a list and an export are as before. A plain archive cannot be restored over such a workspace without the key.
-- **Action for the `arch_*` tools over HTTP:** list the folders in `MIND_MEM_ARCH_ALLOWLIST`. Without it a caller over HTTP
-  can name none.
-- **Action for `sign_model_tool` over HTTP:** the checkpoint and the key are in the part of the
-  workspace that the access list of the caller lets it read, or below a folder of
-  `model_dirs`. The local client of a stdio server is not changed, here and for the `arch_*` tools.
+- **Action for the Go client with a server at a private address behind a proxy:** the default client asks a local
+  address directly, and refuses a redirect from it to another host. A client that you give with `WithHTTPClient` is not
+  changed.
+- **Action if a server runs without the passphrase of a workspace with sealed files:** each write is refused with the
+  cause `passphrase_missing`. A search refuses there too, because an answer without the sealed files would look whole. A
+  look at one block of a plain file, a list and an export are as before. A plain archive cannot be restored over such a
+  workspace without the key.
+- **Action for the `arch_*` tools over HTTP:** list the folders in `MIND_MEM_ARCH_ALLOWLIST`. Without it a caller over
+  HTTP can name none.
+- **Action for `sign_model_tool` over HTTP:** the checkpoint and the key are in the part of the workspace that the
+  access list of the caller lets it read, or below a folder of `model_dirs`. The local client of a stdio server is not
+  changed, here and for the `arch_*` tools.
+- **Action when your edges cite something that is no block:** a graph shows an edge only while its source block is
+  served, at each door: `graph_query`, `graph_stats`, `mm graph-answer`, `mm view`, a chat with a graph seed,
+  `build_core` and the links of a vault note. An edge whose source id names no block (a web address, the name of a
+  standard) is not shown any more: cite a block that holds the reference. `graph_add_edge` and `propose_edge` say so in
+  the reply, and `graph_stats` counts such edges as `edges_not_shown`.
 
 ### Fixed
 
 - An approval that supersedes a block lands only on the text it was made from. The staged change carries the digest of
   its source, and the approval is refused, with the reason, when the source changed, is not active any more or is
-  superseded by something else. This holds for corrections, closed slots, the repairs of the lint and the revocations
-  of a scan. A proposal that an older release staged has no digest: it is approved as before while the decision that it
+  superseded by something else. This holds for corrections, closed slots, the repairs of the lint and the revocations of
+  a scan. A proposal that an older release staged has no digest: it is approved as before while the decision that it
   retires is live.
 - The next id of a proposal is counted over all three proposal files at every door. Two proposals could get one id, and
   an approval then took the first one. Where two proposals have one id already, an approval and a rejection are refused
@@ -57,8 +63,8 @@ All notable changes to MIND-Mem are documented in this file.
 - The limits of a scan (`proposal_budget.per_run`) and of `mind-mem-bootstrap --max-transcripts` count what is new. A
   finished item took a place, so the later ones never came. A transcript with a stored summary still gives its new
   signals, and the command says how many summaries it did not write again.
-- A scan stages proposals only while fewer than half of `proposal_budget.backlog_limit` wait, and leaves
-  the rest to other proposals.
+- A scan stages proposals only while fewer than half of `proposal_budget.backlog_limit` wait, and leaves the rest to
+  other proposals.
 - A store error in the recompaction of the dream cycle is named in the summary, and the other passes go on.
 - The record of the model checks and the one of the model weights are read and written under one lock. Of two processes
   that wrote at one time, one lost its entry.
@@ -71,61 +77,57 @@ All notable changes to MIND-Mem are documented in this file.
 - The release check compares every member of the wheel and of the source package with the source tree. It read 26
   modules. An upload that stopped between two files can be run again: it sends the files that are missing. The check
   refuses each other file in `dist/`.
-- A step whose process ended between two of its writes is finished by a later run, one time, when it is proven which step
-  it was. The next `mm import` writes the audit record that an earlier one did not. A delete of the same id again, or the
-  new `mm anchor --removals`, writes the missing removal row from the deletion journal, on the Markdown, the PostgreSQL and
-  the encrypted store. `mind-mem-verify` ends with 13 for such a delete (`removal_rows`). Deletes of 5.0.7 or older are a note
-  only, so an update changes no exit code. A repeated outcome report completes the provider profile and the trajectory. The
-  next `mind-mem-compact` writes the missing lifecycle rows, and the next `mm skill optimize` the signal id of a mutation. A
-  row that is written later says so and gives the time of the step. `mm doctor` lists session summaries that no signal
-  names. See [A step that ended between two of its writes](docs/GOVERNED_WRITES.md#a-step-that-ended-between-two-of-its-writes).
-- On the encrypted store a delete of an id that is not there answers as on the other stores. Before, it could end with an
-  error when a second sealed file was there.
+- A step whose process ended between two of its writes is finished by a later run, one time, when it is proven which
+  step it was. The next `mm import` writes the audit record that an earlier one did not. A delete of the same id again,
+  or the new `mm anchor --removals`, writes the missing removal row from the deletion journal, on the Markdown, the
+  PostgreSQL and the encrypted store. `mind-mem-verify` ends with 13 for such a delete (`removal_rows`). Deletes of
+  5.0.7 or older are a note only, so an update changes no exit code. A repeated outcome report completes the provider
+  profile and the trajectory. The next `mind-mem-compact` writes the missing lifecycle rows, and the next `mm skill
+  optimize` the signal id of a mutation. A row that is written later says so and gives the time of the step. `mm doctor`
+  lists session summaries that no signal names. See [A step that ended between two of its
+  writes](docs/GOVERNED_WRITES.md#a-step-that-ended-between-two-of-its-writes).
+- On the encrypted store a delete of an id that is not there answers as on the other stores. Before, it could end with
+  an error when a second sealed file was there.
 - `mm serve` with its own TLS certificate counts a connection and starts its time limit before the handshake.
-- A section, a number or a switch of a wrong type in `mind-mem.json` stops no recall and no chat. A number and a
-  switch take their default, the features of such a section are off, and one warning names the field. Before, `"limits": 5` stopped each recall and `"recall": "x"` each chat.
-- One call of a tool opens `mind-mem.json` once: a recall did it 4 times, `get_block` 9 times and a chat 8 times or more. The
-  whole call runs under one state of the settings.
+- A section, a number or a switch of a wrong type in `mind-mem.json` stops no recall and no chat. A number and a switch
+  take their default, the features of such a section are off, and one warning names the field. Before, `"limits": 5`
+  stopped each recall and `"recall": "x"` each chat.
+- One call of a tool opens `mind-mem.json` once: a recall did it 4 times, `get_block` 9 times and a chat 8 times or
+  more. The whole call runs under one state of the settings.
 - A port that is no number, and a server that does not speak HTTP, are a service that is not there. A probe of a model
   answers no, where it raised an error before.
 - REST and gRPC answer `approve_apply` without the path of the receipt on the server, as MCP does.
-- A program that the package starts does not read the input of the process. Over stdio it could take a message of the client.
-  `mm tool-run` still gives its command the input of the person who starts it.
+- A program that the package starts does not read the input of the process. `mm tool-run` still gives its command the
+  input of the person who starts it.
 - With the Pinecone index a deleted memory leaves the service at the next index build, not only a withheld one. The list
-  of what was sent begins with 5.0.8: to take out records of memories that were deleted before, empty the namespace
-  once and build the index again.
+  of what was sent begins with 5.0.8: to take out records of memories that were deleted before, empty the namespace once
+  and build the index again.
 - `replace_range` proposals can be applied: the two ends of the range are read as keys of the range.
-- A block that the size limit of a corpus file cuts is left out. Before, its first part was served, also when the
-  part behind the cut withheld it.
-- A maturity or a search weight of `nan` or `inf` is refused. A maturity of `nan` counted as the highest one.
+- A block that the size limit of a corpus file cuts is left out.
+- A maturity or a search weight of `nan` or `inf` is refused.
 - A vector search that is dropped because its vectors do not differ adds no block to the answer.
-- The compare of a snapshot names files that were made after it, and reads no path that leads out of the snapshot
-  or the workspace. A store lists its files again after a restore.
+- The compare of a snapshot names files that were made after it, and reads no path that leads out of the snapshot or the
+  workspace. A store lists its files again after a restore.
 - `mind-mem-verify` reports a snapshot manifest or an attestation of the wrong form as failed, and does not stop.
 - The metadata table of an old version gets its new column and index, and a tag name with a dot is found.
 - A rerank depth below the limit does not shorten the answer, and the settings of the caller stay as they are.
 - The date field of a memory is read in more forms for questions about time, such as `8:18 pm on 2 March, 2025` and
   `2025/03/02 (Sun) 20:18`. Before, such a memory had no date there.
-- Two programs that apply one ingest log, such as a running `mm ingest-serve` and `mm ingest-serve --replay-only`, pass by
-  no accepted event, and an event that arrives while the log is shortened stays in it. One of them works at a time.
+- Two programs that apply one ingest log, such as a running `mm ingest-serve` and `mm ingest-serve --replay-only`, pass
+  by no accepted event, and an event that arrives while the log is shortened stays in it. One of them works at a time.
 - A scan of transcripts names a file that is gone since it was listed, and reads the others. It ended there before.
-- Credentials are recognised in more written forms: behind a line end, a quote or a separator as JSON, a web address,
-  a web page, a log or a terminal writes them, in a tag (`<password>`) and behind an option (`--password`).
-- **Action when your edges cite something that is no block:** a graph shows an edge only while its source block is served, at each door: `graph_query`, `graph_stats`,
-  `mm graph-answer`, `mm view`, a chat with a graph seed, `build_core` and the links of a vault note. The edges of a
-  deleted, quarantined or revoked block were shown before. An edge whose source id names no block
-  (a web address, the name of a standard) is not shown any more: cite a block that holds the reference. `graph_add_edge` and
-  `propose_edge` say so in the reply, and `graph_stats` counts such edges as `edges_not_shown`.
+- Credentials are recognised in more written forms: behind a line end, a quote or a separator as JSON, a web address, a
+  web page, a log or a terminal writes them, in a tag (`<password>`) and behind an option (`--password`).
 - `mm graph-answer` and a chat with a graph seed know the blocks below `shared/`, `agents/` and declared namespaces.
 - A delete takes the text of the block out of the category pages in the same call. A rebuild reads served blocks only
   and removes the page of a category that is now empty.
-- `traverse_graph` stops at a limit of chains, blocks, steps and characters, `mm inspect` at one of chains, blocks and steps,
-  and the field `limits_met` names it. A dense graph gave an answer of 35 MB. They, `block_lineage` and `stale_blocks` leave
-  out deleted and withdrawn blocks.
+- `traverse_graph` stops at a limit of chains, blocks, steps and characters, `mm inspect` at one of chains, blocks and
+  steps, and the field `limits_met` names it. They, `block_lineage` and `stale_blocks` leave out deleted and withdrawn
+  blocks.
 - "Phase 2" and "Phase 3" are two results: the filter for duplicates and the search count numbers, single letters and
-  the words of every script. A Russian question found nothing before. A question in Chinese, Japanese, Thai, Lao, Burmese
-  or Khmer reads the blocks themselves, also where an index exists. The order of the results and their number can change,
-  for each question and not only for one with a number. The full-text index needs no new build.
+  the words of every script. A Russian question found nothing before. A question in Chinese, Japanese, Thai, Lao,
+  Burmese or Khmer reads the blocks themselves, also where an index exists. The order of the results and their number
+  can change, for each question and not only for one with a number. The full-text index needs no new build.
 - Two processes that add facts to one entity at one time lose none.
 - The drift comparison of `mind-mem-scan` ends in time on a large corpus. It compares at most 1,000,000 pairs of
   decisions and keeps the 20,000 strongest signals, and the report names a limit that it met.
@@ -133,9 +135,9 @@ All notable changes to MIND-Mem are documented in this file.
   library that lacks a function is refused, and the Python path is used.
 - One block with a list in place of a date or a status stops neither the compaction nor the category pages: it is
   skipped and named. Tags written as a list count as tags.
-- `ontology_load` refuses a spec with no entity type, with an unknown key or relation, or with a text in place of a list.
-  Before, an empty one could replace the active one. A recall refuses a `since`
-  or `until` that is no date of the calendar and an unknown `lifecycle`, at every door, with the known values.
+- `ontology_load` refuses a spec with no entity type, with an unknown key or relation, or with a text in place of a
+  list. A recall refuses a `since` or `until` that is no date of the calendar and an unknown `lifecycle`, at every door,
+  with the known values.
 
 ## [5.0.7] - 2026-12-27
 
