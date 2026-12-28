@@ -16,6 +16,7 @@ import pytest
 from mind_mem import admissibility, file_stamp, spec_binding, workspace_registry
 from mind_mem.admissibility import live_statuses
 from mind_mem.init_workspace import init
+from mind_mem.sqlite_index import build_index
 
 BLOCK = "[D-20260101-001]\nDate: 2026-01-01\nStatus: {}\nStatement: the kiln\n"
 
@@ -43,6 +44,7 @@ def _status(ws: Path) -> Any:
 def test_the_status_of_a_swapped_file_is_read(ws: Path, monkeypatch: pytest.MonkeyPatch, rest: bool) -> None:
     if rest:
         _later(monkeypatch)
+    build_index(str(ws))  # the live statuses are asked only beside an index that is older than the files
     path = ws / "decisions" / "DECISIONS.md"
     path.write_text(BLOCK.format("active"), encoding="utf-8")
     assert _status(ws) == "active"
