@@ -518,7 +518,7 @@ def ledger_enabled(workspace: str | Path) -> bool:
     if not isinstance(config, dict):
         return False
     section = config.get(CONFIG_SECTION)
-    return not (isinstance(section, dict) and switch(section.get("enabled")) is False)
+    return switch(section.get("enabled") if isinstance(section, dict) else section) is not False
 
 
 def read_served_runs(workspace: str | Path) -> tuple[ServedRun | ServedRunV2, ...]:

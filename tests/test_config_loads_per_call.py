@@ -152,3 +152,52 @@ def test_a_section_that_is_no_object_starts_no_feature_and_a_text_can_name_a_swi
     assert typed({"recall": {"strict_hybrid": "True", "vector_enabled": "false", "llm_rerank": "maybe"}}, "w") == {
         "recall": {"strict_hybrid": True, "vector_enabled": False}
     }
+
+
+def test_a_feature_that_starts_by_itself_is_off_with_its_section(tmp_path: Path) -> None:
+    from mind_mem.config_types import typed
+    from mind_mem.hybrid_recall import HybridBackend
+
+    for wrong in (False, 5, "off"):
+        section = typed({"recall": {"query_expansion": wrong}}, "w")["recall"]["query_expansion"]
+        assert section == {"enabled": False, "auto_enable": False}
+        assert HybridBackend({"query_expansion": section})._query_expansion_config["auto_enable"] is False
+    assert typed({"categories": {"extra_categories": 5}}, "w") == {"categories": {}}, "its keys are names of categories"
+
+
+@pytest.mark.parametrize(
+    ("section", "on"), [("false", False), ('"false"', False), ("5", True), ('{"enabled": "False"}', False), ("{}", True)]
+)
+def test_only_false_turns_the_served_ledger_off(tmp_path: Path, section: str, on: bool) -> None:
+    from mind_mem.served_ledger import ledger_enabled
+
+    (tmp_path / "mind-mem.json").write_text(f'{{"served_ledger": {section}}}', encoding="utf-8")
+    assert ledger_enabled(str(tmp_path)) is on
+
+
+def test_a_retrieval_section_that_is_no_object_is_named(caplog: pytest.LogCaptureFixture) -> None:
+    from mind_mem import config_types
+
+    config_types.forget_warnings()
+    named: list[str] = []
+    real = config_types._name_once
+    config_types._name_once = lambda _w, field, _v: named.append(field)  # type: ignore[assignment]
+    try:
+        assert config_types.typed({"retrieval": "off"}, "w") == {"retrieval": "off"}
+        assert config_types.typed({"retrieval": False, "recall": False}, "w")["recall"] == {"enabled": False}
+    finally:
+        config_types._name_once = real
+    assert named == ["retrieval"]
+
+
+def test_the_look_for_sealed_files_is_kept_for_a_second_of_a_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import storage
+    from mind_mem.settings_text import one_call
+
+    clock, looks = [10.0], []
+    monkeypatch.setattr(storage.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(storage, "_a_file_is_sealed", lambda _ws: bool(looks.append(1)) or len(looks) > 1)
+    with one_call():
+        assert [storage._corpus_has_ciphertext(str(tmp_path)) for _ in range(3)] == [False] * 3 and len(looks) == 1
+        clock[0] = 11.0
+        assert storage._corpus_has_ciphertext(str(tmp_path)) is True

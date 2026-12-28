@@ -31,10 +31,15 @@ def _below(section: str, names: str) -> tuple[str, ...]:
 
 
 _SECTIONS: Final = (
-    *("cache", "categories", "extraction", "limits", "observability", "quality_gate", "recall", "served_ledger", "streaming"),
+    *("cache", "categories", "extraction", "limits", "observability", "quality_gate", "recall", "streaming"),
     *_below("recall", "cross_encoder query_expansion query_expansion.llm retrieval retrieval.query_decomposition rm3"),
-    *("cache.anticipation", "categories.extra_categories", "retrieval.smart_chunking", "streaming.rate_limit"),
+    *("cache.anticipation", "retrieval.smart_chunking", "streaming.rate_limit"),
 )
+#: Sections with features that start by themselves: off means that they do not.
+_STARTS_ITSELF: Final = frozenset({"recall.cross_encoder", "recall.query_expansion", "recall.retrieval.query_decomposition"})
+#: Sections of a wrong type that count as not there: a list of names, and the ledger, which only ``false`` turns off.
+_LEFT_OUT: Final = ("categories.extra_categories", "served_ledger")
+# ``retrieval`` stays as it is: its features ask for an object, and are off without one. The warning names it.
 _NUMBERS: Final = (
     *_below("limits", "max_recall_results max_similar_results max_prefetch_results max_category_results query_timeout_seconds"),
     *("limits.rate_limit_calls_per_minute", "cache.ttl_seconds", "cache.lru_max_entries"),
@@ -52,8 +57,9 @@ _SWITCHES: Final = (
     *("cache.enabled", "cache.anticipation.enabled", "categories.enabled", "extraction.enabled", "extraction.enrich_on_recall"),
     *("observability.audit_agent_attribution", "retrieval.smart_chunking.enabled", "served_ledger.enabled", "streaming.enabled"),
 )
+_KINDS: Final = {"object": _SECTIONS, "left out": _LEFT_OUT, "named": ("retrieval",), "number": _NUMBERS, "switch": _SWITCHES}
 _TABLE: Final = tuple(
-    (tuple(name.split(".")), kind) for kind, names in (("object", _SECTIONS), ("number", _NUMBERS), ("switch", _SWITCHES)) for name in names
+    (tuple(name.split(".")), "starts itself" if name in _STARTS_ITSELF else kind) for kind, names in _KINDS.items() for name in names
 )
 
 _ABSENT: Final = object()
@@ -75,8 +81,10 @@ def _right(value: Any, kind: str) -> Any:
 
     A section that is no object turns its features off: nobody knows what it asked for, and a default could start one.
     """
-    if kind == "object":
-        return value if isinstance(value, dict) else _ABSENT if value is None else {"enabled": False}
+    if kind in ("object", "starts itself", "left out"):
+        if isinstance(value, dict) or value is None or kind == "left out":
+            return value if isinstance(value, dict) else _ABSENT
+        return {"enabled": False, "auto_enable": False} if kind == "starts itself" else {"enabled": False}
     value = switch(value) if kind == "switch" else value
     if kind == "switch":
         return value if value is None or isinstance(value, bool) or (type(value) is int and value in (0, 1)) else _ABSENT
@@ -111,11 +119,14 @@ def typed(config: Any, workspace: str, *, quiet: bool = False) -> dict[str, Any]
             found = found.get(name, _ABSENT) if isinstance(found, dict) else _ABSENT
             if found is _ABSENT:
                 break
-        if found is _ABSENT or (right := _right(found, kind)) is found:
+        if found is _ABSENT:
             continue
-        out = _with(out, path, right)
-        wrong = right is _ABSENT and found is not None or kind == "object" and found is not None and found is not False
-        if wrong and not quiet:
+        right = found if kind == "named" else _right(found, kind)
+        if right is found and not (kind == "named" and not isinstance(found, dict)):
+            continue
+        out = out if right is found else _with(out, path, right)
+        section = kind not in ("number", "switch")
+        if found is not None and not (section and found is False) and (section or right is _ABSENT) and not quiet:
             _name_once(workspace, ".".join(path), found)
     return out
 

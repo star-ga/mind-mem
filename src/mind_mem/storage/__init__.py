@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import json
 import os
+import time
 from collections.abc import Callable, Iterable
 from typing import Any, cast
 
@@ -246,6 +247,18 @@ def _backend_name(workspace: str, config: dict[str, Any] | None = None) -> str:
     return backend if isinstance(backend, str) else "markdown"
 
 
+def _a_file_is_sealed(workspace: str) -> bool:
+    from ..corpus_registry import CORPUS_DIRS
+    from .corpus_files import has_seal
+
+    return any(
+        name.endswith(".md") and has_seal(os.path.join(root, name))
+        for folder in CORPUS_DIRS
+        for root, _dirs, names in os.walk(os.path.join(workspace, folder))
+        for name in names
+    )
+
+
 def _corpus_has_ciphertext(workspace: str, *, sources: Iterable[str] | None = None) -> bool:
     """True when any corpus file the walk reads starts with the encryption marker.
 
@@ -263,11 +276,9 @@ def _corpus_has_ciphertext(workspace: str, *, sources: Iterable[str] | None = No
     from ..encryption import _MAGIC, has_magic
 
     if sources is None:  # each file that may be sealed, below the corpus folders too
-        from ..sealed_set import sealable_files
-        from .corpus_files import has_seal
-
-        look = f"seals of {os.path.realpath(workspace)}"
-        return bool(once_in_a_call(look, lambda: any(has_seal(path) for path, _inside in sealable_files(workspace))))
+        # A long call looks again each second: another program can seal a file while it runs.
+        look = f"seals of {os.path.realpath(workspace)} at {int(time.monotonic())}"
+        return bool(once_in_a_call(look, lambda: _a_file_is_sealed(workspace)))
     paths = sources
     for rel_path in paths:
         path = _safe_source_path(workspace, rel_path)
