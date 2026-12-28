@@ -595,23 +595,10 @@ class TestApplyEventIdFilterEdgeCases:
         result = _apply_event_id_filter(hits, "EVT")
         assert result == []
 
-    def test_empty_event_id_filter_matches_empty_and_absent_fields(self) -> None:
-        """Empty string filter matches blocks with EventId='' and absent EventId.
-
-        Since absent EventId defaults to '' (via the ``or ''`` fallback), both
-        explicit empty and absent fields compare equal to the '' filter target.
-        """
-        hits = [
-            {"_id": "A", "EventId": ""},
-            {"_id": "B", "EventId": "EVT-001"},
-            {"_id": "C"},  # absent → defaults to ''
-        ]
-        result = _apply_event_id_filter(hits, "")
-        ids = [h["_id"] for h in result]
-        # Both A (explicit empty) and C (absent, defaults to '') match
-        assert "A" in ids
-        assert "C" in ids
-        assert "B" not in ids
+    def test_empty_event_id_filter_matches_no_block(self) -> None:
+        """An empty filter names no event: it does not select the blocks that have none. The tools drop an empty field before."""
+        hits = [{"_id": "A", "EventId": ""}, {"_id": "B", "EventId": "EVT-001"}, {"_id": "C"}]
+        assert _apply_event_id_filter(hits, "") == []
 
     def test_order_preserved(self) -> None:
         hits = [
