@@ -70,7 +70,7 @@ func NewClient(baseURL string, opts ...Option) *Client {
 		BaseURL: strings.TrimRight(baseURL, "/"),
 		Timeout: defaultTimeout,
 	}
-	c.HTTPClient = &http.Client{Timeout: c.Timeout}
+	c.HTTPClient = defaultHTTPClient()
 
 	for _, o := range opts {
 		o(c)

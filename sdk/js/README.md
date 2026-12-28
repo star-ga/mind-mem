@@ -110,3 +110,9 @@ then holds it to the spec like the rest.
 ## License
 
 Apache-2.0 — STARGA Inc.
+
+## Proxy and redirects
+
+The client calls the `fetch` of the runtime. Node and browsers decide there: Node reads the proxy variables only when it is
+started with `NODE_USE_ENV_PROXY=1` or `--use-env-proxy`, and then also for a private address that `NO_PROXY` does not
+list. `fetch` follows a redirect. For a server in your own network, list its address in `NO_PROXY`.
