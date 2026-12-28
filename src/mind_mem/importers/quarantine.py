@@ -171,12 +171,16 @@ def record_import_in_chain(
     batch: str,
     block_ids: Sequence[str],
     corpus_file: str,
+    late_for: str = "",
 ) -> str:
     """Append the tamper-evident record of one bulk import run.
 
     This is the half of the bulk-ingest bargain that makes an ungated
     write acceptable (see the module docstring): the blocks are inert
     until released, and the run that produced them is chained.
+
+    ``late_for`` is the time of an earlier run that ended before its record
+    (:mod:`mind_mem.importers.late_record`): the row then says so.
 
     Returns:
         The ``entry_hash`` of the appended audit entry.
@@ -195,18 +199,21 @@ def record_import_in_chain(
         "status": QUARANTINE_STATUS,
         "tier": QUARANTINE_TIER,
         "block_ids": list(block_ids),
+        **({"recorded_late": True, "batch_time": late_for} if late_for else {}),
     }
+    late = f"written later, the import of {late_for} ended before this record: " if late_for else ""
     try:
         entry = AuditChain(workspace).append(
             "create_block",
             corpus_file,
             agent=f"importer:{system}",
             reason=(
-                f"bulk external ingest ({len(block_ids)} block(s)) quarantined as {QUARANTINE_TIER}; "
+                f"{late}bulk external ingest {batch} ({len(block_ids)} block(s)) quarantined as {QUARANTINE_TIER}; "
                 "release requires an approved governance proposal"
             ),
             payload=payload,
             fields_changed=["Status", TIER_FIELD, BATCH_FIELD],
+            late_for=late_for or None,
         )
     except (OSError, ValueError) as exc:
         raise ImportQuarantineError(

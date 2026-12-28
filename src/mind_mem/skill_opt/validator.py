@@ -152,7 +152,13 @@ class SkillGovernanceError(RuntimeError):
     governance handle, so a submission that half-happened would be recorded
     as a submission that happened. Mirrors ``LintAutofixError`` and
     ``ImportQuarantineError``, which refuse the same way for the same reason.
+
+    ``signal_id`` is the id of the signal that is staged already, when that is why.
     """
+
+    def __init__(self, message: str, *, signal_id: str = "") -> None:
+        super().__init__(message)
+        self.signal_id = signal_id
 
 
 #: The tier a staged skill mutation is admitted under, and the status it
@@ -179,11 +185,14 @@ SIGNAL_STATUS = _SIGNAL_STATUS_OR_NONE
 _SIGNAL_PREFIX = "SIG"
 
 
-def mutation_fingerprint(mutation: Mutation) -> str:
+def fingerprint_of(skill_id: str, mutation_id: str, proposed_content: str) -> str:
     """Short SHA-256 of skill id, mutation id and content; the content is last, so a separator in it moves no boundary."""
-    return hashlib.sha256(
-        (checked_join("\x1f", (mutation.skill_id, mutation.mutation_id)) + "\x1f" + mutation.proposed_content).encode()
-    ).hexdigest()[:16]
+    return hashlib.sha256((checked_join("\x1f", (skill_id, mutation_id)) + "\x1f" + proposed_content).encode()).hexdigest()[:16]
+
+
+def mutation_fingerprint(mutation: Mutation) -> str:
+    """:func:`fingerprint_of` *mutation*."""
+    return fingerprint_of(mutation.skill_id, mutation.mutation_id, mutation.proposed_content)
 
 
 def _next_signal_id(store: Any, today_compact: str) -> str:
@@ -239,7 +248,8 @@ def submit_to_governance(
         if str(block.get("_id") or "").startswith(f"{_SIGNAL_PREFIX}-") and str(block.get("ContentHash") or "") == fingerprint:
             raise SkillGovernanceError(
                 f"an identical skill mutation is already staged as {block.get('_id')} "
-                f"(fingerprint {fingerprint}); review or reject it before staging another"
+                f"(fingerprint {fingerprint}); review or reject it before staging another",
+                signal_id=str(block["_id"]),
             )
 
     verdict = "accepted" if validation.accepted else "rejected"

@@ -33,7 +33,9 @@ from typing import Optional
 from .connection_manager import ConnectionManager
 from .event_fanout import EVENT_TIER_DEMOTED, EVENT_TIER_PROMOTED, emit_event
 from .lifecycle_evidence import DEMOTE_VERB, FORGET_VERB, SUBJECT_TIER_ASSIGNMENT, LifecycleRecorder
+from .lifecycle_pending import Change, note, record_tier, settle_tiers
 from .observability import get_logger, metrics
+from .step_owner import running
 
 
 def _hours_since(iso_timestamp: str | None, now: datetime) -> float:
@@ -339,44 +341,49 @@ class TierManager:
                 requested=to_tier.name,
             )
             return False
-        if not self._write_tier(block_id, to_tier, demotion_reason=reason.value):
-            return False
-        _log.info(
-            "demoted",
-            block_id=block_id,
-            from_tier=current.name,
-            to_tier=to_tier.name,
-            reason=reason.value,
-        )
-        emit_event(
-            self._workspace,
-            EVENT_TIER_DEMOTED,
-            lambda: {
-                "block_id": block_id,
-                "from_tier": current.name,
-                "to_tier": to_tier.name,
-                "reason_code": reason.value,
-            },
-        )
         # RA.3 — the receipt, minted after the row has landed and only for a
-        # demotion that actually happened: the early returns above leave the
-        # ladder untouched, so recording them would put attempts in a ledger
-        # of acts. An event fan-out is not a record — it is in-process,
-        # default-off, and keeps nothing.
-        if self._lifecycle is not None:
-            self._lifecycle.record(
-                DEMOTE_VERB,
-                block_id,
-                subject=SUBJECT_TIER_ASSIGNMENT,
-                door="memory_tiers.TierManager.demote",
-                reason=f"tier demotion: {reason.value}",
-                detail={
+        # demotion that actually happened: the early returns leave the ladder
+        # untouched, so recording them would put attempts in a ledger of acts.
+        # An event fan-out is not a record — it is in-process, default-off, and
+        # keeps nothing. The change is noted in the transaction of the row, so
+        # the next sweep writes a receipt that this process did not.
+        change = self._change(
+            DEMOTE_VERB,
+            block_id,
+            door="memory_tiers.TierManager.demote",
+            reason=f"tier demotion: {reason.value}",
+            detail={"from_tier": current.name, "to_tier": to_tier.name, "reason_code": reason.value},
+        )
+        with running(change.change_id if change else ""):
+            if not self._write_tier(block_id, to_tier, demotion_reason=reason.value, change=change):
+                return False
+            _log.info(
+                "demoted",
+                block_id=block_id,
+                from_tier=current.name,
+                to_tier=to_tier.name,
+                reason=reason.value,
+            )
+            emit_event(
+                self._workspace,
+                EVENT_TIER_DEMOTED,
+                lambda: {
+                    "block_id": block_id,
                     "from_tier": current.name,
                     "to_tier": to_tier.name,
                     "reason_code": reason.value,
                 },
             )
+            self._record(change)
         return True
+
+    def _change(self, verb: str, block_id: str, *, door: str, reason: str, detail: dict[str, str]) -> Change | None:
+        """The change that is about to happen, for its note and its receipt; ``None`` for a workspace that records none."""
+        return None if self._lifecycle is None else Change(verb, block_id, SUBJECT_TIER_ASSIGNMENT, door, reason, detail)
+
+    def _record(self, change: Change | None) -> None:
+        if change is not None and self._lifecycle is not None and self._workspace is not None:
+            record_tier(self._workspace, self._lifecycle, self._conn_mgr, change)
 
     def get_blocks_by_tier(self, tier: MemoryTier) -> list[str]:
         """Return all block IDs currently assigned to *tier*."""
@@ -418,6 +425,8 @@ class TierManager:
 
         Returns ``(demotions, evicted_block_ids)``.
         """
+        if self._lifecycle is not None and self._workspace is not None:
+            settle_tiers(self._workspace, self._lifecycle, self._conn_mgr)
         current = now or datetime.now(timezone.utc)
         # Semantic categories own their clock. Never let a later idle sweep
         # silently override the durable decision/architecture/credential rule.
@@ -502,26 +511,23 @@ class TierManager:
         # the eviction path, which is rare — the decay sweep already holds
         # the tier for its own decision and this costs one extra read per
         # block that actually dies, not per block examined.
-        tier = self.get_tier(block_id) if self._lifecycle is not None else None
-        with self._lock:
-            try:
-                with self._conn_mgr.write_lock:
-                    conn = self._conn_mgr.get_write_connection()
-                    cur = conn.execute("DELETE FROM block_tiers WHERE id = ?", (block_id,))
-                    conn.commit()
-                    evicted = cur.rowcount > 0
-            except sqlite3.Error as exc:
-                _log.warning("evict_failed", block_id=block_id, error=str(exc))
-                return False
-        if evicted and self._lifecycle is not None and tier is not None:
-            self._lifecycle.record(
-                FORGET_VERB,
-                block_id,
-                subject=SUBJECT_TIER_ASSIGNMENT,
-                door="memory_tiers.TierManager._evict",
-                reason="tier ttl expired: ladder record destroyed",
-                detail={"from_tier": tier.name},
-            )
+        detail = {"from_tier": self.get_tier(block_id).name} if self._lifecycle is not None else {}
+        why = "tier ttl expired: ladder record destroyed"
+        change = self._change(FORGET_VERB, block_id, door="memory_tiers.TierManager._evict", reason=why, detail=detail)
+        with running(change.change_id if change else ""):
+            with self._lock:
+                try:
+                    with self._conn_mgr.write_lock:
+                        conn = self._conn_mgr.get_write_connection()
+                        cur = conn.execute("DELETE FROM block_tiers WHERE id = ?", (block_id,))
+                        evicted = cur.rowcount > 0
+                        note(conn, change if evicted else None)
+                        conn.commit()
+                except sqlite3.Error as exc:
+                    _log.warning("evict_failed", block_id=block_id, error=str(exc))
+                    return False
+            if evicted:
+                self._record(change)
         return evicted
 
     # ------------------------------------------------------------------
@@ -560,7 +566,7 @@ class TierManager:
             except sqlite3.Error as exc:
                 _log.error("schema_init_failed", error=str(exc))
 
-    def _write_tier(self, block_id: str, tier: MemoryTier, *, demotion_reason: str | None) -> bool:
+    def _write_tier(self, block_id: str, tier: MemoryTier, *, demotion_reason: str | None, change: Change | None = None) -> bool:
         now = datetime.now(timezone.utc).isoformat()
         with self._lock:
             try:
@@ -583,6 +589,7 @@ class TierManager:
                             demotion_reason,
                         ),
                     )
+                    note(conn, change)
                     conn.commit()
                     return True
             except sqlite3.Error as exc:

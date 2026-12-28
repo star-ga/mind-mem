@@ -142,6 +142,7 @@ from .observability import get_logger
 from .path_redact import config_value
 from .private_files import make_dirs
 from .spec_binding import SpecBindingManager, armed_on_record, record_arming
+from .step_owner import mark, running
 
 __all__ = [
     "AdmissionReceipt",
@@ -1486,6 +1487,15 @@ class GovernanceGate:
     def _run_delete_scope(
         self, receipt: AdmissionReceipt, subject_id: str, target_file: str, plan: ErasePlan
     ) -> Iterator[AdmissionReceipt]:
+        """:meth:`_delete_scope`, then the removal rows that an earlier scope over the same ids did not write."""
+        with running(receipt.evidence_id):
+            yield from self._delete_scope(receipt, subject_id, target_file, plan)
+        if receipt.kind == BATCH or not receipt.removals:  # the id is gone before this call: another one can have ended early
+            from .removal_rows import settle
+
+            settle(self._ws, self._evidence.get_latest(n=len(self._evidence)), receipt.covers, receipt.actor)
+
+    def _delete_scope(self, receipt: AdmissionReceipt, subject_id: str, target_file: str, plan: ErasePlan) -> Iterator[AdmissionReceipt]:
         """Tombstone the derived blocks of *plan*, publish *receipt*, then record what the store removed under it.
 
         The removal record and the late tombstone pass run on the way out of **both** exits, each one also when the other
@@ -1545,6 +1555,7 @@ class GovernanceGate:
                 "delete_phase": PHASE_REMOVED,
                 "operation": OP_DELETE,
                 "admission_entry_id": receipt.entry_id,
+                "admission_evidence_id": receipt.evidence_id,
                 "removed_count": len(ledger),
                 "merkle_root": root,
                 "scope_outcome": outcome,
@@ -1585,6 +1596,8 @@ class GovernanceGate:
             "delete_phase": PHASE_ADMITTED,
             "rationale": rationale,
             "covers_count": len(covers),
+            **({"covers": sorted(covers)} if kind == BATCH and len(covers) <= _MAX_LANDED_LISTED else {}),
+            "scope_owner": mark(),  # a scope with no removal row is still at work, or its process ended (mind_mem.removal_rows)
         }
         return self._mint(DELETE_VERB, subject_id, content, kind, covers, None, actor, target_file, meta, operation=OP_DELETE)
 

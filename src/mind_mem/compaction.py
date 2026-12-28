@@ -55,6 +55,7 @@ from .file_share import read_text
 # every archive receipt dropped as an unknown verb.
 from .lifecycle_evidence import ARCHIVE_VERB as LIFECYCLE_ARCHIVE_VERB
 from .lifecycle_evidence import SUBJECT_BLOCK, LifecycleRecorder
+from .lifecycle_pending import ArchiveRun, Change, begin_run, settle_runs
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .preimage import checked_join
@@ -156,6 +157,14 @@ def archive_completed_blocks(ws: str, days: int = 90, dry_run: bool = False) -> 
     cutoff = datetime.now() - timedelta(days=days)
     cutoff_str = cutoff.strftime("%Y-%m-%d")
 
+    if not dry_run:  # the receipts of blocks that an earlier run moved before its process ended
+
+        def ids_of(rel: str) -> set[str]:
+            path = os.path.join(ws, rel)
+            return {str(block["_id"]) for block in read(path)} if os.path.isfile(path) else set()
+
+        settle_runs(ws, lambda: LifecycleRecorder.for_workspace(ws), ids_of)
+
     files_to_compact = {
         "tasks/TASKS.md": {s.value for s in TaskStatus.closed()},
         "decisions/DECISIONS.md": {"superseded", "revoked"},
@@ -201,36 +210,48 @@ def archive_completed_blocks(ws: str, days: int = 90, dry_run: bool = False) -> 
     # sweep that rewrites the corpus.
     from .governance_gate import get_gate
 
-    with get_gate(ws).admit_batch(
-        action=ARCHIVE_VERB,
-        batch_id=_sweep_batch_id("archive", moved_ids),
-        block_ids=moved_ids,
-        content="\n".join(moved_ids),
-        tier=IngestTier.RESTAMP,
-        actor="compaction",
-        metadata={
-            "door": "compaction.archive_completed_blocks",
-            "retention_days": days,
-            "blocks": len(moved_ids),
-            "files": [rel for rel, _p, _a, _t in plan],
-        },
-    ) as receipt:
-        for rel_path, path, archive_rel, to_archive in plan:
-            archived.extend(_archive_one_file(ws, path, archive_rel, to_archive, source_rel=rel_path, lifecycle=lifecycle))
+    with (
+        get_gate(ws).admit_batch(
+            action=ARCHIVE_VERB,
+            batch_id=_sweep_batch_id("archive", moved_ids),
+            block_ids=moved_ids,
+            content="\n".join(moved_ids),
+            tier=IngestTier.RESTAMP,
+            actor="compaction",
+            metadata={
+                "door": "compaction.archive_completed_blocks",
+                "retention_days": days,
+                "blocks": len(moved_ids),
+                "files": [rel for rel, _p, _a, _t in plan],
+            },
+        ) as receipt,
+        begin_run(ws, lifecycle, lambda: _archive_changes(plan)) as run,
+    ):
+        for _rel, path, archive_rel, to_archive in plan:
+            archived.extend(_archive_one_file(ws, path, archive_rel, to_archive, run=run))
         _log.info("compaction_archived", blocks=len(archived), admission=receipt.entry_id)
 
     return archived
 
 
-def _archive_one_file(
-    ws: str,
-    path: str,
-    archive_rel: str,
-    to_archive: list[dict],
-    *,
-    source_rel: str,
-    lifecycle: LifecycleRecorder | None,
-) -> list[str]:
+def _archive_changes(plan: list[tuple[str, str, str, list[dict]]]) -> list[Change]:
+    """The move of each block of *plan*, for its receipt."""
+    return [
+        Change(
+            LIFECYCLE_ARCHIVE_VERB,
+            str(block["_id"]),
+            SUBJECT_BLOCK,
+            "compaction.archive_completed_blocks",
+            f"retention archive: moved out of {source_rel}",
+            {"from_file": source_rel, "to_file": archive_rel},
+            target_file=archive_rel,
+        )
+        for source_rel, _path, archive_rel, to_archive in plan
+        for block in to_archive
+    ]
+
+
+def _archive_one_file(ws: str, path: str, archive_rel: str, to_archive: list[dict], *, run: ArchiveRun | None) -> list[str]:
     """Move *to_archive* out of *path* into *archive_rel*; return the action lines.
 
     Runs inside the caller's open ``admit_batch`` scope. Split out of
@@ -275,7 +296,8 @@ def _archive_one_file(
         make_dirs(os.path.dirname(archive_path))
         with FileLock(archive_path):  # both corpus files through the store's write: write ids stamped, apply journal fed
             prior = open(archive_path, encoding="utf-8").read() if os.path.isfile(archive_path) else ""
-            _atomic_write(archive_path, prior + "".join(f"\n{text}\n---\n" for text in archive_lines))
+            entries = (f"\n{text}\n---\n" for text in archive_lines)
+            _atomic_write(archive_path, prior + "".join(entry for entry in entries if entry not in prior))  # a run that ended here left it
 
         # Remove archived blocks from source
         new_content = content
@@ -292,17 +314,8 @@ def _archive_one_file(
     # The blocks are out of the file of record. Report them under the scope
     # that authorised it — after the rewrite and outside the file lock, at
     # the point ``compact_signals`` reports its own removals.
-    if lifecycle is not None:
-        for block_id in relocated:
-            lifecycle.record(
-                LIFECYCLE_ARCHIVE_VERB,
-                block_id,
-                subject=SUBJECT_BLOCK,
-                door="compaction.archive_completed_blocks",
-                target_file=archive_rel,
-                reason=f"retention archive: moved out of {source_rel}",
-                detail={"from_file": source_rel, "to_file": archive_rel},
-            )
+    if run is not None:
+        run.moved(relocated)
 
     moved.extend(f"Archived {b['_id']} ({b.get('Status')}) -> {archive_rel}" for b in to_archive)
     return moved

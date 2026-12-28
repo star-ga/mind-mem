@@ -516,9 +516,10 @@ def capture_from_outcome(workspace: str, result: Mapping[str, Any]) -> str | Non
     """Capture a ``report_outcome`` result as a trajectory. Never raises.
 
     Returns the path written, or ``None`` when nothing was captured. Nothing
-    is captured when the report was a REPLAY (``idempotent``): the outcome id
-    is the SHA-256 of the canonical payload, so a replay records no new
-    evidence and must not mint a second trajectory for the same event.
+    is captured when the store holds the trajectory of this report: the outcome
+    id is the SHA-256 of the canonical payload, so a replay records no new
+    evidence and must not mint a second trajectory for the same event. A replay
+    of a report whose process ended before the file was written writes it.
 
     The date is taken from the outcome's own ``recorded_at`` — the *stored*
     stamp, which a replay preserves — never from the clock, so a capture is a
@@ -528,17 +529,16 @@ def capture_from_outcome(workspace: str, result: Mapping[str, Any]) -> str | Non
     caller's actual request, and a full trajectories/ disk must not turn a
     successful outcome report into an error.
     """
-    if result.get("idempotent"):
-        return None
+    from .mind_filelock import LockTimeout
 
     try:
         on = _recorded_date(result.get("recorded_at"))
         if on is None:
             return None
-        from .trajectory_claim import write_claiming_id
+        from .trajectory_claim import write_once
 
-        return write_claiming_id(workspace, on, result, _load_config(workspace))
-    except (OSError, ValueError) as exc:  # pragma: no cover - degradation path
+        return write_once(workspace, on, result, _load_config(workspace))
+    except (OSError, ValueError, LockTimeout) as exc:  # pragma: no cover - degradation path
         from .observability import get_logger
 
         get_logger("trajectory").warning("trajectory_capture_failed", error=str(exc))

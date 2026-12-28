@@ -37,6 +37,7 @@ from .outcome_attribution import (
     normalize_block_ids,
     validate_outcome,
 )
+from .outcome_folds import open_fold
 
 _log = get_logger("outcome_store")
 
@@ -91,26 +92,37 @@ def _workspace_of(mgr: ConnectionManager) -> str:
     return os.path.dirname(os.path.dirname(db_path))
 
 
+def _profiled(verdict: str) -> bool:
+    """Whether a report of *verdict* goes into the per-provider noise profile. OFF by default, probed quietly."""
+    try:
+        from .outcome_folds import wanted
+
+        return wanted(verdict)
+    except Exception as exc:  # pragma: no cover — degradation path
+        _log.warning("llm_noise_profile_update_failed", error=str(exc))
+        return False
+
+
 def _fold_into_noise_profile(
     mgr: ConnectionManager,
     ids: list[str],
     verdict: str,
     *,
+    outcome_id: str,
     actor_id: str,
     tool_id: str,
     recorded_at: str,
 ) -> None:
-    """Feed one newly recorded report into the per-provider noise profile.
+    """Feed one report into the per-provider noise profile, once (``v4.llm_noise_profile``).
 
-    OFF by default (``v4.llm_noise_profile``) and probed quietly, so a
-    build with the flag unset is indistinguishable from one that never had
-    this leg: no log line, no file, no change to the returned envelope.
+    Four properties this call site owns, rather than the profiler:
 
-    Three properties this call site owns, rather than the profiler:
-
-    * it runs only when ``recorded > 0`` — a replayed report conflicts on
-      the outcome-id primary key and changes nothing in the store, so it
-      must move no reliability either;
+    * it folds only a report whose fold is open: the transaction that inserted
+      the report opened it, and the fold closes it. A replay of a folded report
+      moves no reliability, and a replay of one whose process ended before the
+      fold does it now (:mod:`mind_mem.outcome_folds`);
+    * a build with the flag unset does not call it: no log line, no file, no
+      change to the returned envelope;
     * it runs strictly after the transaction commits, so a profile write
       can never roll the outcome back;
     * it reads no block content — only the ids the caller already named —
@@ -118,18 +130,9 @@ def _fold_into_noise_profile(
       material.
     """
     try:
-        from .llm_noise_profile import profiling_enabled, record_report
+        from .outcome_folds import fold
 
-        if not profiling_enabled():
-            return
-        record_report(
-            _workspace_of(mgr),
-            ids,
-            verdict,
-            tool_id=tool_id,
-            actor_id=actor_id,
-            recorded_at=recorded_at,
-        )
+        fold(mgr, _workspace_of(mgr), outcome_id, ids, verdict, tool_id=tool_id, actor_id=actor_id, recorded_at=recorded_at)
     except Exception as exc:  # pragma: no cover — degradation path
         # The outcome row is already committed and returned; a sidecar
         # profile must never turn a successful write into a failure.
@@ -236,8 +239,9 @@ def record_outcome(
     index database. Corpus changes go through ``propose_update``.
 
     One further sidecar, OFF by default (``v4.llm_noise_profile``): a report
-    that actually inserted a row is folded into the per-provider reliability
-    profile — see :func:`_fold_into_noise_profile`. With the flag unset
+    is folded once into the per-provider reliability profile, by the call that
+    inserted it or, when that one ended early, by a replay — see
+    :func:`_fold_into_noise_profile`. With the flag unset
     nothing is read, written or logged, and the returned envelope is
     unchanged.
     """
@@ -267,11 +271,14 @@ def record_outcome(
     projected_query_id = _projection_query_id(actor_id if verified else "")
     recorded = 0
     projected = 0
+    profiled = _profiled(verdict)
 
     with mgr.write_lock:
         conn = mgr.get_write_connection()
         conn.row_factory = sqlite3.Row
         init_outcome_schema(conn)
+        if profiled:
+            open_fold(conn, outcome_id)  # in the transaction of the rows; only for a report that is new
         for bid in ids:
             cur = conn.execute(
                 """INSERT INTO recall_outcome
@@ -308,11 +315,12 @@ def record_outcome(
 
     effective_stamp = stored["recorded_at"] if stored else stamp
 
-    if recorded:
+    if profiled:
         _fold_into_noise_profile(
             mgr,
             list(ids),
             verdict,
+            outcome_id=outcome_id,
             actor_id=actor_id,
             tool_id=tool_id,
             recorded_at=effective_stamp,

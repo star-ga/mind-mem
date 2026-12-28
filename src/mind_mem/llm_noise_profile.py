@@ -102,6 +102,8 @@ class LLMNoiseProfiler:
     def __init__(self, alpha: float = _EMA_ALPHA) -> None:
         self._alpha = alpha
         self._profiles: dict[str, NoiseProfile] = {}
+        #: Outcome ids that are in the profiles and that the outcome store does not know as folded yet (:mod:`mind_mem.outcome_folds`).
+        self.folded: tuple[str, ...] = ()
 
     # ------------------------------------------------------------------
     # Registration
@@ -250,6 +252,7 @@ class LLMNoiseProfiler:
             "version": 1,
             "saved_at": time.time() if at is None else at,
             "profiles": {pid: profile.to_dict() for pid, profile in self._profiles.items()},
+            **({"folded": list(self.folded)} if self.folded else {}),
         }
         atomic_write(path, json.dumps(data, indent=2))
 
@@ -270,6 +273,8 @@ class LLMNoiseProfiler:
         profiles_raw = data.get("profiles", {})
         if not isinstance(profiles_raw, dict):
             return
+        folded = data.get("folded")
+        self.folded = tuple(map(str, folded)) if isinstance(folded, list) else ()
         for pid, raw in profiles_raw.items():
             if isinstance(raw, dict):
                 self._profiles[pid] = NoiseProfile.from_dict(raw)
@@ -317,6 +322,11 @@ _SCORED_VERDICTS: Final[dict[str, bool]] = {"success": True, "failure": False}
 _FAMILY_RE = re.compile(r"^[A-Za-z]+")
 
 _log = get_logger("llm_noise_profile")
+
+
+def counts(verdict: str) -> bool:
+    """Whether *verdict* says something of the provider: a neutral one moves nothing."""
+    return verdict in _SCORED_VERDICTS
 
 
 def block_domain(block_id: str) -> str:
@@ -415,19 +425,23 @@ def record_report(
     tool_id: str = "",
     actor_id: str = "",
     recorded_at: str | None = None,
+    outcome_id: str = "",
+    unfolded: Iterable[str] = (),
 ) -> dict[str, Any]:
-    """Fold one **newly recorded** outcome report into the persisted profile.
+    """Fold one outcome report that is not in the persisted profile yet into it.
 
     Load → update → save on every call, rather than holding a profiler in
     memory: an MCP tool call is frequently its own process, so "survives a
     restart" is only true if the file is the state. The file is tiny and the
     save is atomic (temp + ``os.replace``).
 
-    Called only when ``outcome_store.record_outcome`` actually inserted a
-    row. A replayed report conflicts on the outcome-id primary key and
+    Called for a report that ``outcome_store.record_outcome`` inserted and
+    whose fold is still open (:mod:`mind_mem.outcome_folds`). A replayed report
     changes nothing in the store; it must change nothing here either, or a
     reporter could move its own reliability without bound by re-sending one
-    report.
+    report. So the file keeps *outcome_id* beside the profiles, in the same
+    write, for as long as the store has it in *unfolded*: a report that is
+    there is not counted again.
 
     Returns a summary dict (never raises): ``provider_id``, the ``domains``
     observed, the number of ``observations`` applied, and the resulting
@@ -448,10 +462,12 @@ def record_report(
     profiler = LLMNoiseProfiler()
     try:
         profiler.load(path)
-        profiler.register_provider(provider)
-        for domain in domains:
-            profiler.record_outcome(provider, domain, was_correct=was_correct, at=at)
-        profiler.save(path, at=at)
+        if not outcome_id or outcome_id not in profiler.folded:
+            profiler.register_provider(provider)
+            for domain in domains:
+                profiler.record_outcome(provider, domain, was_correct=was_correct, at=at)
+            profiler.folded = (*(one for one in profiler.folded if one in set(unfolded)), *([outcome_id] if outcome_id else []))
+            profiler.save(path, at=at)
     except OSError as exc:
         # The flag is ON, so a persistence failure is worth saying out loud —
         # but it must never take the outcome write down with it. The row is

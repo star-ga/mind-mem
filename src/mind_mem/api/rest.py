@@ -39,6 +39,7 @@ from mind_mem.api.api_keys import KeyRevokedError, ReservedKeyNameError
 from mind_mem.api.principals import checked_key_name, oidc_principal
 from mind_mem.approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
 from mind_mem.asgi_connections import uvicorn_options
+from mind_mem.asgi_tls import tls_server
 from mind_mem.credentials import matches, read_credentials, say_ignored_token
 from mind_mem.door_guard import OwnNameOnly
 from mind_mem.door_limits import BodyLimit
@@ -1664,4 +1665,4 @@ def run(
         tls_keyfile_password=tls_keyfile_password,
         tls_client_ca=tls_client_ca,
     )
-    uvicorn.Server(config).run()
+    tls_server(config).run()  # as uvicorn.Server, with the limits of a connection from its first byte

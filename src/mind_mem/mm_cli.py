@@ -1829,8 +1829,9 @@ def _cmd_skill_optimize(args: argparse.Namespace) -> int:
     from mind_mem.skill_opt.fleet_bridge import FleetBridge
     from mind_mem.skill_opt.history import HistoryStore
     from mind_mem.skill_opt.mutator import propose_mutations
+    from mind_mem.skill_opt.staged import link_staged, stage
     from mind_mem.skill_opt.test_runner import generate_test_cases, run_tests
-    from mind_mem.skill_opt.validator import submit_to_governance, validate_mutation
+    from mind_mem.skill_opt.validator import validate_mutation
 
     cfg = load_config(_workspace())
     specs = discover_all(cfg.resolve_sources())
@@ -1842,6 +1843,7 @@ def _cmd_skill_optimize(args: argparse.Namespace) -> int:
     ws = cfg.governance_workspace or _workspace()
     db_path = os.path.join(ws, cfg.history_db_path)
     store = HistoryStore(db_path)
+    link_staged(store, ws, spec.skill_id)  # a run that ended after its signal landed did not name it in its row
     run_id = f"R-{uuid.uuid4().hex[:12]}"
 
     async def _run() -> dict[str, Any]:
@@ -1878,7 +1880,7 @@ def _cmd_skill_optimize(args: argparse.Namespace) -> int:
         }
 
         if best_mutation and best_validation:
-            signal_id = submit_to_governance(best_mutation, best_validation, ws)
+            signal_id = stage(best_mutation, best_validation, ws)
             store.update_mutation_status(best_mutation.mutation_id, "validated", signal_id)
             store.complete_run(run_id, "completed", best_validation.score_before, best_validation.score_after, True)
             result["best_accepted"] = {
@@ -3032,7 +3034,8 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
 
     `mm doctor` (no flag) → reports drift and repairs none of it: no DDL
     and no write go to Postgres (no schema step), and no row of the cache
-    changes. Add a flag to actually repair. One repair needs no flag: a
+    changes. It lists each session summary that no signal names, in
+    `summaries_without_signal`. Add a flag to actually repair. One repair needs no flag: a
     folder or file of the store that other accounts of the machine can open
     is closed to them, and `actions` in the report names it.
 
@@ -3061,6 +3064,7 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
     from .key_lineage import reserved_name_report
     from .sealed_list_whole import health_of
     from .store_modes import close_store, drop_opened_copies
+    from .summary_links import summary_report
 
     ws = _workspace()
     report: dict[str, Any] = {"workspace": ws, "actions": [], **aside_report(ws), **reserved_name_report()}
@@ -3102,6 +3106,9 @@ def _cmd_doctor(args: argparse.Namespace) -> int:
         # The store was made, and its first call needs the driver. A host name in another error can hold "psycopg" too.
         if any(text in str(health.get("error")) for text in ("requires psycopg", "No module named 'psycopg")):
             report["install_hint"] = 'pip install "mind-mem[postgres]"  # brings in psycopg + psycopg_pool'
+
+    if bs is not None and (health is None or health.get("ok")):
+        report.update(summary_report(ws, bs))
 
     # --rebuild-cache runs before the checks, so the report gives the state after it. The index builder, the one
     # writer of the index tables, rebuilds the cache (#524/#525: it creates a missing recall.db).
@@ -3401,6 +3408,9 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
     from mind_mem.anchoring import restamp_unanchored, unanchored_report
     from mind_mem.landed_text import accept_command, listing
     from mind_mem.landed_text import report as text_report
+    from mind_mem.removal_rows import listing as removal_listing
+    from mind_mem.removal_rows import report as removal_report
+    from mind_mem.removal_rows import write_missing
 
     ws = args.workspace
     if args.accept_changed:
@@ -3413,6 +3423,7 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
         # Hand the already-computed ids back rather than letting the dry run
         # walk the corpus a second time to reach the same answer.
         planned = restamp_unanchored(ws, ids=report.unanchored, limit=limit, dry_run=True)
+        removals = removal_report(ws)
         payload = {
             "applied": False,
             "unanchored": len(report.unanchored),
@@ -3423,6 +3434,7 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
             "changed": [bid for _file, bid in texts.changed],
             "missing": [bid for _file, bid in texts.missing],
             "altered_states": list(texts.altered_states),
+            "removals_without_row": [list(item.block_ids) for item in removals.unrecorded],
         }
         if args.json:
             print(json.dumps(payload, indent=2))
@@ -3438,13 +3450,15 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
             if len(planned.anchored) > 20:
                 print(f"  … and {len(planned.anchored) - 20} more")
             print("\nre-run with --apply to admit them under a restamp batch")
-            for line in listing(texts):
+            for line in listing(texts) + removal_listing(removals):
                 print(line)
         return 0
 
+    removal_rows = len(write_missing(ws, actor=args.actor or "anchoring"))
     result = restamp_unanchored(ws, actor=args.actor, limit=limit)
     payload = {
         "applied": True,
+        "removal_rows_written": removal_rows,
         "anchored": list(result.anchored),
         "skipped": list(result.skipped),
     }
@@ -3452,6 +3466,8 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
         print(json.dumps(payload, indent=2))
     else:
         print(f"anchored {len(result.anchored)} block(s); {len(result.skipped)} could not be resolved in the store")
+        if removal_rows:
+            print(f"wrote the removal row of {removal_rows} earlier delete(s) from the deletion journal")
     # A block the store could not resolve is a corpus id with no block
     # behind it — reported, never invented, and worth a non-zero exit so
     # a script does not read a partial pass as a full one.
@@ -5522,7 +5538,8 @@ def build_parser() -> argparse.ArgumentParser:
             "Report corpus blocks that no write scope ever landed, and (with --apply) "
             "admit them under a restamp batch. The repair for the unanchored_blocks "
             "row of `mind-mem-verify`; content is rewritten unchanged and no status "
-            "is minted, so anchoring cannot escalate a block."
+            "is minted, so anchoring cannot escalate a block. It also lists, and with "
+            "--apply writes, the row of a delete that ended before it was recorded."
         ),
     )
     p_anchor.add_argument("workspace", nargs="?", default=".", help="Workspace path (default: current directory).")

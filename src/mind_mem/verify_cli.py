@@ -59,13 +59,17 @@ walks of one:
 * ``landed_text`` — the text of each corpus record against the digest that
   its last admitted write recorded, and each sealed apply state against the
   digest of its apply (:mod:`mind_mem.landed_text`).
+* ``removal_rows`` — each admitted delete that removed a block against the row
+  that says so, on every store (:mod:`mind_mem.removal_rows`).
 * ``evidence_archives`` — every damaged-chain archive attested by a live
   recovery anchor, re-hashed against its pinned digest and byte count.
 * ``merkle_root`` / ``chain_head`` from an optional
   ``memory/<snapshot>/manifest.json``.
 
 The CLI is pure Python / stdlib. No network, no MCP, no dependency on
-the recall pipeline, and **no writes**: every check probes for its
+the recall pipeline, and **no writes**: the one exception is a delete with
+no removal row on a PostgreSQL store, whose deletion journal is a table of that
+database and is read there. Every check probes for its
 artifact with :func:`os.path.isfile` before constructing any reader, so
 verifying a workspace never creates the directory a reader would have
 made. A successful verification returns exit code 0; any failure maps to
@@ -85,6 +89,7 @@ Exit codes:
     10 — corpus blocks exist that no write scope ever admitted
     11 — the ledgers are each intact and describe different histories
     12 — a corpus record, or a sealed apply state, is not what its last admitted write left
+    13 — a delete removed a block and has no removal row
 """
 
 from __future__ import annotations
@@ -147,6 +152,11 @@ EXIT_CROSS_LEDGER: int = 11
 #: record, then to put its text back or to admit it (``mm anchor --accept-changed``).
 EXIT_TEXT: int = 12
 
+#: A delete removed a block, and the row that says what it removed was never written.
+#:
+#: The ledgers are intact. ``mm anchor --apply`` writes the row from the deletion journal.
+EXIT_REMOVAL: int = 13
+
 #: Every ledger row :func:`verify_workspace` is required to produce. The
 #: gate in ``tests/test_ledger_hierarchy.py`` asserts the report carries
 #: exactly these, so adding a ledger without walking it fails the build
@@ -175,6 +185,7 @@ NON_LEDGER_CHECKS: tuple[str, ...] = (
     "open_scopes",
     "unanchored_blocks",
     "landed_text",
+    "removal_rows",
     "chain_head_seal",
     "cross_ledger",
     "snapshot_anchor",
@@ -1029,6 +1040,7 @@ def verify_workspace(
         report.record("workspace", False, f"not a directory: {workspace}")
         report.exit_code = EXIT_GENERIC
         return report
+    from .removal_rows import check as check_removal_rows
     from .storage import corpus_store
 
     corpus_store(workspace)  # a failed encrypted start raises BlockStoreError here, before any ledger or corpus read
@@ -1043,6 +1055,7 @@ def verify_workspace(
     check_cross_ledger(workspace, report, strict=strict)
     check_unanchored_blocks(workspace, report, strict=strict)
     check_landed_text(workspace, report, strict=strict)
+    check_removal_rows(workspace, report, strict=strict)
     check_snapshot(workspace, report, snapshot=snapshot)
 
     return report
@@ -1058,7 +1071,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="mind-mem-verify",
         description=(
             "Standalone integrity verifier for a mind-mem workspace. "
-            "Reads ledgers and manifests only — no network, no DB writes, "
+            "Reads ledgers and manifests only — no DB writes, no network but "
+            "the PostgreSQL store when an admitted delete has no removal row, "
             "no dependency on the live retrieval pipeline."
         ),
     )

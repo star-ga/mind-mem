@@ -161,6 +161,7 @@ class AuditEntry:
         "entry_hash",
         "fields_changed",
         "admission_entry_id",
+        "late_for",
     )
 
     def __init__(
@@ -176,6 +177,7 @@ class AuditEntry:
         entry_hash: str,
         fields_changed: list[str] | None = None,
         admission_entry_id: str | None = None,
+        late_for: str | None = None,
     ):
         self.seq = seq
         self.timestamp = timestamp
@@ -192,6 +194,10 @@ class AuditEntry:
         #: fabricated: absent means "not written inside an admission",
         #: which is a fact about the row, not a gap in it.
         self.admission_entry_id = admission_entry_id
+        #: The time of a step that ended before it wrote this row, which a
+        #: later step then wrote. ``None`` on every other row. ``reason``
+        #: says it too, and the entry hash covers ``reason``.
+        self.late_for = late_for
 
     def to_dict(self) -> dict:
         d: dict = {
@@ -209,6 +215,8 @@ class AuditEntry:
             d["fields_changed"] = self.fields_changed
         if self.admission_entry_id:
             d["admission_entry_id"] = self.admission_entry_id
+        if self.late_for:
+            d["late_for"] = self.late_for
         return d
 
     @classmethod
@@ -225,6 +233,7 @@ class AuditEntry:
             entry_hash=d["entry_hash"],
             fields_changed=d.get("fields_changed"),
             admission_entry_id=d.get("admission_entry_id"),
+            late_for=d.get("late_for"),
         )
 
     @staticmethod
@@ -401,6 +410,7 @@ class AuditChain:
         reason: str = "",
         payload: dict | str | None = None,
         fields_changed: list[str] | None = None,
+        late_for: str | None = None,
     ) -> AuditEntry:
         """Append a new mutation entry to the chain.
 
@@ -413,6 +423,7 @@ class AuditChain:
             reason: Governance justification for the change.
             payload: Mutation content (hashed, not stored raw).
             fields_changed: List of field names that were modified.
+            late_for: Time of the step that ended before it wrote this row.
 
         Returns:
             The created AuditEntry.
@@ -482,6 +493,7 @@ class AuditChain:
                 entry_hash=entry_hash,
                 fields_changed=fields_changed,
                 admission_entry_id=admission_entry_id,
+                late_for=late_for,
             )
 
             with open(self._chain_path, "a", encoding="utf-8", opener=owner_only) as f:

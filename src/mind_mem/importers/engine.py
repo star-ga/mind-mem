@@ -36,8 +36,10 @@ from ..capture import content_hash
 from ..enums import IngestTier
 from ..observability import get_logger
 from ..preimage import checked_join
+from ..step_owner import mark, running
 from ..storage.corpus_files import start_reader
 from ..tree_files import Skipped
+from .late_record import batches_in, record_missing
 from .okf_source import OKF_SYSTEM
 from .quarantine import (
     BATCH_FIELD,
@@ -446,7 +448,7 @@ def _write_batch(
 
     planned_ids = [block_id for block_id, _record in plan]
     written: list[str] = []
-    metadata: dict[str, Any] = {"system": system, "batch": batch, "blocks": len(planned_ids)}
+    metadata: dict[str, Any] = {"system": system, "batch": batch, "blocks": len(planned_ids), "scope_owner": mark()}
     if anchor_metadata:
         metadata.update(anchor_metadata)
     try:  # every record passes before the first one lands: a refusal leaves no half of an import
@@ -480,8 +482,8 @@ def _write_batch(
 # ---------------------------------------------------------------------------
 
 
-def _existing_import_ids(workspace: str) -> set[str]:
-    """Ids already present in ``memory/IMPORTED.md`` (empty when absent), read from the file itself.
+def _existing_import_ids(workspace: str) -> dict[str, str]:
+    """Ids already present in ``memory/IMPORTED.md`` (empty when absent) with their batch, read from the file itself.
 
     On another backend this is empty; the create-only write in ``_write_batch``
     then keeps every record that already holds an id and does not count it as written.
@@ -489,14 +491,14 @@ def _existing_import_ids(workspace: str) -> set[str]:
     read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     path = os.path.join(workspace, IMPORTED_CORPUS_FILE)
     if not os.path.isfile(path):
-        return set()
+        return {}
 
     try:
         blocks = read(path)
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         _log.warning("import_existing_scan_failed", extra={"file": IMPORTED_CORPUS_FILE, "error": str(exc)})
-        return set()
-    return {str(b.get("_id")) for b in blocks if b.get("_id")}
+        return {}
+    return batches_in(blocks)
 
 
 def _collapse_near_duplicates(records: Iterable[ImportRecord], threshold: float) -> tuple[ImportRecord, ...]:
@@ -826,37 +828,44 @@ def run_import(
     anchor_metadata = _chunk_anchor_metadata(record for _block_id, record in plan)
 
     planned_ids = [block_id for block_id, _record in plan]
-    if dry_run or store is None:
-        written.extend(planned_ids)
-    else:
-        written.extend(
-            _write_batch(
-                workspace,
-                plan,
-                batch=batch,
-                system=resolved,
-                transform_hash=transform_hash,
-                store=store,
-                anchor_metadata=anchor_metadata,
-            )
-        )
-
     linked = 0
-    if link_edges and not dry_run and records:
-        linked = _materialize_link_edges(workspace, records)
+    with running(batch):  # from the first block to its record
+        if dry_run or store is None:
+            written.extend(planned_ids)
+        else:
+            written.extend(
+                _write_batch(
+                    workspace,
+                    plan,
+                    batch=batch,
+                    system=resolved,
+                    transform_hash=transform_hash,
+                    store=store,
+                    anchor_metadata=anchor_metadata,
+                )
+            )
 
-    # Bulk ingest is ungated by design; the audit-chain entry is the half
-    # of that bargain that keeps it honest, so it is not best-effort.
-    # A dry run writes nothing, so it records nothing.
-    if written and not dry_run:
-        record_import_in_chain(
-            workspace,
-            system=resolved,
-            source_path=source_label,
-            batch=batch,
-            block_ids=written,
-            corpus_file=IMPORTED_CORPUS_FILE,
-        )
+        if link_edges and not dry_run and records:
+            linked = _materialize_link_edges(workspace, records)
+
+        # Bulk ingest is ungated by design; the audit-chain entry is the half
+        # of that bargain that keeps it honest, so it is not best-effort.
+        # A dry run writes nothing, so it records nothing.
+        if written and not dry_run:
+            record_import_in_chain(
+                workspace,
+                system=resolved,
+                source_path=source_label,
+                batch=batch,
+                block_ids=written,
+                corpus_file=IMPORTED_CORPUS_FILE,
+            )
+
+    # A block that was there before this run: the run that wrote it can have ended before its record.
+    kept = {block_id_for(record) for record in records}.difference(written)
+    if kept and store is not None:
+        held = existing or batches_in(store.get_all(active_only=False))
+        record_missing(workspace, system=resolved, source_path=source_label, corpus_file=IMPORTED_CORPUS_FILE, kept=kept, held=held)
 
     result = ImportResult(
         system=resolved,

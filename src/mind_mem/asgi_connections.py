@@ -3,7 +3,8 @@
 
 uvicorn has no limit on the time or the size of a request head, and none on
 the connections of one peer. :func:`bounded_http_protocol` gives its ``http``
-option a protocol class that has all three. The body has its limits in
+option a protocol class that has all three. With a TLS certificate of its own,
+:mod:`mind_mem.asgi_tls` starts the first two before the handshake. The body has its limits in
 :class:`mind_mem.door_limits.BodyLimit`. Needs uvicorn (``[api]`` or ``[mcp]``).
 """
 
@@ -35,34 +36,55 @@ def _uvicorn_protocol() -> Any:
     return HttpToolsProtocol
 
 
+class HeldPlaces:
+    """The places that the open connections of one server hold; all on its one event loop."""
+
+    def __init__(self, host: str) -> None:
+        self._places = PeerPlaces(MAX_ASGI_CONNECTIONS, host)
+        self._held: dict[Any, str] = {}  # open transport -> peer address
+
+    def take(self, transport: Any) -> bool:
+        """A place for *transport*; False when there is none. A transport that has one keeps it."""
+        if transport in self._held:
+            return True
+        for gone in [other for other in self._held if other.is_closing()]:
+            self.give_back(gone)  # a WebSocket took this connection over, so connection_lost came to that protocol
+        address = str((transport.get_extra_info("peername") or ("",))[0])
+        if not self._places.take(address):
+            return False
+        self._held[transport] = address
+        return True
+
+    def hand_over(self, transport: Any, secured: Any) -> None:
+        """*secured* is the same connection inside of TLS: the place of *transport* is its own now."""
+        if transport in self._held:
+            self._held[secured] = self._held.pop(transport)
+
+    def give_back(self, transport: Any) -> None:
+        address = self._held.pop(transport, None)
+        if address is not None:
+            self._places.give_back(address)
+
+
 def bounded_http_protocol(host: str) -> Any:
     """The protocol class for one server on *host*; every connection of that server shares its places."""
-    places = PeerPlaces(MAX_ASGI_CONNECTIONS, host)
-    held: dict[Any, str] = {}  # open transport -> peer address; all on the one event loop
-
-    def _give_back(transport: Any) -> None:
-        address = held.pop(transport, None)
-        if address is not None:
-            places.give_back(address)
+    held = HeldPlaces(host)
 
     class BoundedProtocol(_uvicorn_protocol()):  # type: ignore[misc]
-        _head_timer: asyncio.TimerHandle | None = None
+        places = held
+        _head_timer: asyncio.TimerHandle | None = None  # set before connection_made: a limit that began with the TLS handshake
         _head_bytes = 0
 
         def connection_made(self, transport: Any) -> None:
             super().connection_made(transport)
-            for gone in [other for other in held if other.is_closing()]:
-                _give_back(gone)  # a WebSocket took this connection over, so connection_lost came to that protocol
-            address = str((transport.get_extra_info("peername") or ("",))[0])
-            if not places.take(address):
+            if not held.take(transport):
                 transport.close()
-                return
-            held[transport] = address
-            self._await_head()
+            elif self._head_timer is None:
+                self._await_head()
 
         def connection_lost(self, exc: Exception | None) -> None:
             self._head_arrived()
-            _give_back(self.transport)
+            held.give_back(self.transport)
             super().connection_lost(exc)
 
         def data_received(self, data: bytes) -> None:
@@ -102,4 +124,12 @@ def uvicorn_options(host: str) -> dict[str, Any]:
     return {"http": bounded_http_protocol(host), "proxy_headers": bool(os.environ.get("FORWARDED_ALLOW_IPS", "").strip())}
 
 
-__all__ = ["MAX_ASGI_CONNECTIONS", "MAX_HEAD_BYTES", "MCP_BODY_BYTES", "MCP_BODY_SECS", "bounded_http_protocol", "uvicorn_options"]
+__all__ = [
+    "MAX_ASGI_CONNECTIONS",
+    "MAX_HEAD_BYTES",
+    "MCP_BODY_BYTES",
+    "MCP_BODY_SECS",
+    "HeldPlaces",
+    "bounded_http_protocol",
+    "uvicorn_options",
+]

@@ -262,6 +262,9 @@ class LifecycleRecorder:
         target_file: str = "",
         reason: str = "",
         detail: Optional[Mapping[str, DetailValue]] = None,
+        change_id: str = "",
+        late_for: str = "",
+        rows: tuple[bool, bool] = (True, True),
     ) -> bool:
         """Record one lifecycle loss. Returns True when both rows landed.
 
@@ -279,6 +282,9 @@ class LifecycleRecorder:
                 transition, when there is one.
             reason: Free-text justification recorded in the sidecar row.
             detail: Ids, enum names, counts and flags only.
+            change_id: One id for both rows of one change (:mod:`mind_mem.lifecycle_pending`).
+            late_for: Time of a change whose process ended before its receipt; both rows then say so.
+            rows: Which of the two is written, the evidence row and the sidecar row: a late receipt leaves out one that is there.
 
         Never raises: see this module's header for why a post-hoc receipt
         must not be able to abort the sweep that earned it.
@@ -293,16 +299,19 @@ class LifecycleRecorder:
             metrics.inc("lifecycle_evidence_write_failed")
             return False
 
+        marks: dict[str, DetailValue] = {"change_id": change_id} if change_id else {}
+        if late_for:
+            marks |= {"recorded_late": True, "changed_at": late_for}
         payload: dict[str, Any] = {
             "action": EVIDENCE_ACTION_FOR_VERB[verb].value,
             "block_id": block_id,
             "subject": subject,
             "door": door,
         }
-        payload.update(dict(detail or {}))
+        payload.update({**(detail or {}), **marks})
 
         metadata: dict[str, Any] = {"subject": subject, "door": door, LIFECYCLE_VERB_KEY: verb}
-        metadata.update(dict(detail or {}))
+        metadata.update({**(detail or {}), **marks})
         # The link back to the chain of record, read from the ambient
         # scope exactly as ``AuditChain.append`` reads it: an archive
         # receipt is minted inside the batch scope that authorised the
@@ -313,15 +322,19 @@ class LifecycleRecorder:
             metadata["admission_entry_id"] = admission_entry_id
 
         try:
-            self._evidence_chain().create(
-                action=EVIDENCE_ACTION_FOR_VERB[verb],
-                actor=actor,
-                target_block_id=block_id,
-                target_file=target_file,
-                payload=payload,
-                metadata=metadata,
-            )
-            self._append_sidecar(verb, block_id, agent=actor, reason=reason, payload=payload)
+            if rows[0]:
+                self._evidence_chain().create(
+                    action=EVIDENCE_ACTION_FOR_VERB[verb],
+                    actor=actor,
+                    target_block_id=block_id,
+                    target_file=target_file,
+                    payload=payload,
+                    metadata=metadata,
+                )
+            if rows[1]:
+                said = f"{reason} (change {change_id})" if change_id else reason
+                said = f"written later, the change of {late_for} ended before this record: {said}" if late_for else said
+                self._append_sidecar(verb, block_id, agent=actor, reason=said, payload=payload, late_for=late_for or None)
         except Exception as exc:
             # The transition already landed. Reporting the miss is the
             # only honest outcome left; hiding it would recreate the
@@ -358,6 +371,7 @@ class LifecycleRecorder:
         agent: str,
         reason: str,
         payload: Mapping[str, Any],
+        late_for: Optional[str] = None,
     ) -> None:
         """Append the sidecar row for *action*, one branch per verb.
 
@@ -387,11 +401,11 @@ class LifecycleRecorder:
         # stops being checkable. Collapsing these three lines is a real
         # simplification and it costs that gate; the gate is worth more.
         if verb == DEMOTE_VERB:
-            self._audit.append(DEMOTE_OPERATION, block_id, agent=agent, reason=reason, payload=dict(payload))
+            self._audit.append(DEMOTE_OPERATION, block_id, agent=agent, reason=reason, payload=dict(payload), late_for=late_for)
         elif verb == ARCHIVE_VERB:
-            self._audit.append(ARCHIVE_OPERATION, block_id, agent=agent, reason=reason, payload=dict(payload))
+            self._audit.append(ARCHIVE_OPERATION, block_id, agent=agent, reason=reason, payload=dict(payload), late_for=late_for)
         elif verb == FORGET_VERB:
-            self._audit.append(FORGET_OPERATION, block_id, agent=agent, reason=reason, payload=dict(payload))
+            self._audit.append(FORGET_OPERATION, block_id, agent=agent, reason=reason, payload=dict(payload), late_for=late_for)
         else:  # pragma: no cover - unreachable: record() filters first
             raise ValueError(f"not a lifecycle verb: {verb!r}")
 
