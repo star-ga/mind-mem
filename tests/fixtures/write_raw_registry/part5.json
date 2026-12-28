@@ -114,6 +114,11 @@
   "count": 1,
   "reason": "the temporary file of the same call, when the write did not end"
  },
+ "src/mind_mem/sealed_mark.py::forget::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the record in the home of the user of a workspace copy that is removed with it"
+ },
  "src/mind_mem/sealed_mark.py::keep::replace_file": {
   "class": "NON_CORPUS",
   "count": 1,

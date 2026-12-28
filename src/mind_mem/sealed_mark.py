@@ -23,7 +23,7 @@ from contextvars import ContextVar
 from .file_share import open_bytes, replace_file
 from .observability import get_logger
 
-__all__ = ["a_restore_runs", "highest", "keep", "restoring", "was_last"]
+__all__ = ["a_restore_runs", "forget", "highest", "keep", "restoring", "was_last"]
 
 _log = get_logger("sealed_list")
 _RESTORES: ContextVar[bool] = ContextVar("mind_mem_sealed_restore", default=False)
@@ -85,6 +85,13 @@ def keep(root: str, counter: int, raw: bytes) -> None:
         with suppress(OSError):
             os.unlink(fresh)
         _say_not_kept(root, exc)
+
+
+def forget(root: str) -> None:
+    """Remove the record of *root*, a folder that its maker removes now: a copy that nobody opens again."""
+    _not_kept.discard(root)
+    with suppress(OSError):
+        os.unlink(_file(root))
 
 
 def _say_not_kept(root: str, exc: OSError) -> None:

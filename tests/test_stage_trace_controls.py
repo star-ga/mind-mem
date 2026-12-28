@@ -212,7 +212,7 @@ def test_unbound_recall_never_encodes_and_serves_what_the_trace_records(fixture,
     for q in doc["queries"]:
         copy = tmp_path / f"copy-{q['qid']}"
         shutil.copytree(ws, copy)
-        with stage_trace_run._fresh_router(str(copy)), stage_trace_run._query_vector(q["vector"]), use_workspace(str(copy)):
+        with stage_trace_run._fresh_router(str(copy)), stage_trace_run._query_vector(q), use_workspace(str(copy)):
             served = json.loads(recall_tool.recall(q["text"], limit=doc["limit"], backend="hybrid", scoring_instant=doc["scoring_instant"]))
         final = stages(traced, q["qid"])["final"]
         assert [r["_id"] for r in served["results"]] == final["ids"]

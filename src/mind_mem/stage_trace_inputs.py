@@ -20,9 +20,12 @@ can name such an input, and what the run does for each:
   own: the model folder when the name is a path; a model known only by name
   lives in a download cache that the run does not fingerprint, so such a query
   is unverified.
-* ``recall.provider`` ``pinecone`` or ``qdrant``, and a query with no vector of
+* ``recall.provider`` ``pinecone``, ``qdrant`` or ``postgres``, and a query with no vector of
   its own under ``llama_cpp`` or ``ollama``: a service that the run cannot
   fingerprint, so the run, or that query, is unverified.
+* ``block_store.backend`` that is a database: the copy of the folder does not
+  hold the blocks, and a search on it would read and write the live database,
+  so no query is run.
 """
 
 from __future__ import annotations
@@ -39,7 +42,7 @@ class InputRefused(Exception):
     """A retrieval input that the run cannot copy or fingerprint; the message is the reason."""
 
 
-_REMOTE_STORES = frozenset({"pinecone", "qdrant"})
+_REMOTE_STORES = frozenset({"pinecone", "qdrant", "postgres"})
 _EMBED_SERVICES = frozenset({"llama_cpp", "ollama"})
 
 
@@ -126,6 +129,15 @@ def _file_sha256(path: str) -> str:
     return digest.hexdigest()
 
 
+def store_problem(workspace: str, config: dict[str, Any]) -> str | None:
+    """Why no query of *workspace* can run on a copy: its blocks are in a database. Else None."""
+    from .path_redact import config_value
+    from .storage import _MARKDOWN_BACKENDS, _backend_name
+
+    name = _backend_name(workspace, config)
+    return None if name in _MARKDOWN_BACKENDS else f"the blocks are in a database ({config_value(name)}), which a copy does not hold"
+
+
 def external_lines(workspace: str, recall_cfg: dict[str, Any]) -> list[str]:
     """One line per retrieval input that the configuration places outside *workspace*, with its fingerprint.
 
@@ -164,4 +176,4 @@ def model_line(workspace: str, recall_cfg: dict[str, Any]) -> tuple[str | None, 
     return None, "the embedding model is known only by name, so its files are not fingerprinted: give the query its own vector"
 
 
-__all__ = ["InputRefused", "copy", "embedder_problem", "external_lines", "model_line", "tree_sha256", "walk"]
+__all__ = ["InputRefused", "copy", "embedder_problem", "external_lines", "model_line", "store_problem", "tree_sha256", "walk"]

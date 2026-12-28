@@ -37,6 +37,11 @@ on:
 permissions:
   contents: read
 
+# A new push to a pull request stops the older run of it; a run on main has a group of its own and is never stopped.
+concurrency:
+  group: stage-trace-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
 env:
   # One patch release and one numpy on both CPUs (numpy as locked in requirements-optional.txt).
   PYTHON_VERSION: '3.13.18'
@@ -50,6 +55,7 @@ jobs:
         os: [ubuntu-24.04, ubuntu-24.04-arm]
         lexical: [fts5, scan]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
@@ -92,6 +98,7 @@ jobs:
   compare:
     needs: trace
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 

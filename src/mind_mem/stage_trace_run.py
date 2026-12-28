@@ -10,8 +10,10 @@ for the same reason. A trace run is an ordinary hybrid recall through the MCP
 copy, and nothing is written to the source workspace.
 
 A query that carries its own ``vector`` is embedded as exactly that vector,
-so the dense leg needs no model; the vector is part of the query file and so
-of ``query_set_sha256``. A query without one uses the configured embedder.
+whichever provider the index names, so the dense leg needs no model; the
+vector is part of the query file and so of ``query_set_sha256``. A query
+without one uses the configured embedder, and is unverified when a provider
+answered whose model the run cannot fingerprint.
 
 The query file is JSON::
 
@@ -39,6 +41,7 @@ from typing import Any
 from unittest import mock
 
 from . import stage_trace_inputs as inputs
+from .file_share import atomic_write
 from .stage_trace import SCHEMA, VECTOR_STAGES, Recorder, document_sha256, file_sha256, query_record, recording, score_bits
 from .stage_trace_schema import MAX_FILE_BYTES
 
@@ -105,16 +108,45 @@ def _package_version() -> str:
         return "unknown"
 
 
-@contextmanager
-def _query_vector(vector: list[float] | None) -> Iterator[None]:
-    """Embed every text as *vector* for the block; the configured embedder when None."""
-    if vector is None:
-        yield
-        return
-    from . import recall_vector
+#: Each method of the vector backend that embeds a text -> its provider, or None where the model files are fingerprinted.
+_EMBEDDERS: dict[str, str | None] = {
+    "embed": None,
+    "embed_ollama": "ollama",
+    "embed_llama_cpp": "llama_cpp",
+    "embed_fastembed": "fastembed",
+}
 
-    fixed = [float(v) for v in vector]
-    with mock.patch.object(recall_vector.VectorBackend, "embed", lambda self, texts: [list(fixed) for _ in texts]):
+
+@contextmanager
+def _query_vector(q: dict[str, Any], recorder: Recorder | None = None) -> Iterator[None]:
+    """Embed the text of the query *q* as its own vector, through every provider that the index can ask.
+
+    Any other text, and a query with no vector, goes to the real embedder, and *recorder* is marked when that is one
+    whose model the run cannot fingerprint. Only the vector is given: the search still checks the model of the index.
+    """
+    from .recall_vector import VectorBackend
+
+    given = q.get("vector")
+    fixed = None if given is None else [float(v) for v in given]
+
+    def door(method: str, provider: str | None) -> Any:
+        real = getattr(VectorBackend, method)
+
+        def embed(self: Any, texts: list[str]) -> list[list[float]]:
+            if fixed is not None and list(texts) == [q["text"]]:
+                return [list(fixed)]
+            vectors: list[list[float]] = real(self, texts)
+            if recorder is not None and fixed is not None:
+                recorder.mark("another text than the query was embedded, by a model that the run does not fingerprint")
+            elif recorder is not None and provider is not None:
+                recorder.mark(
+                    f"the query was embedded by {provider}, whose model the run cannot fingerprint: give the query its own vector"
+                )
+            return vectors
+
+        return embed
+
+    with mock.patch.multiple(VectorBackend, **{method: door(method, provider) for method, provider in _EMBEDDERS.items()}):
         yield
 
 
@@ -125,6 +157,11 @@ def _fresh_router(copy: str) -> Iterator[None]:
 
     with mock.patch.object(intent_router, "_router", intent_router.IntentRouter(workspace=copy)):
         yield
+
+
+def _degraded(marker: Any) -> str:
+    """Why a leg of the search did not do its work, in the fixed words of the search."""
+    return f"leg degraded: {marker.get('leg')} ({marker.get('reason')})" if isinstance(marker, dict) else "leg degraded"
 
 
 def _run_one(workspace: str, q: dict[str, Any], instant: str | None, limit: int, held: str | None) -> dict[str, Any]:
@@ -142,7 +179,7 @@ def _run_one(workspace: str, q: dict[str, Any], instant: str | None, limit: int,
             why = str(exc) if isinstance(exc, inputs.InputRefused) else f"the workspace cannot be copied ({type(exc).__name__})"
             return query_record(qid, qsha, None, status="unverified", reason=why)
         try:
-            with _LOCK, _fresh_router(copy), _query_vector(q.get("vector")), use_workspace(copy), recording(recorder):
+            with _LOCK, _fresh_router(copy), _query_vector(q, recorder), use_workspace(copy), recording(recorder):
                 raw = recall_tool.recall(q["text"], limit=limit, backend="hybrid", scoring_instant=instant)
             envelope = json.loads(raw)
             if not isinstance(envelope, dict) or not isinstance(envelope.get("results"), list):
@@ -150,7 +187,7 @@ def _run_one(workspace: str, q: dict[str, Any], instant: str | None, limit: int,
         except Exception as exc:  # noqa: BLE001 - the type name is the record; the message may hold workspace text
             return query_record(qid, qsha, None, status="crashed", reason=type(exc).__name__)
         finally:
-            release_workspace(copy)  # the cached handles on the copy close before the folder is removed
+            release_workspace(copy)  # its cached handles close, and its record goes, before the folder is removed
     recorder.add("final", envelope["results"])
     status, reason = "ok", None
     if not instant:
@@ -162,7 +199,7 @@ def _run_one(workspace: str, q: dict[str, Any], instant: str | None, limit: int,
     elif envelope.get("backend") != "hybrid":
         status, reason = "unverified", f"served backend {envelope.get('backend')!r}, not hybrid"
     elif envelope.get("degraded"):
-        status, reason = "unverified", "leg degraded"
+        status, reason = "unverified", _degraded(envelope["degraded"])
     elif [s for s in VECTOR_STAGES if s not in recorder.stages]:
         status, reason = "unverified", "the vector leg did not run: " + ", ".join(s for s in VECTOR_STAGES if s not in recorder.stages)
     return query_record(qid, qsha, recorder, status=status, reason=reason)
@@ -212,6 +249,14 @@ def _probe_cosine(queries: int, blocks: int) -> dict[str, Any]:
     return _probe("probe.cosine", f"cosine of {queries} x {blocks} non-dyadic {DIM_PROBE}-d vectors", bits)
 
 
+def _parsed(config_bytes: bytes) -> dict[str, Any]:
+    try:
+        config = json.loads(config_bytes.decode("utf-8")) if config_bytes else {}
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        config = {}
+    return config if isinstance(config, dict) else {}
+
+
 def _fingerprints(workspace: str, config_bytes: bytes, queries: list[dict[str, Any]]) -> tuple[str, str, str | None, str | None]:
     """``(config_sha256, corpus_sha256, a reason that holds every query, a reason that holds a query with no vector)``.
 
@@ -224,11 +269,7 @@ def _fingerprints(workspace: str, config_bytes: bytes, queries: list[dict[str, A
     except (inputs.InputRefused, OSError) as exc:
         held = str(exc) if isinstance(exc, inputs.InputRefused) else f"the workspace cannot be read ({type(exc).__name__})"
         corpus = _sha256_bytes(held.encode("utf-8"))
-    try:
-        config = json.loads(config_bytes.decode("utf-8")) if config_bytes else {}
-    except (UnicodeDecodeError, json.JSONDecodeError):
-        config = {}
-    section = config.get("recall") if isinstance(config, dict) else None
+    section = _parsed(config_bytes).get("recall")
     recall_cfg: dict[str, Any] = section if isinstance(section, dict) else {}
     lines: list[str] = []
     embed_held: str | None = None
@@ -254,12 +295,13 @@ def run_trace(workspace: str, queries_path: str) -> dict[str, Any]:
         with open(config_path, "rb") as fh:
             config_bytes = fh.read()
     config_sha, corpus_sha, held, embed_held = _fingerprints(workspace, config_bytes, doc_q["queries"])
+    away = inputs.store_problem(workspace, _parsed(config_bytes))
     records: list[dict[str, Any]] = []
     seen_qids: set[str] = set()
     for q in doc_q["queries"]:
-        if q["qid"] in seen_qids:
-            q_sha = _sha256_bytes(q["text"].encode("utf-8"))
-            records.append(query_record(q["qid"], q_sha, None, status="unverified", reason="duplicate qid"))
+        why = "duplicate qid" if q["qid"] in seen_qids else away
+        if why is not None:
+            records.append(query_record(q["qid"], _sha256_bytes(q["text"].encode("utf-8")), None, status="unverified", reason=why))
             continue
         seen_qids.add(q["qid"])
         records.append(_run_one(workspace, q, instant, limit, held or (embed_held if q.get("vector") is None else None)))
@@ -303,16 +345,13 @@ def dumps_trace(doc: dict[str, Any]) -> str:
 
 
 def write_trace(doc: dict[str, Any], out_path: str) -> None:
-    """Write *doc*; raise :class:`TraceTooLarge`, writing nothing, when trace-diff would refuse it for its size."""
+    """Write *doc* for its owner only; raise :class:`TraceTooLarge`, writing nothing, when trace-diff would refuse it for its size."""
     data = dumps_trace(doc).encode("utf-8")
     if len(data) > MAX_FILE_BYTES:
         raise TraceTooLarge(
             f"the trace is larger than {MAX_FILE_BYTES} bytes ({len(data)}), so trace-diff would refuse it; nothing was written"
         )
-    tmp = f"{out_path}.tmp"
-    with open(tmp, "wb") as fh:
-        fh.write(data)
-    os.replace(tmp, out_path)
+    atomic_write(out_path, data)
 
 
 __all__ = ["QueryFileError", "TraceTooLarge", "dumps_trace", "load_queries", "run_trace", "write_trace"]

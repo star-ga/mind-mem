@@ -38,6 +38,7 @@ ANSWERS_WITHOUT_STORE: dict[str, str] = {
     "sub:mm audit-model": _NO_WS,
     "sub:mm sign-model": _NO_WS,
     "sub:mm verify-model": _NO_WS,
+    "sub:mm trace-diff": _NO_WS,
     "sub:mm mic convert": _NO_WS,
     "sub:mm mic inspect": _NO_WS,
 }

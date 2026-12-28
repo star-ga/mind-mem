@@ -51,6 +51,7 @@ _FILES = {
     "model/weights.txt": "one weight\n",
     "model.mic": "mic@2\nT0 f32 4\n\na X T0\nO 0\n",
     "labelled.jsonl": json.dumps({"query": QUERY, "present": True, "expected": [FIRST]}) + "\n",
+    "trace-queries.json": json.dumps({"scoring_instant": "2026-12-01", "queries": [{"qid": "q1", "text": QUERY, "vector": [1.0]}]}),
     "vault/notes/a.md": "---\nid: N-1\ntype: note\n---\na body\n",
     "signed/weights.txt": "one weight\n",
     "drops/note.txt": "a dropped note\n",

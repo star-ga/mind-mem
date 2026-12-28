@@ -21,6 +21,7 @@ import stat
 from collections.abc import Callable
 from typing import Any
 
+from .file_share import open_bytes
 from .stage_trace import INPUT_KEYS, STAGES, STORED_CAP
 
 Rule = tuple[str, Callable[[Any], bool]]
@@ -68,7 +69,7 @@ def _parse(path: str) -> Any:
             raise FileProblem(f"is larger than {MAX_FILE_BYTES} bytes ({size})")
         chunks: list[bytes] = []
         total = 0
-        with open(path, "rb") as fh:  # at most one byte past the cap, whatever the file is: a pipe has no size
+        with open_bytes(path) as fh:  # at most one byte past the cap, whatever the file is: a pipe has no size
             while total <= MAX_FILE_BYTES and (chunk := fh.read(min(_CHUNK, MAX_FILE_BYTES + 1 - total))):
                 chunks.append(chunk)
                 total += len(chunk)

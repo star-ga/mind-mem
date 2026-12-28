@@ -179,6 +179,9 @@ WORK: dict[str, Row] = {
     "sub:mm resume-on-start": Row(3, "ship it", on="full"),
     "sub:mm review": Row(3, "1 proposal(s) pending review"),
     "sub:mm seal": Row(1, "every sealed file fits", ["seal", "check"], "full"),
+    "sub:mm trace-run": Row(
+        99, "recall stage trace written", ["trace-run", "--queries", "$WS/trace-queries.json", "--out", "$WS/trace.json"], "full"
+    ),
     "sub:mm tool-run": Row(1, "exit=0", ["tool-run", "--", "echo", "hello"]),
     "sub:mm vault scan": Row(2, "N-1", ["vault", "scan", "$WS/vault"], "full"),
     "sub:mm vault write": Row(1, "written: ", ["vault", "write", "$WS/vault", "notes/b.md", "--id", "N-2", "--body", "a body"], "full"),

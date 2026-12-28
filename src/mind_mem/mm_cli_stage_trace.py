@@ -6,19 +6,15 @@ Not to be confused with ``mm trace``, which reads the MCP call log.
 
 from __future__ import annotations
 
-import os
 from typing import Any
-
-
-def _workspace() -> str:
-    return os.path.realpath(os.environ.get("MIND_MEM_WORKSPACE", "").strip() or os.getcwd())
 
 
 def _cmd_trace_run(args: Any) -> int:
     from .stage_trace_run import QueryFileError, TraceTooLarge, run_trace, write_trace
+    from .workspace_registry import selected_workspace
 
     try:
-        doc = run_trace(_workspace(), args.queries)
+        doc = run_trace(selected_workspace(), args.queries)
     except QueryFileError as exc:
         print(f"unverified: {exc}")
         return 2
@@ -26,6 +22,9 @@ def _cmd_trace_run(args: Any) -> int:
         write_trace(doc, args.out)
     except TraceTooLarge as exc:
         print(f"unverified: {exc}")
+        return 2
+    except OSError as exc:
+        print(f"unverified: the trace cannot be written to {args.out} ({type(exc).__name__})")
         return 2
     counts: dict[str, int] = {}
     for q in doc["queries"]:

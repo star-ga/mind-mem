@@ -310,6 +310,8 @@ COUNTS: dict[str, int] = {
     "sub:mm tool-recall": 1,
     "sub:mm tool-run": 1,
     "sub:mm trace": 1,
+    "sub:mm trace-diff": 0,
+    "sub:mm trace-run": 1,
     "sub:mm usage": 1,
     "sub:mm vault scan": 2,
     "sub:mm vault write": 1,

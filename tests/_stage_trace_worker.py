@@ -45,7 +45,7 @@ def main() -> int:
         for q in doc_q["queries"]:
             copy = out / f"copy-{q['qid']}"
             shutil.copytree(ws, copy)
-            with stage_trace_run._fresh_router(str(copy)), stage_trace_run._query_vector(q["vector"]), use_workspace(str(copy)):
+            with stage_trace_run._fresh_router(str(copy)), stage_trace_run._query_vector(q), use_workspace(str(copy)):
                 raw = recall_tool.recall(q["text"], limit=doc_q["limit"], backend="hybrid", scoring_instant=doc_q["scoring_instant"])
             result[q["qid"]] = json.loads(raw)["results"]
     sys.stdout.write("\n@@RESULT@@" + json.dumps(result, sort_keys=True) + "\n")

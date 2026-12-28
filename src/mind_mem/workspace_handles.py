@@ -5,7 +5,8 @@ The index and the calibration store each keep a bounded cache of connection
 managers, one per database, so that recalls reuse their connections. That
 cache is meant to live, but a caller that removes a workspace folder must
 close that workspace's entries first: an open file cannot be removed on
-Windows, and elsewhere its descriptors would outlive the folder.
+Windows, and elsewhere its descriptors would outlive the folder. A sealed
+workspace also has a record in the home of the user, which goes with it.
 """
 
 from __future__ import annotations
@@ -27,8 +28,10 @@ def _release(module: Any, root: str) -> int:
 
 
 def release_workspace(workspace: str) -> int:
-    """Close and drop the cached managers of every database below *workspace*; return how many."""
-    from . import calibration, sqlite_index
+    """Close and drop the cached managers of every database below *workspace*, and its sealed record; return how many managers."""
+    from . import calibration, sealed_mark, sqlite_index
 
     root = os.path.realpath(workspace) + os.sep
-    return _release(sqlite_index, root) + _release(calibration, root)
+    closed = _release(sqlite_index, root) + _release(calibration, root)
+    sealed_mark.forget(workspace)
+    return closed

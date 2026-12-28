@@ -34,15 +34,10 @@
   "count": 1,
   "reason": "stage trace: per-query copy of the content of each workspace file, links followed, into a temporary directory; the source is only read"
  },
- "src/mind_mem/stage_trace_run.py::write_trace::open": {
+ "src/mind_mem/stage_trace_run.py::write_trace::atomic_write": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "stage trace: the trace file at the --out path the caller names (temp file then replace)"
- },
- "src/mind_mem/stage_trace_run.py::write_trace::os.replace": {
-  "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "stage trace: moves the written temp file onto the --out path"
+  "reason": "stage trace: the trace file at the --out path that the caller names"
  },
  "src/mind_mem/backup_private.py::open_owner_only::os.open": {
   "class": "NON_CORPUS",

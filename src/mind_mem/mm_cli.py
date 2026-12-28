@@ -5893,7 +5893,7 @@ def _run_auto_update_hook(args: argparse.Namespace) -> None:
 #: removal, the list of the user's workspaces, models, MIC files, the release channel), or they are a server (each
 #: request starts the store at its own door), or they start it in their own way (``seal``, also when its list is gone).
 _NO_STORE_VERBS: Final = frozenset(
-    {"uninstall-all", "install-model", "detect", "self-update", "trust", "seal"}
+    {"uninstall-all", "install-model", "detect", "self-update", "trust", "seal", "trace-diff"}
     | {"audit-model", "audit-pinned", "sign-model", "verify-model", "mic", "serve", "http-serve"}
 )
 

@@ -23,6 +23,7 @@ from _stage_trace_fixture import _edit_config, keep_env, make, stages
 from mind_mem import stage_trace_run
 from mind_mem.mcp.tools import recall as recall_tool
 from mind_mem.recall_vector import VectorBackend
+from mind_mem.stage_trace import Recorder
 
 pytestmark = pytest.mark.timeout(240)
 
@@ -45,13 +46,19 @@ def _name_provider(ws: str, provider: str) -> None:
 
 
 @pytest.mark.parametrize("provider", PROVIDERS)
-def test_the_vector_of_a_query_is_used_for_an_index_of_each_provider(tmp_path: Path, provider: str) -> None:
+def test_the_vector_of_a_query_is_used_for_an_index_of_each_provider(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    asked: list[str] = []
+    for method in ("embed", "embed_ollama", "embed_llama_cpp", "embed_fastembed"):
+        monkeypatch.setattr(VectorBackend, method, lambda self, texts, _name=method: asked.append(_name) or [])
     ws, queries = make(tmp_path / "fx")
     one = _one_query(queries, tmp_path)
     plain = stage_trace_run.run_trace(ws, one)
     _name_provider(ws, provider)
     named = stage_trace_run.run_trace(ws, one)
     assert [(q["status"], q["reason"]) for q in named["queries"]] == [("ok", None)]
+    assert asked == [], "a real embedder was asked for the vector that the query carries"
     assert stages(named, "q01") == stages(plain, "q01")
     assert stages(named, "q01")["retrieve.vector"]["count"] > 0
 
@@ -60,7 +67,7 @@ def test_an_index_of_another_model_makes_the_query_unverified(tmp_path: Path) ->
     ws, queries = make(tmp_path / "fx")
     _edit_config(ws, lambda r: r.__setitem__("model", "another-model"))
     doc = stage_trace_run.run_trace(ws, _one_query(queries, tmp_path))
-    assert [(q["status"], q["reason"]) for q in doc["queries"]] == [("unverified", "leg degraded")]
+    assert [(q["status"], q["reason"]) for q in doc["queries"]] == [("unverified", "leg degraded: vector (index_model_mismatch)")]
 
 
 @pytest.mark.parametrize("provider", ["ollama", "fastembed", "sentence-transformers"])
@@ -72,7 +79,8 @@ def test_a_query_with_no_vector_counts_by_the_embedder_that_answered(
     (Path(ws) / "model" / "weights.txt").write_text("one weight\n", encoding="utf-8")
     _edit_config(ws, lambda r: r.__setitem__("model", "model"))
     index = Path(ws) / ".mind-mem-vectors" / "index.json"
-    index.write_text(json.dumps({**json.loads(index.read_text(encoding="utf-8")), "model": "model", "provider": provider}), encoding="utf-8")
+    index.write_text(json.dumps({**json.loads(index.read_text(encoding="utf-8")), "model": "model"}), encoding="utf-8")
+    _name_provider(ws, provider)
     vector = json.loads(Path(queries).read_text(encoding="utf-8"))["queries"][0]["vector"]
 
     def answers(self, texts):  # type: ignore[no-untyped-def]
@@ -89,6 +97,17 @@ def test_a_query_with_no_vector_counts_by_the_embedder_that_answered(
         assert (q["status"], q["reason"]) == ("ok", None)
     else:
         assert q["status"] == "unverified" and f"the query was embedded by {provider}" in q["reason"], q
+
+
+def test_another_text_does_not_get_the_vector_of_the_query(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(VectorBackend, "embed", lambda self, texts: [[7.0] for _ in texts])
+    backend, recorder = VectorBackend({}), Recorder()
+    with stage_trace_run._query_vector({"text": "the query", "vector": [1.0, 0.0]}, recorder):
+        assert backend.embed(["the query"]) == backend.embed_ollama(["the query"]) == [[1.0, 0.0]]
+        assert recorder.unverified == []
+        assert backend.embed(["the text of a block"]) == [[7.0]]
+    assert recorder.unverified == ["another text than the query was embedded, by a model that the run does not fingerprint"]
+    assert backend.embed(["the query"]) == [[7.0]]
 
 
 def test_a_workspace_with_its_blocks_in_a_database_is_not_searched(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -120,6 +139,16 @@ def test_a_sealed_workspace_is_traced_and_leaves_no_record_of_its_copies(tmp_pat
     assert [(q["status"], q["reason"]) for q in sealed["queries"]] == [("ok", None)]
     assert stages(sealed, "q01")["final"]["ids"] == stages(plain, "q01")["final"]["ids"]
     assert sorted(p.name for p in records.iterdir()) == before
+
+
+def test_a_trace_that_cannot_be_written_is_said_with_no_traceback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+    from mind_mem import mm_cli
+
+    ws, queries = make(tmp_path / "fx")
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    out = tmp_path / "no-folder" / "t.json"
+    assert mm_cli.main(["trace-run", "--queries", _one_query(queries, tmp_path), "--out", str(out)]) == 2
+    assert "unverified: the trace cannot be written" in capsys.readouterr().out
 
 
 @pytest.mark.skipif(os.name != "posix", reason="permission bits")

@@ -333,6 +333,7 @@ SHARED = {
     "self_update.py::_write_state",
     "served_ledger.py::_write_head",
     "spec_binding.py::SpecBindingManager._persist",
+    "stage_trace_run.py::write_trace",  # trace-diff reads it without a lock
     "undo_journal.py::mark_sealed",
     "usage_meter.py::_write_ledger",
     "vault_target_guard.py::write_note",
