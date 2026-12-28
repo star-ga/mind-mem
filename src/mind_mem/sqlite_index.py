@@ -48,6 +48,7 @@ from .derivation_closure import is_tombstoned
 from .enums import TaskStatus
 from .extractor import extract_facts
 from .index_day_heal import heal_undated_rows
+from .lone_digits import digit_neighbours
 from .observability import get_logger, metrics
 from .path_redact import public_cause
 from .preimage import checked_join
@@ -68,12 +69,12 @@ from .recall import (
     resolve_expand_mode,
     tokenize,
 )
-from .recall_conditions import ACTIVE_ONLY_STATUSES, READ_ON_CAP, RecallConditions, is_active_status
+from .recall_conditions import ACTIVE_ONLY_STATUSES, READ_ON_CAP, RecallConditions, check_filters, is_active_status
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .status_cell import status_cell
 from .storage.corpus_files import Reader, cli_door, holds_sealed, one_search, refuse_unread_seals, start_reader
-from .word_split import runs
+from .word_split import has_unspaced, runs
 
 _log = get_logger("sqlite_index")
 
@@ -2288,8 +2289,12 @@ def _query_index_impl(
     # The index holds no word of a sealed file: the walk opens it, or refuses.
     backend = _backend_name(workspace, _get_config(workspace))
     refuse_unread_seals(workspace, backend)
+    check_filters(since, until, lifecycle)
     if not os.path.isfile(db_path) or holds_sealed(workspace, backend):
         _log.info("index_missing_fallback", db=db_path)
+        return fallback()
+    if has_unspaced(query):  # the index holds a sentence of such a script as one word: only the walk finds a part of it
+        _log.info("index_unspaced_fallback")
         return fallback()
 
     # Initialize calibration manager (optional — graceful degradation)
@@ -2357,9 +2362,12 @@ def _query_index_impl(
     # real work; a union keeps both token spaces reachable and lets bm25 decide.
     _raw_terms = [t for t in runs(query.lower()) if t not in _STOPWORDS and _FTS5_SAFE.match(t)]
     _match_terms: list[str] = []
-    for _t in list(query_tokens) + _raw_terms:
+    _digits = digit_neighbours(query)  # a digit is asked for with its neighbour, as a phrase
+    _phrases = [" ".join(pair) for word in _digits for pair in sorted(_digits[word])]
+    for _t in [t for t in [*query_tokens, *_raw_terms] if t not in _digits]:
         if _FTS5_SAFE.match(_t) and _t not in _match_terms:
             _match_terms.append(_t)
+    _match_terms += _phrases
     fts_query = " OR ".join(f'"{t.replace(chr(34), "")}"' for t in _match_terms)
     if not fts_query:
         return []

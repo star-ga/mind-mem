@@ -253,7 +253,13 @@ def _cmd_recall(args: argparse.Namespace) -> int:
         return _cmd_kernel_recall(args)
 
     from mind_mem.recall import recall
+    from mind_mem.recall_conditions import check_filters
 
+    try:
+        check_filters(getattr(args, "since", None), getattr(args, "until", None))
+    except ValueError as exc:
+        print(f"ERROR: {exc}", file=sys.stderr)
+        return 2
     results = recall(
         _workspace(),
         args.query,

@@ -37,7 +37,7 @@ from mind_mem.recall import recall as recall_engine
 from mind_mem.recall_abstention import abstention_requested, assess, resolve_policy, validate_intended_use
 from mind_mem.recall_cache import corpus_stamp as _corpus_stamp
 from mind_mem.recall_cache import retrieval_config_fingerprint
-from mind_mem.recall_conditions import check_dates
+from mind_mem.recall_conditions import check_filters
 from mind_mem.request_text import MAX_QUERY_CHARS
 from mind_mem.retrieval_graph import retrieval_diagnostics as _retrieval_diag
 from mind_mem.scoring_instant import format_scoring_instant, resolve_scoring_instant
@@ -467,7 +467,7 @@ def _recall_impl_ranked(
         except ValueError as exc:
             return json.dumps({"error": str(exc)})
     try:
-        check_dates(since, until)
+        check_filters(since, until, lifecycle)
     except ValueError as exc:
         return json.dumps({"error": str(exc)})
     try:

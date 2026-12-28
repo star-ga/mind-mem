@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import re
 
-__all__ = ["is_name", "name_words", "named_apart", "runs", "words"]
+__all__ = ["is_name", "name_words", "has_unspaced", "named_apart", "runs", "words"]
 
 #: Combining marks: ``\w`` leaves them out, and without them a Hindi or a pointed Hebrew word falls apart.
 _MARKS = (
@@ -41,6 +41,11 @@ _LETTER_A = re.compile(r"(?<=\w )A(?!\w)")
 
 #: "5.0.7" is one name: its parts alone do not tell it from "5.0.5".
 _VERSION = re.compile(r"\d+(?:\.\d+)+")
+
+
+def has_unspaced(text: str) -> bool:
+    """True when *text* holds a character of a script that writes no space between its words."""
+    return not text.isascii() and bool(_UNSPACED_CHAR.search(text))
 
 
 def runs(text: str) -> list[str]:

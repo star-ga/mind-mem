@@ -44,7 +44,7 @@ from .error_codes import DailyTokenCapExceeded
 from .observability import get_logger, metrics, timed
 from .operator_text import index_build_hint
 from .path_redact import config_number, config_value
-from .recall_conditions import VECTOR_CANDIDATE_CAP, RecallConditions, read_on
+from .recall_conditions import VECTOR_CANDIDATE_CAP, RecallConditions, check_filters, read_on
 from .request_context import bind_current
 from .retrieval_trace import current_trace, is_trace_enabled
 from .retrieval_trace import step as _record_step
@@ -795,6 +795,7 @@ class HybridBackend:
         config, scoring_instant), while the attribution envelope beside it
         does not.
         """
+        check_filters(kwargs.get("since"), kwargs.get("until"), kwargs.get("lifecycle"))
         if current_trace() is not None or not is_trace_enabled(self._config):
             return self._search(
                 query,

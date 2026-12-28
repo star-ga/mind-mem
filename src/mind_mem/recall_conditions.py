@@ -15,6 +15,7 @@ from __future__ import annotations
 import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Any
 
 from .enums import TaskStatus
@@ -23,10 +24,11 @@ from .observability import get_logger, metrics
 __all__ = [
     "ACTIVE_ONLY_STATUSES",
     "FILTER_NAMES",
+    "LIFECYCLES",
     "READ_ON_CAP",
     "VECTOR_CANDIDATE_CAP",
     "RecallConditions",
-    "check_dates",
+    "check_filters",
     "is_active_status",
     "next_width",
     "read_bound_marker",
@@ -42,19 +44,34 @@ FILTER_NAMES = ("since", "until", "lifecycle", "event_id", "min_maturity")
 ACTIVE_ONLY_STATUSES: tuple[str, ...] = ("active", TaskStatus.TODO.value, TaskStatus.DOING.value, "open")
 
 
-#: A day, a month, a year or an instant, as the dates of blocks are written.
-_BOUND = re.compile(r"\d{4}(?:-\d{2}(?:-\d{2}(?:[T ]\d{2}.*)?)?)?")
+#: A year or a month, as the dates of blocks are written.
+_PART = re.compile(r"\d{4}(?:-(?:0[1-9]|1[0-2]))?")
+#: The values of the field ``Lifecycle``; a block without the field is durable.
+LIFECYCLES = ("durable", "ephemeral", "generated")
 
 
-def check_dates(since: object, until: object) -> None:
-    """Refuse a bound that is no date: it is compared as text, so a wrong one would silently cut or pass everything.
+def _is_date(text: str) -> bool:
+    if _PART.fullmatch(text):
+        return True
+    try:
+        datetime.fromisoformat(text)  # it reads a day that is in no calendar as an error
+    except ValueError:
+        return False
+    return text[4:5] == "-" and text[7:8] == "-"
+
+
+def check_filters(since: object, until: object, lifecycle: object = None) -> None:
+    """Refuse a filter value that no block can meet or that is compared as something else: it would cut or pass everything
+    without a word.
 
     Raises:
         ValueError: it names the argument.
     """
     for name, bound in (("since", since), ("until", until)):
-        if bound not in (None, "") and not (isinstance(bound, str) and _BOUND.fullmatch(bound)):
+        if bound not in (None, "") and not (isinstance(bound, str) and _is_date(bound)):
             raise ValueError(f"{name} must be a date as YYYY-MM-DD")
+    if lifecycle not in (None, "") and str(lifecycle).strip().lower() not in LIFECYCLES:
+        raise ValueError(f"lifecycle must be one of {', '.join(LIFECYCLES)}")
 
 
 def is_active_status(status: object) -> bool:
