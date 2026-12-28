@@ -94,7 +94,7 @@ def test_a_changed_file_is_parsed_one_time_and_a_swap_is_seen(ws: Path, monkeypa
 def test_a_swapped_binding_is_read(tmp_path: Path) -> None:
     config = tmp_path / "mind-mem.json"
     config.write_text("{}", encoding="utf-8")
-    manager = SpecBindingManager(str(tmp_path))
+    manager = SpecBindingManager(str(config))
     manager.bind(str(config))
     assert manager.get_binding() is manager.get_binding(), "the control: the same bytes are not parsed again"
     path = Path(manager._binding_path)
