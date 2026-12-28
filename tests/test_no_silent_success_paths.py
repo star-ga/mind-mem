@@ -269,6 +269,8 @@ def test_vault_sync_finds_the_knowledge_graph_in_its_real_location(tmp_path: Pat
 
     ws = tmp_path / "ws"
     (ws / "memory").mkdir(parents=True)
+    (ws / "decisions").mkdir()  # a link is written while the source block of its edge is served
+    (ws / "decisions" / "DECISIONS.md").write_text("[D-20260101-001]\nStatus: active\nStatement: a source\n", encoding="utf-8")
     with get_gate(str(ws)).admit_proposal(proposal_id="TEST-VAULT-SEED", content="[]", actor="pytest"):
         with KnowledgeGraph(str(ws / "memory" / "knowledge_graph.db")) as kg:
             kg.add_edge("D-20260101-001", Predicate.RELATED_TO, "PRJ-mind-mem", source_block_id="D-20260101-001")

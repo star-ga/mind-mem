@@ -352,7 +352,7 @@ def _proposal_visible(scope: Any, proposal: Any, *, blocks: tuple[str, ...]) -> 
     return bool(blocks) and all(scope.allows(b) for b in blocks)
 
 
-def _proposal_dict(scope: Any, proposal: Any, hidden: bool) -> dict[str, Any]:
+def _proposal_dict(scope: Any, proposal: Any, hidden: bool = False) -> dict[str, Any]:
     """The proposal as served: who staged it is shown only to them and whole views.
 
     A *hidden* one came from a block that was deleted or withdrawn: it keeps its
