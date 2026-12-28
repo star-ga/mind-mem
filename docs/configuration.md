@@ -1137,7 +1137,8 @@ findings, with `redact` and with `reject`.
 
 A section that is no object (`"redaction": true`) and an `enabled` that is not
 true or false are a malformed policy, not "off": a text is refused with
-`compliance_config_invalid` until it is right.
+`compliance_config_invalid` until it is right. The same holds for a `mind-mem.json` that cannot be read or does not
+parse, and for a `v4` that is no object.
 
 The shipped detector pack is selected by `detectors` (all of them when omitted):
 `email`, `credit_card`, `secret_key_prefix` and one for each credential shape of

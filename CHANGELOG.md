@@ -64,9 +64,15 @@ All notable changes to MIND-Mem are documented in this file.
   tools, the writing routes of `mm http-serve`, the key route of REST and the storing `mm` commands. Graph edges and
   their proposals, entity merges, search signals, outcomes, calibration feedback, the reason of a delete, vault notes
   and anchors were stored as given. An entity name, an id or a path with a finding refuses the call. The search log keeps
-  a question without its findings. A name of a snapshot (`20261227-223103`) no longer counts as a card number.
+  a question without its findings, and no answer is kept in the recall cache. The signals that the capture programs, the
+  transcript scan and the entity scan write pass it too: with `reject` such a signal is left out, and the count is on
+  stderr. The request headers that go into the evidence chain are looked at as well. A name of a snapshot (`20261227-223103`) no longer counts as a card number.
 - **Action if `v4.redaction` is not an object, or its `enabled` is not true or false:** that was "off". It is a
-  malformed policy now, and a text is refused with `compliance_config_invalid`.
+  malformed policy now, and a storing call is refused with `compliance_config_invalid`. The same holds for a
+  `mind-mem.json` that cannot be read or does not parse, and for a `v4` that is no object: correct the file. A workspace
+  with no settings file has no policy, and a byte order mark at the start of the file is read over.
+- **Action for the Go client with a server at a private address behind a proxy:** the default client asks a local address
+  directly, and refuses a redirect from it to another host. A client that you give with `WithHTTPClient` is not changed.
 - **Action if a server runs without the passphrase of a workspace with sealed files:** each write is refused with the cause
   `passphrase_missing`. It put clear text beside the sealed files. What is plain is read as before.
 - **Action for the `arch_*` tools over HTTP:** list the folders in `MIND_MEM_ARCH_ALLOWLIST`. Without it a caller over HTTP
