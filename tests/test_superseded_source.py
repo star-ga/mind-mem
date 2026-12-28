@@ -18,11 +18,11 @@ from _older_proposal import without_source_digest
 from test_apply_rollback_rows import _stage
 from write_class.harness import RECORDS, make_workspace
 
-from mind_mem.apply_engine import apply_proposal, find_proposal
+from mind_mem.apply_engine import apply_proposal, compute_fingerprint, find_proposal
 from mind_mem.approval_identity import approving_as, local_operator
 from mind_mem.block_cas import read_for_write, write_unchanged
 from mind_mem.governance_gate import get_gate
-from mind_mem.storage import get_block_store
+from mind_mem.storage import _backend_name, get_block_store
 
 _DSN = os.environ.get("MIND_MEM_TEST_PG_DSN", "")
 OLD = RECORDS[0]
@@ -142,6 +142,37 @@ def test_a_revocation_of_a_scan_lands_on_an_unchanged_decision(ws: str) -> None:
     done, message = _approve(ws, _by_scan(ws, load_all(ws)["decisions"]))
     assert done, message
     assert _records(ws)[OLD]["Status"] == "revoked"
+
+
+def test_a_scan_of_a_database_reads_the_decision_there_and_not_in_an_older_file(ws: str) -> None:
+    from mind_mem.intel_scan import load_all
+
+    read = [{**block, "Statement": "An older text."} if block["_id"] == OLD else block for block in load_all(ws)["decisions"]]
+    in_a_file = _backend_name(ws) == "markdown"  # there the text that the scan read is the store
+    done, message = _approve(ws, _by_scan(ws, read))
+    assert done is not in_a_file, message
+
+
+@pytest.mark.parametrize("second", ["superseded", "revoked"])
+def test_an_older_proposal_that_retires_one_decision_in_two_steps_lands(ws: str, second: str) -> None:
+    pid, new_id = _stage(ws, OLD, "alpha")
+    without_source_digest(ws, pid)
+    proposal, path = find_proposal(ws, pid)
+    assert proposal is not None and path is not None
+    step = f"- op: set_status\n  file: decisions/DECISIONS.md\n  target: {OLD}\n  status: {second}\n  history: retired by hand\n"
+    with open(path, encoding="utf-8") as handle:
+        head, name, tail = handle.read().partition(f"ProposalId: {pid}\n")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(head + name + tail.replace("Fingerprint:", step + "Fingerprint:", 1))
+    changed, _path = find_proposal(ws, pid)
+    assert changed is not None and len(changed["Ops"]) == 2
+    with open(path, encoding="utf-8") as handle:
+        text = handle.read()
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(text.replace(proposal["Fingerprint"], compute_fingerprint(changed)))
+    done, message = _approve(ws, pid)
+    assert done, message
+    assert _records(ws)[OLD]["Status"] == second and new_id in _records(ws)
 
 
 def test_a_repair_of_a_field_lands_only_on_the_text_that_the_lint_read(tmp_path: Any) -> None:

@@ -1131,13 +1131,11 @@ def _op_set_status(filepath, op, ws=None, store=None):
     if not target or not status:
         return False, "set_status: missing target or status"
 
-    # First update the Status field
-    ok, msg = _op_update_field(
-        filepath,
-        {"target": target, "field": "Status", "value": status, "status": status, superseded_source.FIELD: op.get(superseded_source.FIELD)},
-        ws=ws,
-        store=store,
-    )
+    # First update the Status field. With no digest the gate alone asked whether the target is live: an op before this one
+    # in the same proposal can have retired it.
+    made_from = op.get(superseded_source.FIELD)
+    checked = {"status": status, superseded_source.FIELD: made_from} if made_from else {}
+    ok, msg = _op_update_field(filepath, {"target": target, "field": "Status", "value": status, **checked}, ws=ws, store=store)
     if not ok:
         return False, f"set_status: field update failed: {msg}"
 

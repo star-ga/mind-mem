@@ -18,8 +18,13 @@ def revocations_waiting(staged_text: str) -> set[str]:
 
 
 def decision_reader(ws: str, decisions: Iterable[Mapping[str, Any]] | None) -> Callable[[str], Mapping[str, Any] | None]:
-    """The block of an id: from the *decisions* that the scan read, else from the store."""
-    read = {str(block.get("_id")): block for block in decisions or ()}
+    """The block of an id: from the *decisions* that the scan read, else from the store.
+
+    A database holds the decisions itself: a file of them in the folder can be older, so there the store is asked.
+    """
+    from .storage import _MARKDOWN_BACKENDS, _backend_name
+
+    read = {str(block.get("_id")): block for block in decisions or ()} if _backend_name(ws) in _MARKDOWN_BACKENDS else {}
 
     def block_of(block_id: str) -> Mapping[str, Any] | None:
         if block_id in read:

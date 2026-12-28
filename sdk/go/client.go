@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -160,10 +161,18 @@ func (c *Client) do(ctx context.Context, method, path string, params map[string]
 	return errorFromResponse(resp, raw)
 }
 
-// isTimeLimit reports whether err comes from a time limit of the client or of its context.
+// isTimeLimit reports whether err comes from a time limit of the client or of its context. A connection that the
+// system gave up (ETIMEDOUT) is a network error: trying again can help there.
 func isTimeLimit(err error) bool {
+	if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+	var system syscall.Errno
+	if errors.As(err, &system) {
+		return false
+	}
 	var limit net.Error
-	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &limit) && limit.Timeout())
+	return errors.As(err, &limit) && limit.Timeout()
 }
 
 // requestFailed names an error of the exchange. Before Go 1.23 the limit of an http.Client does not match

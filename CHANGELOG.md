@@ -30,8 +30,8 @@ All notable changes to MIND-Mem are documented in this file.
 - The limits of a scan (`proposal_budget.per_run`) and of `mind-mem-bootstrap --max-transcripts` count what is new. A
   finished item took a place, so the later ones never came. A transcript with a stored summary still gives its new
   signals, and the command says how many summaries it did not write again.
-- A scan stages proposals only while fewer than half of `proposal_budget.backlog_limit` wait, so a person always finds a
-  place for a proposal.
+- A scan stages proposals only while fewer than half of `proposal_budget.backlog_limit` wait, and leaves
+  the rest to other proposals.
 - A store error in the recompaction of the dream cycle is named in the summary, and the other passes go on.
 - The record of the model checks and the one of the model weights are read and written under one lock. Of two processes
   that wrote at one time, one lost its entry.
