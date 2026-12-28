@@ -8,9 +8,10 @@ are test failures, never skips.
 The production fixture always compiles the repository's current
 ``lib/kernels.c`` into a temporary directory and calls it through the real
 ``MindMemKernel`` ctypes bridge. The version-provider fixture is deliberately
-separate: it is a tiny ABI probe used only to exercise version reporting,
-because the current production C reference intentionally exports no version
-symbol.
+separate: it is the same source with one symbol added, used only to exercise
+version reporting, because the current production C reference intentionally
+exports no version symbol and the bridge refuses a library that lacks a kernel
+function.
 """
 
 from __future__ import annotations
@@ -176,10 +177,10 @@ def test_top_k_mask_preserves_non_index_type_refusal(production_kernel: MindMemK
 
 
 def _compile_version_provider(tmp_path: Path, version: str) -> Path:
-    """Build a symbol-only test provider; this is not the production C ABI."""
+    """Build the production source with a version symbol added: the bridge refuses a library that lacks a kernel function."""
     source = tmp_path / "version_provider.c"
     source.write_text(
-        f'const char *mindmem_version(void) {{ return "{version}"; }}\n',
+        f'#include "{PRODUCTION_C_SOURCE.as_posix()}"\nconst char *mindmem_version(void) {{ return "{version}"; }}\n',
         encoding="utf-8",
     )
     return _compile_shared(source, tmp_path / "libversion-provider.so")
