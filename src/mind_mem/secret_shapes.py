@@ -31,7 +31,7 @@ _WRITTEN = rf"{_QUOTE}?{_SPACE}{{0,4}}(?:[=:]{{1,2}}>?|\\u003[ADad]|\\x3[ADad]|&
 _IN_ADDRESS = rf"{_QUOTE}?(?:{_SPACE}|\+){{0,4}}%(?:25)?3[ADad](?:{_SPACE}|\+){{0,4}}"
 #: One sign of a value there: it ends at ``&``, a quote, a space or a line end, plain or written as a code. The digits of a code
 #: are no digits of the value.
-_CODE = r"%(?:25)?(?!2[0267]|0[9ADad])[0-9A-Fa-f]{2}"
+_CODE = r"%(?:25(?![0-9A-Fa-f]{2})|(?:25)?(?!25|2[0267]|0[9ADad])[0-9A-Fa-f]{2})"
 _PART = rf"(?:{_CODE}|[^\s&\"'%+])"
 _NAMED = r"(?:user|db|admin|root)?(?:password|passwd|passphrase|pwd)"
 _NAMED_KEY = (

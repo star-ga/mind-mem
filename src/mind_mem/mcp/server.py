@@ -38,6 +38,7 @@ from mind_mem.mcp.infra.http_auth import (
     check_token_strength,
     live_token_map,
 )
+from mind_mem.mcp.infra.local_door import serve_local
 from mind_mem.mcp.infra.raised_errors import RaisedErrorText
 from mind_mem.mcp.infra.workspace import _workspace
 from mind_mem.mcp.tools import (
@@ -375,6 +376,7 @@ def main() -> None:
         auth="token" if token else ("loopback-unauth" if args.allow_unauthenticated_localhost else "none"),
     )
 
+    serve_local(args.transport == "stdio")  # a path of this machine is for the client that started this server
     _notice_unbound_stdio_under_acl(_workspace(), args.transport)
     settle_at_start(_workspace())  # a killed apply is undone before the first answer
 

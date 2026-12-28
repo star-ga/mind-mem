@@ -417,13 +417,6 @@ def _ddl_steps(schema: str) -> list[tuple[str, Any]]:
     ]
 
 
-def _is_no_right(exc: BaseException) -> bool:
-    """Whether PostgreSQL refused a change because the user does not own the object."""
-    from psycopg import errors
-
-    return isinstance(exc, errors.InsufficientPrivilege)
-
-
 def _sql(schema: str, template: str, **parts: Any) -> Any:
     """Return a psycopg Composable for *template* with ``{s}`` replaced by the
     safely-quoted schema identifier.
@@ -1096,6 +1089,8 @@ class PostgresBlockStore(PostgresCreateMixin):
         self._has_vector = vector_schema is not None and have.issuperset(_VECTOR_OBJECTS)
 
     def _bring_schema_up(self, conn: Any) -> None:
+        from psycopg.errors import InsufficientPrivilege
+
         wanted = _current_objects(self._schema)
         have = read_schema_state(conn, self._schema)
         # Before the schema exists the step itself asks for the extension: under an isolated search_path it goes there.
@@ -1108,8 +1103,8 @@ class PostgresBlockStore(PostgresCreateMixin):
             try:
                 if run_schema_step(conn, self._schema, is_current, lambda state: self._apply_schema(conn, state)):
                     _log.info("postgres_block_store_schema_step_applied", extra={"schema": self._schema})
-            except Exception as exc:
-                if not (_is_no_right(exc) and wanted - have == {ADMISSION_COLUMN}):
+            except InsufficientPrivilege:
+                if wanted - have != {ADMISSION_COLUMN}:
                     raise
                 # The tables belong to another user. Every write works without this column; a delete then names no admission.
                 _log.warning("postgres_schema_step_needs_the_owner", extra={"schema": self._schema, "missing": ADMISSION_COLUMN})
