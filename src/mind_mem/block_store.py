@@ -44,6 +44,7 @@ from .corpus_registry import (
     is_ledger_path,
     is_ledger_target,
 )
+from .deletion_journal import note_left
 from .durable import flush_folder
 from .file_share import create_beside, open_text, replace_file
 from .landed_text import note_texts, note_whole_file
@@ -684,12 +685,13 @@ def _swap_folder(new: str, dst: str) -> None:
     _clear(old)
 
 
-def _record_deletion(workspace: str, block_id: str, content: str) -> None:
+def _record_deletion(workspace: str, block_id: str, content: str, admission: str = "") -> None:
     """Append a deletion receipt to ``memory/deleted_blocks.jsonl``.
 
     Matches the receipt format already written by
     ``mcp.tools.memory_ops.delete_memory_item`` so both write paths
-    converge on the same recovery journal.
+    converge on the same recovery journal. *admission* is the evidence id of the
+    delete that takes the block (:mod:`mind_mem.removal_rows`).
     """
     log_path = os.path.join(workspace, "memory", "deleted_blocks.jsonl")
     make_dirs(os.path.dirname(log_path))
@@ -697,6 +699,7 @@ def _record_deletion(workspace: str, block_id: str, content: str) -> None:
         "block_id": block_id,
         "deleted_at": datetime.now(timezone.utc).isoformat(),
         "content": content,
+        **({"admission": admission} if admission else {}),
     }
     with FileLock(log_path), open(log_path, "a", encoding="utf-8", opener=owner_only) as f:  # the lock memory_ops.delete_memory_item takes
         f.write(line_break(log_path) + json.dumps(entry, default=str) + "\n")
@@ -1196,10 +1199,11 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                 new_text = "\n".join(new_lines)
                 if new_text and not new_text.endswith("\n"):
                     new_text += "\n"
-                _record_deletion(self._workspace, block_id, removed)
+                _record_deletion(self._workspace, block_id, removed, receipt.evidence_id)
                 _atomic_write(target, new_text)
 
             receipt.record_removal(str(block_id), removed)
+            note_left(self._workspace, str(block_id), receipt.evidence_id)
             self.invalidate_cache()
             _log.info("block_store_delete", block_id=block_id, file=os.path.relpath(target, self._workspace))
             return True

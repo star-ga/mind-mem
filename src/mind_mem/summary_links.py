@@ -13,7 +13,7 @@ import os
 import re
 from typing import Any, Final
 
-from .deletion_journal import in_database, read_journal
+from .deletion_journal import EVER, in_database, read_journal
 from .operator_text import redact_dsn
 from .schema_step import without_schema_step
 from .sealed_text import text_of
@@ -41,7 +41,7 @@ def _named(workspace: str, store: Any) -> set[str]:
     if in_database(store):
         with without_schema_step():  # a report changes nothing in the database
             texts += [str(block) for block in store.get_all(active_only=False) if str(block.get("_id")).startswith("SIG-")]
-    texts += [entry.content for entry in read_journal(workspace, store) if entry.block_id.startswith("SIG-")]
+    texts += [entry.content for entry in read_journal(workspace, store, since=EVER) if entry.block_id.startswith("SIG-")]
     return {sid for text in texts for sid in _LINK.findall(text)}
 
 

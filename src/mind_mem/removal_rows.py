@@ -3,59 +3,57 @@
 
 A delete writes three things: the row that admits it, the entry of the deletion journal with the block, and the row that
 says what was removed. A process that ends after the second one leaves a delete that the audit trail does not finish.
-:func:`find` joins the three: an admitted delete with no removal row, whose scope runs no more, and the journal entries
-that belong to it. An admitted delete that removed nothing has no entry, and is not named.
+:func:`find` joins the first two by the id of the admission, which the entry carries. A row that says something false is
+worse than a missing one, so nothing else joins them: not the id of the block, not the time.
 
-:func:`write_missing` writes the removal row of each such delete. The row is a new one at the end of the chain. It says
-``recorded_late`` and gives the time of the journal entry in ``removed_at``. A delete of an id that is not there any more
-calls it, and so does ``mm anchor --apply``. ``mind-mem-verify`` counts what is left (:func:`check`).
+:func:`write_missing` writes the removal row of a delete only when its entry proves that the block left the store with it
+(:class:`~mind_mem.deletion_journal.Deleted`). The row is a new one at the end of the chain. It says ``recorded_late`` and
+gives the time of the entry in ``removed_at``. A repeated delete calls it, and so does ``mm anchor --removals``.
 
-A Markdown or encrypted store writes its journal before the block leaves the file. There an entry counts only when it is
-the last one of its id and no file holds the id now. When the id came back in between, the files do not show whether the
-first delete took it, so nothing is claimed.
+What is not proven is listed as not known, and nothing is written: an entry of a file store whose delete can have ended
+before the block left the file, and an entry of 5.0.7 or older, which names no admission. An entry that another node wrote
+into the same database is counted only. ``mind-mem-verify`` fails for a proven delete with no row, and notes the rest
+(:func:`check`).
 """
 
 from __future__ import annotations
 
 import hashlib
 import os
-from collections.abc import Collection, Iterable, Mapping
-from dataclasses import dataclass, field
-from datetime import timedelta
+from collections.abc import Callable, Collection, Iterable, Mapping
+from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import TYPE_CHECKING, Any, Final
 
-from .deletion_journal import Deleted, in_database, parse_time, read_journal
+from .deletion_journal import Deleted, read_journal
 from .observability import get_logger
-from .step_owner import has_ended
+from .step_owner import LONGEST_STEP, has_ended
 
 if TYPE_CHECKING:
     from .verify_cli import VerifyReport
 
 _log = get_logger("removal_rows")
 
-__all__ = ["RemovalReport", "Unrecorded", "check", "find", "listing", "report", "settle", "write_missing"]
+__all__ = [
+    "RemovalReport",
+    "Unrecorded",
+    "check",
+    "find",
+    "listing",
+    "remove_command",
+    "report",
+    "report_or_error",
+    "settle",
+    "write_missing",
+]
 
-#: How far the clock of a database can be from the clock of the evidence chain.
-_DATABASE_SKEW: Final = timedelta(minutes=5)
-
-
-@dataclass
-class _Scope:
-    """One admitted delete. ``covers`` is ``None`` for a batch of 5.0.7 or older, whose row names no id."""
-
-    row: Any
-    covers: frozenset[str] | None
-    closed: Any = None
-    entries: list[Deleted] = field(default_factory=list)
-
-    def may_hold(self, block_id: str) -> bool:
-        return self.covers is None or block_id in self.covers
+#: The command that writes the rows, as each message names it.
+COMMAND: Final = "mm anchor --removals"
 
 
 @dataclass(frozen=True)
 class Unrecorded:
-    """An admitted delete with no removal row, and the journal entries of what it removed."""
+    """An admitted delete with no removal row, and the journal entries of what it is proven to have removed."""
 
     row: Any
     entries: tuple[Deleted, ...]
@@ -67,90 +65,101 @@ class Unrecorded:
 
 @dataclass(frozen=True)
 class RemovalReport:
-    """What :func:`find` saw: the deletes with no removal row, and how many admitted deletes run now."""
+    """What :func:`find` saw: the proven deletes with no row, the entries of which the delete is *not_known*, how many
+    entries *others* wrote since the first open delete, and how many admitted deletes run now."""
 
     unrecorded: tuple[Unrecorded, ...] = ()
+    not_known: tuple[Deleted, ...] = ()
+    others: int = 0
     running: int = 0
 
 
-def _covered(row: Any, meta: Mapping[str, Any]) -> frozenset[str] | None:
-    named = meta.get("covers")
-    if isinstance(named, list):
-        return frozenset(map(str, named))
-    return frozenset({str(row.target_block_id)}) if meta.get("covers_count") == 1 else None
+def _meta(row: Any) -> Mapping[str, Any]:
+    return row.metadata or {}
 
 
-def _scopes(rows: Iterable[Any]) -> list[_Scope]:
-    """Each admitted delete with its removal row."""
+def _open_deletes(rows: Iterable[Any]) -> tuple[list[Any], list[Any]]:
+    """The admitted deletes with no removal row, and every removal row."""
     from .governance_gate import OP_DELETE, PHASE_ADMITTED, PHASE_REMOVED
 
-    scopes: list[_Scope] = []
+    unfinished: dict[str, Any] = {}
+    removals = []
     for row in rows:
-        meta = row.metadata or {}
+        meta = _meta(row)
         if meta.get("operation") != OP_DELETE:
             continue
         if meta.get("delete_phase") == PHASE_ADMITTED:
-            scopes.append(_Scope(row, _covered(row, meta)))
+            unfinished[row.evidence_id] = row
         elif meta.get("delete_phase") == PHASE_REMOVED:
-            link = meta.get("admission_evidence_id")  # a row of 5.0.7 or older has none: the last open scope of its subject
-            own = (s for s in reversed(scopes) if s.closed is None)
-            fits = (s for s in own if (s.row.evidence_id == link if link else s.row.target_block_id == row.target_block_id))
-            if (scope := next(fits, None)) is not None:
-                scope.closed = row
-    return scopes
+            removals.append(row)
+            link = meta.get("admission_evidence_id")  # a row of 5.0.7 or older has none: the last open delete of its subject
+            link = link or next((key for key in reversed(unfinished) if unfinished[key].target_block_id == row.target_block_id), None)
+            unfinished.pop(str(link), None)
+    return list(unfinished.values()), removals
 
 
-def _take_recorded(scopes: Iterable[_Scope], entries: list[Deleted], skew: timedelta) -> list[Deleted]:
-    """*entries* without those that a removal row accounts for."""
-    left = list(entries)
-    closed = [scope for scope in scopes if scope.closed is not None]
-    for scope in sorted(closed, key=lambda s: s.covers is None):  # a row that names its ids chooses first
-        meta = scope.closed.metadata or {}
-        end = parse_time(meta.get("removed_until") or meta.get("removed_at")) or scope.closed.timestamp
-        sole = scope.closed.payload_hash if meta.get("removed_count") == 1 else ""
-        window = [e for e in left if scope.row.timestamp - skew <= e.at <= end + skew and scope.may_hold(e.block_id)]
-        window.sort(key=lambda e: (bool(sole) and _digest(e) != sole, e.at > end, abs(end - e.at)))
-        taken: dict[str, Deleted] = {}
-        for entry in window:
-            if len(taken) < int(meta.get("removed_count") or 0):
-                taken.setdefault(entry.block_id, entry)
-        done = {id(entry) for entry in taken.values()}
-        left = [entry for entry in left if id(entry) not in done]
-    return left
+def _names_admission(row: Any) -> bool:
+    """Whether the delete of *row* wrote its evidence id into the journal: 5.0.8 and later."""
+    return "scope_owner" in _meta(row)
 
 
-def _digest(entry: Deleted) -> str:
-    return hashlib.sha256(entry.content.encode("utf-8")).hexdigest()
+def _can_hold(row: Any, ids: Collection[str]) -> bool:
+    """Whether the delete of *row* can have removed one of *ids*."""
+    named = _meta(row).get("covers")
+    if isinstance(named, list):
+        return not set(ids).isdisjoint(named)
+    return row.target_block_id in ids or _meta(row).get("covers_count") != 1
 
 
-def _that_left(open_entries: list[Deleted], entries: Iterable[Deleted], store: Any) -> list[Deleted]:
-    """Those of *open_entries* whose block left its file and did not come back."""
-    if in_database(store) or not open_entries:
-        return open_entries
-    last = {entry.block_id: entry.at for entry in entries}  # the oldest first
-    live = {str(block.get("_id")) for block in store.get_all(active_only=False)}
-    return [entry for entry in open_entries if entry.at == last[entry.block_id] and entry.block_id not in live]
+def _is_proven(entry: Deleted, store: Any, live: Callable[[], set[str]]) -> bool:
+    """An encrypted store can put the sealed file back as it was, so there the block must be gone too."""
+    return entry.left and (not hasattr(store, "_inner") or entry.block_id not in live())
 
 
-def find(workspace: str, store: Any, rows: Iterable[Any]) -> RemovalReport:
-    """The admitted deletes in the evidence *rows* that removed a block of *store* and have no removal row. Reads only.
+def _of_an_older_delete(entry: Deleted, deletes: Iterable[Any], removals: Iterable[Any]) -> bool:
+    """Whether an open delete of 5.0.7 or older can have written *entry*, and no removal row fits it."""
+    end = entry.at + LONGEST_STEP
+    return any(row.target_block_id == entry.block_id and row.timestamp <= entry.at <= row.timestamp + LONGEST_STEP for row in deletes) and (
+        not any(row.target_block_id == entry.block_id and entry.at <= row.timestamp <= end for row in removals)
+    )
 
-    The journal is read only when an admitted delete has no removal row.
+
+def find(workspace: str, make_store: Callable[[], Any], rows: Iterable[Any], ids: Collection[str] | None = None) -> RemovalReport:
+    """The admitted deletes in the evidence *rows* with no removal row, joined with the journal. Reads only.
+
+    With *ids* only deletes of 5.0.8 and later that can have removed one of them. No store is made and no journal is read
+    when no such delete is open.
     """
-    scopes = _scopes(rows)
-    unfinished = [scope for scope in scopes if scope.closed is None]
-    if not unfinished:
-        return RemovalReport()
-    ended = [s for s in unfinished if has_ended((s.row.metadata or {}).get("scope_owner"), s.row.evidence_id, s.row.timestamp)]
-    skew = _DATABASE_SKEW if in_database(store) else timedelta(0)
-    entries = read_journal(workspace, store, min(scope.row.timestamp for scope in unfinished) - skew)
-    for entry in _that_left(_take_recorded(scopes, entries, skew), entries, store):
-        at = entry.at
-        if own := [s for s in unfinished if s.row.timestamp - skew <= at and s.may_hold(entry.block_id)]:
-            nearest = max(own, key=lambda s: (s.covers is not None, s.row.timestamp <= at, -abs(at - s.row.timestamp)))
-            nearest.entries.append(entry)
-    found = tuple(Unrecorded(scope.row, tuple(scope.entries)) for scope in ended if scope.entries)
-    return RemovalReport(found, len(unfinished) - len(ended))
+    unfinished, removals = _open_deletes(rows)
+    ended = [row for row in unfinished if has_ended(_meta(row).get("scope_owner"), row.evidence_id, row.timestamp)]
+    running = len(unfinished) - len(ended)
+    own = {row.evidence_id: row for row in ended if _names_admission(row) and (ids is None or _can_hold(row, ids))}
+    if not (own if ids is not None else ended):
+        return RemovalReport(running=running)
+    store = make_store()
+    entries = read_journal(workspace, store, own, None if ids is not None else min(row.timestamp for row in ended))
+    seen: list[set[str]] = []
+
+    def live() -> set[str]:
+        if not seen:
+            seen.append({str(block.get("_id")) for block in store.get_all(active_only=False)})
+        return seen[0]
+
+    proven: dict[str, list[Deleted]] = {}
+    for entry in entries:
+        if entry.admission in own and _is_proven(entry, store, live):
+            proven.setdefault(entry.admission, []).append(entry)
+    found = tuple(Unrecorded(own[key], tuple(of_one)) for key, of_one in proven.items())
+    if ids is not None:
+        return RemovalReport(found, running=running)
+    last = {entry.block_id: entry.at for entry in entries}
+    older = [row for row in ended if not _names_admission(row) and _meta(row).get("covers_count") == 1]
+    unclear = [e for e in entries if e.admission in own and not _is_proven(e, store, live) and e.at == last[e.block_id]]
+    not_known = [e for e in unclear if e.block_id not in live()]  # a block that is there was not removed
+    not_known += [e for e in entries if not e.admission and _of_an_older_delete(e, older, removals)]
+    known = {row.evidence_id for row in unfinished} | {str(_meta(row).get("admission_evidence_id")) for row in removals}
+    others = sum(entry.admission not in known for entry in entries) - sum(not entry.admission for entry in not_known)
+    return RemovalReport(found, tuple(not_known), others, running)
 
 
 def _evidence_rows(workspace: str) -> list[Any]:
@@ -163,26 +172,42 @@ def _evidence_rows(workspace: str) -> list[Any]:
     return chain.get_latest(n=len(chain))
 
 
-def report(workspace: str) -> RemovalReport:
+def report(workspace: str, ids: Collection[str] | None = None) -> RemovalReport:
     """:func:`find` for the store and the evidence chain of *workspace*."""
     from .storage import get_block_store
 
-    return find(workspace, get_block_store(workspace), _evidence_rows(workspace))
+    return find(workspace, lambda: get_block_store(workspace), _evidence_rows(workspace), ids)
+
+
+def report_or_error(workspace: str) -> tuple[RemovalReport, str]:
+    """:func:`report`, or an empty one and the class of the error when the journal can not be read."""
+    from .storage.corpus_files import pass_refusal
+
+    try:
+        return report(workspace), ""
+    except Exception as exc:
+        pass_refusal(exc)  # an encrypted store that refuses is the answer of the command
+        return RemovalReport(), type(exc).__name__
 
 
 # --------------------------------------------------------------------------- The writer side
 
 
-def _texts(workspace: str, item: Unrecorded) -> dict[str, Any]:
-    """The Markdown records of *item* that the audit trail still expects, as removed."""
+def _texts(workspace: str, item: Unrecorded, rows: Iterable[Any]) -> dict[str, Any]:
+    """The Markdown records of *item* that the audit trail still expects, as removed: not one that was written again since."""
     from .landed_text import report as text_report
 
-    texts: dict[str, dict[str, str]] = {}
-    gone = frozenset(item.block_ids)
-    for name, bid in text_report(workspace).missing:
+    gone = {entry.block_id: entry.at for entry in item.entries}
+    for row in rows:
+        texts = _meta(row).get("texts")
+        for noted in texts.values() if isinstance(texts, dict) else ():
+            for bid in [bid for bid, digest in noted.items() if digest and bid in gone and row.timestamp > gone[bid]]:
+                del gone[bid]  # the record that is missing now is the later one, and another hand took it
+    out: dict[str, dict[str, str]] = {}
+    for name, bid in text_report(workspace).missing if gone else ():
         if bid in gone:
-            texts.setdefault(name, {})[bid] = ""
-    return {"texts": texts} if texts else {}
+            out.setdefault(name, {})[bid] = ""
+    return {"texts": out} if out else {}
 
 
 def _late_metadata(item: Unrecorded, root: str) -> dict[str, Any]:
@@ -203,26 +228,28 @@ def _late_metadata(item: Unrecorded, root: str) -> dict[str, Any]:
 
 
 def write_missing(workspace: str, *, ids: Collection[str] | None = None, actor: str = "") -> list[Unrecorded]:
-    """Write the removal row of each delete of *workspace* that has none, or only of those that removed one of *ids*."""
+    """Write the removal row of each proven delete of *workspace* that has none, or only of those that removed one of *ids*."""
     from .governance_gate import DELETE_VERB, get_gate
     from .landed_text import write_parts
     from .merkle_tree import MerkleTree
     from .mind_filelock import FileLock
 
     with FileLock(os.path.join(workspace, "memory", "late_rows")):  # two writers never write one row two times
-        found = [item for item in report(workspace).unrecorded if ids is None or not set(ids).isdisjoint(item.block_ids)]
+        found = [item for item in report(workspace, ids).unrecorded if ids is None or not set(ids).isdisjoint(item.block_ids)]
+        rows = _evidence_rows(workspace) if found else []
         for item in found:
             tree = MerkleTree()
-            tree.build([(entry.block_id, _digest(entry)) for entry in item.entries])
+            tree.build([(entry.block_id, hashlib.sha256(entry.content.encode("utf-8")).hexdigest()) for entry in item.entries])
             gate, subject, where = get_gate(workspace), item.row.target_block_id, item.row.target_file
             scope = SimpleNamespace(actor=actor, evidence_id=item.row.evidence_id)
+            texts = write_parts(gate, scope, subject, where, _texts(workspace, item, rows))
             gate.admit(
                 action=DELETE_VERB,
                 block_id=subject,
                 content=item.entries[0].content if len(item.entries) == 1 else tree.root_hash,
                 actor=actor,
                 target_file=where,
-                metadata={**_late_metadata(item, tree.root_hash), **write_parts(gate, scope, subject, where, _texts(workspace, item))},
+                metadata={**_late_metadata(item, tree.root_hash), **texts},
             )
     return found
 
@@ -236,7 +263,7 @@ def settle(workspace: str, rows: Iterable[Any], ids: Collection[str], actor: str
     from .storage import get_block_store
 
     try:
-        found = find(workspace, get_block_store(workspace), rows)
+        found = find(workspace, lambda: get_block_store(workspace), rows, ids)
         if any(not set(ids).isdisjoint(item.block_ids) for item in found.unrecorded):
             write_missing(workspace, ids=ids, actor=actor)
     except Exception as exc:
@@ -246,35 +273,64 @@ def settle(workspace: str, rows: Iterable[Any], ids: Collection[str], actor: str
 # --------------------------------------------------------------------------- The operator's view
 
 
-def listing(found: RemovalReport, limit: int = 20) -> list[str]:
-    """The lines that ``mm anchor`` prints for *found*; none when every delete has its row."""
-    if not found.unrecorded:
-        return []
-    lines = [f"\n{len(found.unrecorded)} delete(s) with no removal row (--apply writes them from the deletion journal):"]
-    for item in found.unrecorded[:limit]:
-        more = f" and {len(item.entries) - 5} more" if len(item.entries) > 5 else ""
-        lines.append(f"  {item.entries[0].at.isoformat()}  {', '.join(item.block_ids[:5])}{more}")
-    return lines + ([f"  … and {len(found.unrecorded) - limit} more"] if len(found.unrecorded) > limit else [])
+def _notes(found: RemovalReport) -> list[str]:
+    """What is said of the entries that prove nothing of this workspace."""
+    lines = []
+    if found.not_known:
+        lines.append(f"{len(found.not_known)} deleted block(s) with no removal row, of which it is not known which delete took them")
+    if found.others:
+        lines.append(f"{found.others} deleted block(s) that 5.0.7 or older, or another node, wrote into the journal were not compared")
+    return lines
+
+
+def listing(found: RemovalReport, error: str = "", limit: int = 20) -> list[str]:
+    """The lines that ``mm anchor`` prints for *found*; none when there is nothing to say."""
+    if error:
+        return [f"\nthe deletion journal can not be read ({error}), so deletes with no removal row are not known"]
+    lines = []
+    if found.unrecorded:
+        lines.append(f"\n{len(found.unrecorded)} delete(s) with no removal row ({COMMAND} writes them from the deletion journal):")
+        for item in found.unrecorded[:limit]:
+            more = f" and {len(item.entries) - 5} more" if len(item.entries) > 5 else ""
+            lines.append(f"  {item.entries[0].at.isoformat()}  {', '.join(item.block_ids[:5])}{more}")
+        lines += [f"  … and {len(found.unrecorded) - limit} more"] if len(found.unrecorded) > limit else []
+    lines += [f"\n{note}" for note in _notes(found)]
+    lines += [f"  not known  {entry.at.isoformat()}  {entry.block_id}" for entry in found.not_known[:limit]]
+    return lines
+
+
+def remove_command(workspace: str, *, actor: str, as_json: bool) -> int:
+    """``mm anchor --removals``: write the proven rows and nothing else. Exit 1 when the journal can not be read."""
+    import json
+
+    found, error = report_or_error(workspace)
+    written = write_missing(workspace, actor=actor or "anchoring") if found.unrecorded else []
+    if as_json:
+        out: dict[str, Any] = {"removal_rows_written": len(written), "not_known": [entry.block_id for entry in found.not_known]}
+        print(json.dumps({**out, **({"error": error} if error else {})}, indent=2))
+    else:
+        rest = RemovalReport((), found.not_known, found.others)
+        print("\n".join([f"wrote the removal row of {len(written)} delete(s)", *listing(rest, error)]))
+    return 1 if error else 0
 
 
 def check(workspace: str, verdict: VerifyReport, *, strict: bool = False) -> None:
     """The ``removal_rows`` row of ``mind-mem-verify``: it names a delete by its evidence id, never by a block id."""
-    from .storage.corpus_files import pass_refusal
     from .verify_cli import EXIT_OK, EXIT_REMOVAL
 
-    try:
-        found = report(workspace)
-    except Exception as exc:
-        pass_refusal(exc)  # an encrypted store that refuses is the answer of the command
-        why = f"the deletion journal can not be read ({type(exc).__name__}), so deletes with no removal row are not known"
+    found, error = report_or_error(workspace)
+    if error:
+        why = f"the deletion journal can not be read ({error}), so deletes with no removal row are not known"
         verdict.record_absent("removal_rows", "deletion journal", why, strict=strict, details={"unrecorded": None})
         return
     ids = [item.row.evidence_id for item in found.unrecorded]
+    notes = "".join(f"; {note}" for note in _notes(found))
     details = {"unrecorded": len(ids), "admission_ids": ids, "running": found.running}
+    details |= {"not_known": len(found.not_known), "not_compared": found.others}
     if not ids:
-        verdict.record("removal_rows", True, "every delete that removed a block has its removal row", details=details)
+        verdict.record("removal_rows", True, f"no delete is known to have removed a block without its removal row{notes}", details=details)
         return
-    text = f"{len(ids)} delete(s) removed a block and have no removal row: {ids[:3]} — run `mm anchor` to list them"
-    verdict.record("removal_rows", False, f"{text} and `mm anchor --apply` to write the rows", details=details)
+    text = f"{len(ids)} delete(s) removed a block and have no removal row: {ids[:3]} — run `{COMMAND}` to write the rows{notes}"
+    verdict.record("removal_rows", False, text, details=details)
     if verdict.exit_code == EXIT_OK:
         verdict.exit_code = EXIT_REMOVAL

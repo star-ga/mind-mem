@@ -30,7 +30,7 @@ from .block_create import undo_landing_on_error
 from .block_parser import DAY_SQL_PATTERN
 from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
-from .deleted_journal_pg import JOURNAL_INSERT, MIGRATION_JOURNAL_KEY, deleted_blocks_ddl, migrate_deleted_journal
+from .deleted_journal_pg import JOURNAL_INSERT, MIGRATION_JOURNAL_KEY, admission_column_ddl, deleted_blocks_ddl, migrate_deleted_journal
 from .operator_text import redact_pool_log
 from .private_files import make_dirs, owner_only
 from .recall_conditions import ACTIVE_ONLY_STATUSES, VECTOR_CANDIDATE_CAP, RecallConditions
@@ -404,6 +404,7 @@ def _ddl_steps(schema: str) -> list[tuple[str, Any]]:
         # any failed statement). delete_block() also guards the INSERT with
         # a SAVEPOINT for defence-in-depth on legacy schemas.
         ("deleted_blocks", deleted_blocks_ddl(s)),  # keyed by (block_id, deleted_at): every deletion of an id is kept
+        ("deleted_blocks.admission_id", admission_column_ddl(s)),  # two nodes of one schema: which of them deleted the block
     ]
 
 
@@ -1687,7 +1688,7 @@ class PostgresBlockStore(PostgresCreateMixin):
                             return False
                         deleted_content = deleted_row[1] if len(deleted_row) > 1 else ""
                         # In the DELETE's transaction: a journal write that fails fails the delete (the row stays).
-                        cur.execute(sql_log, (block_id, deleted_content))
+                        cur.execute(sql_log, (block_id, deleted_content, receipt.evidence_id or None))
                         note_clock(cur)  # the time the readback of the door compares a re-created row with
         except Exception as exc:
             raise BlockStoreError(f"delete_block failed for {block_id!r}: {exc}") from exc

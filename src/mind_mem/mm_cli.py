@@ -3409,12 +3409,13 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
     from mind_mem.landed_text import accept_command, listing
     from mind_mem.landed_text import report as text_report
     from mind_mem.removal_rows import listing as removal_listing
-    from mind_mem.removal_rows import report as removal_report
-    from mind_mem.removal_rows import write_missing
+    from mind_mem.removal_rows import remove_command, report_or_error
 
     ws = args.workspace
     if args.accept_changed:
         return accept_command(ws, actor=args.actor, as_json=args.json)
+    if args.removals:
+        return remove_command(ws, actor=args.actor, as_json=args.json)
     report = unanchored_report(ws)
     texts = text_report(ws)
     limit = args.limit if args.limit and args.limit > 0 else None
@@ -3423,7 +3424,7 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
         # Hand the already-computed ids back rather than letting the dry run
         # walk the corpus a second time to reach the same answer.
         planned = restamp_unanchored(ws, ids=report.unanchored, limit=limit, dry_run=True)
-        removals = removal_report(ws)
+        removals, unread = report_or_error(ws)
         payload = {
             "applied": False,
             "unanchored": len(report.unanchored),
@@ -3435,6 +3436,8 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
             "missing": [bid for _file, bid in texts.missing],
             "altered_states": list(texts.altered_states),
             "removals_without_row": [list(item.block_ids) for item in removals.unrecorded],
+            "removals_not_known": [entry.block_id for entry in removals.not_known],
+            **({"removals_error": unread} if unread else {}),
         }
         if args.json:
             print(json.dumps(payload, indent=2))
@@ -3450,15 +3453,13 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
             if len(planned.anchored) > 20:
                 print(f"  … and {len(planned.anchored) - 20} more")
             print("\nre-run with --apply to admit them under a restamp batch")
-            for line in listing(texts) + removal_listing(removals):
+            for line in listing(texts) + removal_listing(removals, unread):
                 print(line)
         return 0
 
-    removal_rows = len(write_missing(ws, actor=args.actor or "anchoring"))
     result = restamp_unanchored(ws, actor=args.actor, limit=limit)
     payload = {
         "applied": True,
-        "removal_rows_written": removal_rows,
         "anchored": list(result.anchored),
         "skipped": list(result.skipped),
     }
@@ -3466,8 +3467,6 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
         print(json.dumps(payload, indent=2))
     else:
         print(f"anchored {len(result.anchored)} block(s); {len(result.skipped)} could not be resolved in the store")
-        if removal_rows:
-            print(f"wrote the removal row of {removal_rows} earlier delete(s) from the deletion journal")
     # A block the store could not resolve is a corpus id with no block
     # behind it — reported, never invented, and worth a non-zero exit so
     # a script does not read a partial pass as a full one.
@@ -5539,7 +5538,7 @@ def build_parser() -> argparse.ArgumentParser:
             "admit them under a restamp batch. The repair for the unanchored_blocks "
             "row of `mind-mem-verify`; content is rewritten unchanged and no status "
             "is minted, so anchoring cannot escalate a block. It also lists, and with "
-            "--apply writes, the row of a delete that ended before it was recorded."
+            "--removals writes, the row of a delete that ended before it was recorded."
         ),
     )
     p_anchor.add_argument("workspace", nargs="?", default=".", help="Workspace path (default: current directory).")
@@ -5552,6 +5551,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--accept-changed",
         action="store_true",
         help="Admit the text that the corpus holds now for each record that changed after its last admitted write. Look at them first.",
+    )
+    p_anchor.add_argument(
+        "--removals",
+        action="store_true",
+        help="Write the missing removal row of each delete that the deletion journal proves, and nothing else.",
     )
     p_anchor.add_argument(
         "--limit",

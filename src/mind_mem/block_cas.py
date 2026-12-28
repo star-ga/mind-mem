@@ -290,8 +290,11 @@ def delete_unchanged(store: Any, seen: Mapping[str, str | None]) -> DeleteResult
     refused: list[str] = []
     missing: list[str] = []
     for block_id, digest in seen.items():
-        try:  # None: a store with no read; "": the door read no record, so the store checks it is still absent
-            with expecting(str(block_id), ABSENT if digest == "" else digest) if digest is not None else nullcontext():
+        if digest == "":  # the door read no record, so there is none to remove; a record made since is another one
+            missing.append(str(block_id))
+            continue
+        try:  # None: a store with no read
+            with expecting(str(block_id), digest) if digest is not None else nullcontext():
                 with collecting() as version:
                     gone = store.delete_block(str(block_id))
                 if gone:

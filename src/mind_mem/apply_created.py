@@ -27,7 +27,7 @@ from __future__ import annotations
 import os
 
 #: Files no sweep removes, by name: the deletion journal (local recovery of deleted content).
-_NEVER_SWEPT_NAMES = frozenset({"deleted_blocks.jsonl"})
+_NEVER_SWEPT_NAMES = frozenset({"deleted_blocks.jsonl", "deleted_blocks_left.jsonl"})
 
 
 def _state() -> dict | None:

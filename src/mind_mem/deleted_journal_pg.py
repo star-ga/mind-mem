@@ -24,7 +24,7 @@ MIGRATION_JOURNAL_KEY = 2
 MIGRATION_JOURNAL_KEY_DESC = "deleted_blocks keyed by (block_id, deleted_at): every deletion of an id is kept"
 
 #: The journal row of one deletion; no conflict clause, so no deletion is dropped quietly.
-JOURNAL_INSERT = "INSERT INTO {s}.deleted_blocks (block_id, content, deleted_at) VALUES (%s, %s, clock_timestamp())"
+JOURNAL_INSERT = "INSERT INTO {s}.deleted_blocks (block_id, content, deleted_at, admission_id) VALUES (%s, %s, clock_timestamp(), %s)"
 
 
 def deleted_blocks_ddl(schema_ident: Any) -> Any:
@@ -39,6 +39,13 @@ def deleted_blocks_ddl(schema_ident: Any) -> Any:
         "    PRIMARY KEY (block_id, deleted_at)"
         ")"
     ).format(s=schema_ident)
+
+
+def admission_column_ddl(schema_ident: Any) -> Any:
+    """The column that names the admission of a delete by its evidence id. Rows of 5.0.7 or older have none."""
+    from psycopg import sql as pgsql
+
+    return pgsql.SQL("ALTER TABLE {s}.deleted_blocks ADD COLUMN IF NOT EXISTS admission_id TEXT").format(s=schema_ident)
 
 
 def _primary_key(conn: Any, schema: str) -> tuple[str, int] | None:
