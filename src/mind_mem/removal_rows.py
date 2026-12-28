@@ -259,11 +259,13 @@ def listing(found: RemovalReport, limit: int = 20) -> list[str]:
 
 def check(workspace: str, verdict: VerifyReport, *, strict: bool = False) -> None:
     """The ``removal_rows`` row of ``mind-mem-verify``: it names a delete by its evidence id, never by a block id."""
+    from .storage.corpus_files import pass_refusal
     from .verify_cli import EXIT_OK, EXIT_REMOVAL
 
     try:
         found = report(workspace)
     except Exception as exc:
+        pass_refusal(exc)  # an encrypted store that refuses is the answer of the command
         why = f"the deletion journal can not be read ({type(exc).__name__}), so deletes with no removal row are not known"
         verdict.record_absent("removal_rows", "deletion journal", why, strict=strict, details={"unrecorded": None})
         return
