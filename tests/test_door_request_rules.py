@@ -99,6 +99,7 @@ def test_every_door_has_the_one_query_limit() -> None:
 
 
 def test_a_query_with_a_lone_surrogate_gives_no_content(door: Ask, ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MIND_MEM_HTTP_WHOLE_CORPUS", "1")
     before = len(read_served_runs(ws))
     status, body = door("POST", "/query", b'{"query": "harbour \\ud800"}')
     assert status == 400 and "UTF-8" in body["reason"] and "results" not in body
