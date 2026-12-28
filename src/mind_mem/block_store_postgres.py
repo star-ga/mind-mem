@@ -1109,7 +1109,7 @@ class PostgresBlockStore(PostgresCreateMixin):
                 if run_schema_step(conn, self._schema, is_current, lambda state: self._apply_schema(conn, state)):
                     _log.info("postgres_block_store_schema_step_applied", extra={"schema": self._schema})
             except Exception as exc:
-                if not (_is_no_right(exc) and wanted - have <= {ADMISSION_COLUMN}):
+                if not (_is_no_right(exc) and wanted - have == {ADMISSION_COLUMN}):
                     raise
                 # The tables belong to another user. Every write works without this column; a delete then names no admission.
                 _log.warning("postgres_schema_step_needs_the_owner", extra={"schema": self._schema, "missing": ADMISSION_COLUMN})
