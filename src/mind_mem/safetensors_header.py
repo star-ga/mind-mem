@@ -2,7 +2,7 @@
 """What is wrong with the header of a ``.safetensors`` file: read as its loader reads it, before any loader does.
 
 A name that stands two times is refused. JSON readers keep the last of the two,
-so a second ``__metadata__`` hid the keys of the first one from this check. The
+and this check reads every one. The
 tensors must cover the data of the file from its first byte to its last, one
 after the other, as the format asks.
 """

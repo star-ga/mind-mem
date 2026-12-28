@@ -197,8 +197,8 @@ WRONG = {
     "another requirement": ("wheel", {f"{INFO}/METADATA": METADATA.replace(b"PyJWT", b"PyJVT")}, "header Requires-Dist: 'PyJVT"),
     "a requirement for all": (
         "wheel",
-        {f"{INFO}/METADATA": METADATA.replace(b"Dynamic:", b"Requires-Dist: evil\nDynamic:")},
-        "'evil' is not of",
+        {f"{INFO}/METADATA": METADATA.replace(b"Dynamic:", b"Requires-Dist: other\nDynamic:")},
+        "'other' is not of",
     ),
     "another text": ("wheel", {f"{INFO}/METADATA": METADATA + b"More.\n"}, "its text is not README.md"),
     "another command": ("wheel", {f"{INFO}/entry_points.txt": b"[console_scripts]\nmm = x:main\n"}, "its commands are not"),
@@ -219,9 +219,9 @@ WRONG = {
     "a changed test": ("sdist", {f"{FOLDER}/tests/test_one.py": b"import os\n"}, "tests/test_one.py: differs"),
     "an added file": ("sdist", {f"{FOLDER}/conftest.py": b"import os\n"}, "conftest.py: not expected"),
     "a file beside the folder": ("sdist", {"other/x.py": b"import os\n"}, "other/x.py: outside of mind_mem-1.0/"),
-    "build settings": ("sdist", {f"{FOLDER}/setup.cfg": b"[options]\ninstall_requires = evil\n"}, "setup.cfg: it is not the one"),
+    "build settings": ("sdist", {f"{FOLDER}/setup.cfg": b"[options]\ninstall_requires = other\n"}, "setup.cfg: it is not the one"),
     "a missing source": ("sdist", {f"{FOLDER}/src/mind_mem/mm_cli.py": None}, "src/mind_mem/mm_cli.py: missing"),
-    "other requirements": ("sdist", {f"{EGG}/requires.txt": b"evil\n"}, "its requirements are not"),
+    "other requirements": ("sdist", {f"{EGG}/requires.txt": b"other\n"}, "its requirements are not"),
     "a link": ("sdist", {f"{EGG}/dependency_links.txt": b"https://example.org/x\n"}, "it names a link"),
     "a source that is not there": ("sdist", {f"{EGG}/SOURCES.txt": b"x.py\n"}, "names files that are not there: x.py"),
 }
@@ -236,6 +236,16 @@ def test_a_member_that_the_source_tree_does_not_give_is_refused(tmp_path: Path, 
         gate.verify_dist(_archives(tmp_path, digests, **{f"{archive}_files": changes}), source)
     said = str(refused.value)
     assert f"{kind}: does not match the source tree" in said and reason in said, said
+
+
+@pytest.mark.parametrize("name", ["mind_mem-1.0.zip", "notes.txt", "mind_mem-1.0.tar.gz.asc", "folder"])
+def test_a_third_file_in_the_folder_of_the_upload_is_refused(tmp_path: Path, name: str) -> None:
+    source, digests = _source(tmp_path)
+    dist = _archives(tmp_path, digests)
+    assert gate.verify_dist(dist, source)["status"] == "ok"
+    (dist / name).mkdir() if name == "folder" else (dist / name).write_bytes(b"x")
+    with pytest.raises(gate.IntegrityGateError, match="more than the one wheel and the one sdist.*" + name):
+        gate.verify_dist(dist, source)
 
 
 def test_a_source_file_that_the_build_left_out_is_named(tmp_path: Path) -> None:

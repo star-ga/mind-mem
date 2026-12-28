@@ -329,6 +329,8 @@ def verify_dist(
     sdists = sorted(dist.glob("*.tar.gz"))
     if len(wheels) != 1 or len(sdists) != 1:
         raise IntegrityGateError(f"dist must contain exactly one wheel and one sdist (wheel={len(wheels)}, sdist={len(sdists)})")
+    if others := sorted(item.name for item in dist.iterdir() if item not in (wheels[0], sdists[0])):
+        raise IntegrityGateError(f"dist holds more than the one wheel and the one sdist, and the upload takes every file: {others}")
     reports = [_verify_archive(item, source_package, expected) for item in (wheels[0], sdists[0])]
     return {"status": "ok", "critical_modules": list(modules), "archives": reports}
 

@@ -36,7 +36,7 @@ def test_a_well_formed_header_passes(tmp_path: Path, head: str, data: int) -> No
     assert _check(tmp_path, head, data) == (True, "")
 
 
-def test_a_repeated_metadata_does_not_hide_the_first_one(tmp_path: Path) -> None:
+def test_a_repeated_metadata_is_refused(tmp_path: Path) -> None:
     twice = GOOD.replace('{"__metadata__"', '{"__metadata__":{"code":"x"},"__metadata__"', 1)
     assert "code" not in json.loads(twice)["__metadata__"], "positive control: a plain reader sees only the last one"
     passed, said = _check(tmp_path, twice)

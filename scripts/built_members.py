@@ -3,8 +3,8 @@
 
 ``check_built_integrity.py`` reads the two archives and asks this for each. A file of the project must equal its
 source file byte for byte. A file that the build makes itself (the metadata, the entry points, the lists of files) must say
-what ``pyproject.toml`` says. Everything else is a problem, also a file that no list of critical modules names:
-an added ``.pth`` file runs at each start of Python, and a changed command module runs with the rights of its user.
+what ``pyproject.toml`` says. A file that differs, one that is missing and one that is not expected are each a problem,
+also a file that no list of critical modules names.
 """
 
 from __future__ import annotations
