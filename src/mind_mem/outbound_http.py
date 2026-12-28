@@ -24,9 +24,9 @@ import socket
 import urllib.error
 import urllib.request
 from typing import Any, NoReturn
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
-__all__ = ["DirectToLocal", "is_local_address", "open_url", "qdrant_direct"]
+__all__ = ["DirectToLocal", "grpc_direct", "is_local_address", "open_url", "qdrant_direct"]
 
 #: Name endings that are kept for the names of one machine or one private network.
 _LOCAL_ENDINGS = (".localhost", ".local", ".localdomain", ".lan", ".home", ".home.arpa", ".internal", ".intranet", ".corp", ".private")
@@ -42,7 +42,7 @@ def is_local_address(url: str) -> bool:
     from .alert_urls import _resolve
 
     try:
-        host = (urlsplit(url if "://" in url else f"//{url}").hostname or "").rstrip(".").lower()
+        host = unquote(urlsplit(url if "://" in url else f"//{url}").hostname or "").rstrip(".").lower()
     except ValueError:
         return False
     if not host:
@@ -58,6 +58,10 @@ def is_local_address(url: str) -> bool:
 
 def _private(address: Any) -> bool:
     address = getattr(address, "ipv4_mapped", None) or address
+    if address.version == 6 and 1 < int(address) < 1 << 32:
+        address = ipaddress.ip_address(int(address))  # "::10.0.0.1", the old form of an IPv4 address
+    if getattr(address, "is_site_local", False):
+        return True
     if address.is_loopback or address.is_private or address.is_link_local or address.is_unspecified:
         return True
     return address.version == 4 and int(address) >> 22 == 0x64400000 >> 22  # 100.64.0.0/10, the shared address space
@@ -87,6 +91,19 @@ def qdrant_direct(client: type, url: str) -> dict[str, Any]:
     if "check_compatibility" in inspect.signature(client).parameters:
         options["check_compatibility"] = False
     return options
+
+
+def grpc_direct(client: type, url: str) -> dict[str, Any]:
+    """The option that makes a gRPC *client* ask a local *url* directly; gRPC reads the proxy variables itself.
+
+    Raises:
+        ValueError: the installed *client* takes no channel options, so a local address would be asked over the proxy.
+    """
+    if not urllib.request.getproxies() or not is_local_address(url):
+        return {}
+    if "channel_options" not in inspect.signature(client).parameters:
+        raise ValueError("this version of the trace exporter cannot be kept from the proxy: update opentelemetry-exporter-otlp")
+    return {"channel_options": (("grpc.enable_http_proxy", 0),)}
 
 
 class _RefuseRedirect(urllib.request.HTTPRedirectHandler):

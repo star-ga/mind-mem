@@ -190,7 +190,9 @@ def init_tracing(endpoint: str | None = None) -> None:
             if _has_module("opentelemetry.exporter.otlp.proto.grpc"):
                 from opentelemetry.exporter.otlp.proto.grpc.trace_exporter import OTLPSpanExporter  # type: ignore[import-untyped]
 
-                exporter = OTLPSpanExporter(endpoint=endpoint, insecure=True)
+                from .outbound_http import grpc_direct
+
+                exporter = OTLPSpanExporter(endpoint=endpoint, insecure=True, **grpc_direct(OTLPSpanExporter, endpoint))
                 provider.add_span_processor(BatchSpanProcessor(exporter))
 
         trace.set_tracer_provider(provider)
