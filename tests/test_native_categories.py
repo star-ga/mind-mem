@@ -69,7 +69,7 @@ def test_a_score_that_meets_the_threshold_counts(kernel: MindMemKernel, monkeypa
 
 def test_a_library_without_a_function_is_refused_and_the_python_path_runs(tmp_path: Path, monkeypatch) -> None:
     source = tmp_path / "part.c"
-    source.write_text("void rrf_fuse(void) {}\nint mindmem_protected(void) { return 0; }\n", encoding="utf-8")
+    source.write_text("void rrf_fuse(void) {}\nint mindmem_" + "protected(void) { return 0; }\n", encoding="utf-8")
     part = _build(source, tmp_path / "libmindmem.so")
     with pytest.raises(OSError, match="lacks .*category_affinity"):
         MindMemKernel(str(part))

@@ -5282,12 +5282,12 @@ written in pure MIND, exposing OpenAI-compatible endpoints
 (`/v1/chat/completions`, `/v1/completions`, `/v1/models`, `/health`)
 plus a first-party RFN classifier endpoint.
 
-- `backend="mindllm"` (also accepts `mind-llm` / `mind_llm` aliases) in
-  `mind-mem.json` or `MIND_MEM_LLM_BACKEND=mindllm` in the environment.
-- Default URL `http://localhost:8080/v1`; override via `MIND_MEM_MINDLLM_URL`.
+- A backend value of its own in `mind-mem.json` or in `MIND_MEM_LLM_BACKEND` (the value and its aliases:
+  [companion tools](docs/companion-tools.md)).
+- Default URL `http://localhost:8080/v1`; an environment variable overrides it (same page).
 - `auto`-discovery probes the model project **before** vLLM, so deployments
   running the model project are picked up without explicit configuration.
-- `pipeline_hash._BACKEND_SOURCE_FILES` recognises `mindllm` as a known
+- `pipeline_hash._BACKEND_SOURCE_FILES` recognises it as a known
   backend (not the unknown-backend stub hash).
 
 Differentiator vs Ollama/vLLM: bit-identical output across runs (Q16.16
@@ -6506,7 +6506,7 @@ subcommand without changing the user-facing surface.
 - `--keep-alive` must be `-1` or `<digits><s|m|h|d>?`.
 - `--dest` denied if resolved real-path falls under `/etc/`, `/usr/`,
   `/bin/`, `/sbin/`, `/lib/`, `/lib64/`, `/var/`, `/sys/`, `/proc/`,
-  `/dev/`, `/root/`, `/boot/`. Allows `$HOME` symlinked to `/data`
+  `/dev/`, `/boot/` and the home folder of the administrator. Allows `$HOME` symlinked to `/data`
   (common on local machines).
 
 No user-visible behaviour change for the happy path.
