@@ -506,7 +506,7 @@ def live_statuses(workspace: str) -> Mapping[str, str]:
     """
     import os
 
-    start_reader(workspace)  # before the index is opened: a failed encrypted start refuses first
+    read = start_reader(workspace)  # before the index is opened: a failed encrypted start refuses first
     from .sqlite_index import DB_REL_PATH, is_stale
 
     if not os.path.isfile(os.path.join(workspace, DB_REL_PATH)):
@@ -531,15 +531,14 @@ def live_statuses(workspace: str) -> Mapping[str, str]:
     # either half alone silently never covers the other (I-14).
     paths = [os.path.join(workspace, rel) for _label, rel in sorted(discover_corpus_files(workspace), key=lambda row: row[1])]
     paths = [path for path in paths if os.path.isfile(path)]
-    looks = [_look(path) for path in paths]
-    key = tuple(look for look, _rest in looks)
+    key = tuple(_mark(path) for path in paths)
     cached = _LIVE_STATUS_CACHE.get(key)
     if cached is not None:
         return cached
 
-    statuses = _parse_statuses(paths, start_reader(workspace))  # a failed encrypted start refuses before any read
+    statuses = _parse_statuses(paths, read)
     _LIVE_STATUS_CACHE.clear()
-    if all(rest for _key, rest in looks):  # else a change in the same tick would not be seen
+    if key == tuple(_mark(path) for path in paths):  # a change during the read belongs to the next question
         _LIVE_STATUS_CACHE[key] = statuses
     _log.info("live_statuses_resolved", blocks=len(statuses))
     metrics.inc("recall_live_status_resolutions")
@@ -582,26 +581,14 @@ def _parse_statuses(paths: Sequence[str], read: Reader) -> dict[str, str]:
     return statuses
 
 
-def _look(path: str) -> tuple[tuple[object, ...], bool]:
-    """The cache key of one corpus file, and whether an answer from it may be kept (:mod:`mind_mem.file_stamp`)."""
-    import os
-
-    from .file_stamp import at_rest, stamp
+def _mark(path: str) -> tuple[object, ...]:
+    """The cache key of one corpus file (:func:`mind_mem.file_stamp.mark`). One that cannot be read equals nothing."""
+    from .file_stamp import mark
 
     try:
-        stat = os.stat(path)
-    except OSError:  # pragma: no cover — defensive
-        return (path,), False
-    return (os.path.realpath(path), *stamp(stat)), at_rest(stat)
-
-
-def _bytes_key(path: str) -> tuple[object, ...]:
-    from .file_stamp import digest_of
-
-    try:
-        return (path, digest_of(path))
+        return (path, *mark(path))
     except OSError:
-        return (path, object())  # equal to nothing
+        return (path, object())
 
 
 def with_live_statuses(
@@ -646,9 +633,7 @@ def workspace_release_ids(workspace: str) -> frozenset[str]:
     path = os.path.join(workspace, DECISIONS_FILE)
     if not os.path.exists(path):
         return frozenset()
-    key, rest = _look(path)
-    if not rest:  # it changed just now: its bytes are the key, so one search does not parse it at each step
-        key = _bytes_key(path)
+    key = _mark(path)
     cached = _RELEASE_CACHE.get(key)
     if cached is not None:
         return cached
@@ -662,6 +647,6 @@ def workspace_release_ids(workspace: str) -> frozenset[str]:
     result = release_ids(blocks)
     # Single slot: drop older keys rather than grow unbounded.
     _RELEASE_CACHE.clear()
-    if rest or key == _bytes_key(path):  # a change during the read belongs to the next question
+    if key == _mark(path):  # a change during the read belongs to the next question
         _RELEASE_CACHE[key] = result
     return result

@@ -27,8 +27,7 @@ def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     init(str(tmp_path / "ws"))
     for cache in (admissibility._LIVE_STATUS_CACHE, admissibility._RELEASE_CACHE, workspace_registry._parsed):
         cache.clear()
-    for module in (file_stamp, workspace_registry):
-        monkeypatch.setattr(module, "stamp", lambda st: (1,))
+    monkeypatch.setattr(file_stamp, "stamp", lambda st: (1,))
     return tmp_path / "ws"
 
 

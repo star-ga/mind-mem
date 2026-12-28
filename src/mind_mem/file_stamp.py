@@ -16,7 +16,7 @@ import time
 
 from .file_share import open_bytes
 
-__all__ = ["REST_NS", "at_rest", "digest_of", "stamp"]
+__all__ = ["REST_NS", "at_rest", "digest_of", "mark", "stamp"]
 
 #: Two seconds cover the coarsest file clock in use (FAT).
 REST_NS = 2_000_000_000
@@ -39,3 +39,12 @@ def digest_of(path: str) -> str:
         while chunk := handle.read(1 << 20):
             seen.update(chunk)
     return seen.hexdigest()
+
+
+def mark(path: str) -> tuple[object, ...]:
+    """What stands for the content of the regular file *path*: its stamps when it is at rest, else the digest of its bytes.
+
+    Ask before the read, and keep the answer only when the mark is the same after it.
+    """
+    st = os.stat(path)
+    return ("at rest", *stamp(st)) if at_rest(st) else ("bytes", digest_of(path))
