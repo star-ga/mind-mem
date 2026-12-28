@@ -23,7 +23,7 @@ import os
 import re
 from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta, timezone
-from typing import TYPE_CHECKING, TextIO, TypeVar
+from typing import IO, TYPE_CHECKING, TypeVar
 
 if TYPE_CHECKING:
     from _typeshed import WriteableBuffer
@@ -312,7 +312,7 @@ SCAN_NOTE = "Reading the Claude Code transcripts of every project of this user b
 _Read = TypeVar("_Read")
 
 
-def read_listed(read: Callable[[], _Read], path: str, named: bool = False, out: TextIO | None = None) -> _Read | None:
+def read_listed(read: Callable[[], _Read], path: str, named: bool = False, out: IO[str] | None = None) -> _Read | None:
     """What *read* gives for the transcript *path* of a scan. ``None``, with a line that names it, when it is gone since the listing.
 
     A file that the user *named* must be there, and every other error reaches the caller.
