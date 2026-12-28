@@ -204,6 +204,30 @@ def test_an_edited_external_index_shows_as_differing_inputs(tmp_path: Path) -> N
     assert code == 2 and lines == ["unverified: inputs differ: config_sha256"], lines
 
 
+@pytest.mark.parametrize("edited", ["vectors.db", "vectors.db-wal"])
+def test_an_edited_external_sqlite_vec_file_shows_as_differing_inputs(tmp_path: Path, edited: str) -> None:
+    ws, queries = make(tmp_path / "fx")
+    two = _two_queries(ws, queries, tmp_path)
+    (tmp_path / "vectors.db").write_bytes(b"one")
+    _edit_config(ws, lambda r: r.__setitem__("sqlite_vec_db", str(tmp_path / "vectors.db")))
+    a = _run(ws, two, tmp_path / "a.json")
+    assert [q["status"] for q in a["queries"]] == ["ok", "ok"], a["queries"]
+    _run(ws, two, tmp_path / "same.json")
+    assert diff(tmp_path / "a.json", tmp_path / "same.json")[0] == 0
+    (tmp_path / edited).write_bytes(b"two")
+    _run(ws, two, tmp_path / "b.json")
+    assert diff(tmp_path / "a.json", tmp_path / "b.json") == (2, ["unverified: inputs differ: config_sha256"])
+
+
+@pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="needs a file that its reader may not open")
+def test_an_external_folder_that_cannot_be_read_is_a_reason_not_a_crash(tmp_path: Path) -> None:
+    ws, queries, outside = _external_index(tmp_path)
+    (outside / "index.json").chmod(0)
+    doc = stage_trace_run.run_trace(ws, queries)
+    reasons = {(q["status"], q["reason"]) for q in doc["queries"]}
+    assert reasons == {("unverified", "an external retrieval input cannot be read (PermissionError)")}
+
+
 def test_a_workspace_with_no_external_input_keeps_its_config_fingerprint(tmp_path: Path) -> None:
     ws, queries = make(tmp_path / "fx")
     doc = stage_trace_run.run_trace(ws, _two_queries(ws, queries, tmp_path))

@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 import pytest
-from _stage_trace_fixture import _edit_config, keep_env, make, stages
+from _stage_trace_fixture import _edit_config, diff, keep_env, make, stages, trace
 
 from mind_mem import stage_trace_run
 from mind_mem.mcp.infra.workspace import use_workspace
@@ -71,17 +71,29 @@ def test_an_index_of_another_model_makes_the_query_unverified(tmp_path: Path) ->
     assert [(q["status"], q["reason"]) for q in doc["queries"]] == [("unverified", "leg degraded: vector (index_model_mismatch)")]
 
 
-@pytest.mark.parametrize("provider", ["ollama", "fastembed", "sentence-transformers"])
-def test_a_query_with_no_vector_counts_by_the_embedder_that_answered(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str
-) -> None:
-    ws, queries = make(tmp_path / "fx")
-    (Path(ws) / "model").mkdir()
-    (Path(ws) / "model" / "weights.txt").write_text("one weight\n", encoding="utf-8")
-    _edit_config(ws, lambda r: r.__setitem__("model", "model"))
+def _use_model(ws: str, name: str) -> None:
+    """The configuration and the index name the model *name*."""
+    _edit_config(ws, lambda r: r.__setitem__("model", name))
     index = Path(ws) / ".mind-mem-vectors" / "index.json"
-    index.write_text(json.dumps({**json.loads(index.read_text(encoding="utf-8")), "model": "model"}), encoding="utf-8")
-    _name_provider(ws, provider)
+    index.write_text(json.dumps({**json.loads(index.read_text(encoding="utf-8")), "model": name}), encoding="utf-8")
+
+
+def _model_folder(folder: Path) -> Path:
+    folder.mkdir()
+    (folder / "weights.txt").write_text("one weight\n", encoding="utf-8")
+    return folder
+
+
+OWN_METHOD = {
+    "ollama": "embed_ollama",
+    "llama_cpp": "embed_llama_cpp",
+    "fastembed": "embed_fastembed",
+    "sentence-transformers": "embed",
+}
+
+
+def _only_answers(monkeypatch: pytest.MonkeyPatch, provider: str, queries: str) -> None:
+    """The embedder of *provider* answers with the vector of the first query; each other one fails."""
     vector = json.loads(Path(queries).read_text(encoding="utf-8"))["queries"][0]["vector"]
 
     def answers(self, texts):  # type: ignore[no-untyped-def]
@@ -90,14 +102,55 @@ def test_a_query_with_no_vector_counts_by_the_embedder_that_answered(
     def fails(self, texts):  # type: ignore[no-untyped-def]
         raise RuntimeError("not here")
 
-    own = {"ollama": "embed_ollama", "fastembed": "embed_fastembed", "sentence-transformers": "embed"}
-    for name, method in own.items():
+    for name, method in OWN_METHOD.items():
         monkeypatch.setattr(VectorBackend, method, answers if name == provider else fails)
+
+
+@pytest.mark.parametrize("provider", PROVIDERS)
+def test_a_query_with_no_vector_counts_by_the_embedder_that_answered(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, provider: str
+) -> None:
+    ws, queries = make(tmp_path / "fx")
+    _use_model(ws, str(_model_folder(Path(ws) / "model")))
+    _name_provider(ws, provider)
+    _only_answers(monkeypatch, provider, queries)
     (q,) = stage_trace_run.run_trace(ws, _one_query(queries, tmp_path, vector=False))["queries"]
     if provider == "sentence-transformers":
         assert (q["status"], q["reason"]) == ("ok", None)
     else:
         assert q["status"] == "unverified" and f"the query was embedded by {provider}" in q["reason"], q
+
+
+@pytest.mark.parametrize("named", ["by its whole path", "from the folder of the process"])
+def test_an_edited_model_folder_outside_the_workspace_shows_as_differing_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, named: str
+) -> None:
+    folder = _model_folder(tmp_path / "model")
+    monkeypatch.chdir(tmp_path)
+    ws, queries = make(tmp_path / "fx")
+    _use_model(ws, str(folder) if named == "by its whole path" else "model")
+    _only_answers(monkeypatch, "sentence-transformers", queries)
+    one = _one_query(queries, tmp_path, vector=False)
+    first = trace(ws, one, tmp_path / "a.json")
+    assert [(q["status"], q["reason"]) for q in first["queries"]] == [("ok", None)]
+    trace(ws, one, tmp_path / "same.json")
+    assert diff(tmp_path / "a.json", tmp_path / "same.json")[0] == 0
+    (folder / "weights.txt").write_text("other weight\n", encoding="utf-8")
+    trace(ws, one, tmp_path / "b.json")
+    assert diff(tmp_path / "a.json", tmp_path / "b.json") == (2, ["unverified: inputs differ: config_sha256"])
+
+
+def test_a_model_folder_of_the_workspace_that_the_loader_does_not_see_is_only_a_name(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The model library reads a relative name from the folder of the process, not from the workspace."""
+    ws, queries = make(tmp_path / "fx")
+    _model_folder(Path(ws) / "model")
+    _use_model(ws, "model")
+    _only_answers(monkeypatch, "sentence-transformers", queries)
+    monkeypatch.chdir(tmp_path)
+    (q,) = stage_trace_run.run_trace(ws, _one_query(queries, tmp_path, vector=False))["queries"]
+    assert q["status"] == "unverified" and "known only by name" in q["reason"], q
 
 
 def test_another_text_does_not_get_the_vector_of_the_query(monkeypatch: pytest.MonkeyPatch) -> None:

@@ -9,17 +9,19 @@
   store; it is not logged away as an init failure.
 * A store that cannot be opened (``.mind-mem`` is a regular file) gives None,
   and recall still serves.
+* The check for a stale index closes its connection when it fails.
 """
 
 from __future__ import annotations
 
 import os
+import sqlite3
 from pathlib import Path
 from typing import Any
 
 import pytest
 
-from mind_mem import recall_call_stores
+from mind_mem import recall_call_stores, sqlite_index
 from mind_mem.block_metadata import BlockMetadataManager
 from mind_mem.init_workspace import init
 
@@ -109,3 +111,29 @@ def test_recall_still_serves_when_the_store_cannot_be_opened(tmp_path: Path) -> 
         os.rename(blocked, blocked + ".moved")
     Path(blocked).write_text("not a directory", encoding="utf-8")
     assert [h.get("_id") for h in recall(ws, "harbour plan", limit=5)] == ["D-20261201-001"]
+
+
+@pytest.mark.parametrize("error", [None, OSError("the disk"), sqlite3.OperationalError("the index")])
+def test_the_check_for_a_stale_index_closes_its_connection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: Exception | None
+) -> None:
+    ws = _workspace(tmp_path)
+    sqlite_index.build_index(ws, incremental=False)
+    opened: list[sqlite3.Connection] = []
+    connect = sqlite_index._connect
+
+    def kept(*args: Any, **kwargs: Any) -> sqlite3.Connection:
+        opened.append(connect(*args, **kwargs))
+        return opened[-1]
+
+    def changed(*_: Any, **__: Any) -> list[str]:
+        if error is not None:
+            raise error
+        return []
+
+    monkeypatch.setattr(sqlite_index, "_connect", kept)
+    monkeypatch.setattr(sqlite_index, "_get_changed_files", changed)
+    assert sqlite_index.is_stale(ws) is (error is not None)
+    assert len(opened) == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        opened[0].execute("SELECT 1")
