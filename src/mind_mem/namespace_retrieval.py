@@ -11,8 +11,12 @@ from __future__ import annotations
 import fnmatch
 import math
 import os
+from collections import Counter
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .namespaces import NamespaceManager
 
 REACHABILITY_SEARCHABLE = "searchable"
 REACHABILITY_DIRECT_ONLY = "direct-only"
@@ -399,16 +403,37 @@ def admitted_namespace_blocks(workspace: str, agent_id: str | None) -> dict[str,
     """
     if not agent_id:
         return None
+    from .namespaces import NamespaceManager
 
+    by_id, _held, repeated = _admitted_blocks(workspace, NamespaceManager(workspace, agent_id=agent_id))
+    for block_id in repeated:
+        by_id.pop(block_id, None)
+    return by_id
+
+
+def operator_blocks(workspace: str) -> tuple[dict[str, dict[str, Any]], frozenset[str]]:
+    """``(served blocks by id, each id that is held)`` over the root and every namespace, for a caller with no principal.
+
+    An id that two namespaces carry is served while each copy of it is: with one copy withdrawn, an id alone cannot
+    say which of them is meant.
+    """
+    from .namespaces import NamespaceManager
+
+    by_id, held, _repeated = _admitted_blocks(workspace, NamespaceManager(workspace))
+    withheld = {block_id for block_id, (there, served) in held.items() if served < there}
+    return {block_id: block for block_id, block in by_id.items() if block_id not in withheld}, frozenset(held)
+
+
+def _admitted_blocks(workspace: str, manager: NamespaceManager) -> tuple[dict[str, dict[str, Any]], dict[str, tuple[int, int]], set[str]]:
+    """``(admitted blocks by id, id -> (copies held, copies admitted), ids with two admitted copies)`` in the view of *manager*."""
     from ._recall_core import _indexed_hit_is_readable
     from .admissibility import admit_corpus
     from .content_lifecycle import _safe_source_path
     from .corpus_registry import discover_corpus_files
-    from .namespaces import InvalidAgentIdError, NamespaceManager, _validate_agent_id
+    from .namespaces import InvalidAgentIdError, _validate_agent_id
     from .request_context import context_config_for
     from .storage import _MARKDOWN_BACKENDS, _backend_name, _corpus_parse_fn, _load_workspace_config, iter_blocks
 
-    manager = NamespaceManager(workspace, agent_id=agent_id)
     bound = context_config_for(workspace)
     config = dict(bound) if bound is not None else _load_workspace_config(workspace, quiet=True)
     backend = _backend_name(workspace, config)
@@ -453,24 +478,32 @@ def admitted_namespace_blocks(workspace: str, agent_id: str | None) -> dict[str,
                 block["_source_file"] = source
                 blocks.append(block)
 
+    held = Counter(block["_id"] for block in blocks if isinstance(block.get("_id"), str))
+    served: Counter[str] = Counter()
     by_id: dict[str, dict[str, Any]] = {}
-    duplicates: set[str] = set()
+    readable: dict[Any, bool] = {}
+
+    def _may_read(source: Any) -> bool:
+        if manager.agent_id is None and not local:  # the operator reads each row of a store, one without a source too
+            return True
+        return isinstance(source, str) and _indexed_hit_is_readable(workspace, {"file": source}, manager, check_realpath=local)
+
     for block in admit_corpus(blocks, workspace=workspace):
         block_id = block.get("_id")
         source_claim = block.get("_source_file") or block.get("_source") or block.get("file")
-        if not isinstance(block_id, str) or not block_id or not isinstance(source_claim, str):
+        if not isinstance(block_id, str) or not block_id:
             continue
-        if not _indexed_hit_is_readable(workspace, {"file": source_claim}, manager, check_realpath=local):
+        if source_claim not in readable:
+            readable[source_claim] = _may_read(source_claim)
+        if not readable[source_claim]:
             continue
-        if block_id in by_id:
-            duplicates.add(block_id)
-        else:
+        served[block_id] += 1
+        if block_id not in by_id:
             canonical = dict(block)
             canonical["_source_file"] = source_claim
             by_id[block_id] = canonical
-    for block_id in duplicates:
-        by_id.pop(block_id, None)
-    return by_id
+    copies = {block_id: (there, served[block_id]) for block_id, there in held.items()}
+    return by_id, copies, {block_id for block_id, count in served.items() if count > 1}
 
 
 __all__ = [
@@ -486,4 +519,5 @@ __all__ = [
     "namespace_search_allowed",
     "always_injected_hits",
     "admitted_namespace_blocks",
+    "operator_blocks",
 ]

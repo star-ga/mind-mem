@@ -558,6 +558,8 @@ def reindex(include_vectors: bool = False) -> str:
         distiller = CategoryDistiller(extra_categories=extra_cats if extra_cats else None)
         written = distiller.distill(ws)
         results["categories"] = len(written)
+        if distiller.skipped:
+            results["categories_skipped"] = distiller.skipped
     except ImportError:
         _log.debug("reindex_category_distiller_unavailable")
     except (OSError, ValueError) as exc:
@@ -1454,12 +1456,17 @@ def memory_health() -> str:
 
     try:
         from mind_mem.compaction import archive_completed_blocks, compact_signals
+        from mind_mem.compaction_select import SKIPPED
 
         archivable = archive_completed_blocks(ws, days=90, dry_run=True)
         compactable_signals = compact_signals(ws, days=60, dry_run=True)
+        unreadable = [line for line in archivable + compactable_signals if line.startswith(SKIPPED)]
+        archivable = [line for line in archivable if line not in unreadable]
+        compactable_signals = [line for line in compactable_signals if line not in unreadable]
         health["compaction"] = {
             "archivable_blocks": len(archivable),
             "compactable_signals": len(compactable_signals),
+            **({"skipped": unreadable} if unreadable else {}),
         }
         total_compactable = len(archivable) + len(compactable_signals)
         if total_compactable > 0:

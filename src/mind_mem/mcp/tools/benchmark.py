@@ -65,13 +65,10 @@ def _admit_category_context(workspace: str, context: str, scope: Any = None) -> 
     """Drop the sections of *context* whose blocks are not servable.
 
     Category files are a DERIVED artifact: the distiller reads the corpus and
-    writes each block's ``Statement`` into ``categories/<name>.md``. It does
-    not filter on admission, so a quarantined inbox drop's statement is copied
-    into a file this tool then serves verbatim to a USER-scope caller — the
-    same leak as ``get_block``, one artifact removed. (The root fix belongs in
-    the distiller, which should categorise only the admitted corpus; this is
-    the egress half, and it holds even for category files written before that
-    lands or by an older release.)
+    writes each block's ``Statement`` into ``categories/<name>.md``. It reads
+    only the admitted corpus, and a delete cuts its block out of the pages.
+    This is the egress half: it holds for a block that was withdrawn after the
+    last rebuild, and for a page that an older release wrote.
 
     The status printed in the file is NOT trusted — it is a copy that went
     stale the moment a block was quarantined, and it sits inside attacker-
@@ -186,10 +183,9 @@ def category_summary(topic: str, limit: int = 3) -> str:
     """Returns category summaries for the ADMITTED blocks matching a topic.
 
     Uses the category distiller to find thematic summary files matching the
-    topic. Those files are derived from the corpus and the distiller copies
-    every block's statement into them, quarantined ones included, so the
-    per-block sections are re-checked against admission here before anything
-    is served and ``withheld_count`` reports how many were dropped.
+    topic. Those files are copies of the admitted blocks at the last rebuild,
+    so the per-block sections are re-checked against admission here before
+    anything is served and ``withheld_count`` reports how many were dropped.
 
     Args:
         topic: Topic or query to find relevant categories for.

@@ -129,6 +129,7 @@ from .admission import (
     _open_admission,
 )
 from .audit_context import current_agent
+from .category_pages import forget
 from .derivation_closure import ErasePlan, late_derivations, plan_delete, tombstone_closure
 from .enums import INITIAL_STATUS, IngestTier, mints_servable
 from .erase_door import EraseRequest
@@ -1499,6 +1500,7 @@ class GovernanceGate:
 
     def _delete_scope(self, receipt: AdmissionReceipt, subject_id: str, target_file: str, plan: ErasePlan) -> Iterator[AdmissionReceipt]:
         """Tombstone the derived blocks of *plan*, publish *receipt*, then record what the store removed under it.
+        What went also leaves the category pages (:func:`~mind_mem.category_pages.forget`).
 
         The removal record and the late tombstone pass run on the way out of **both** exits, each one also when the other
         fails: a scope that raised half-way through a clear still destroyed the blocks it got to. On the error path neither
@@ -1518,10 +1520,12 @@ class GovernanceGate:
             except Exception as late:  # never mask the original failure
                 why = "governance_gate.late_tombstones_failed_after_error"
                 _log.error(why, block_id=subject_id, removed=removed, error=logged_text(late, self._ws))
+            forget(self._ws, (*receipt.removals.block_ids, *plan.written))
             raise
         try:
             tombstone_closure(self, late_derivations(self._ws, plan), receipt.actor, target_file)  # a producer that raced the scope
         finally:  # the source is gone either way
+            forget(self._ws, (*receipt.removals.block_ids, *plan.written))
             self._record_removals(receipt, subject_id, target_file, outcome="ok")
 
     def _record_removals(self, receipt: AdmissionReceipt, subject_id: str, target_file: str, *, outcome: str) -> None:

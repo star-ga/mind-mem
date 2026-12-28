@@ -46,6 +46,7 @@ from datetime import datetime, timedelta
 from .block_cas import record_digest
 from .block_parser import parse_blocks
 from .block_store import _atomic_write
+from .compaction_select import old_blocks
 from .enums import IngestTier, TaskStatus
 from .file_share import read_text
 
@@ -181,9 +182,8 @@ def archive_completed_blocks(ws: str, days: int = 90, dry_run: bool = False) -> 
         path = os.path.join(ws, rel_path)
         if not os.path.isfile(path):
             continue
-        to_archive = [
-            block for block in read(path) if block.get("Status", "") in archive_statuses and block.get("Date", "9999-99-99") < cutoff_str
-        ]
+        to_archive, skipped = old_blocks(read(path), archive_statuses, cutoff_str)
+        archived.extend(skipped)
         if to_archive:
             plan.append((rel_path, path, rel_path.replace(".md", "_ARCHIVE.md"), to_archive))
 
@@ -452,7 +452,8 @@ def compact_signals(ws: str, days: int = 60, dry_run: bool = False) -> list[str]
     cutoff = datetime.now() - timedelta(days=days)
     cutoff_str = cutoff.strftime("%Y-%m-%d")
 
-    removable = [b for b in blocks if b.get("Status") in ("resolved", "rejected") and b.get("Date", "9999-99-99") < cutoff_str]
+    removable, skipped = old_blocks(blocks, ("resolved", "rejected"), cutoff_str)
+    cleaned.extend(skipped)
 
     if not removable:
         return cleaned

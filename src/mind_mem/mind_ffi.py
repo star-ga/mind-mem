@@ -140,6 +140,43 @@ def resolve_allowlisted_lib(raw: str) -> tuple[Path | None, str]:
     return None, ("outside allowed directories" if not in_allowed else "file does not exist")
 
 
+_FP, _IP, _F, _I = ctypes.POINTER(ctypes.c_float), ctypes.POINTER(ctypes.c_int), ctypes.c_float, ctypes.c_int
+#: The functions of the library, with their arguments and their result. A declaration stops a wrong call from writing past an array.
+_FUNCTIONS: dict[str, tuple[list, type | None]] = {
+    "rrf_fuse": ([_FP, _FP, _I, _F, _F, _F, _FP], None),
+    "bm25f_batch": ([_FP, _F, _F, _FP, _F, _F, _F, _F, _I, _FP], None),
+    "negation_penalty": ([_FP, _FP, _F, _I, _FP], None),
+    "date_proximity": ([_FP, _F, _I, _FP], None),
+    "category_boost": ([_FP, _FP, _F, _I, _FP], None),
+    "importance_batch": ([_IP, _FP, _F, _F, _I, _FP], None),
+    "confidence_score": ([_F] * 10, _F),
+    "top_k_mask": ([_FP, _I, _I, _FP], None),
+    "weighted_rank": ([_FP, _FP, _I, _FP], None),
+    "category_affinity": ([_FP, _FP, _FP, _F, _F, _F, _I, _I, _FP], None),
+    "query_category_relevance": ([_FP, _FP, _I, _I, _FP], None),
+    "category_assign": ([_FP, _F, _I, _I, _FP], None),
+}
+
+
+def _declare_functions(lib: ctypes.CDLL) -> None:
+    """Declare each function of :data:`_FUNCTIONS` on *lib*.
+
+    Raises:
+        OSError: the library lacks one. It is refused as a whole, so no call fails half-way through its work.
+    """
+    missing = []
+    for name, (arguments, result) in _FUNCTIONS.items():
+        try:
+            function = getattr(lib, name)
+        except AttributeError:
+            missing.append(name)
+            continue
+        function.argtypes, function.restype = arguments, result
+    if missing:
+        _log.warning("ffi_library_incomplete", missing=missing)
+        raise OSError(f"the native library lacks {', '.join(missing)}: the Python path is used")
+
+
 class MindMemKernel:
     """Wrapper around compiled MIND scoring kernels.
 
@@ -155,7 +192,7 @@ class MindMemKernel:
         """Load the compiled MIND shared library.
 
         Raises:
-            OSError: If library cannot be loaded.
+            OSError: If library cannot be loaded, or lacks a function.
         """
         self._lib = None
         # Use RTLD_LAZY (0x1) to defer resolution of protection-layer symbols
@@ -192,38 +229,7 @@ class MindMemKernel:
         if self._lib is None:
             raise OSError("Native kernel library not found. Use the Python fallback; see mind/README.md for native backend status.")
 
-        # Declare argtypes for all kernel functions (prevents silent memory corruption)
-        _f = ctypes.c_float
-        _i = ctypes.c_int
-        _fp = ctypes.POINTER(ctypes.c_float)
-        _ip = ctypes.POINTER(ctypes.c_int)
-        try:
-            self._lib.rrf_fuse.argtypes = [_fp, _fp, _i, _f, _f, _f, _fp]
-            self._lib.rrf_fuse.restype = None
-            self._lib.bm25f_batch.argtypes = [_fp, _f, _f, _fp, _f, _f, _f, _f, _i, _fp]
-            self._lib.bm25f_batch.restype = None
-            self._lib.negation_penalty.argtypes = [_fp, _fp, _f, _i, _fp]
-            self._lib.negation_penalty.restype = None
-            self._lib.date_proximity.argtypes = [_fp, _f, _i, _fp]
-            self._lib.date_proximity.restype = None
-            self._lib.category_boost.argtypes = [_fp, _fp, _f, _i, _fp]
-            self._lib.category_boost.restype = None
-            self._lib.importance_batch.argtypes = [_ip, _fp, _f, _f, _i, _fp]
-            self._lib.importance_batch.restype = None
-            self._lib.confidence_score.argtypes = [_f, _f, _f, _f, _f, _f, _f, _f, _f, _f]
-            self._lib.confidence_score.restype = _f
-            self._lib.top_k_mask.argtypes = [_fp, _i, _i, _fp]
-            self._lib.top_k_mask.restype = None
-            self._lib.weighted_rank.argtypes = [_fp, _fp, _i, _fp]
-            self._lib.weighted_rank.restype = None
-            self._lib.category_affinity.argtypes = [_fp, _fp, _fp, _f, _f, _f, _i, _i, _fp]
-            self._lib.category_affinity.restype = None
-            self._lib.query_category_relevance.argtypes = [_fp, _fp, _i, _i, _fp]
-            self._lib.query_category_relevance.restype = None
-            self._lib.category_assign.argtypes = [_fp, _f, _i, _i, _fp]
-            self._lib.category_assign.restype = None
-        except AttributeError:
-            pass  # Some builds may not export all functions
+        _declare_functions(self._lib)
 
         # Check if the library includes runtime protection
         self._protected = False

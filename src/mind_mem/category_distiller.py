@@ -29,6 +29,8 @@ import sys
 from datetime import datetime
 
 # Same-directory imports. No fallback reader: an empty one would report the corpus as empty.
+from .category_pages import only, pages_lock, remove_unwritten
+from .field_text import FieldTypeError, tags_of, text_of_field
 from .file_share import atomic_write, read_text
 from .private_files import make_dirs
 from .storage.corpus_files import start_reader
@@ -320,15 +322,18 @@ class CategoryDistiller:
                     self.categories[cat].extend(keywords)
                 else:
                     self.categories[cat] = list(keywords)
+        #: The blocks that the last :meth:`distill` left out because a field has the wrong type: "id: field is a list, ...".
+        self.skipped: list[str] = []
 
     # ------------------------------------------------------------------
     # Block scanning
     # ------------------------------------------------------------------
 
     def _scan_blocks(self, workspace: str) -> list[dict]:
-        """Scan all memory block files and return parsed blocks."""
+        """Scan the memory block files and return the blocks that recall may serve: a page is no way around admission."""
         read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
         blocks: list[dict] = []
+        self.skipped = []
 
         # Well-known single-file sources
         scan_dirs: dict[str, list[str]] = {
@@ -363,8 +368,23 @@ class CategoryDistiller:
                     except (OSError, ValueError, UnicodeDecodeError) as exc:
                         _log.warning("entity_parse_failed", path=path, error=str(exc))
 
-        _log.info("scan_complete", total_blocks=len(blocks))
-        return blocks
+        from .admissibility import admit_corpus
+
+        served = admit_corpus([block for block in blocks if self._readable(block)], workspace=workspace)
+        _log.info("scan_complete", total_blocks=len(served), withheld=len(blocks) - len(served))
+        return served
+
+    def _readable(self, block: dict) -> bool:
+        """False for a block with a field of the wrong type, which is named in :attr:`skipped`."""
+        try:
+            tags_of(block)
+            for name in ("Date", "Created", "Status"):
+                text_of_field(block, name)
+        except FieldTypeError as exc:
+            self.skipped.append(str(exc))
+            _log.warning("category_block_skipped", reason=str(exc))
+            return False
+        return True
 
     # ------------------------------------------------------------------
     # Categorisation (pure deterministic)
@@ -391,9 +411,7 @@ class CategoryDistiller:
                 text_parts.append(str(val).lower())
         text = " ".join(text_parts)
 
-        # Parse tags into a list for exact matching
-        tags_str = block.get("Tags", "")
-        tags_list: list[str] = [t.strip().lower() for t in tags_str.split(",") if t.strip()] if tags_str else []
+        tags_list = tags_of(block)
 
         for category, keywords in self.categories.items():
             score = 0
@@ -421,8 +439,8 @@ class CategoryDistiller:
         """Batch categorize using MIND C kernels when available.
 
         Pre-computes keyword and tag overlap matrices [N, C], then uses
-        category_affinity + category_assign kernels for O(1)-per-element
-        scoring instead of nested Python loops.
+        category_affinity kernel for the scores. The threshold is compared
+        here, as in :meth:`categorize_block`: a score that meets it counts.
         """
         cat_names = list(self.categories.keys())
         n_blocks = len(blocks)
@@ -438,8 +456,7 @@ class CategoryDistiller:
                 if val:
                     parts.append(str(val).lower())
             block_texts.append(" ".join(parts))
-            tags_str = block.get("Tags", "")
-            block_tags.append([t.strip().lower() for t in tags_str.split(",") if t.strip()] if tags_str else [])
+            block_tags.append(tags_of(block))
 
         # Build overlap matrices [N*C] flat
         kw_overlap = [0.0] * (n_blocks * n_cats)
@@ -477,22 +494,13 @@ class CategoryDistiller:
             ent_w=0.0,
         )
 
-        # Assign categories with threshold
-        threshold = float(self._SCORE_THRESHOLD)
-        assignments = _mind_ffi.category_assign_py(
-            affinity,
-            threshold,
-            n_blocks=n_blocks,
-            n_cats=n_cats,
-        )
-
-        # Build category map from assignment matrix
+        # Build category map from the scores
         category_map: dict[str, list[dict]] = {}
         for bi in range(n_blocks):
             assigned_any = False
             for ci, cat in enumerate(cat_names):
                 idx = bi * n_cats + ci
-                if assignments[idx] > 0.5:  # sigmoid output > 0.5 means assigned
+                if affinity[idx] >= self._SCORE_THRESHOLD:
                     category_map.setdefault(cat, []).append(blocks[bi])
                     assigned_any = True
             if not assigned_any:
@@ -508,6 +516,13 @@ class CategoryDistiller:
         Uses MIND C kernels for batch scoring when available, falls back
         to pure Python per-block categorization.
         """
+        start_reader(workspace)  # refuses before a folder is made
+        make_dirs(os.path.join(workspace, "categories"))
+        with pages_lock(workspace):
+            return self._distill(workspace)
+
+    def _distill(self, workspace: str) -> list[str]:
+        """:meth:`distill`, under the lock of the pages."""
         blocks = self._scan_blocks(workspace)
 
         # Use MIND kernels for batch scoring when available
@@ -538,12 +553,14 @@ class CategoryDistiller:
         for category, cat_blocks in sorted(category_map.items()):
             path = self._write_category_file(category, cat_blocks, workspace)
             written.append(path)
+        remove_unwritten(workspace, written)
 
         # Write JSON manifest
         manifest = {
             "generated": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "total_blocks": len(blocks),
             "categories": {cat: len(blks) for cat, blks in sorted(category_map.items())},
+            **({"skipped": self.skipped} if self.skipped else {}),
         }
         manifest_path = os.path.join(cat_dir, "_manifest.json")
         atomic_write(manifest_path, json.dumps(manifest, indent=2))
@@ -592,6 +609,8 @@ class CategoryDistiller:
             date = block.get("Date", block.get("Created", "---"))
             tags = block.get("Tags", "")
 
+            # One line for each value: a line of a statement cannot start a section of its own
+            statement = " ".join(statement.split()) if isinstance(statement, str) else statement
             # Truncate long statements for readability
             if isinstance(statement, str) and len(statement) > 200:
                 statement = statement[:197] + "..."
@@ -602,7 +621,7 @@ class CategoryDistiller:
             lines.append(f"- **Date:** {date}")
             lines.append(f"- **Source:** {source}/")
             if tags:
-                lines.append(f"- **Tags:** {tags}")
+                lines.append(f"- **Tags:** {tags if isinstance(tags, str) else ', '.join(tags)}")
             lines.append("")
 
         atomic_write(path, "\n".join(lines))
@@ -702,6 +721,7 @@ def main() -> None:
     if not os.path.isdir(workspace):
         print(f"Error: workspace directory does not exist: {workspace}", file=sys.stderr)
         sys.exit(1)
+    from .graph_sources import admitted_source_ids
     from .storage.corpus_files import cli_door
 
     with cli_door(args.workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
@@ -710,6 +730,8 @@ def main() -> None:
         if args.query:
             # Context-retrieval mode
             context = distiller.get_category_context(args.query, workspace, limit=args.limit)
+            if context:
+                context = only(context, admitted_source_ids(workspace, None))
             if context:
                 print(context)
             else:
