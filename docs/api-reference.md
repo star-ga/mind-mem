@@ -342,7 +342,7 @@ All 107 registered tools, generated from the live registry. `[param]` is optiona
 | `resume_brief` | user | `frames` | `[frame_id]` | Return the resume brief for the active task frame. |
 | `retrieval_diagnostics` | user | `recall` | `[last_n]`, `[max_age_days]` | Pipeline diagnostics: per-stage rejection rates, intent distribution, and hard negative summary. |
 | `reverse_entity_merge` | admin | `graph` | `proposal_id` | Retract an approved entity-equivalence edge (admin-scope). |
-| `rollback_proposal` | admin | `governance` | `receipt_ts`, `[reason]` | Rollback an applied proposal by its receipt timestamp, with a written reason (>= 8 characters). |
+| `rollback_proposal` | admin | `governance` | `receipt_ts`, `[reason]` | Rollback an applied proposal by its receipt timestamp, with a written reason (>= 8 non-whitespace characters). |
 | `scan` | user | `governance` | - | Run integrity scan — contradictions, drift, dead decisions, impact graph. |
 | `sign_model_tool` | admin | `model` | `path`, `[key_file]`, `[generate_key_prefix]`, `[write_sidecars]` | Sign every file in a local model checkpoint with ML-DSA-87 and SLH-DSA-SHAKE-256s. |
 | `signal_stats` | user | `signal` | - | Return aggregated interaction-signal counts for the workspace. |

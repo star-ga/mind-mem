@@ -81,6 +81,7 @@ COMMAND_LINE = "read by a command line of the operator only, no tool calls it"
 OWN_WORDS = "the text of UndoWindowBusy is written by record_undo.py from fixed words, a block id and a public cause"
 LOCAL_FILE = "names the config or the binding file and a parser position; the reply holds it below messages, where the edge acts"
 
+NOTE = "a note with fixed words and block ids is added to the error; its own text is not read"
 DATABASE = "written to the log, or raised as SchemaBusyError with fixed words, the schema name and the limits"
 
 UNREAD = (
@@ -112,8 +113,10 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
         1,
         "the message of StoreRefused; a door answers with refusal_body",
     ),
+    "block_cas.py::delete_unchanged": (2, NOTE),
     "block_store_postgres.py::_apply_schema": (1, DATABASE),
     "block_store_postgres.py::_try_create_extension_vector": (1, DATABASE),
+    "block_store_postgres.py::delete_block": (1, NOTE),
     "block_store_postgres.py::ping": (4, "the MCP workspace check logs the status text and answers with a fixed one; mm doctor prints it"),
     "compliance/reason_screen.py::screen_reason": (6, f"the result object, and {POLICY}"),
     "compliance/text_screen.py::texts": (1, "the result object, for its entry in the ledger"),

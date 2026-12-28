@@ -92,7 +92,7 @@ def env(_template: Any, tmp_path: Any, monkeypatch: Any) -> dict[str, str]:
     shutil.copytree(_template, tmp_path / "e", symlinks=True)
     monkeypatch.setenv("HOME", str(tmp_path / "e" / "home"))
     monkeypatch.setenv("USERPROFILE", str(tmp_path / "e" / "home"))  # Windows reads the home folder from here
-    monkeypatch.setattr(bootstrap_corpus, "flag_enabled", lambda: True)
+    monkeypatch.setattr(bootstrap_corpus, "flag_enabled", lambda *_workspace: True)
     paths = _env_paths(tmp_path / "e")
     held = open(paths["day"], encoding="utf-8").read()
     return {**paths, "block": held[held.index("[SESS-") :].split("\n---\n")[0]}
