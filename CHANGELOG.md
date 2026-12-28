@@ -2,6 +2,44 @@
 
 All notable changes to MIND-Mem are documented in this file.
 
+<<<<<<< HEAD
+=======
+## [Unreleased]
+
+### Added
+
+- Old conversations of Claude Code and Codex as the history of a project, also those from before the installation.
+  `mm connect claude codex` in the folder of a project sets the clients up and reads its earlier sessions,
+  `mm recall --history` shows what was said beside what is decided today, and `mm evidence` shows the original
+  message with the messages around it. New commands: `connect`, `discover`, `evidence`, `keep`, `forget`, and
+  `mm import --history`. New tools for the local client: `recall_history`, `read_history`. See
+  [docs/history.md](docs/history.md).
+- A session start brings the history of a named project up to date, so the next agent, in the same client or in
+  another one, finds what was said in a session that was cut.
+- When an approved decision names a message of the history, a part of that message is kept with it.
+
+### Changed
+
+- **Action for operators of `mm http-serve` with a token:** a token reads the blocks of `shared` there, as on REST.
+  Before, each token read the whole workspace. To keep that, start the server with `MIND_MEM_HTTP_WHOLE_CORPUS=1`.
+- **Action when you use the transcript scan, the session summaries or `bootstrap_corpus`:** they read only the
+  sessions of projects that you named with `mm connect claude`, and before they read those of every project. With no
+  named project they read nothing and say so.
+
+### Fixed
+
+- `replace_range` proposals can be applied: the two ends of the range are read as keys of the range.
+- A block that the size limit of a corpus file cuts is left out. Before, its first part was served, also when the
+  part behind the cut withheld it.
+- A maturity or a search weight of `nan` or `inf` is refused. A maturity of `nan` counted as the highest one.
+- A vector search that is dropped because its vectors do not differ adds no block to the answer.
+- The compare of a snapshot names files that were made after it, and reads no path that leads out of the snapshot
+  or the workspace. A store lists its files again after a restore.
+- `mind-mem-verify` reports a snapshot manifest or an attestation of the wrong form as failed, and does not stop.
+- The metadata table of an old version gets its new column and index, and a tag name with a dot is found.
+- A rerank depth below the limit does not shorten the answer, and the settings of the caller stay as they are.
+
+>>>>>>> c918f236 (feat(http): a token of http-serve reads the blocks of shared unless the operator serves the whole workspace)
 ## [5.0.7] - 2026-12-27
 
 This release repairs approvals, sealed files, file handling, the servers and the search filters. Read the

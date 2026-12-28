@@ -35,7 +35,6 @@ def ws(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
                 f"\n[{block_id}]\nType: decision\nDate: 2026-12-01\nStatus: active\nStatement: the harbour sensor {block_id} is green\n"
             )
     monkeypatch.setenv("MIND_MEM_WORKSPACE", str(root))
-    monkeypatch.setenv("MIND_MEM_HTTP_WHOLE_CORPUS", "0")
     monkeypatch.setenv("MIND_MEM_TOKEN", USER)
     monkeypatch.setenv("MIND_MEM_ADMIN_TOKEN", ADMIN)
     return str(root)
@@ -98,14 +97,14 @@ def test_a_token_does_not_read_as_another_agent(port: int) -> None:
     assert _ask(port, USER, "POST", "/query", {"query": "harbour", "agent_id": "mind-mem-user"})[0] == 200
 
 
-@pytest.mark.parametrize("choice", ["", "1"])
-def test_a_token_reads_the_whole_workspace_until_the_operator_bounds_it(
-    ws: str, port: int, monkeypatch: pytest.MonkeyPatch, choice: str
-) -> None:
+def test_a_token_reads_the_whole_workspace_only_when_the_operator_says_so(ws: str, port: int, monkeypatch: pytest.MonkeyPatch) -> None:
     from mind_mem.http_read_scope import start_notice
 
-    monkeypatch.setenv("MIND_MEM_HTTP_WHOLE_CORPUS", choice)
-    assert ("MIND_MEM_HTTP_WHOLE_CORPUS=0" in start_notice(ws)) is (choice == "")
+    assert "MIND_MEM_HTTP_WHOLE_CORPUS=1" in start_notice(ws)
+    for choice in ("0", "maybe"):
+        monkeypatch.setenv("MIND_MEM_HTTP_WHOLE_CORPUS", choice)
+        assert ROOT not in _served(port, USER)["memories"] and start_notice(ws) == ""
+    monkeypatch.setenv("MIND_MEM_HTTP_WHOLE_CORPUS", "1")
     served = _served(port, USER)
     assert ROOT in served["query"] and ROOT in served["memories"]
     assert "read_scope" not in _ask(port, USER, "GET", "/memories")[1]
