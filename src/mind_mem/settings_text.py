@@ -19,8 +19,9 @@ from typing import Any
 
 from .file_share import read_text
 
-__all__ = ["one_call", "once_in_a_call", "settings_text"]
+__all__ = ["in_a_call", "one_call", "once_in_a_call", "settings_text"]
 
+_ENDED = "the call has ended"
 _kept: ContextVar[dict[str, Any] | None] = ContextVar("settings_of_the_call", default=None)
 
 
@@ -34,13 +35,22 @@ def one_call() -> Iterator[None]:
     try:
         yield
     finally:
+        kept = _kept.get()
         _kept.reset(token)
+        if kept is not None:  # a thread that took this context along and outlives the call reads the files again
+            kept.clear()
+            kept[_ENDED] = True
+
+
+def in_a_call() -> bool:
+    kept = _kept.get()
+    return kept is not None and _ENDED not in kept
 
 
 def once_in_a_call(name: str, ask: Callable[[], Any]) -> Any:
     """The answer of *ask*, kept under *name* until the call ends; outside of a call it is asked each time."""
     kept = _kept.get()
-    if kept is None:
+    if kept is None or _ENDED in kept:
         return ask()
     if name not in kept:
         kept[name] = ask()

@@ -21,7 +21,7 @@ from typing import Any, Final
 
 from .observability import get_logger
 
-__all__ = ["forget_warnings", "typed"]
+__all__ = ["forget_warnings", "switch", "typed"]
 
 _log = get_logger("config")
 
@@ -31,7 +31,7 @@ def _below(section: str, names: str) -> tuple[str, ...]:
 
 
 _SECTIONS: Final = (
-    *("cache", "categories", "extraction", "limits", "observability", "quality_gate", "recall", "retrieval", "served_ledger", "streaming"),
+    *("cache", "categories", "extraction", "limits", "observability", "quality_gate", "recall", "served_ledger", "streaming"),
     *_below("recall", "cross_encoder query_expansion query_expansion.llm retrieval retrieval.query_decomposition rm3"),
     *("cache.anticipation", "categories.extra_categories", "retrieval.smart_chunking", "streaming.rate_limit"),
 )
@@ -65,10 +65,19 @@ def forget_warnings() -> None:
     _warned.clear()
 
 
+def switch(value: Any) -> Any:
+    """The switch that the text ``true`` or ``false`` names, in any case of its letters; any other *value* as it is."""
+    return {"true": True, "false": False}.get(value.strip().lower(), value) if isinstance(value, str) else value
+
+
 def _right(value: Any, kind: str) -> Any:
-    """*value* when it fits *kind*, a number for a text that is one, else :data:`_ABSENT`."""
+    """*value* when it fits *kind*, the number or the switch that a text names, else :data:`_ABSENT`.
+
+    A section that is no object turns its features off: nobody knows what it asked for, and a default could start one.
+    """
     if kind == "object":
-        return value if isinstance(value, dict) else _ABSENT
+        return value if isinstance(value, dict) else _ABSENT if value is None else {"enabled": False}
+    value = switch(value) if kind == "switch" else value
     if kind == "switch":
         return value if value is None or isinstance(value, bool) or (type(value) is int and value in (0, 1)) else _ABSENT
     if isinstance(value, bool):
@@ -105,7 +114,8 @@ def typed(config: Any, workspace: str, *, quiet: bool = False) -> dict[str, Any]
         if found is _ABSENT or (right := _right(found, kind)) is found:
             continue
         out = _with(out, path, right)
-        if right is _ABSENT and found is not None and not quiet:
+        wrong = right is _ABSENT and found is not None or kind == "object" and found is not None and found is not False
+        if wrong and not quiet:
             _name_once(workspace, ".".join(path), found)
     return out
 
@@ -114,4 +124,9 @@ def _name_once(workspace: str, field: str, value: Any) -> None:
     key = (str(workspace), field, type(value).__name__)
     if key not in _warned:
         _warned.add(key)
-        _log.warning("config_field_ignored", field=field, found=type(value).__name__, effect="the default is used")
+        _log.warning(
+            "config_field_ignored",
+            field=field,
+            found=type(value).__name__,
+            effect="the default is used, and the features of a section are off",
+        )

@@ -89,6 +89,7 @@ from .retrieval_graph import (
     record_hard_negatives,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .settings_text import in_a_call, once_in_a_call, settings_text
 from .storage import _backend_name
 from .storage.corpus_files import encryption_selected, holds_sealed, one_search, pass_refusal, refuse_a_gap, search_reader
 from .telemetry import traced as _traced
@@ -231,6 +232,13 @@ _config_cache: dict[str, dict[str, Any]] = {}
 _config_mtime: dict[str, float] = {}
 
 
+def _settings_of_the_call(cfg_path: str, workspace: str) -> dict[str, Any]:
+    try:
+        return typed(json.loads(settings_text(cfg_path)), workspace)
+    except (OSError, ValueError):
+        return {}
+
+
 def _get_config(workspace: str) -> dict[str, Any]:
     """Return the request's config if one is bound, else parsed mind-mem.json (mtime-cached).
 
@@ -253,6 +261,8 @@ def _get_config(workspace: str) -> dict[str, Any]:
 
     global _config_cache, _config_mtime
     cfg_path = os.path.join(workspace, "mind-mem.json")
+    if in_a_call():  # the engine runs under the settings that the rest of the call has
+        return dict(once_in_a_call(f"engine settings of {os.path.abspath(cfg_path)}", lambda: _settings_of_the_call(cfg_path, workspace)))
     try:
         mtime = os.path.getmtime(cfg_path)
     except OSError:

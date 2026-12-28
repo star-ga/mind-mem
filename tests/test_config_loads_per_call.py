@@ -91,3 +91,64 @@ def test_the_next_call_sees_a_changed_setting_and_no_reader_changes_what_another
     assert _load_workspace_config(str(tmp_path)) == {"note": 2}
     with one_call():
         assert _load_workspace_config(str(tmp_path)) == {"note": 2}
+
+
+def test_two_workspaces_in_one_call_keep_their_own_settings(tmp_path: Path) -> None:
+    from mind_mem._recall_core import _get_config
+    from mind_mem.settings_text import one_call
+    from mind_mem.storage import _load_workspace_config
+
+    for name in ("a", "b"):
+        (tmp_path / name).mkdir()
+        (tmp_path / name / "mind-mem.json").write_text(json.dumps({"note": name}), encoding="utf-8")
+    with one_call():
+        for read in (_load_workspace_config, _get_config):
+            assert [read(str(tmp_path / name))["note"] for name in ("a", "b")] == ["a", "b"]
+
+
+def test_the_engine_and_the_store_have_one_state_of_the_settings_in_a_call(tmp_path: Path) -> None:
+    from mind_mem._recall_core import _get_config
+    from mind_mem.settings_text import one_call
+    from mind_mem.storage import _load_workspace_config
+
+    path = tmp_path / "mind-mem.json"
+    path.write_text('{"note": 1, "recall": {"vector_enabled": "true"}}', encoding="utf-8")
+    with one_call():
+        assert _load_workspace_config(str(tmp_path))["note"] == 1
+        path.write_text('{"note": 2}', encoding="utf-8")
+        assert _get_config(str(tmp_path)) == {"note": 1, "recall": {"vector_enabled": True}}, "the types are right there too"
+    os.utime(path, (1, 1))
+    assert _get_config(str(tmp_path))["note"] == 2
+
+
+def test_a_thread_that_outlives_its_call_reads_the_settings_again(tmp_path: Path) -> None:
+    import contextvars
+
+    from mind_mem.settings_text import one_call, settings_text
+
+    path = tmp_path / "mind-mem.json"
+    path.write_text("old", encoding="utf-8")
+    with one_call():
+        assert settings_text(path) == "old"
+        taken_along = contextvars.copy_context()
+    path.write_text("new", encoding="utf-8")
+    assert taken_along.run(settings_text, path) == "new"
+
+
+def test_a_compaction_section_that_is_no_object_does_not_stop_the_compaction(tmp_path: Path) -> None:
+    from mind_mem.compaction import _load_config
+
+    (tmp_path / "mind-mem.json").write_text('{"compaction": 5}', encoding="utf-8")
+    assert _load_config(str(tmp_path)) == {}
+
+
+def test_a_section_that_is_no_object_starts_no_feature_and_a_text_can_name_a_switch(tmp_path: Path) -> None:
+    from mind_mem.config_types import typed
+    from mind_mem.cron_runner import is_job_enabled
+
+    for wrong in (5, "off", [], False):
+        assert typed({"extraction": wrong, "cache": wrong}, "w") == {"extraction": {"enabled": False}, "cache": {"enabled": False}}
+        assert is_job_enabled({"auto_ingest": wrong}, "intel_scan") is False
+    assert typed({"recall": {"strict_hybrid": "True", "vector_enabled": "false", "llm_rerank": "maybe"}}, "w") == {
+        "recall": {"strict_hybrid": True, "vector_enabled": False}
+    }

@@ -106,7 +106,8 @@ def _load_config(ws: str) -> dict:
     config_path = os.path.join(ws, "mind-mem.json")
     try:
         cfg = json.loads(read_text(config_path))
-        return dict(cfg.get("compaction", {}))
+        section = cfg.get("compaction") if isinstance(cfg, dict) else None
+        return dict(section) if isinstance(section, dict) else {}
     except (OSError, json.JSONDecodeError):
         return {}
 

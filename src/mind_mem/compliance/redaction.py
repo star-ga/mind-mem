@@ -44,6 +44,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Sequence
 
+from ..config_types import switch
 from ..path_redact import config_value
 from ..v4.feature_flags import UNREADABLE, flag_config_for_workspace, flag_section_for_workspace
 from .detectors import Detector, DetectorSpecError, Finding, load_external_detector, resolve_detectors, scan_text
@@ -166,7 +167,7 @@ def mode_of(section: object) -> str:
         raise RedactionConfigError("mind-mem.json cannot be read, does not parse, or holds a 'v4' that is no object: correct the file")
     if not isinstance(section, Mapping):
         raise RedactionConfigError(f"v4.redaction must be an object with 'enabled' and 'mode', not {config_value(section)!r}")
-    enabled = section.get("enabled", False)
+    enabled = switch(section.get("enabled", False))
     if not isinstance(enabled, bool):
         raise RedactionConfigError(f"v4.redaction.enabled must be true or false, not {config_value(enabled)!r}")
     if not enabled:

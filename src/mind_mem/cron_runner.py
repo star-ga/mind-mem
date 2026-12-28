@@ -173,6 +173,8 @@ def is_job_enabled(config: dict, job_name: str) -> bool:
     upgrading.
     """
     auto_ingest = config.get("auto_ingest", {})
+    if not isinstance(auto_ingest, dict):
+        return False  # a section that is no object: its jobs are off
     # If auto_ingest.enabled is explicitly false, nothing runs
     if not auto_ingest.get("enabled", True):
         return False
