@@ -80,6 +80,7 @@ def test_a_delete_of_another_node_is_never_taken_for_one_of_this_node(nodes, cap
     assert _delete(b, ONE) is True
     for _ in range(2):
         assert _delete(a, ONE) is False
+    assert _rows(a) == []
     assert _removals(a, capsys)["removal_rows_written"] == 0 and _rows(a) == []
     verdict = verify_workspace(a)
     assert verdict.checks["removal_rows"] and verdict.exit_code != EXIT_REMOVAL
@@ -110,7 +111,7 @@ def test_a_stopped_delete_of_an_older_release_is_a_note_and_never_a_row(ws: str,
             _delete(ws, ONE)
     monkeypatch.setattr("mind_mem.step_owner.LONGEST_STEP", timedelta(0))
     assert '"admission"' not in Path(ws, "memory", "deleted_blocks.jsonl").read_text(encoding="utf-8")
-    assert _delete(ws, ONE) is False
+    assert _delete(ws, ONE) is False and _rows(ws) == []
     out = _removals(ws, capsys)
     assert out == {"removal_rows_written": 0, "not_known": [ONE]} and _rows(ws) == []
     verdict = verify_workspace(ws)
@@ -124,7 +125,7 @@ def test_a_block_that_another_hand_took_out_is_not_known(ws: str, capsys) -> Non
     text = path.read_text(encoding="utf-8")
     start = text.index(f"[{ONE}]")
     path.write_text(text[:start] + text[text.index(f"[{TWO}]") :], encoding="utf-8")
-    assert _delete(ws, ONE) is False
+    assert _delete(ws, ONE) is False and _rows(ws) == []
     assert _removals(ws, capsys) == {"removal_rows_written": 0, "not_known": [ONE]}
     verdict = verify_workspace(ws)
     assert _rows(ws) == [] and verdict.checks["removal_rows"] and not verdict.checks["landed_text"], "the alarm of the hand edit stays"
