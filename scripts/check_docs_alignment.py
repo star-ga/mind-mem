@@ -1347,7 +1347,7 @@ def _card_release(text: str) -> tuple[str, tuple[str, ...]] | None:
     return scope[2], tuple(text[start:end] for start, end in zip(cuts[::2], cuts[1::2], strict=True))
 
 
-def _check_card_release(live: str, canonical: str, version: str) -> bool:
+def _check_card_release(live: str, canonical: str, version: str, tools: int) -> bool:
     """Whether *live* is the card of an earlier package, the same as *canonical* outside the release fields.
 
     Any other difference raises ``AuthorityError``."""
@@ -1364,6 +1364,9 @@ def _check_card_release(live: str, canonical: str, version: str) -> bool:
     if "> **Runtime and checkpoint scope (" in canonical or "> Published package **mind-mem " in canonical or _CARD_LINK.search(canonical):
         if target is None or target[0] != version:
             raise AuthorityError(f"the canonical card must name the release version {version} in both package fields")
+        scope = _CARD_SCOPE.search(canonical)
+        if scope is None or int(scope[3]) != tools:
+            raise AuthorityError(f"the canonical card must name the {tools} tools of the release version {version}")
     return live != canonical
 
 
@@ -1390,7 +1393,7 @@ def check_live_hf_card(auth: Authorities, url: str = HF_CARD_URL, timeout: float
     if not text.strip():
         raise AuthorityError(f"the published model card at {url} came back empty")
     canonical = _normalized_hf_card_text(_canonical_hf_card_text())
-    if _check_card_release(_normalized_hf_card_text(text), canonical, auth.version):
+    if _check_card_release(_normalized_hf_card_text(text), canonical, auth.version, auth.live_tools):
         text = canonical  # the numbers of an earlier package were right for it: those of the next card are checked
     rel = "huggingface.co/star-ga/mind-mem-4b/README.md"
     # Same scanner as the in-tree surfaces: the published card is where the

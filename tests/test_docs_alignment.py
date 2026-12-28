@@ -1042,8 +1042,8 @@ class TestPublishedModelCard:
         assert cda.check_live_hf_card(make_authorities(version="5.0.10")) == []
         wrong = self.RELEASE.replace("**102 registered", "**98 registered")
         self._stub_fetch(monkeypatch, live, tmp_path, canonical_text=wrong)
-        [finding] = cda.check_live_hf_card(make_authorities(version="5.0.10"))
-        assert (finding.kind, finding.claimed, finding.actual) == ("tools", "98", "102")
+        with pytest.raises(cda.AuthorityError, match="must name the 102 tools"):
+            cda.check_live_hf_card(make_authorities(version="5.0.10"))
 
     @pytest.mark.parametrize(
         ("before", "after"),
