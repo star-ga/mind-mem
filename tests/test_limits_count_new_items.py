@@ -11,7 +11,6 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from _history_files import EveryProject
 
 from mind_mem import bootstrap_corpus, intel_scan
 from mind_mem.block_parser import parse_file
@@ -84,8 +83,7 @@ def five(ws: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
     folder.mkdir()
     paths = [_transcript(folder, "empty", 1, "Good morning {} {}."), _transcript(folder, "short", 1)]
     paths += [_transcript(folder, f"long{n}", 6) for n in range(3)]
-    monkeypatch.setattr(bootstrap_corpus, "find_recent_transcripts", lambda days=3, workspace=None: list(paths))
-    monkeypatch.setattr(bootstrap_corpus, "ScannedProjects", EveryProject)
+    monkeypatch.setattr(bootstrap_corpus, "find_recent_transcripts", lambda days=3: list(paths))
     return paths
 
 
