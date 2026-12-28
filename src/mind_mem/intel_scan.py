@@ -21,6 +21,7 @@ import os
 import re
 import sys
 from datetime import datetime, timedelta, timezone
+from typing import Any
 
 from .admissibility import admit_workspace_blocks
 from .block_create import BlockStoreError, verify_text_block
@@ -1005,7 +1006,7 @@ def write_contradictions(contradictions, ws, report):
         for block in parse_blocks(existing)
         if block["_id"].startswith("C-")
     }
-    new_blocks = []
+    new_blocks: list[dict[str, Any]] = []
     for c in contradictions:
         objects = [c["sig1"]["decision"], c["sig2"]["decision"]]
         evidence = [
@@ -1086,7 +1087,7 @@ def write_drift(drift_signals, ws, report):
         for block in parse_blocks(existing)
         if block["_id"].startswith(f"DREF-{today}-")
     }
-    new_blocks = []
+    new_blocks: list[dict[str, Any]] = []
     for signal in drift_signals:
         finding = key(signal["signal"], signal["summary"], signal.get("evidence"))
         if finding in seen:

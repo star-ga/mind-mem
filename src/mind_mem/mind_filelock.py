@@ -775,9 +775,9 @@ class FileLock:
             handle = kernel32.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
             if not handle:
                 # ERROR_INVALID_PARAMETER means no such PID. Access denial proves nothing.
-                return kernel32.GetLastError() != 87
+                return bool(kernel32.GetLastError() != 87)
             try:
-                return kernel32.WaitForSingleObject(handle, 0) != 0  # only WAIT_OBJECT_0 proves exit
+                return bool(kernel32.WaitForSingleObject(handle, 0) != 0)  # only WAIT_OBJECT_0 proves exit
             finally:
                 kernel32.CloseHandle(handle)
         except (OSError, ImportError, AttributeError):
