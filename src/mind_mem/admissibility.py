@@ -595,6 +595,15 @@ def _look(path: str) -> tuple[tuple[object, ...], bool]:
     return (os.path.realpath(path), *stamp(stat)), at_rest(stat)
 
 
+def _bytes_key(path: str) -> tuple[object, ...]:
+    from .file_stamp import digest_of
+
+    try:
+        return (path, digest_of(path))
+    except OSError:
+        return (path, object())  # equal to nothing
+
+
 def with_live_statuses(
     hits: list[dict],
     overrides: Mapping[str, str],
@@ -638,6 +647,8 @@ def workspace_release_ids(workspace: str) -> frozenset[str]:
     if not os.path.exists(path):
         return frozenset()
     key, rest = _look(path)
+    if not rest:  # it changed just now: its bytes are the key, so one search does not parse it at each step
+        key = _bytes_key(path)
     cached = _RELEASE_CACHE.get(key)
     if cached is not None:
         return cached
@@ -651,6 +662,6 @@ def workspace_release_ids(workspace: str) -> frozenset[str]:
     result = release_ids(blocks)
     # Single slot: drop older keys rather than grow unbounded.
     _RELEASE_CACHE.clear()
-    if rest:
+    if rest or key == _bytes_key(path):  # a change during the read belongs to the next question
         _RELEASE_CACHE[key] = result
     return result

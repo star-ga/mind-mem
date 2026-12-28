@@ -3,15 +3,20 @@
 
 A new file can get the inode of the one that was deleted before it, and two writes inside one tick of the file clock leave the
 same size and the same times. So equal stamps prove nothing for a file that changed a moment ago. An answer that decides what
-is served, which folder is trusted or what is sealed is kept only for a file that was at rest when it was read.
+is served or which folder is trusted is kept only for a file that was at rest when it was read, or beside the digest of its bytes.
+
+Limit: a clock that is set back by more than two seconds can give an old time again. Only a digest does not depend on a clock.
 """
 
 from __future__ import annotations
 
+import hashlib
 import os
 import time
 
-__all__ = ["REST_NS", "at_rest", "stamp"]
+from .file_share import open_bytes
+
+__all__ = ["REST_NS", "at_rest", "digest_of", "stamp"]
 
 #: Two seconds cover the coarsest file clock in use (FAT).
 REST_NS = 2_000_000_000
@@ -25,3 +30,12 @@ def stamp(st: os.stat_result) -> tuple[int, int, int, int, int]:
 def at_rest(st: os.stat_result) -> bool:
     """True when the last change is so old that each later one gets another stamp. Ask with a stat from BEFORE the read."""
     return max(st.st_mtime_ns, st.st_ctime_ns) + REST_NS < time.time_ns()
+
+
+def digest_of(path: str) -> str:
+    """The SHA-256 of the bytes of *path*."""
+    seen = hashlib.sha256()
+    with open_bytes(path) as handle:
+        while chunk := handle.read(1 << 20):
+            seen.update(chunk)
+    return seen.hexdigest()
