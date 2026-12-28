@@ -33,10 +33,11 @@ def refuse_without_key(workspace: str) -> None:
 
     if _passphrase():
         return
-    from .storage import _MARKDOWN_BACKENDS, _backend_name, _corpus_has_ciphertext
+    from .storage import _MARKDOWN_BACKENDS, _backend_name
+    from .storage.corpus_files import has_seals
     from .storage.refusal import StoreRefused
 
-    if not _corpus_has_ciphertext(workspace):
+    if not has_seals(workspace):
         return
     if _backend_name(workspace) not in _MARKDOWN_BACKENDS:
         return

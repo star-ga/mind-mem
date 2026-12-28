@@ -30,6 +30,7 @@ __all__ = [
     "corpus_files",
     "encryption_selected",
     "has_seal",
+    "has_seals",
     "holds_sealed",
     "in_one_thread",
     "is_refusal",
@@ -294,6 +295,21 @@ def refuse_a_gap(workspace: str, backend: str, *folders: str) -> None:
             _refuse_if_gone(store, folder)
 
 
+def has_seals(workspace: str) -> bool:
+    """True when a corpus file of *workspace* is sealed. A workspace that never had a key pays one look for the key folder.
+
+    The first bytes of the corpus files are looked at one time for one call of a tool.
+    """
+    import os
+
+    from ..settings_text import once_in_a_call
+    from . import _corpus_has_ciphertext
+
+    if not os.path.isdir(os.path.join(workspace, KEY_FOLDER)):
+        return False
+    return bool(once_in_a_call(f"seals of {os.path.realpath(workspace)}", lambda: _corpus_has_ciphertext(workspace)))
+
+
 def refuse_unread_seals(workspace: str, backend: str) -> None:
     """Refuse a search with no passphrase in a workspace with a sealed file: an answer without that file would look whole.
 
@@ -302,14 +318,10 @@ def refuse_unread_seals(workspace: str, backend: str) -> None:
     Raises:
         StoreRefused: with the cause ``passphrase_missing``.
     """
-    import os
-
-    from . import _MARKDOWN_BACKENDS, _corpus_has_ciphertext
+    from . import _MARKDOWN_BACKENDS
     from .refusal import StoreRefused
 
-    if backend not in _MARKDOWN_BACKENDS or encryption_selected(backend) or not os.path.isdir(os.path.join(workspace, KEY_FOLDER)):
-        return
-    if _corpus_has_ciphertext(workspace):
+    if backend in _MARKDOWN_BACKENDS and not encryption_selected(backend) and has_seals(workspace):
         raise StoreRefused(
             f"files of {workspace!r} are sealed, and the MIND_MEM_ENCRYPTION_PASSPHRASE environment variable is not set",
             cause="passphrase_missing",

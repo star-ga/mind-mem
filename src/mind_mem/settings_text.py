@@ -12,15 +12,16 @@ file as before. Nothing is kept after the call.
 from __future__ import annotations
 
 import os
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
+from typing import Any
 
 from .file_share import read_text
 
-__all__ = ["one_call", "settings_text"]
+__all__ = ["one_call", "once_in_a_call", "settings_text"]
 
-_kept: ContextVar[dict[str, str] | None] = ContextVar("settings_of_the_call", default=None)
+_kept: ContextVar[dict[str, Any] | None] = ContextVar("settings_of_the_call", default=None)
 
 
 @contextmanager
@@ -36,12 +37,16 @@ def one_call() -> Iterator[None]:
         _kept.reset(token)
 
 
-def settings_text(path: str | os.PathLike[str]) -> str:
-    """The text of the settings file *path*. Raises as ``read_text`` does, and keeps no failed read."""
+def once_in_a_call(name: str, ask: Callable[[], Any]) -> Any:
+    """The answer of *ask*, kept under *name* until the call ends; outside of a call it is asked each time."""
     kept = _kept.get()
     if kept is None:
-        return read_text(path)
-    name = os.path.abspath(path)
+        return ask()
     if name not in kept:
-        kept[name] = read_text(path)
+        kept[name] = ask()
     return kept[name]
+
+
+def settings_text(path: str | os.PathLike[str]) -> str:
+    """The text of the settings file *path*, without a byte order mark. Raises as ``read_text`` does, and keeps no failed read."""
+    return str(once_in_a_call(os.path.abspath(path), lambda: read_text(path).removeprefix("\ufeff")))
