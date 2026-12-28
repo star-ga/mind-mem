@@ -20,9 +20,13 @@ from mind_mem.v4.federation_client import FederationClient, FederationTransportE
 BAD = ["http://127.0.0.1:port", "http://127.0.0.1:99999", "http://127.0.0.1:-1"]
 
 
-@pytest.fixture
-def not_http() -> Iterator[str]:
-    """A listener that answers each connection with a line of another protocol."""
+#: An answer of another protocol, and one of HTTP whose body ends in the middle.
+OTHER, CUT = b"SSH-2.0-other\r\n", b'HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n40\r\n{"data": ['
+
+
+@pytest.fixture(params=[OTHER])
+def not_http(request: pytest.FixtureRequest) -> Iterator[str]:
+    """A listener that gives each connection the same bytes, whatever it asks."""
     listener = socket.create_server(("127.0.0.1", 0))
 
     def serve() -> None:
@@ -33,7 +37,7 @@ def not_http() -> Iterator[str]:
                 return
             with peer:
                 peer.recv(65536)
-                peer.sendall(b"SSH-2.0-other\r\n")
+                peer.sendall(request.param)
 
     threading.Thread(target=serve, daemon=True).start()
     yield f"http://127.0.0.1:{listener.getsockname()[1]}"
@@ -49,6 +53,13 @@ def test_the_probes_answer_no(url: str, monkeypatch: pytest.MonkeyPatch) -> None
     assert llm_extractor.is_available("openai-compatible") is False
     monkeypatch.setenv("OLLAMA_HOST", url)
     assert llm_extractor.is_available("ollama") is False
+
+
+@pytest.mark.parametrize("not_http", [CUT], indirect=True, ids=["cut"])
+def test_an_answer_that_breaks_off_is_no_model(not_http: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert llm_extractor._openai_compatible_available(not_http) is False
+    monkeypatch.setenv("MIND_MEM_VLLM_URL", not_http)
+    assert llm_extractor._query_llm("a prompt", "a-model", backend="vllm") == ""
 
 
 def test_a_server_that_speaks_another_protocol_is_no_model(not_http: str) -> None:

@@ -41,6 +41,7 @@ import os
 import re
 import time
 import unicodedata
+from http.client import HTTPException
 from typing import Any, NamedTuple
 
 from .data_marking import DATA_PREAMBLE, mark
@@ -205,7 +206,7 @@ def _ollama_available(model: str = "", base_url: str | None = None) -> bool:
         with outbound_http.open_url(req, timeout=2) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user input
             if resp.status == 200:
                 return True
-    except (OSError, ValueError):
+    except (OSError, ValueError, HTTPException):
         pass
     return False
 
@@ -318,7 +319,7 @@ def _openai_compatible_available(base_url: str) -> bool:
             # Require the documented shape instead: JSON with a "data" list.
             body = resp.read(_PROBE_READ_LIMIT)
         payload = json.loads(body)
-    except (OSError, ValueError, urllib.error.URLError, urllib.error.HTTPError):
+    except (OSError, ValueError, HTTPException):
         return False
     return isinstance(payload, dict) and isinstance(payload.get("data"), list)
 
@@ -658,7 +659,7 @@ def _query_llm(
                 res = _transformers_call(prompt, model)
             else:
                 continue
-        except (OSError, ValueError, RuntimeError, ImportError):
+        except (OSError, ValueError, RuntimeError, ImportError, HTTPException):
             continue
         if workspace is not None:
             _record_model_call(workspace, operation, prompt, res)
@@ -685,7 +686,7 @@ def _record_model_call(workspace: str, operation: str, prompt: str, res: _ModelR
             prompt_tokens=res.prompt_tokens,
             completion_tokens=res.completion_tokens,
         )
-    except (OSError, ValueError) as exc:
+    except (OSError, ValueError, HTTPException) as exc:
         _log.warning("usage_meter_record_failed: %s", type(exc).__name__)
 
 

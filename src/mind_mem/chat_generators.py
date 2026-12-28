@@ -31,6 +31,7 @@ import re
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
+from http.client import HTTPException
 from typing import Any, Callable, Mapping
 
 from . import outbound_http
@@ -196,7 +197,7 @@ def make_service_generator(
         try:
             with outbound_http.open_url(req, timeout=timeout) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user input
                 body = json.loads(resp.read().decode("utf-8"))
-        except (urllib.error.URLError, OSError, ValueError) as exc:
+        except (HTTPException, OSError, ValueError) as exc:
             _log.warning("chat_generation_service_failed", url=url, error=str(exc))
             raise GeneratorError(f"generation service at {url} is unreachable: {exc}") from exc
         text = body.get("response") if isinstance(body, dict) else None
