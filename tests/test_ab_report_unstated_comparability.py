@@ -51,12 +51,12 @@ def artifact(rows: list[dict], **overrides) -> dict:
     payload = {
         "budget": dict(BUDGET),
         "agent": dict(AGENT),
-        "task_set": {"sha256": "abc", "selection": "bucket:small"},
-        "counts": {"scored": len(rows), "excluded": 0, "agent_inert_task_ids": []},
+        "task_set": {"sha256": "abc", "selection": "bucket:small", "n_selected": len(rows)},
+        "counts": {"selected": len(rows), "scored": len(rows), "excluded": 0, "agent_inert_task_ids": []},
         "spend": {"control": {"prompt_tokens": 100}, "memory": {"prompt_tokens": 400}},
         "excluded": [],
         "results": list(rows),
-        "summary": {},
+        "summary": {"n_tasks": len(rows)},
         "digest": "d" * 64,
     }
     payload.update(overrides)

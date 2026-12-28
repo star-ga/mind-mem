@@ -70,6 +70,11 @@ def _passthrough(names: list[str]) -> dict[str, str]:
 
 def _load(args: argparse.Namespace) -> tuple[str, tuple[Task, ...]]:
     path = args.task_set if os.path.isabs(args.task_set) else os.path.join(args.repo, args.task_set)
+    if not os.path.isfile(path):
+        raise SystemExit(
+            f"no task set at {path}: the installed package does not hold the benchmark files. "
+            "Name a checkout of the source repository with --repo, or a task set file with --task-set."
+        )
     return path, select_tasks(load_task_set(path), args.select)
 
 
@@ -197,9 +202,12 @@ def _print_pooled(payload: dict[str, Any]) -> None:
 
 def cmd_report(args: argparse.Namespace) -> int:
     """Pool stratum artifacts into the single paired number."""
-    from .ab_report import build_report
+    from .ab_report import ReportError, build_report
 
-    payload = build_report(args.artifact)
+    try:
+        payload = build_report(args.artifact)
+    except (ReportError, OSError, json.JSONDecodeError) as exc:
+        raise SystemExit(f"no report: {exc}") from exc
     _print_pooled(payload)
     if args.out:
         print(f"memory_ab_pooled_artifact: {_write(payload, args.out, args.repo)}")

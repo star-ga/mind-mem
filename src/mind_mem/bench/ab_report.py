@@ -148,6 +148,35 @@ def assert_comparable(artifacts: Sequence[Mapping[str, Any]], labels: Sequence[s
         )
 
 
+def assert_complete(artifact: Mapping[str, Any], label: str) -> None:
+    """Refuse a run that crashed, or whose stated counts are not those of its rows.
+
+    A run that stopped after 8 of 500 tasks still has 8 valid pairs, and a
+    verdict over them reads as one over the 500. A count that is not stated
+    cannot be compared, so it is refused too.
+    """
+    counts = artifact["counts"]
+    if artifact.get("crashed") or counts.get("crashed"):
+        raise ReportError(f"{label} is of a run that crashed; run it again, it gets no verdict")
+    rows = artifact["results"]
+    excluded = sum(1 for row in rows if row.get("excluded"))
+    held = {
+        "task_set.n_selected": (artifact["task_set"].get("n_selected"), len(rows)),
+        "counts.selected": (counts.get("selected"), len(rows)),
+        "counts.scored": (counts.get("scored"), len(rows) - excluded),
+        "counts.excluded": (counts.get("excluded"), excluded),
+        "the excluded list": (len(artifact["excluded"]), excluded),
+        "summary.n_tasks": (artifact["summary"].get("n_tasks"), len(rows) - excluded),
+    }
+    wrong = [
+        f"{name} says {'nothing' if stated is None else stated}, the rows say {seen}"
+        for name, (stated, seen) in held.items()
+        if stated != seen
+    ]
+    if wrong:
+        raise ReportError(f"{label} is not a complete run ({'; '.join(wrong)}); it gets no verdict")
+
+
 def collect_pairs(artifacts: Sequence[Mapping[str, Any]], labels: Sequence[str]) -> tuple[Pair, ...]:
     """Concatenate the strata, refusing a task that appears twice."""
     pairs: list[Pair] = []
@@ -204,6 +233,8 @@ def build_report(paths: Sequence[str]) -> dict[str, Any]:
         raise ReportError("no artifacts to pool")
     artifacts = [load_artifact(path) for path in paths]
     assert_comparable(artifacts, paths)
+    for artifact, path in zip(artifacts, paths):
+        assert_complete(artifact, path)
     pairs = collect_pairs(artifacts, paths)
     if not pairs:
         raise ReportError("the pooled artifacts contain no scored task")
@@ -238,7 +269,7 @@ POOLED_DOC: dict[str, str] = {
     ),
     "refusals": (
         "Artifacts differing in budget, agent or task-set digest are refused, as is one that does not state them, "
-        "as is a task present in two artifacts."
+        "as is a task present in two artifacts, a run that crashed, and a run whose counts are not those of its rows."
     ),
     "statistics": "Paired McNemar exact, two-sided. Below 6 discordant pairs no split can reach p<=0.05; such a delta is noise.",
 }

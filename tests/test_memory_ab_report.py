@@ -21,6 +21,7 @@ from mind_mem.bench.ab_report import (
     Pair,
     ReportError,
     assert_comparable,
+    assert_complete,
     build_report,
     collect_pairs,
     comparability_signature,
@@ -51,18 +52,19 @@ def record(task_id: str, memory: bool, control: bool, tier: str = "behavioral", 
 
 def artifact(rows: list[dict], *, excluded: list[dict] | None = None, inert: list[str] | None = None, **overrides) -> dict:
     """A minimal but structurally faithful run artifact."""
+    selected = len(rows) + len(excluded or [])
     payload = {
         "budget": dict(BUDGET),
         "agent": dict(AGENT),
-        "task_set": {"sha256": "abc", "selection": "bucket:small"},
-        "counts": {"scored": len(rows), "excluded": len(excluded or []), "agent_inert_task_ids": list(inert or [])},
+        "task_set": {"sha256": "abc", "selection": "bucket:small", "n_selected": selected},
+        "counts": {"selected": selected, "scored": len(rows), "excluded": len(excluded or []), "agent_inert_task_ids": list(inert or [])},
         "spend": {
             "control": {"prompt_tokens": 100, "memory_tokens": 0, "agent_output_tokens_lower_bound": 10, "timeouts": 0},
             "memory": {"prompt_tokens": 400, "memory_tokens": 300, "agent_output_tokens_lower_bound": 20, "timeouts": 1},
         },
         "excluded": list(excluded or []),
         "results": [*rows, *(excluded or [])],
-        "summary": {},
+        "summary": {"n_tasks": len(rows)},
         "digest": "d" * 64,
     }
     payload.update(overrides)
@@ -157,6 +159,70 @@ class TestPoolingRefusesWhatWouldMislead:
     def test_collect_pairs_names_both_artifacts_in_the_duplicate_message(self):
         with pytest.raises(ReportError, match="left.json and right.json"):
             collect_pairs([artifact([record("a", True, True)]), artifact([record("a", True, True)])], ["left.json", "right.json"])
+
+
+class TestARunThatIsNotCompleteGetsNoVerdict:
+    ROWS = [record(f"t{n}", True, False) for n in range(8)]
+    SKIPPED = [{"task_id": "x", "excluded": "setup_failed"}]
+
+    def test_the_control_with_every_count_right_gets_one(self, tmp_path):
+        payload = build_report([write(tmp_path, "a.json", artifact(self.ROWS, excluded=self.SKIPPED))])
+        assert payload["summary"]["verdict"] == "memory_better"
+
+    def test_a_crashed_run_is_refused(self, tmp_path):
+        path = write(tmp_path, "a.json", artifact(self.ROWS, crashed=True))
+        with pytest.raises(ReportError, match="crashed"):
+            build_report([path])
+
+    @pytest.mark.parametrize(
+        ("place", "name"),
+        [("task_set", "n_selected"), ("counts", "selected"), ("counts", "scored"), ("counts", "excluded"), ("summary", "n_tasks")],
+    )
+    @pytest.mark.parametrize("stated", [500, None])
+    def test_a_count_that_is_not_the_one_of_the_rows_is_refused(self, tmp_path, place, name, stated):
+        payload = artifact(self.ROWS, excluded=self.SKIPPED)
+        payload[place] = {**payload[place], name: stated}
+        said = "nothing" if stated is None else stated
+        with pytest.raises(ReportError, match=f"not a complete run .*{place}.{name} says {said}, the rows say"):
+            build_report([write(tmp_path, "a.json", payload)])
+
+    def test_an_excluded_task_that_the_list_does_not_hold_is_refused(self, tmp_path):
+        payload = artifact(self.ROWS, excluded=self.SKIPPED, inert=[])
+        payload["excluded"] = []
+        with pytest.raises(ReportError, match="the excluded list says 0, the rows say 1"):
+            build_report([write(tmp_path, "a.json", payload)])
+
+    def test_one_short_run_among_complete_ones_is_named(self, tmp_path):
+        good = write(tmp_path, "good.json", artifact([record("a", True, False)]))
+        short = artifact([record("b", True, False)])
+        short["task_set"] = {**short["task_set"], "n_selected": 2}
+        with pytest.raises(ReportError, match=r"short\.json is not a complete run"):
+            build_report([good, write(tmp_path, "short.json", short)])
+
+    def test_the_published_runs_are_complete(self):
+        folder = os.path.join(REPO_ROOT, "docs", "benchmarks", "memory-ab-420s-runs")
+        paths = [os.path.join(folder, name) for name in sorted(os.listdir(folder)) if "__rep" in name]
+        assert len(paths) > 5
+        for path in paths:
+            assert_complete(load_artifact(path), path)
+
+    @pytest.mark.parametrize("text", [None, "{", json.dumps({"hello": "world"}), json.dumps(artifact(ROWS, crashed=True))])
+    def test_the_command_says_it_in_one_line(self, tmp_path, text):
+        path = tmp_path / "a.json"
+        if text is not None:
+            path.write_text(text, encoding="utf-8")
+        with pytest.raises(SystemExit) as stopped:
+            main(["report", "--artifact", str(path)])
+        assert str(stopped.value).startswith("no report: ") and "\n" not in str(stopped.value)
+
+
+class TestTheTaskSetIsNotInTheInstalledPackage:
+    @pytest.mark.parametrize("command", ["run", "selfcheck"])
+    def test_one_line_names_the_option_that_gives_it(self, tmp_path, command):
+        with pytest.raises(SystemExit) as stopped:
+            main([command, "--repo", str(tmp_path)])
+        said = str(stopped.value)
+        assert "no task set at " in said and "--task-set" in said and "--repo" in said and "\n" not in said
 
 
 class TestTheStrataAreShownBesideTheHeadline:
