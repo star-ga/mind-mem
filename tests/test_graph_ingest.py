@@ -77,9 +77,7 @@ class TestExtractRelations:
         import mind_mem.llm_extractor as extractor
 
         scores = [float("nan"), float("inf"), "-Infinity", "NaN", 10**400, 1.1, -0.1, 0.75]
-        payload = json.dumps(
-            [{"subject": "A", "predicate": "part_of", "object": "B", "confidence": score} for score in scores]
-        )
+        payload = json.dumps([{"subject": "A", "predicate": "part_of", "object": "B", "confidence": score} for score in scores])
         monkeypatch.setattr(extractor, "is_available", lambda *args, **kwargs: True)
         monkeypatch.setattr(extractor, "_query_llm", lambda *args, **kwargs: payload)
         rows = extractor.extract_relations("A is part of B")

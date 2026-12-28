@@ -338,9 +338,7 @@ class TestContextBinding:
         assert called == []
 
     def test_valid_precomputed_context_uses_matching_query_options(self, chain):
-        ctx = build_context(
-            chain, "starga", hops=1, predicates=["depends_on"], known_block_ids={BLOCK_A}, admitted_source_ids={BLOCK_A}
-        )
+        ctx = build_context(chain, "starga", hops=1, predicates=["depends_on"], known_block_ids={BLOCK_A}, admitted_source_ids={BLOCK_A})
         result = answer(
             chain,
             "starga",

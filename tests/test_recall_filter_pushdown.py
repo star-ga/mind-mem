@@ -488,8 +488,15 @@ def test_expanded_hits_keep_the_preselected_filter_fields(tmp_path, monkeypatch,
         fh.write(f"[{seed}]\n{fields}Statement: crocus ledger\n\n---\n\n[{other}]\n{fields}{link}Statement: ferry schedule\n")
     monkeypatch.setattr(_recall_core, "build_xref_graph", lambda blocks: {seed: {other}})
     hits = recall(
-        ws, "crocus", graph_boost=via == "graph", since="2024-06-01", until="2024-06-30",
-        lifecycle="ephemeral", event_id="EV-C", min_maturity=0.8, scoring_instant=_INSTANT,
+        ws,
+        "crocus",
+        graph_boost=via == "graph",
+        since="2024-06-01",
+        until="2024-06-30",
+        lifecycle="ephemeral",
+        event_id="EV-C",
+        min_maturity=0.8,
+        scoring_instant=_INSTANT,
     )
     assert set(_ids(hits)) == {seed, other}
     assert all(hit["EventId"] == "EV-C" and hit["Maturity"] == "0.9" for hit in hits)
