@@ -17,8 +17,8 @@ DOCS = Path(__file__).resolve().parents[1] / "docs" / "configuration.md"
 _ROW = re.compile(r"\| `([a-z][a-z_0-9]*(?:\.[a-z_0-9]+)+)` \| (bool|boolean|string|int|integer|float|number|object|list of \w+) \|")
 KEYS = dict(_ROW.findall(DOCS.read_text(encoding="utf-8")))
 SECTIONS = sorted({key.rsplit(".", cut)[0] for key in KEYS for cut in range(1, key.count(".") + 1)})
-#: Settings that choose where the memories are: a wrong one is refused with its cause, never replaced by a default.
-STORE = ("block_store", "encryption")
+#: Settings that choose where the memories are and who sees them: a wrong one is refused with its cause, never replaced by a default.
+STORE = ("block_store", "encryption", "recall.namespace_properties")
 WRONG: dict[str, Any] = {"number": 5, "text": "x", "list": ["x"], "object": {"x": 1}, "yes": True, "nothing": None}
 _RIGHT = {"bool": ("yes",), "boolean": ("yes",), "string": ("text",), "int": ("number",), "integer": ("number",), "float": ("number",)}
 _RIGHT |= {"number": ("number",), "object": ("object",)}
@@ -83,8 +83,8 @@ def test_the_documents_name_the_settings() -> None:
 
 @pytest.mark.parametrize("key", sorted({*KEYS, *SECTIONS}))
 def test_a_wrong_type_stops_nothing(ws: Path, key: str) -> None:
-    if key.split(".")[0] in STORE:
-        pytest.skip("a store setting is refused with its cause")
+    if key.startswith(STORE):
+        pytest.skip("this setting is refused with its cause")
     right = _RIGHT.get(KEYS.get(key, "object"), ("list",))
     problems = {}
     for name, value in WRONG.items():

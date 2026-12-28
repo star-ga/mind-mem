@@ -21,6 +21,7 @@ from collections.abc import Callable, Iterable
 from typing import Any, cast
 
 from ..block_store import BlockStore, MarkdownBlockStore
+from ..config_types import typed
 from ..file_share import open_bytes, read_text
 from ..observability import get_logger
 from ..path_redact import config_value
@@ -79,7 +80,7 @@ def _load_workspace_config(workspace: str, *, quiet: bool = False) -> dict[str, 
                 effect="falling back to the default markdown block store",
             )
         return {}
-    return raw
+    return typed(raw, workspace, quiet=quiet)
 
 
 def _block_store_section(config: dict[str, Any]) -> tuple[dict[str, Any], str]:

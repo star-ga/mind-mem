@@ -67,6 +67,7 @@ from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_s
 from .block_maturity import apply_min_maturity_filter as _apply_min_maturity_filter
 from .block_parser import canonical_day, chunk_block, deduplicate_chunks, get_active
 from .block_provenance import PROVENANCE_FIELD_NAMES
+from .config_types import typed
 from .corpus_registry import discover_corpus_files
 from .enums import TaskStatus
 from .error_codes import DailyTokenCapExceeded
@@ -258,7 +259,7 @@ def _get_config(workspace: str) -> dict[str, Any]:
         return {}
     if mtime != _config_mtime.get(workspace):
         try:
-            _config_cache[workspace] = json.loads(read_watched(cfg_path))
+            _config_cache[workspace] = typed(json.loads(read_watched(cfg_path)), workspace)
         except OSError:  # a refused open is no answer: the next call reads again
             return _config_cache.get(workspace, {})
         except json.JSONDecodeError:

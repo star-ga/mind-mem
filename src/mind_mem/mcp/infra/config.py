@@ -28,6 +28,7 @@ import os
 
 from mind_mem.observability import get_logger
 
+from ...config_types import typed
 from ...file_share import read_text
 from .workspace import _workspace
 
@@ -70,7 +71,7 @@ def _load_config(ws: str) -> dict:
     if not os.path.isfile(config_path):
         return {}
     try:
-        return dict(json.loads(read_text(config_path)))
+        return dict(typed(json.loads(read_text(config_path)), ws))
     except json.JSONDecodeError as exc:
         _log.warning(
             "config_json_decode_error",
