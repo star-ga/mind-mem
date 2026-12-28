@@ -14,8 +14,10 @@ Stages, in the fixed order a trace file lists them::
     fuse, rerank, final
 
 ``normalise`` is the token list the lexical leg consumes; ``retrieve.*`` is
-each leg's list as its worker returned it; ``admit.*`` is that list after the
-admission filter (which runs before fusion); ``fuse`` and ``rerank`` are the
+each leg's list as its worker returned it (a leg drops the rows whose block it
+may not serve, so a withheld block is there only when it was withheld after the
+leg read it); ``admit.*`` is that list after the admission filter (which runs
+before fusion); ``fuse`` and ``rerank`` are the
 fused list before and after the reranker; ``final`` is the served list, which
 the runner records from what the serving door returns.
 
