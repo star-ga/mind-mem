@@ -87,6 +87,8 @@ All notable changes to MIND-Mem are documented in this file.
 
 - A section, a number or a switch of a wrong type in `mind-mem.json` stops no recall and no chat. The default is used and
   one warning names the field. Before, `"limits": 5` stopped each recall and `"recall": "x"` each chat.
+- One call of a tool opens `mind-mem.json` once: a recall did it 4 times, `get_block` 9 times and a chat 8 times or more. The
+  whole call runs under one state of the settings.
 - A port that is no number, and a server that does not speak HTTP, are a service that is not there. A probe of a model
   answers no, where it raised an error before.
 - REST and gRPC answer `approve_apply` without the path of the receipt on the server, as MCP does.

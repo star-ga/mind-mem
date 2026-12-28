@@ -141,6 +141,7 @@ from .merkle_tree import MerkleTree
 from .observability import get_logger
 from .path_redact import config_value
 from .private_files import make_dirs
+from .sealed_writes import refuse_without_key
 from .spec_binding import SpecBindingManager, armed_on_record, record_arming
 from .step_owner import mark, running
 
@@ -652,6 +653,7 @@ class GovernanceGate:
             # lock so it cannot race a concurrent close() into the middle of
             # the evidence-then-chain write below.
             self._refuse_retired(block_id)
+            refuse_without_key(self._ws)  # clear text beside sealed files: refused before a record names the write
 
             # Step 1 — spec-hash check (only when a binding exists).
             spec_hash = self._check_spec_drift(block_id, action)

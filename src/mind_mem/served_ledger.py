@@ -510,7 +510,7 @@ def ledger_enabled(workspace: str | Path) -> bool:
     """
     path = os.path.join(str(workspace), "mind-mem.json")
     try:
-        config = json.loads(read_text(path))
+        config = json.loads(settings_text(path))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return False
     if not isinstance(config, dict):

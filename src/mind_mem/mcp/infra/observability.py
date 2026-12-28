@@ -30,6 +30,7 @@ from typing import Any
 from mind_mem.approval_identity import transport_call
 from mind_mem.observability import get_logger, log_context_active, metrics
 
+from ...settings_text import one_call
 from .acl import (
     ADMIN_TOOLS,
     USER_STAGING_WRITES,
@@ -306,7 +307,7 @@ def mcp_tool_observe(fn):
         # contextmanager's finally block, including early ACL returns.
         # ``transport_call`` is the one marker that a call came over a transport:
         # an approval inside it approves as the bound identity only.
-        with bind_auth_snapshot() as auth, transport_call():
+        with bind_auth_snapshot() as auth, transport_call(), one_call():
             if auth.status == "denied":
                 return check_tool_acl(fn.__name__, "deny")
             if auth.status == "refused":

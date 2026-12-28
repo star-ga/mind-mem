@@ -526,7 +526,7 @@ def is_enabled_for_workspace(workspace: str, flag: str) -> bool:
         return False
     if workspace:
         try:
-            data = json.loads(read_text(Path(workspace) / "mind-mem.json"))
+            data = json.loads(settings_text(Path(workspace) / "mind-mem.json"))
         except (OSError, ValueError):
             data = None
         if isinstance(data, dict):
@@ -560,7 +560,7 @@ def flag_config_for_workspace(workspace: str, flag: str) -> dict:
         return {}
     if workspace:
         try:
-            data = json.loads(read_text(Path(workspace) / "mind-mem.json"))
+            data = json.loads(settings_text(Path(workspace) / "mind-mem.json"))
         except (OSError, ValueError):
             data = None
         if isinstance(data, dict):
@@ -581,7 +581,7 @@ def flag_section_for_workspace(workspace: str, flag: str) -> object:
         return None
     if workspace:
         try:
-            block = json.loads(read_text(Path(workspace) / "mind-mem.json"))["v4"]
+            block = json.loads(settings_text(Path(workspace) / "mind-mem.json"))["v4"]
             if flag in block:
                 return block[flag]
         except (OSError, ValueError, TypeError, KeyError):

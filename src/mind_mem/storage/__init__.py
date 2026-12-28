@@ -25,6 +25,7 @@ from ..config_types import typed
 from ..file_share import open_bytes, read_text
 from ..observability import get_logger
 from ..path_redact import config_value
+from ..settings_text import settings_text
 from .refusal import config_refused
 
 __all__ = ["get_block_store", "corpus_store", "iter_active_blocks", "get_active_blocks", "iter_blocks"]
@@ -61,7 +62,7 @@ def _load_workspace_config(workspace: str, *, quiet: bool = False) -> dict[str, 
     if not os.path.isfile(config_path):
         return {}
     try:
-        raw: Any = json.loads(read_text(config_path))
+        raw: Any = json.loads(settings_text(config_path))
     except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         if not quiet:
             _log.warning(

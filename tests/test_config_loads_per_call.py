@@ -19,7 +19,7 @@ from mind_mem.init_workspace import init
 _seen: list[str] | None = None
 
 #: Opens of the settings in one call, after the first call of the process.
-MOST = {"recall": 0, "get_block": 0, "chat_with_memory": 0, "propose_edge": 0, "observe_signal": 0}
+MOST = {"recall": 1, "get_block": 1, "chat_with_memory": 1, "propose_edge": 1, "observe_signal": 1}
 
 
 def _hook(event: str, args: tuple[Any, ...]) -> None:
@@ -75,3 +75,19 @@ def test_one_call_opens_the_settings_this_often(name: str, tmp_path: Path, monke
     assert "error" not in json.loads(answer) or name != "get_block", answer
     where = "\n".join(f"{count} x {place}" for place, count in Counter(seen).most_common())
     assert len(seen) <= MOST[name], f"{len(seen)} opens:\n{where}"
+
+
+def test_the_next_call_sees_a_changed_setting_and_no_reader_changes_what_another_sees(tmp_path: Path) -> None:
+    from mind_mem.settings_text import one_call
+    from mind_mem.storage import _load_workspace_config
+
+    path = tmp_path / "mind-mem.json"
+    path.write_text('{"note": 1}', encoding="utf-8")
+    with one_call():
+        first = _load_workspace_config(str(tmp_path))
+        path.write_text('{"note": 2}', encoding="utf-8")
+        first["note"] = 3
+        assert _load_workspace_config(str(tmp_path)) == {"note": 1}
+    assert _load_workspace_config(str(tmp_path)) == {"note": 2}
+    with one_call():
+        assert _load_workspace_config(str(tmp_path)) == {"note": 2}
