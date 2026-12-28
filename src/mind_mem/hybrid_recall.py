@@ -27,6 +27,7 @@ has always used. It costs nothing unless the cross-encoder actually runs.
 
 from __future__ import annotations
 
+import math
 import os
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as _FutureTimeout
@@ -72,10 +73,12 @@ def validate_recall_config(cfg: dict[str, Any]) -> list[str]:
         val = cfg[key]
         try:
             numeric = float(val)
-        except (TypeError, ValueError):
+        except (TypeError, ValueError, OverflowError):
             errors.append(f"{key} must be numeric, got {type(val).__name__}: {config_value(val)!r}")
             continue
-        if numeric <= 0:
+        if not math.isfinite(numeric):
+            errors.append(f"{key} must be a finite number, got {numeric}")
+        elif numeric <= 0:
             errors.append(f"{key} must be positive, got {numeric}")
     return errors
 
@@ -588,7 +591,7 @@ class HybridBackend:
     """
 
     def __init__(self, config: dict[str, Any] | None = None):
-        cfg = config or {}
+        cfg = dict(config or {})  # a bad value is dropped from this copy, never from the settings of the caller
 
         # Validate numeric fields; fall back to defaults on bad values
         errors = validate_recall_config(cfg)
@@ -1080,7 +1083,7 @@ class HybridBackend:
         # reranker actually running: fetching more candidates changes which
         # documents RRF sees, so doing it unconditionally would move the
         # fused order of requests that never asked for a cross-encoder.
-        _depth = rerank_depth if rerank_depth is not None else resolve_rerank_depth(self._config, limit)
+        _depth = max(limit, rerank_depth) if rerank_depth is not None else resolve_rerank_depth(self._config, limit)
         _ce_active = self._cross_encoder_active(_qt())
         _leg_k = max(retrieve_wide_k, _depth) if _ce_active else retrieve_wide_k
         _leg_k = max(_leg_k, min(limit, VECTOR_CANDIDATE_CAP))
@@ -1260,11 +1263,10 @@ class HybridBackend:
             # Only overrides when the gauge is confident; it abstains on a
             # sample too small to judge, because silently disabling a working
             # leg is the worse error.
-            vector_weight = self.vector_weight
             if vec_results and vector_degraded is None:
                 _inert = vector_inertness.inertness_for(workspace)
                 if _inert.inert:
-                    vector_weight = 0.0
+                    vec_results = []  # with a weight of 0 its blocks would still take places in the answer
                     vector_degraded = {
                         "leg": "vector",
                         "reason": "inert",
@@ -1276,7 +1278,7 @@ class HybridBackend:
 
             fused = rrf_fuse(
                 ranked_lists=[bm25_results, vec_results],
-                weights=[self.bm25_weight, vector_weight],
+                weights=[self.bm25_weight, self.vector_weight],
                 k=self.rrf_k,
                 source_names=["bm25", "vector"],
             )

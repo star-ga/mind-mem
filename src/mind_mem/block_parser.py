@@ -148,6 +148,7 @@ def parse_blocks(text: str) -> list[dict]:
     in_ops = False
     current_op: dict[str, Any] | None = None
     current_op_field: str | None = None
+    range_indent = 0
     in_patch = False
     pending_hash: list[str] = []
     value_end, value_empty = -1, False  # last line of the open value, and whether that value has no text yet
@@ -362,6 +363,11 @@ def parse_blocks(text: str) -> list[dict]:
             # Op sub-fields at 2-space indent
             if current_op is not None:
                 op_kv = re.match(r"^\s{2,}([a-z_]+):\s(.+)$", line)
+                held_range = current_op.get("range") if current_op_field == "range" else None
+                if op_kv and isinstance(held_range, dict) and _indent(line) > range_indent:
+                    # A line that is deeper than ``range:`` is a key of the range, not of the op.
+                    held_range[op_kv.group(1)] = op_kv.group(2).strip()
+                    continue
                 if op_kv:
                     key, val = op_kv.group(1), op_kv.group(2).strip()
                     current_op_field = key
@@ -379,16 +385,7 @@ def parse_blocks(text: str) -> list[dict]:
                     key = op_key_only.group(1)
                     current_op_field = key
                     current_op[key] = {}
-                    continue
-
-                # Range sub-fields at deeper indent (for replace_range)
-                range_kv = re.match(r"^\s{4,}([a-z_]+):\s(.+)$", line)
-                if range_kv and current_op_field == "range":
-                    if not isinstance(current_op.get("range"), dict):
-                        current_op["range"] = {}
-                    range_dict = cast(dict[str, Any], current_op["range"])
-                    key, val = range_kv.group(1), range_kv.group(2).strip()
-                    range_dict[key] = val
+                    range_indent = _indent(line)
                     continue
 
             # End of Ops: blank line or new top-level field
@@ -515,6 +512,18 @@ def _keep_unparsed(block: dict[str, Any], line: str) -> None:
         unparsed.append(line.rstrip())
 
 
+def _indent(line: str) -> int:
+    return len(line) - len(line.lstrip())
+
+
+def _strings_in(value: Any) -> list[str]:
+    """Each text value inside a constraint signature, at any depth."""
+    if isinstance(value, str):
+        return [value]
+    nested = value.values() if isinstance(value, dict) else value if isinstance(value, list) else ()
+    return [text for item in nested for text in _strings_in(item)]
+
+
 def _enrich_fact_keys(block: dict) -> None:
     """Extract and attach fact key fields: _entities, _dates, _has_negation."""
     # Collect all text content from the block (non-underscore fields)
@@ -528,6 +537,8 @@ def _enrich_fact_keys(block: dict) -> None:
             for item in val:
                 if isinstance(item, str):
                     texts.append(item)
+                elif key == "ConstraintSignatures":
+                    texts.extend(_strings_in(item))
     full_text = " ".join(texts)
 
     block["_entities"] = sorted(set(_ENTITY_ID_RE.findall(full_text)))
@@ -688,11 +699,10 @@ def parse_text(content: str, filepath: str, *, strict: bool = False) -> list[dic
         original_len = len(content)
         cut = content[:MAX_PARSE_SIZE]
         last_boundary = cut.rfind("\n[")
-        if last_boundary > 0:
-            after = cut[last_boundary + 2 : last_boundary + 4]
-            if after and after[0].isupper():
-                cut = cut[:last_boundary]
-        content = cut
+        while last_boundary > 0 and not cut[last_boundary + 2 : last_boundary + 3].isupper():
+            last_boundary = cut.rfind("\n[", 0, last_boundary)
+        # No boundary: the one block that is there is cut, and a cut block can lack the line that withholds it.
+        content = cut[: max(last_boundary, 0)]
         _log.warning(
             "block_parser_input_over_max_parse_size",
             file=filepath,

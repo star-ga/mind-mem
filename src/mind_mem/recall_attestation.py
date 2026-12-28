@@ -143,6 +143,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import math
 import os
 import sqlite3
 import stat
@@ -437,11 +438,11 @@ def resolve_index_anchor(workspace: str) -> IndexAnchorResolution:
         return IndexAnchorResolution.unresolved("governed head path is not a regular file")
     try:
         latest = HashChainV2.open_readonly(db_path).get_latest(n=1)
+        head = str(latest[-1].entry_hash or "") if latest else ""
     except (sqlite3.DatabaseError, OSError, IndexError, KeyError, TypeError, ValueError, AttributeError) as exc:
         return IndexAnchorResolution.unresolved(f"{type(exc).__name__}: governed head unreadable")
     if not latest:
         return IndexAnchorResolution.genesis()
-    head = str(latest[-1].entry_hash or "")
     if not head:
         return IndexAnchorResolution.unresolved("governed head row has no entry hash")
     if len(head) != 128 or any(char not in "0123456789abcdef" for char in head):
@@ -688,10 +689,9 @@ class RecallAttestation:
         Unbuildable is not consistent, so it answers False.
         """
         try:
-            recomputed = self.recompute_hash()
+            return hmac.compare_digest(self.recompute_hash(), self.attestation_hash)
         except (ValueError, TypeError, UnicodeEncodeError):
             return False
-        return hmac.compare_digest(recomputed, self.attestation_hash)
 
     def to_dict(self) -> dict[str, Any]:
         """Serialize for the recall envelope / JSON response (stable field order).
@@ -760,6 +760,8 @@ class RecallAttestation:
                 f"attestation dict has no {' and no '.join(repr(k) for k in missing)}: it predates "
                 "the determinism seam, and every hash emitted before it is unrecomputable by design"
             )
+        if isinstance(d["result_count"], float) and not math.isfinite(d["result_count"]):
+            raise ValueError("attestation result_count is not a number of results")
         record = cls(
             legs_ran=tuple(d.get("legs_ran", ())),
             legs_degraded=tuple(d.get("legs_degraded", ())),

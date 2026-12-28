@@ -91,6 +91,8 @@ its docstring.
 
 from __future__ import annotations
 
+import math
+
 __all__ = [
     "MATURITY_EDGE_SATURATION",
     "MATURITY_LIFECYCLE_WEIGHT",
@@ -237,8 +239,9 @@ def maturity_score(
     if raw_override is not _MISSING:
         try:
             v = float(raw_override)
-            return max(0.0, min(1.0, v))
-        except (ValueError, TypeError):
+            if math.isfinite(v):  # nan and inf are no score
+                return max(0.0, min(1.0, v))
+        except (ValueError, TypeError, OverflowError):
             pass  # fall through to computed score
 
     # --- Composite: status + lifecycle + corroboration (count, breadth) ---

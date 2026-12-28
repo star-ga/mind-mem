@@ -137,6 +137,10 @@ CREATE TABLE IF NOT EXISTS block_metadata (
     created_at   TEXT NOT NULL,
     updated_at   TEXT NOT NULL
 );
+"""
+
+# After the migration: an index on a column that an older table does not have yet can not be made.
+_INDEX_SQL: str = """
 CREATE INDEX IF NOT EXISTS idx_block_metadata_created
     ON block_metadata (created_at);
 CREATE INDEX IF NOT EXISTS idx_block_metadata_updated
@@ -186,6 +190,7 @@ def ensure_metadata_schema(workspace: str | Path) -> None:
             except sqlite3.OperationalError:
                 # Column already exists — newer schema; nothing to do.
                 pass
+            conn.executescript(_INDEX_SQL)
             conn.commit()
 
 
@@ -318,7 +323,7 @@ def list_blocks_by_tag(
 ) -> list[str]:
     """Return block IDs whose metadata tags contain key=value.
 
-    Implementation is a JSON-extract over the ``tags`` column. Empty
+    *key* is the whole name of the tag, never a path into it. Empty
     list when the schema is missing, when ``limit`` is non-positive,
     or when no rows match.
     """
@@ -333,7 +338,9 @@ def list_blocks_by_tag(
             if not _table_exists(conn, "block_metadata"):
                 return []
             rows = conn.execute(
-                "SELECT block_id FROM block_metadata WHERE json_extract(tags, '$.' || ?) = ? LIMIT ?",
+                # By the name itself, not by a JSON path: a dot or a quote in a tag name is part of the name.
+                "SELECT block_id FROM block_metadata WHERE EXISTS "
+                "(SELECT 1 FROM json_each(block_metadata.tags) AS tag WHERE tag.key = ? AND tag.value = ?) LIMIT ?",
                 (key, value, int(limit)),
             ).fetchall()
     return [r[0] for r in rows]

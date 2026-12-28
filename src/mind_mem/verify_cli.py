@@ -867,6 +867,18 @@ def check_served_ledger(workspace: str, report: VerifyReport, *, strict: bool = 
         report.exit_code = EXIT_SERVED
 
 
+def _is_snapshot_manifest(manifest: object) -> bool:
+    """Whether each anchor of *manifest* has the type that the check reads; an absent anchor is no fault of form."""
+    if not isinstance(manifest, dict):
+        return False
+    if any(not isinstance(manifest.get(key) or "", str) for key in ("chain_head", "merkle_root")):
+        return False
+    leaves = manifest.get("merkle_leaves") or []
+    return isinstance(leaves, list) and all(
+        isinstance(leaf, dict) and isinstance(leaf.get("block_id"), str) and isinstance(leaf.get("content_hash"), str) for leaf in leaves
+    )
+
+
 def check_snapshot(
     workspace: str,
     report: VerifyReport,
@@ -907,6 +919,12 @@ def check_snapshot(
             manifest = json.load(fh)
     except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
         report.record("snapshot_anchor", False, f"cannot read manifest: {public_cause(exc)}")
+        if report.exit_code == EXIT_OK:
+            report.exit_code = EXIT_SNAPSHOT
+        return
+
+    if not _is_snapshot_manifest(manifest):
+        report.record("snapshot_anchor", False, "the manifest does not have the form of a snapshot manifest")
         if report.exit_code == EXIT_OK:
             report.exit_code = EXIT_SNAPSHOT
         return
