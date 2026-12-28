@@ -245,6 +245,7 @@ def handle_recall(request: RecallRequest) -> RecallResponse:
     _reject_unsupported_tenant(request.tenant_id)
     _refuse_if_namespace_acl_configured()
     t0 = time.perf_counter()
+    from mind_mem.mcp.infra.reply_edge import public_reply
     from mind_mem.mcp.infra.workspace import _door_refusal
     from mind_mem.mcp.tools.recall import _recall_impl
 
@@ -257,7 +258,7 @@ def handle_recall(request: RecallRequest) -> RecallResponse:
         scoring_instant=request.scoring_instant or None,
     )
     took_ms = (time.perf_counter() - t0) * 1000.0
-    return RecallResponse(payload=payload, took_ms=round(took_ms, 3))
+    return RecallResponse(payload=public_reply(payload), took_ms=round(took_ms, 3))
 
 
 def handle_governance(request: GovernanceRequest) -> GovernanceResponse:
@@ -290,9 +291,11 @@ def handle_governance(request: GovernanceRequest) -> GovernanceResponse:
     try:
         import importlib
 
+        from mind_mem.mcp.infra.reply_edge import public_reply
+
         mod = importlib.import_module(mod_name)
         fn: Callable[..., str] = getattr(mod, fn_name)
-        payload = fn(**request.args)
+        payload = public_reply(fn(**request.args), request.args)
     except Exception as exc:
         return GovernanceResponse(ok=False, payload="", error=public_cause(exc))
     # Unwrap JSON-string responses so the caller gets typed access.

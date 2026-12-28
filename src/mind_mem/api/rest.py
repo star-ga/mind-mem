@@ -875,8 +875,10 @@ def _parse_tool_json(raw: str) -> Any:
     that is not JSON is not a tool envelope (an uncaught traceback, a stray
     print), so it is logged and replaced, never echoed.
     """
+    from mind_mem.mcp.infra.reply_edge import public_reply
+
     try:
-        parsed = json.loads(raw)
+        parsed = json.loads(public_reply(raw))
     except (json.JSONDecodeError, TypeError):
         from mind_mem.observability import get_logger as _get_logger
 

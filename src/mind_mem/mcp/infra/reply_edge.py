@@ -19,7 +19,7 @@ from typing import Any
 
 from .server_roots import ServerRoots
 
-__all__ = ["DIAGNOSTIC_KEYS", "hide_in_data", "hide_in_text"]
+__all__ = ["DIAGNOSTIC_KEYS", "hide_in_data", "hide_in_text", "public_reply"]
 
 #: ``messages`` are the findings of the verify tools, ``json`` is the parsed ``stdout`` of the arch tools.
 DIAGNOSTIC_KEYS = frozenset(
@@ -105,6 +105,13 @@ def hide_in_text(text: str, roots: ServerRoots, *, failed: bool = False) -> str:
         pieces += [text[at:start], _hide_in_literals(text[start:end], roots)]
         at = end
     return "".join((*pieces, text[at:]))
+
+
+def public_reply(raw: str, arguments: Any = None) -> str:
+    """The reply of a tool as a server that is not the MCP one hands it on: the same rule, for REST and gRPC."""
+    from .workspace import _workspace
+
+    return hide_in_text(raw, ServerRoots(_workspace(), arguments)) if isinstance(raw, str) else raw
 
 
 def _hide_below(value: Any, roots: ServerRoots) -> Any:
