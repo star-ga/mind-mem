@@ -1064,6 +1064,8 @@ def _run_semantic_drift_detector(ws, data, report):
         signals = detector.scan()
         if signals:
             report.info_msg(f"DriftDetector: {len(signals)} semantic drift signal(s) stored")
+        for limit in detector.limits:
+            report.info_msg(f"DriftDetector: {limit}")
     except Exception as exc:  # pragma: no cover — best-effort
         report.info_msg(f"DriftDetector skipped: {public_cause(exc)}")
 
@@ -1386,7 +1388,7 @@ def _main():
     parser.add_argument(
         "--no-semantic-drift",
         action="store_true",
-        help="Leave out the comparison of every pair of decisions, which only stores signals for later queries.",
+        help="Leave out the comparison of pairs of decisions, which only stores signals for later queries.",
     )
     args = parser.parse_args()
 

@@ -26,6 +26,7 @@ import re
 import sqlite3
 from datetime import datetime
 
+from .drift_pairs import Pairs
 from .observability import get_logger, metrics
 from .private_files import connect_private, make_dirs
 from .storage.corpus_files import start_reader
@@ -125,6 +126,14 @@ def _extract_date(block: dict) -> str | None:
     return None
 
 
+def _day_number(date: str | None) -> int | None:
+    """*date* as a count of days, ``None`` for no date and for a day that is in no calendar."""
+    try:
+        return datetime.strptime(date, "%Y-%m-%d").toordinal() if date else None
+    except ValueError:
+        return None
+
+
 def _block_text(block: dict) -> str:
     """Extract all text content from a block for comparison."""
     parts = []
@@ -186,6 +195,9 @@ CREATE TABLE IF NOT EXISTS belief_snapshots (
 );
 CREATE INDEX IF NOT EXISTS idx_bs_block ON belief_snapshots(block_id);
 """
+
+#: The most signals that one scan keeps: the ones with the highest confidence.
+MAX_SIGNALS = 20_000
 
 # Drift types
 DRIFT_SEMANTIC = "semantic"  # Meaning changed (high similarity, different content)
@@ -259,6 +271,8 @@ class DriftDetector:
         self.workspace = os.path.realpath(workspace)
         self.similarity_threshold = similarity_threshold
         self.high_confidence_threshold = high_confidence_threshold
+        #: What the last :meth:`scan` left out because of a limit, one sentence for each limit it met.
+        self.limits: list[str] = []
         start_reader(self.workspace)  # the store starts before drift.db is made: a failed encrypted start refuses first
         self._ensure_schema()
 
@@ -333,28 +347,21 @@ class DriftDetector:
                 pass
         return []
 
+    def _modalities(self, block: dict) -> frozenset[str]:
+        """The modalities that the constraint signatures of *block* name, in lower case."""
+        sigs = self._parse_constraint_sigs(block.get("ConstraintSignatures", []))
+        return frozenset(mod.lower() for sig in sigs if isinstance(mod := sig.get("modality"), str) and mod)
+
     def _detect_modality_conflict(self, block_a: dict, block_b: dict) -> bool:
         """Check if blocks have conflicting modalities (must vs must_not)."""
-        conflict_pairs = {
-            frozenset({"must", "must_not"}),
-            frozenset({"should", "should_not"}),
-        }
-        mods_a = set()
-        mods_b = set()
-        for sig in self._parse_constraint_sigs(block_a.get("ConstraintSignatures", [])):
-            mod = sig.get("modality", "")
-            if mod:
-                mods_a.add(mod.lower())
-        for sig in self._parse_constraint_sigs(block_b.get("ConstraintSignatures", [])):
-            mod = sig.get("modality", "")
-            if mod:
-                mods_b.add(mod.lower())
+        return self._conflicting(self._modalities(block_a), self._modalities(block_b))
 
-        for mod_a in mods_a:
-            for mod_b in mods_b:
-                if frozenset({mod_a, mod_b}) in conflict_pairs:
-                    return True
-        return False
+    @staticmethod
+    def _conflicting(mods_a: frozenset[str], mods_b: frozenset[str]) -> bool:
+        return any(
+            (does in mods_a and does_not in mods_b) or (does_not in mods_a and does in mods_b)
+            for does, does_not in (("must", "must_not"), ("should", "should_not"))
+        )
 
     def _compute_drift_confidence(
         self,
@@ -393,91 +400,78 @@ class DriftDetector:
         return base
 
     def scan(self) -> list[DriftSignal]:
-        """Scan all blocks for semantic drift signals.
+        """Scan the decisions for semantic drift signals.
+
+        Two limits keep the time of a large corpus in bounds: the pairs that are compared
+        (:data:`~mind_mem.drift_pairs.MAX_PAIRS`) and the signals that are kept (:data:`MAX_SIGNALS`).
+        :attr:`limits` names each one that this scan met.
 
         Returns:
             List of DriftSignal objects sorted by confidence (highest first).
         """
-        blocks = self._load_blocks()
+        self.limits = []
+        blocks = [block for block in self._load_blocks() if block.get("_id")]
         if len(blocks) < 2:
             return []
 
-        # Pre-compute trigrams for all blocks
-        block_data: list[tuple[dict, str, set[str], str | None]] = []
-        for block in blocks:
-            bid = block.get("_id", "")
-            if not bid:
-                continue
-            text = _block_text(block)
-            tris = _trigrams(text)
-            date = _extract_date(block)
-            block_data.append((block, text, tris, date))
+        texts = [_block_text(block) for block in blocks]
+        dates = [_extract_date(block) for block in blocks]
+        days = [_day_number(date) for date in dates]
+        modalities = [self._modalities(block) for block in blocks]
+        pairs = Pairs(texts, [_trigrams(text) for text in texts])
 
-        signals: list[DriftSignal] = []
-        seen_pairs: set[frozenset[str]] = set()
-
-        for i, (block_a, text_a, tris_a, date_a) in enumerate(block_data):
-            for j, (block_b, text_b, tris_b, date_b) in enumerate(block_data[i + 1 :], i + 1):
-                id_a = block_a.get("_id", "")
-                id_b = block_b.get("_id", "")
-                pair = frozenset({id_a, id_b})
-                if pair in seen_pairs:
+        found: list[tuple[float, int, int, float, bool]] = []
+        total = 0
+        repeated = len({block["_id"] for block in blocks}) < len(blocks)
+        seen: set[frozenset[str]] = set()
+        for i, j, similarity in pairs.alike(self.similarity_threshold):
+            if repeated:  # an id that two blocks carry gives one signal for each pair of ids
+                pair = frozenset({blocks[i]["_id"], blocks[j]["_id"]})
+                if pair in seen:
                     continue
+                seen.add(pair)
+            conflict = self._conflicting(modalities[i], modalities[j])
+            day_a, day_b = days[i], days[j]
+            apart = abs(day_a - day_b) if day_a is not None and day_b is not None else None
+            found.append((-self._compute_drift_confidence(similarity, conflict, apart), i, j, similarity, conflict))
+            total += 1
+            if len(found) >= 4 * MAX_SIGNALS:
+                found = sorted(found)[:MAX_SIGNALS]
+        found = sorted(found)[:MAX_SIGNALS]
+        if pairs.compared < pairs.possible:
+            self.limits.append(
+                f"{pairs.compared} of {pairs.possible} pairs of decisions were compared,"
+                f" those with the rarest shared words (limit {pairs.limit})"
+            )
+        if len(found) < total:
+            self.limits.append(f"{len(found)} of {total} signals were kept, those with the highest confidence (limit {MAX_SIGNALS})")
 
-                sim = _jaccard(tris_a, tris_b)
-                if sim < self.similarity_threshold:
-                    continue
-
-                seen_pairs.add(pair)
-
-                # Determine drift type
-                has_conflict = self._detect_modality_conflict(block_a, block_b)
-
-                # Compute date difference
-                date_diff = None
-                if date_a and date_b:
-                    try:
-                        d_a = datetime.strptime(date_a, "%Y-%m-%d")
-                        d_b = datetime.strptime(date_b, "%Y-%m-%d")
-                        date_diff = abs((d_a - d_b).days)
-                    except ValueError:
-                        pass
-
-                confidence = self._compute_drift_confidence(sim, has_conflict, date_diff)
-
-                if has_conflict:
-                    drift_type = DRIFT_REVERSAL
-                    desc = f"Modality conflict between {id_a} and {id_b}"
-                elif sim > 0.7 and text_a != text_b:
-                    drift_type = DRIFT_EVOLUTION
-                    desc = f"Content evolved: {id_a} → {id_b} (similarity: {sim:.2f})"
-                else:
-                    drift_type = DRIFT_SEMANTIC
-                    desc = f"Semantic drift between {id_a} and {id_b} (similarity: {sim:.2f})"
-
-                signals.append(
-                    DriftSignal(
-                        block_a_id=id_a,
-                        block_b_id=id_b,
-                        similarity=sim,
-                        confidence=confidence,
-                        drift_type=drift_type,
-                        description=desc,
-                        date_a=date_a or "",
-                        date_b=date_b or "",
-                    )
-                )
-
-        # Sort by confidence descending
-        signals.sort(key=lambda s: s.confidence, reverse=True)
-
-        # Persist signals
+        signals = [
+            self._signal(blocks[i]["_id"], blocks[j]["_id"], similarity, -minus, conflict, texts[i] != texts[j], dates[i], dates[j])
+            for minus, i, j, similarity, conflict in found
+        ]
         self._store_signals(signals)
 
-        _log.info("drift_scan_complete", signals=len(signals), blocks=len(block_data))
+        _log.info("drift_scan_complete", signals=len(signals), blocks=len(blocks), limits=self.limits)
         metrics.inc("drift_scans")
         metrics.inc("drift_signals_found", len(signals))
         return signals
+
+    @staticmethod
+    def _signal(
+        id_a: str, id_b: str, similarity: float, confidence: float, conflict: bool, changed: bool, date_a: str | None, date_b: str | None
+    ) -> DriftSignal:
+        """The signal of one pair, with its type and its words."""
+        if conflict:
+            drift_type = DRIFT_REVERSAL
+            description = f"Modality conflict between {id_a} and {id_b}"
+        elif similarity > 0.7 and changed:
+            drift_type = DRIFT_EVOLUTION
+            description = f"Content evolved: {id_a} → {id_b} (similarity: {similarity:.2f})"
+        else:
+            drift_type = DRIFT_SEMANTIC
+            description = f"Semantic drift between {id_a} and {id_b} (similarity: {similarity:.2f})"
+        return DriftSignal(id_a, id_b, similarity, confidence, drift_type, description, date_a or "", date_b or "")
 
     def _store_signals(self, signals: list[DriftSignal]) -> None:
         """Persist drift signals to SQLite."""
