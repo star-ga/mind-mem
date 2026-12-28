@@ -331,6 +331,11 @@ def _record_anticipation_bundle(
 _FILTER_WIDEN = 4
 
 
+def _may_keep(workspace: str, config: Any) -> bool:
+    """Whether an answer may stay in a cache: not one with the opened text of a sealed file, nor a question past the policy."""
+    return not holds_sealed(workspace, _backend_name(workspace, config)) and not policy_is_on(config)
+
+
 @one_search()
 def _recall_impl(
     query: str,
@@ -580,6 +585,7 @@ def _recall_impl_ranked(
     if (
         _anchor_resolution.resolved
         and anticipation_enabled(_raw_config)
+        and _may_keep(ws, _raw_config)
         and not _trace_on
         and not _active_filters
         and not active_only
@@ -643,8 +649,7 @@ def _recall_impl_ranked(
             and isinstance(_cache_cfg, dict)
             and _cache_cfg.get("enabled", True)
             and not _trace_on
-            and not holds_sealed(ws, _backend_name(ws, _raw_config))  # an answer with an opened text is kept nowhere
-            and not policy_is_on(_raw_config)  # nor one that holds a question as it was asked
+            and _may_keep(ws, _raw_config)
         )
         # The second corpus coordinate: a stat-only stamp of the index, the
         # knowledge graph and every corpus file. The anchor above moves only on
@@ -2159,7 +2164,12 @@ def prefetch(signals: str, limit: int = 5) -> str:
         from mind_mem.prefetch import anticipation_enabled as _pf_anticipation_enabled
 
         _prefetch_bundle_key: str | None = None
-        if bound_agent is None and _prefetch_resolution.resolved and _pf_anticipation_enabled(_prefetch_config):
+        if (
+            bound_agent is None
+            and _prefetch_resolution.resolved
+            and _pf_anticipation_enabled(_prefetch_config)
+            and _may_keep(ws, _prefetch_config)
+        ):
             _prefetch_bundle_key = _anticipation_generation_key(ws, _prefetch_anchor, _prefetch_config)
         with bind_request_context(_prefetch_request_context):
             results = prefetch_context(

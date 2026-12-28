@@ -50,7 +50,7 @@ from .retrieval_trace import current_trace, is_trace_enabled
 from .retrieval_trace import step as _record_step
 from .retrieval_trace import trace as _open_trace
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .storage.corpus_files import in_one_thread, one_search, pass_refusal
+from .storage.corpus_files import holds_sealed, in_one_thread, one_search, pass_refusal
 
 _log = get_logger("hybrid_recall")
 
@@ -1126,6 +1126,7 @@ class HybridBackend:
                     _result_limit,
                     rerank_depth=_depth,
                     ce_active=_ce_active,
+                    workspace=workspace,
                 )
                 # Mark degradation ONLY when the operator asked for vector
                 # recall but the backend was unavailable at init — a plain
@@ -1303,6 +1304,7 @@ class HybridBackend:
                 max(limit, retrieve_wide_k) if validity_on else limit,
                 rerank_depth=_depth,
                 ce_active=_ce_active,
+                workspace=workspace,
             )
 
             # v3.3.0 Tier 1 #2 + Tier 3 #8 — multi-hop graph expansion +
@@ -1994,6 +1996,7 @@ class HybridBackend:
         *,
         rerank_depth: int | None = None,
         ce_active: bool | None = None,
+        workspace: str = "",
     ) -> list[dict]:
         """Rerank the candidate pool, then cut it to ``limit``.
 
@@ -2062,8 +2065,10 @@ class HybridBackend:
         # in doesn't regress existing CE-only deployments.
         try:
             from .rerank_ensemble import create_ensemble
+            from .storage import _backend_name
 
-            ensemble = create_ensemble(self._config)
+            sealed = bool(workspace) and holds_sealed(workspace, _backend_name(workspace))
+            ensemble = create_ensemble(self._config, sends_text=not sealed)
             if ensemble is not None:
                 for r in candidates:
                     if "content" not in r:

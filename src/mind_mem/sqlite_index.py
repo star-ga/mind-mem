@@ -1592,7 +1592,9 @@ def _forget_deleted_words(conn: sqlite3.Connection) -> None:
             conn.execute(f"INSERT INTO {table}({table}) VALUES ('optimize')")  # nosec B608 — a table name of this schema
         conn.commit()
         conn.execute("VACUUM")
-        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        busy = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]
+        if busy:
+            _log.warning("index_keeps_deleted_words", error="another program reads the index")
     except sqlite3.OperationalError as exc:
         conn.rollback()
         _log.warning("index_keeps_deleted_words", error=str(exc))

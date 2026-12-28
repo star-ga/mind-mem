@@ -19,7 +19,7 @@ import re
 #: a program wrote as letters or digits: ``\n``, ``\x0a``, ``\u000a``, ``\012``, ``%0A`` and a colour of a terminal (``[1;32m``).
 _START = (
     r"(?:(?<![A-Za-z0-9])|(?<=\\[abefnrtv])|(?<=\\x[0-9A-Fa-f]{2})|(?<=\\u00[0-9A-Fa-f]{2})|(?<=\\[01][0-7]{2})"
-    r"|(?<=%[0-9A-Fa-f]{2})|(?<=\[[mK])|(?<=[\[;]\d[mK])|(?<=[\[;]\d\dm)|(?<=[\[;]\d\d\dm))"
+    r"|(?<=%[0-9A-Fa-f]{2})|(?<=%25[0-9A-Fa-f]{2})|(?<=\[[mK])|(?<=[\[;]\d[mK])|(?<=[\[;]\d\dm)|(?<=[\[;]\d\d\dm))"
 )
 # Each pattern asks for its first letter before _START: that is one look at most places of a text, not nine.
 #: A quote and a space, plain or as JSON, a web address or a web page write them.

@@ -425,8 +425,10 @@ def _build_llm(llm_cfg: dict[str, Any]) -> Reranker | None:
         return None
 
 
-def create_ensemble(config: dict[str, Any] | None) -> EnsembleReranker | None:
+def create_ensemble(config: dict[str, Any] | None, *, sends_text: bool = True) -> EnsembleReranker | None:
     """Build an ensemble from the ``retrieval.reranker_ensemble`` section.
+
+    Without *sends_text* the member that gives the texts to a model service is left out: they are of a sealed file.
 
     Returns None when the ensemble is disabled or no member rerankers
     could be constructed. Callers fall back to the single-model CE
@@ -441,7 +443,7 @@ def create_ensemble(config: dict[str, Any] | None) -> EnsembleReranker | None:
     if not isinstance(ens, dict) or not ens.get("enabled", False):
         return None
 
-    names: list[str] = list(ens.get("rerankers", ["cross_encoder"]))
+    names: list[str] = [name for name in ens.get("rerankers", ["cross_encoder"]) if sends_text or name != "llm"]
     members: list[Reranker] = []
     for name in names:
         reranker: Reranker | None = None

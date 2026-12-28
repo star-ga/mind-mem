@@ -15,6 +15,30 @@ All notable changes to MIND-Mem are documented in this file.
 
 - **Action for operators of `mm http-serve` with a token:** a token reads the blocks of `shared` there, as on REST.
   Before, each token read the whole workspace. To keep that, start the server with `MIND_MEM_HTTP_WHOLE_CORPUS=1`.
+- **Action if your model server or federation peer is at a private address behind a proxy:** a loopback or private
+  address is asked directly now, not over the proxy of the environment. A public address keeps the proxy.
+- **Action if `v4.redaction` is on:** every call that stores something passes the policy before it starts: all storing MCP
+  tools, the writing routes of `mm http-serve`, the key route of REST and the storing `mm` commands. Graph edges and
+  their proposals, entity merges, search signals, outcomes, calibration feedback, the reason of a delete, vault notes
+  and anchors are among them. An entity name, an id or a path with a finding refuses the call. The search log keeps
+  a question without its findings, and no answer is kept in the recall cache. The signals that the capture programs, the
+  transcript scan and the entity scan write pass it too: with `reject` such a signal is left out, and the count is on
+  stderr. The request headers that go into the evidence chain are looked at as well. A name of a snapshot
+  (`20261227-223103`) no longer counts as a card number.
+- **Action if `v4.redaction` is not an object, or its `enabled` is not true or false:** that was "off". It is a
+  malformed policy now, and a storing call is refused with `compliance_config_invalid`. The same holds for a
+  `mind-mem.json` that cannot be read or does not parse, and for a `v4` that is no object: correct the file. A workspace
+  with no settings file has no policy, and a byte order mark at the start of the file is read over.
+- **Action for the Go client with a server at a private address behind a proxy:** the default client asks a local address
+  directly, and refuses a redirect from it to another host. A client that you give with `WithHTTPClient` is not changed.
+- **Action if a server runs without the passphrase of a workspace with sealed files:** each write is refused with the cause
+  `passphrase_missing`. A search refuses there too, because an answer without the sealed files would look whole. A look
+  at one block of a plain file, a list and an export are as before. A plain archive cannot be restored over such a workspace without the key.
+- **Action for the `arch_*` tools over HTTP:** list the folders in `MIND_MEM_ARCH_ALLOWLIST`. Without it a caller over HTTP
+  can name none.
+- **Action for `sign_model_tool` over HTTP:** the checkpoint and the key are in the part of the
+  workspace that the access list of the caller lets it read, or below a folder of
+  `model_dirs`. The local client of a stdio server is not changed, here and for the `arch_*` tools.
 
 ### Fixed
 
@@ -57,34 +81,6 @@ All notable changes to MIND-Mem are documented in this file.
 - On the encrypted store a delete of an id that is not there answers as on the other stores. Before, it could end with an
   error when a second sealed file was there.
 - `mm serve` with its own TLS certificate counts a connection and starts its time limit before the handshake.
-- **Action if your model server or federation peer is at a private address behind a proxy:** a loopback or private
-  address is asked directly now. Before, the request went to the proxy of the environment, a prompt with memory text
-  for a model on the same machine included. A public address keeps the proxy.
-- **Action if `v4.redaction` is on:** every call that stores something passes the policy before it starts: all storing MCP
-  tools, the writing routes of `mm http-serve`, the key route of REST and the storing `mm` commands. Graph edges and
-  their proposals, entity merges, search signals, outcomes, calibration feedback, the reason of a delete, vault notes
-  and anchors were stored as given. An entity name, an id or a path with a finding refuses the call. The search log keeps
-  a question without its findings, and no answer is kept in the recall cache. The signals that the capture programs, the
-  transcript scan and the entity scan write pass it too: with `reject` such a signal is left out, and the count is on
-  stderr. The request headers that go into the evidence chain are looked at as well. A name of a snapshot (`20261227-223103`) no longer counts as a card number.
-- **Action if `v4.redaction` is not an object, or its `enabled` is not true or false:** that was "off". It is a
-  malformed policy now, and a storing call is refused with `compliance_config_invalid`. The same holds for a
-  `mind-mem.json` that cannot be read or does not parse, and for a `v4` that is no object: correct the file. A workspace
-  with no settings file has no policy, and a byte order mark at the start of the file is read over.
-- **Action for the Go client with a server at a private address behind a proxy:** the default client asks a local address
-  directly, and refuses a redirect from it to another host. A client that you give with `WithHTTPClient` is not changed.
-- **Action if a server runs without the passphrase of a workspace with sealed files:** each write is refused with the cause
-  `passphrase_missing`. It put clear text beside the sealed files.
-  A search refuses there too, because an answer without the sealed files would look whole. A look at one block of a plain
-  file, a list and an export are as before. A plain archive cannot be restored over such a workspace without the key.
-- **Action for the `arch_*` tools over HTTP:** list the folders in `MIND_MEM_ARCH_ALLOWLIST`. Without it a caller over HTTP
-  can name none.
-- **Action for `sign_model_tool` over HTTP:** the checkpoint and the key are in the part of the
-  workspace that the access list of the caller lets it read, or below a folder of
-  `model_dirs`. The local client of a stdio server is not changed, here and for the `arch_*` tools.
-
-### Fixed
-
 - A section, a number or a switch of a wrong type in `mind-mem.json` stops no recall and no chat. The default is used and
   one warning names the field. Before, `"limits": 5` stopped each recall and `"recall": "x"` each chat.
 - One call of a tool opens `mind-mem.json` once: a recall did it 4 times, `get_block` 9 times and a chat 8 times or more. The

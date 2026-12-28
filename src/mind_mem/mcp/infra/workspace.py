@@ -179,7 +179,9 @@ def _check_encrypted_start(ws: str) -> str | None:
             return None
         from ...storage import corpus_store
 
-        at_door(ws, corpus_store(ws))
+        store = corpus_store(ws)
+        for name in {ws, _workspace()} if os.path.realpath(_workspace()) == ws else {ws}:  # the body asks by the name that it was given
+            at_door(name, store)
     except BlockStoreError as exc:
         if not is_refusal(exc):
             raise

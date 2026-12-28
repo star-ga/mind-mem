@@ -270,3 +270,58 @@ def test_a_build_after_the_seal_leaves_no_old_word_in_the_index(sealed: str) -> 
     encrypt_workspace(ws)
     build_index(ws, incremental=True)
     assert _holds(folder, b"quartz") == []
+
+
+def test_the_member_of_an_ensemble_that_sends_text_is_left_out(sealed: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import hybrid_recall, rerank_ensemble
+
+    asked: list[bool] = []
+    monkeypatch.setattr(rerank_ensemble, "create_ensemble", lambda _config, *, sends_text: asked.append(sends_text))
+    backend = hybrid_recall.HybridBackend.from_config({"retrieval": {"reranker_ensemble": {"enabled": True, "rerankers": ["llm"]}}})
+    for ws in (sealed, sealed + "-plain"):
+        backend._maybe_cross_encoder_rerank("quartz lamp", [{"_id": "D-1", "score": 1.0}], 5, ce_active=True, workspace=ws)
+    assert asked == [False, True], "the plain workspace is the control"
+
+
+def test_an_ensemble_with_no_other_member_is_none() -> None:
+    from mind_mem.rerank_ensemble import create_ensemble
+
+    config = {"retrieval": {"reranker_ensemble": {"enabled": True, "rerankers": ["llm"], "llm": {"base_url": "http://127.0.0.1:9"}}}}
+    assert create_ensemble(config) is not None, "the control"
+    assert create_ensemble(config, sends_text=False) is None
+
+
+def test_the_server_keeps_no_answer_of_a_sealed_workspace_for_a_later_question(sealed: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("fastmcp")
+    from mind_mem import prefetch
+    from mind_mem.mcp.tools import recall as tools
+
+    kept: list[str] = []
+    monkeypatch.setattr(type(prefetch.get_cache()), "record", lambda _self, ws, *_a, **_k: kept.append(ws))
+    monkeypatch.setattr(tools, "_anticipation_generation_key", lambda *_a: "one state")
+    for ws in (sealed, sealed + "-plain"):
+        _set(ws, "cache", anticipation={"enabled": True})
+        monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+        assert "D-20260101-001" in str(tools.recall("quartz lamp")) and "D-20260101-001" in str(tools.prefetch("quartz lamp"))
+    assert set(kept) == {sealed + "-plain"}, "the plain workspace is the control"
+
+
+def test_a_lost_key_folder_is_no_reason_for_an_answer_with_a_gap(sealed: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    _set(sealed, "block_store", backend="markdown")
+    assert "D-20260101-001" in _ids(sealed, "quartz lamp"), "the control, and the list of the sealed files is made"
+    shutil.rmtree(Path(sealed, ".mind-mem-keys"))
+    monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE")
+    with pytest.raises(StoreRefused):
+        recall(sealed, "quartz lamp", limit=5)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a link needs a right there")
+def test_a_workspace_behind_a_link_derives_the_key_one_time_too(sealed: str, monkeypatch: pytest.MonkeyPatch, derived: list[int]) -> None:
+    pytest.importorskip("fastmcp")
+    from mind_mem.mcp.tools.recall import recall as tool
+
+    link = sealed + "-link"
+    os.symlink(sealed, link)
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", link)
+    assert "D-20260101-001" in str(tool("quartz lamp"))
+    assert len(derived) == 1

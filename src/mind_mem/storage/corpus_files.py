@@ -296,15 +296,17 @@ def refuse_a_gap(workspace: str, backend: str, *folders: str) -> None:
 
 
 def has_seals(workspace: str) -> bool:
-    """True when a corpus file of *workspace* is sealed. A workspace that never had a key pays one look for the key folder.
+    """True when a corpus file of *workspace* is sealed. A workspace that never had a key pays two looks: for the key folder
+    and for the list of the sealed files, which is still there when the folder is lost.
 
     The first bytes of the corpus files are looked at one time for one call of a tool.
     """
     import os
 
+    from ..sealed_file import LIST
     from . import _corpus_has_ciphertext
 
-    if not os.path.isdir(os.path.join(workspace, KEY_FOLDER)):
+    if not os.path.isdir(os.path.join(workspace, KEY_FOLDER)) and not os.path.isfile(os.path.join(workspace, LIST)):
         return False
     return _corpus_has_ciphertext(workspace)
 

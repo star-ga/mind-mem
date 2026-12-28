@@ -34,6 +34,7 @@ BEFORE = {
     "web address": "%0A",
     "web address, space": "%20",
     "web address, question": "?",
+    "web address, question twice": "%253F",
     "web address, next field": "&",
     "web page": "&#10;",
     "web page, tag": "<br>",
