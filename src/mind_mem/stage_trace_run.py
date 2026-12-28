@@ -108,15 +108,6 @@ def _package_version() -> str:
         return "unknown"
 
 
-#: Each method of the vector backend that embeds a text -> its provider, or None where the model files are fingerprinted.
-_EMBEDDERS: dict[str, str | None] = {
-    "embed": None,
-    "embed_ollama": "ollama",
-    "embed_llama_cpp": "llama_cpp",
-    "embed_fastembed": "fastembed",
-}
-
-
 @contextmanager
 def _query_vector(q: dict[str, Any], recorder: Recorder | None = None) -> Iterator[None]:
     """Embed the text of the query *q* as its own vector, through every provider that the index can ask.
@@ -129,8 +120,8 @@ def _query_vector(q: dict[str, Any], recorder: Recorder | None = None) -> Iterat
     given = q.get("vector")
     fixed = None if given is None else [float(v) for v in given]
 
-    def door(method: str, provider: str | None) -> Any:
-        real = getattr(VectorBackend, method)
+    def with_vector(real: Any, provider: str | None) -> Any:
+        """*real* for one provider; None where the run fingerprints the files of the model."""
 
         def embed(self: Any, texts: list[str]) -> list[list[float]]:
             if fixed is not None and list(texts) == [q["text"]]:
@@ -146,7 +137,13 @@ def _query_vector(q: dict[str, Any], recorder: Recorder | None = None) -> Iterat
 
         return embed
 
-    with mock.patch.multiple(VectorBackend, **{method: door(method, provider) for method, provider in _EMBEDDERS.items()}):
+    with mock.patch.multiple(
+        VectorBackend,
+        embed=with_vector(VectorBackend.embed, None),
+        embed_ollama=with_vector(VectorBackend.embed_ollama, "ollama"),
+        embed_llama_cpp=with_vector(VectorBackend.embed_llama_cpp, "llama_cpp"),
+        embed_fastembed=with_vector(VectorBackend.embed_fastembed, "fastembed"),
+    ):
         yield
 
 

@@ -61,6 +61,16 @@ def test_a_stage_recorded_twice_makes_the_query_unverified() -> None:
     assert (record["status"], record["reason"]) == ("unverified", "stage recorded twice: fuse")
 
 
+def test_the_text_leg_may_read_on_with_the_same_words_and_not_with_others() -> None:
+    rec = Recorder()
+    rec.add("normalise", ["lantern"])
+    rec.add("normalise", ["lantern"])
+    assert query_record("q", "x", rec, status="ok", reason=None)["status"] == "ok"
+    rec.add("normalise", ["crane"])
+    record = query_record("q", "x", rec, status="ok", reason=None)
+    assert (record["status"], record["reason"]) == ("unverified", "stage recorded twice: normalise")
+
+
 def test_stages_are_written_in_the_fixed_order_not_the_arrival_order() -> None:
     rec = Recorder()
     rec.add("fuse", [{"_id": "D-1", "score": 0.5}])

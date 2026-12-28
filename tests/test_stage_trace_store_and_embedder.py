@@ -4,7 +4,7 @@
 * The vector that a query carries is the vector of the search, whichever provider the index names.
 * A query with no vector counts only when the embedder that answered is one whose files the run fingerprints.
 * A workspace whose blocks are in a database is not searched: its copy would read and write the live database.
-* A sealed workspace is traced, and no record of a removed copy stays in the home of the user.
+* The trace of a sealed workspace says what its search says, and no record of a removed copy stays in the home of the user.
 * The trace file is for its owner only, and ``trace-diff`` needs no workspace.
 """
 
@@ -21,6 +21,7 @@ import pytest
 from _stage_trace_fixture import _edit_config, keep_env, make, stages
 
 from mind_mem import stage_trace_run
+from mind_mem.mcp.infra.workspace import use_workspace
 from mind_mem.mcp.tools import recall as recall_tool
 from mind_mem.recall_vector import VectorBackend
 from mind_mem.stage_trace import Recorder
@@ -123,12 +124,13 @@ def test_a_workspace_with_its_blocks_in_a_database_is_not_searched(tmp_path: Pat
     assert "the blocks are in a database (postgres)" in doc["queries"][0]["reason"]
 
 
-def test_a_sealed_workspace_is_traced_and_leaves_no_record_of_its_copies(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_sealed_workspace_is_traced_as_its_search_is_and_leaves_no_record_of_its_copies(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     from mind_mem.block_store_encrypted import encrypt_workspace
 
     ws, queries = make(tmp_path / "fx")
     one = _one_query(queries, tmp_path)
-    plain = stage_trace_run.run_trace(ws, one)
     records = tmp_path / "records"
     monkeypatch.setenv("MIND_MEM_WORKSPACE_REGISTRY", str(records))
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "a good long passphrase for a test")
@@ -136,9 +138,13 @@ def test_a_sealed_workspace_is_traced_and_leaves_no_record_of_its_copies(tmp_pat
     before = sorted(p.name for p in records.iterdir())
     assert before, "the sealed workspace itself has a record"
     sealed = stage_trace_run.run_trace(ws, one)
-    assert [(q["status"], q["reason"]) for q in sealed["queries"]] == [("ok", None)]
-    assert stages(sealed, "q01")["final"]["ids"] == stages(plain, "q01")["final"]["ids"]
     assert sorted(p.name for p in records.iterdir()) == before
+    text = json.loads(Path(one).read_text(encoding="utf-8"))["queries"][0]
+    with use_workspace(ws), stage_trace_run._query_vector(text):
+        served = json.loads(recall_tool.recall(text["text"], limit=10, backend="hybrid", scoring_instant="2026-06-01"))
+    marker = served["degraded"]  # the text index of a sealed workspace holds nothing, and the search says so
+    assert [q["reason"] for q in sealed["queries"]] == [f"leg degraded: {marker['leg']} ({marker['reason']})"]
+    assert stages(sealed, "q01")["final"]["ids"] == [r["_id"] for r in served["results"]]
 
 
 def test_a_trace_that_cannot_be_written_is_said_with_no_traceback(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:

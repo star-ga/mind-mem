@@ -92,7 +92,7 @@ def test_a_stream_that_never_ends_is_read_in_bounded_chunks_and_refused(tmp_path
     empty = tmp_path / "stream.json"
     empty.write_bytes(b"")
     monkeypatch.setattr(stage_trace_schema, "MAX_FILE_BYTES", 5 * 1024 * 1024)
-    monkeypatch.setattr(stage_trace_schema, "open", lambda *_a, **_k: endless, raising=False)
+    monkeypatch.setattr(stage_trace_schema, "open_bytes", lambda *_a, **_k: endless)
     with pytest.raises(stage_trace_schema.FileProblem, match="more were read"):
         stage_trace_schema.read_document(str(empty))
     assert sum(endless.sizes) == 5 * 1024 * 1024 + 1
@@ -109,7 +109,7 @@ def test_a_file_past_the_cap_by_its_stat_size_is_refused_before_it_is_opened(
     if size == 1001:
         monkeypatch.setattr(stage_trace_schema, "MAX_FILE_BYTES", 1000)
     opened: list[str] = []
-    monkeypatch.setattr(stage_trace_schema, "open", lambda *a, **_k: opened.append(str(a[0])) or _Endless(), raising=False)
+    monkeypatch.setattr(stage_trace_schema, "open_bytes", lambda *a, **_k: opened.append(str(a[0])) or _Endless())
     with pytest.raises(stage_trace_schema.FileProblem, match=rf"larger than \d+ bytes \({size}\)"):
         stage_trace_schema.read_document(str(path))
     assert opened == []

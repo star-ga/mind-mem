@@ -85,7 +85,9 @@ class Recorder:
             if lexical is not None:
                 self.lexical = lexical
             if stage in self.stages:
-                self.twice.append(stage)
+                # The text leg reads on with the same words when withheld rows took the places: that is one stage.
+                if stage != "normalise" or self.stages[stage][0] != ids:
+                    self.twice.append(stage)
                 return
             self.stages[stage] = (ids, scores)
 
