@@ -134,6 +134,59 @@ def test_a_receipt_that_could_not_be_written_is_written_by_the_next_sweep(ws: st
     mgr.close()
 
 
+def test_a_change_whose_note_fails_is_taken_back(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    import sqlite3
+
+    from mind_mem import memory_tiers
+
+    def full(*_args: object) -> None:
+        raise sqlite3.OperationalError("database or disk is full")
+
+    mgr = _tier_manager(ws)
+    mgr._register_block(BID, MemoryTier.LONG_TERM)
+    mgr._register_block("D-20260101-002")
+    _age_tier_row(ws, "D-20260101-002", days=30)
+    with monkeypatch.context() as patch:
+        patch.setattr(memory_tiers, "note", full)
+        assert mgr.demote(BID, MemoryTier.SHARED, memory_tiers.DemotionReason.MANUAL) is False
+        assert mgr._evict("D-20260101-002") is False
+    mgr._register_block("D-20260101-003")  # the next write commits
+    assert _tier_state(ws, BID) == MemoryTier.LONG_TERM and "D-20260101-002" in mgr._all_tracked_ids()
+    mgr.close()
+
+
+def test_one_unreadable_note_does_not_stop_the_others(ws: str) -> None:
+    _seed_task(ws, "T-20200101-001")
+    mgr = _tier_manager(ws)
+    mgr._register_block(BID, MemoryTier.LONG_TERM)
+    run_until(NEITHER, ARCHIVE, ws)
+    run_until(NEITHER, DEMOTE, ws)
+    Path(ws, "memory", "lifecycle_pending", "0.json").write_text("{", encoding="utf-8")
+    with mgr._conn_mgr.write_lock:
+        conn = mgr._conn_mgr.get_write_connection()
+        conn.execute("INSERT INTO lifecycle_pending (rowid, change_id, change) VALUES (0, 'x', '{')")
+        conn.commit()
+    archive_completed_blocks(ws)
+    mgr.run_decay_cycle()
+    for verb, operation in (("ARCHIVE", "archive_block"), ("DEMOTE", "demote_block")):
+        assert [len(rows) for rows in _rows(ws, verb, operation)] == [1, 1]
+    mgr.close()
+
+
+def test_a_block_that_another_hand_took_out_gets_no_receipt(ws: str) -> None:
+    from mind_mem.lifecycle_pending import not_known
+
+    bid = _seed_task(ws, "T-20200101-001")
+    second_write = (
+        "import mind_mem.compaction as c, os\nreal, calls = c._atomic_write, []\n"
+        "def write(*args):\n    calls.append(1)\n    return os._exit(7) if len(calls) == 2 else real(*args)\nc._atomic_write = write\n"
+    )
+    run_until("mind_mem.compaction:", second_write + ARCHIVE, ws)
+    Path(ws, "tasks", "TASKS.md").write_text("# Tasks\n\n", encoding="utf-8")
+    archive_completed_blocks(ws)
+    assert _rows(ws, "ARCHIVE", "archive_block") == ([], []) and not_known(ws) == [bid]
+
+
 def test_nothing_is_noted_while_the_receipts_are_off(tmp_path: Path) -> None:
     ws = _make_workspace(tmp_path, lifecycle=None)
     _seed_task(ws, "T-20200101-001")

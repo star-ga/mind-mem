@@ -11,6 +11,7 @@ from _sealed_ws import GOOD, make
 from test_removal_rows import DELETE, ROW
 
 from mind_mem import mm_cli
+from mind_mem.block_store_encrypted import encrypt_workspace
 from mind_mem.erase_door import EraseRequest, erase_block
 from mind_mem.storage import get_block_store
 from mind_mem.verify_cli import verify_workspace
@@ -40,3 +41,27 @@ def test_a_delete_on_the_encrypted_store_is_named_and_recorded(tmp_path: Path, m
     for _ in range(2):
         assert not erase_block(ws, EraseRequest(get_block_store(ws), {BID: None}), rationale="test", actor="second").removed
         assert _rows(ws) == 1 and verify_workspace(ws).checks["removal_rows"] is True
+
+
+def test_a_second_sealed_file_does_not_stop_the_delete_of_an_id_that_is_gone(tmp_path: Path, monkeypatch, capsys) -> None:
+    """Three sealed files, each with an id of its own: the delete again, the verifier and the switch all work."""
+    monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
+    monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
+    folder = make(tmp_path / "ws", "first", sealed=False)
+    for name, bid in (("tasks/TASKS.md", "T-20260101-001"), ("entities/people.md", "PER-20260101-001")):
+        path = folder.joinpath(*name.split("/"))
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(f"[{bid}]\nDate: 2026-01-01\nStatus: open\nStatement: the other plank\n", encoding="utf-8")
+    (folder / "memory" / "2026-01-01.md").unlink()
+    ws = str(folder)
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    (folder / "mind-mem.json").write_text(json.dumps({"block_store": {"backend": "encrypted"}}), encoding="utf-8")
+    encrypt_workspace(ws)
+    assert get_block_store(ws).get_by_id("T-20260101-001") is not None
+    run_until(ROW, DELETE, ws, BID)
+    for _ in range(2):
+        assert not erase_block(ws, EraseRequest(get_block_store(ws), {BID: None}), rationale="test", actor="second").removed
+        assert _rows(ws) == 1 and verify_workspace(ws).checks["removal_rows"] is True
+    run_until(ROW, DELETE, ws, "T-20260101-001")
+    assert mm_cli.main(["anchor", ws, "--removals"]) == 0
+    assert "wrote the removal row of 1 delete(s)" in capsys.readouterr().out and _rows(ws) == 2

@@ -145,7 +145,7 @@ def test_the_operator_lists_the_delete_and_writes_its_row(ws: str, capsys: pytes
     assert "1 delete(s) with no removal row" in (said := capsys.readouterr().out) and ONE in said
     assert _rows(ws) == [], "a report writes nothing"
     for written in (1, 0):
-        assert mm_cli.main(["anchor", ws, "--apply", "--json"]) == 0
+        assert mm_cli.main(["anchor", ws, "--removals", "--json"]) == 0
         assert json.loads(capsys.readouterr().out)["removal_rows_written"] == written
     assert len(_rows(ws)) == 1 and _named(ws) == (True, 0)
 

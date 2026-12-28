@@ -78,7 +78,7 @@ Conventions that hold for every command:
 | [`mm bind`](#mm-bind) | Attest the current mind-mem.json by writing .spec_binding.json. Until this runs, GovernanceGate's spec-hash check is inert and config tampering is not detected. Exits 3 on drift unless --rebind. |
 | [`mm config`](#mm-config) | Read/write mind-mem.json. `config set` writes the key and re-attests .spec_binding.json in one step, so a setting change is not read back by GovernanceGate as config tampering. |
 | [`mm audit-pinned`](#mm-audit-pinned) | Run the seven-check audit (and optional two-signature verify) on every entry in audit_pinned_models of mind-mem.json. Designed for release CI — non-zero exit on any HIGH finding or verify failure. |
-| [`mm anchor`](#mm-anchor) | Report corpus blocks that no write scope ever landed, and (with --apply) admit them under a restamp batch. The repair for the unanchored_blocks row of `mind-mem-verify`; content is rewritten unchanged and no status is minted, so anchoring cannot escalate a block. It also lists, and with --apply writes, the row of a delete that ended before it was recorded. |
+| [`mm anchor`](#mm-anchor) | Report corpus blocks that no write scope ever landed, and (with --apply) admit them under a restamp batch. The repair for the unanchored_blocks row of `mind-mem-verify`; content is rewritten unchanged and no status is minted, so anchoring cannot escalate a block. It also lists, and with --removals writes, the row of a delete that ended before it was recorded. |
 | [`mm chain`](#mm-chain) | Evidence-chain damage census and re-anchor recovery. A store whose links are broken loads zero records, so `mind-mem-verify` can only say 'compromised'; `survey` says how much and where, and `recover` seals the damaged history and starts a new segment anchored to its sha256. No stored hash is ever rewritten. Subcommands: survey, verify-archive, witness, recover. |
 | [`mm mic`](#mm-mic) | MIND IR graph serialization (mic@2 text + mic-b binary). Subcommands: convert, inspect. |
 | [`mm inspect`](#mm-inspect) | Print full block fields and provenance tree for a block ID. |
@@ -1446,10 +1446,10 @@ mm audit-pinned --config mind-mem.json
 
 ## mm anchor
 
-Report corpus blocks that no write scope ever landed, and (with --apply) admit them under a restamp batch. The repair for the unanchored_blocks row of `mind-mem-verify`; content is rewritten unchanged and no status is minted, so anchoring cannot escalate a block. It also lists, and with --apply writes, the row of a delete that ended before it was recorded.
+Report corpus blocks that no write scope ever landed, and (with --apply) admit them under a restamp batch. The repair for the unanchored_blocks row of `mind-mem-verify`; content is rewritten unchanged and no status is minted, so anchoring cannot escalate a block. It also lists, and with --removals writes, the row of a delete that ended before it was recorded.
 
 ```text
-mm anchor [<workspace>] [--apply] [--accept-changed] [--limit LIMIT] [--actor ACTOR] [--json]
+mm anchor [<workspace>] [--apply] [--accept-changed] [--removals] [--limit LIMIT] [--actor ACTOR] [--json]
 ```
 
 | Argument | Meaning |
@@ -1457,6 +1457,7 @@ mm anchor [<workspace>] [--apply] [--accept-changed] [--limit LIMIT] [--actor AC
 | `<workspace>` | Workspace path (default: current directory). |
 | `--apply` | Open the governed batch and admit the blocks. Without it, nothing is written. |
 | `--accept-changed` | Admit the text that the corpus holds now for each record that changed after its last admitted write. Look at them first. |
+| `--removals` | Write the missing removal row of each delete that the deletion journal proves, and nothing else. |
 | `--limit` | Anchor at most this many ids, so a large corpus can be admitted in reviewable passes. |
 | `--actor` | Identity to attribute the anchoring to. |
 | `--json` | Emit machine-readable JSON. |

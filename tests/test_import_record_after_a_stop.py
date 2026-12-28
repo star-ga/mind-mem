@@ -8,6 +8,7 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from _ended import run_until
@@ -74,16 +75,67 @@ def test_a_run_that_ended_as_it_should_gets_no_second_record(ws: str) -> None:
     assert _records(ws) == [row]
 
 
-def test_the_record_of_an_older_release_counts_although_it_names_no_batch(tmp_path) -> None:
-    ws = str(tmp_path / "ws")
+def _plain(tmp_path: Path, name: str = "ws") -> str:
+    ws = str(tmp_path / name)
     os.makedirs(ws)
     init(ws)
+    return ws
+
+
+def test_an_import_of_an_older_release_is_no_missing_record(tmp_path) -> None:
+    """Its blocks have no note, so nothing says that its record is missing."""
+    ws = _plain(tmp_path)
     run_import(ws, "mem0", DUMP)
     path = Path(ws, ".mind-mem-audit", "chain.jsonl")
-    (batch,) = set(_landed(ws).values())
-    path.write_text(path.read_text(encoding="utf-8").replace(f" {batch}", ""), encoding="utf-8")
+    path.write_text("", encoding="utf-8")
+    assert "records_not_known" not in run_import(ws, "mem0", DUMP).as_dict()
+    assert _records(ws) == []
+
+
+@pytest.mark.parametrize("gone", ["memory/evidence_chain.jsonl", ".mind-mem-audit/chain.jsonl"])
+def test_no_record_is_written_where_the_ledgers_of_the_run_are_not(tmp_path, gone: str) -> None:
+    ws = _plain(tmp_path)
+    run_until(RECORD, STEP, ws, DUMP)
+    Path(ws, *gone.split("/")).unlink()
+    for _ in range(2):
+        assert len(run_import(ws, "mem0", DUMP).as_dict()["records_not_known"]) == 1
+    assert _records(ws) == []
+
+
+def test_no_record_is_written_into_another_audit_chain(tmp_path) -> None:
+    ws = _plain(tmp_path)
+    AuditChain(ws).append("create_block", "memory/IMPORTED.md", agent="test", reason="before")
+    run_until(RECORD, STEP, ws, DUMP)
+    path = Path(ws, ".mind-mem-audit", "chain.jsonl")
+    path.unlink()
+    AuditChain(ws).append("create_block", "memory/IMPORTED.md", agent="test", reason="a new chain")
+    assert run_import(ws, "mem0", DUMP).records_not_known and _records(ws) == []
+
+
+def test_an_import_again_after_a_restore_writes_nothing(tmp_path) -> None:
+    from mind_mem.backup_restore import backup_workspace, restore_workspace
+
+    ws = _plain(tmp_path)
     run_import(ws, "mem0", DUMP)
+    new = _plain(tmp_path, "new")
+    restore_workspace(new, backup_workspace(ws, str(tmp_path / "b.tar.gz")), force=True)
+    assert _landed(new), "control: the blocks are there"
+    assert "records_not_known" not in run_import(new, "mem0", DUMP).as_dict() and _records(new) == []
+
+
+def test_one_note_that_does_not_parse_stops_no_other_one(tmp_path) -> None:
+    ws = _plain(tmp_path)
+    run_until(RECORD, STEP, ws, DUMP)
+    Path(ws, "memory", "import_pending", "0.json").write_text("{", encoding="utf-8")
+    assert run_import(ws, "mem0", DUMP).records_not_known == ("note 0.json",)
     assert len(_records(ws)) == 1
+
+
+def test_a_known_block_does_not_load_the_whole_database(ws: str, monkeypatch) -> None:
+    run_import(ws, "mem0", DUMP)
+    store = type(get_block_store(ws))
+    monkeypatch.setattr(store, "get_all", lambda *_args, **_kwargs: pytest.fail("the whole corpus was read"))
+    assert run_import(ws, "mem0", DUMP).imported == 0
 
 
 def test_a_run_that_is_still_at_work_is_left_alone(tmp_path, monkeypatch) -> None:
@@ -112,3 +164,22 @@ def test_a_step_of_this_process_runs_until_its_block_ends() -> None:
     assert has_ended(mark(), "one", now)
     assert not has_ended("", "one", now) and has_ended("", "one", now - timedelta(hours=2))
     assert not has_ended("0123456789ab 1 x", "one", now), "a process of another machine can not be asked"
+
+
+@pytest.mark.skipif(not os.path.exists("/proc/self/ns/pid"), reason="only Linux names its process namespaces")
+def test_a_process_number_of_another_container_or_run_of_the_machine_says_nothing(monkeypatch) -> None:
+    from mind_mem import lock_owner, step_owner
+
+    now, here = datetime.now(timezone.utc), step_owner.mark()
+    real = os.stat
+
+    def other_namespace(path, *args, **kwargs):
+        return SimpleNamespace(st_ino=1) if path == "/proc/self/ns/pid" else real(path, *args, **kwargs)
+
+    for target, name, value in ((step_owner.os, "stat", other_namespace), (lock_owner, "_boot", lambda: "another")):
+        with monkeypatch.context() as patch:
+            step_owner._machine.cache_clear()
+            patch.setattr(target, name, value)
+            assert not step_owner.has_ended(here, "one", now)
+        step_owner._machine.cache_clear()
+    assert step_owner.has_ended(here, "one", now), "control"
