@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"strings"
 	"time"
@@ -134,15 +135,15 @@ func (c *Client) do(ctx context.Context, method, path string, params map[string]
 
 	resp, err := c.HTTPClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("mind-mem: request failed: %w", err)
+		return requestFailed(err)
 	}
 	defer resp.Body.Close()
 
 	ok := resp.StatusCode >= 200 && resp.StatusCode < 300
 	raw, err := io.ReadAll(resp.Body)
 	// The body of an error status may be cut: the status still names the error. The time limit is an error of the request.
-	if err != nil && (ok || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)) {
-		return fmt.Errorf("mind-mem: request failed: %w", err)
+	if err != nil && (ok || isTimeLimit(err) || errors.Is(err, context.Canceled)) {
+		return requestFailed(err)
 	}
 
 	if ok {
@@ -157,6 +158,21 @@ func (c *Client) do(ctx context.Context, method, path string, params map[string]
 	}
 
 	return errorFromResponse(resp, raw)
+}
+
+// isTimeLimit reports whether err comes from a time limit of the client or of its context.
+func isTimeLimit(err error) bool {
+	var limit net.Error
+	return errors.Is(err, context.DeadlineExceeded) || (errors.As(err, &limit) && limit.Timeout())
+}
+
+// requestFailed names an error of the exchange. Before Go 1.23 the limit of an http.Client does not match
+// context.DeadlineExceeded by itself, so it is joined here.
+func requestFailed(err error) error {
+	if isTimeLimit(err) && !errors.Is(err, context.DeadlineExceeded) {
+		return fmt.Errorf("mind-mem: request failed: %w: %w", err, context.DeadlineExceeded)
+	}
+	return fmt.Errorf("mind-mem: request failed: %w", err)
 }
 
 // errorFromResponse converts a non-2xx response into a typed *APIError.
