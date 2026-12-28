@@ -33,7 +33,7 @@ from mind_mem.event_fanout import (
 )
 from mind_mem.proposal_fingerprint import checked_digest, expecting, moved_since_shown
 from mind_mem.storage import iter_blocks
-from mind_mem.storage.corpus_files import start_reader, starts_once
+from mind_mem.storage.corpus_files import start_reader
 from mind_mem.v4.block_metadata import FLAG as _V4_METADATA_FLAG
 from mind_mem.v4.feature_flags import FeatureDisabledError as _V4FeatureDisabledError
 from mind_mem.v4.feature_flags import is_enabled_quiet as _v4_enabled_quiet
@@ -1171,14 +1171,12 @@ def scan() -> str:
 
 
 @mcp_tool_observe
-@starts_once()  # the check before the scope and the reader of the list start one store
 def list_contradictions() -> str:
     """List detected contradictions with resolution analysis."""
     ws = _workspace()
     ws_err = _check_workspace(ws)
     if ws_err:
-        return ws_err
-    start_reader(ws)
+        return ws_err  # an encrypted store that cannot start was refused at the door of the tool
     denied = _root_corpus_denied(ws, ("decisions/DECISIONS.md", "intelligence/CONTRADICTIONS.md"))
     if denied is not None:
         return denied
