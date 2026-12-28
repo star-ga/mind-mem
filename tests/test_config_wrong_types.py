@@ -12,10 +12,12 @@ from typing import Any
 
 import pytest
 
-DOCS = Path(__file__).resolve().parents[1] / "docs" / "configuration.md"
+from scripts.doc_join import document_text
+
+ROOT = Path(__file__).resolve().parents[1]
 _ROW = re.compile(r"\| `([a-z][a-z_0-9]*(?:\.[a-z_0-9]+)+)` \| (bool|boolean|string|int|integer|float|number|object|list of \w+) \|")
 #: The settings that a recall or a chat reads. A flag of ``v4`` has a reader of its own, where a wrong value is "off".
-KEYS = {key: kind for key, kind in _ROW.findall(DOCS.read_text(encoding="utf-8")) if not key.startswith("v4.")}
+KEYS = {key: kind for key, kind in _ROW.findall(document_text(ROOT, "docs/configuration.md")) if not key.startswith("v4.")}
 SECTIONS = sorted({key.rsplit(".", cut)[0] for key in KEYS for cut in range(1, key.count(".") + 1)})
 #: Settings that choose where the memories are and who sees them: a wrong one is refused with its cause, never replaced by a default.
 STORE = ("block_store", "encryption", "recall.namespace_properties")
