@@ -9,6 +9,7 @@ tests are about what a restore *does* once it is allowed to run.
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import pytest
@@ -89,6 +90,41 @@ class TestStoreDiff:
             store.restore(str(snap_dir))
         remaining = store.diff(str(snap_dir))
         assert remaining == [], f"diff should be empty after restore, got: {remaining}"
+
+
+class TestTheListOfFiles:
+    def test_a_file_made_after_the_snapshot_is_a_difference(self, ws: Path, snap_dir: Path) -> None:
+        store = MarkdownBlockStore(str(ws))
+        store.snapshot(str(snap_dir))
+        assert store.diff(str(snap_dir)) == []
+        (ws / "decisions" / "LATER.md").write_text("[D-002]\nStatement: later\nStatus: active\n", encoding="utf-8")
+        assert store.diff(str(snap_dir)) == ["decisions/LATER.md"]
+
+    def test_the_store_lists_its_files_again_after_a_restore(self, ws: Path, snap_dir: Path) -> None:
+        MarkdownBlockStore(str(ws)).snapshot(str(snap_dir))
+        later = ws / "decisions" / "LATER.md"
+        later.write_text("[D-002]\nStatement: later\nStatus: active\n", encoding="utf-8")
+        store = MarkdownBlockStore(str(ws))
+        assert str(later) in store.list_blocks()
+        with restoring(str(ws)):
+            store.restore(str(snap_dir))
+        assert not later.exists()
+        assert str(later) not in store.list_blocks()
+
+    def test_an_entry_that_leads_out_is_named_and_not_read(self, ws: Path, snap_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        store = MarkdownBlockStore(str(ws))
+        store.snapshot(str(snap_dir))
+        outside = ws.parent / "outside.md"
+        outside.write_text("other\n", encoding="utf-8")
+        manifest = snap_dir / "MANIFEST.json"
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        data["files"].append("../outside.md")
+        manifest.write_text(json.dumps(data), encoding="utf-8")
+        opened: list[str] = []
+        real_open = open
+        monkeypatch.setattr("builtins.open", lambda file, *a, **k: (opened.append(str(file)), real_open(file, *a, **k))[1])
+        assert store.diff(str(snap_dir)) == ["../outside.md"]
+        assert not [path for path in opened if "outside.md" in path]
 
 
 class TestRestoreWithDamagedSnapshot:

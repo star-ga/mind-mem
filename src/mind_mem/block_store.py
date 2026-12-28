@@ -426,7 +426,7 @@ def _carry_ledgers_into(ws: str, live_dir: str, staged_dir: str) -> None:
         shutil.copy2(live_path, staged_path)
 
 
-from .snapshot_orphans import _cleanup_orphans_from_manifest  # noqa: E402,F401  (moved; re-exported)
+from .snapshot_orphans import _cleanup_orphans_from_manifest, iter_orphans  # noqa: E402,F401  (moved; re-exported)
 
 #: Block-id prefix → (corpus subdir, filename) routing.
 #:
@@ -1380,6 +1380,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         ws = self._workspace
         snap_dir = self._snapshot_dir(snap_dir, snap_id)
         snapshot_rewind.refuse_unproven(snap_dir)
+        self._files = None  # the restore adds and removes files: the next read lists them again
         manifest_data = _read_manifest(snap_dir)
         if manifest_data is not None:
             manifest = manifest_data.get("files", [])
@@ -1527,10 +1528,19 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                         continue
                     files_to_check.append(rel)
 
+        if manifest_data is not None and snapshot_rewind.proves_absence(snap_dir):  # a file made after the snapshot differs too
+            added = iter_orphans(ws, files_to_check, manifest_data.get("cleanup_inventory", {}))
+            diffs.extend(os.path.relpath(path, ws).replace(os.sep, "/") for path in added)
+
         for rel_posix in files_to_check:
             rel_native = rel_posix.replace("/", os.sep)
-            ws_file = os.path.join(ws, rel_native)
-            snap_file = os.path.join(snap_dir, rel_native)
+            try:
+                ws_file = _safe_child_path(ws, rel_native)
+                snap_file = _safe_child_path(snap_dir, rel_native)
+            except ValueError as exc:  # the entry leads out of the snapshot or the workspace: not read, and named as a difference
+                _log.warning("diff_unsafe_manifest_entry", entry=rel_posix, reason=str(exc))
+                diffs.append(rel_posix)
+                continue
 
             ws_exists = os.path.isfile(ws_file)
             snap_exists = os.path.isfile(snap_file)
@@ -1547,4 +1557,4 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                 if snap_hash != ws_hash:
                     diffs.append(rel_posix)
 
-        return sorted(diffs)
+        return sorted(set(diffs))
