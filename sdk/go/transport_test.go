@@ -54,3 +54,17 @@ func TestAGivenClientStaysAsItIs(t *testing.T) {
 		t.Error("the client of the caller was changed")
 	}
 }
+
+func TestTheDefaultClientHasTheRule(t *testing.T) {
+	proxy, _ := url.Parse("http://127.0.0.1:9")
+	before := http.DefaultTransport
+	defer func() { http.DefaultTransport = before }()
+	http.DefaultTransport = &http.Transport{Proxy: func(*http.Request) (*url.URL, error) { return proxy, nil }}
+	rule := NewClient("http://10.1.2.3").HTTPClient.Transport.(*http.Transport).Proxy
+	if got, _ := rule(request(t, "http://10.1.2.3")); got != nil {
+		t.Errorf("a private address is asked over %v", got)
+	}
+	if got, _ := rule(request(t, "http://93.184.216.34")); got != proxy {
+		t.Errorf("a public address keeps the proxy, got %v", got)
+	}
+}
