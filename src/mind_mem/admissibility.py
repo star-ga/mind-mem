@@ -633,12 +633,12 @@ def workspace_release_ids(workspace: str) -> frozenset[str]:
     path = os.path.join(workspace, DECISIONS_FILE)
     if not os.path.exists(path):
         return frozenset()
-    key = _mark(path)
-    cached = _RELEASE_CACHE.get(key)
-    if cached is not None:
+    # A mark can open the file, so it is asked first only where an earlier call started the store and kept an answer.
+    if any(known[0] == path for known in _RELEASE_CACHE) and (cached := _RELEASE_CACHE.get(_mark(path))) is not None:
         return cached
 
     read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
+    key = _mark(path)
 
     try:
         blocks = read(path)
