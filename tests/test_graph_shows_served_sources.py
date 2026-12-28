@@ -240,7 +240,7 @@ def test_a_chat_that_cites_a_live_block_outside_of_the_graph_says_what_is_wrong(
     with (Path(ws) / "decisions" / "DECISIONS.md").open("a", encoding="utf-8") as corpus:
         corpus.write(_block(other))
     answer = chat_with_memory(
-        ws, "what does the gateway depend on?", graph_seed="gateway", generator=lambda _r: f"It is so [[{other}]].", on_invalid="abstain"
+        ws, "what does the gateway depend on?", graph_seed="gateway", generator=lambda _r: f"It is so [[{other}]].", on_invalid="reject"
     )
     assert answer.rejected and "unresolvable" not in " ".join(answer.warnings)
 
