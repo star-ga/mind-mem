@@ -16,6 +16,29 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- An approval that supersedes a block lands only on the text it was made from. The staged change carries the digest of
+  its source, and the approval is refused, with the reason, when the source changed, is not active any more or is
+  superseded by something else. This holds for corrections, closed slots and the duplicate repair of the lint. A
+  proposal that an older release staged has no digest and is approved as before.
+- The next id of a proposal is counted over all three proposal files at every door. Two proposals could get one id, and
+  an approval then took the first one. Where two proposals have one id already, an approval and a rejection are refused
+  and name both files: give one of them another id.
+- `mind-mem-validate` takes `none`, one id or a list of ids in `Supersedes`, and reports a list in `Status`, `Scope`,
+  `Priority` or `Owner` as a finding. One such list stopped the validator, and with it every approval.
+- `mm recompact` joins only blocks of one scope and one namespace, and the proposal names the scope.
+- The limits of a scan (`proposal_budget.per_run`) and of `mind-mem-bootstrap --max-transcripts` count what is new. A
+  finished item took a place, so the later ones never came.
+- A store error in the recompaction of the dream cycle is named in the summary, and the other passes go on.
+- The record of the model checks and the one of the model weights are read and written under one lock. Of two processes
+  that wrote at one time, one lost its entry.
+- `mm audit-model` refuses a `.safetensors` header in which a name stands two times, and tensors that do not cover the
+  data of the file one after the other. A second `__metadata__` hid the first one.
+- `mind-mem-bench-ab report` gives no verdict for a run that crashed or whose counts are not those of its rows, and
+  `run` and `selfcheck` say in one line that the task set is not in the installed package.
+- The JavaScript and the Go client give one error for a time limit, before the response and while its body is read. In
+  JavaScript a body that is not JSON is a `MindMemError` too.
+- The release check compares every member of the wheel and of the source package with the source tree. It read 26
+  modules. An upload that stopped between two files can be run again: it sends the files that are missing.
 - With the Pinecone index a deleted memory leaves the service at the next index build, not only a withheld one. The list
   of what was sent begins with 5.0.8: to take out records of memories that were deleted before, empty the namespace
   once and build the index again.

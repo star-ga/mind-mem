@@ -389,7 +389,8 @@ enforces it (raising `DailyTokenCapExceeded` *before* the model is called):
 ### `mm recompact BLOCK_ID`
 
 Build a bounded, proposal-only recompaction over the selected block's active
-similarity cluster. The default `echo` compressor is local and deterministic;
+similarity cluster. The cluster holds only blocks of the scope and the namespace of
+that block. The default `echo` compressor is local and deterministic;
 `--compressor ollama --model MODEL` is an explicit local-model opt-in. `--stage`
 routes the result through `propose_update` but never approves or applies it.
 Before staging, the command verifies the source IDs, source-file digests,
@@ -887,7 +888,9 @@ mind-mem-bootstrap <workspace> [--dry-run] [--max-transcripts N]
 It mines four sources into the corpus: every JSONL transcript under
 `~/.claude/projects/`, every daily log in `<workspace>/memory/`, `~/CLAUDE.md`
 and `~/.claude/MEMORY.md`, and the entities extracted from all of that text.
-Re-running is safe — signals are deduplicated by content hash.
+Re-running is safe — signals are deduplicated by content hash. `--max-transcripts N` stops after
+N transcripts that bring something new; one that has a stored summary is passed over, so the next run goes on with
+the later ones.
 
 **It is an ingest door, and it ships OFF.** Enable it deliberately:
 
