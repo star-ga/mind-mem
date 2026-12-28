@@ -1,30 +1,30 @@
 {
   "_aggregated_for_phase_a": {
     "cyclic_edges": 0,
-    "intra_package_edges": 201,
+    "intra_package_edges": 208,
     "longest_path": 5,
-    "max_mcp_tool_overlap": 3,
-    "module_count": 622,
-    "pure_modules": 443,
-    "redundancy_body_tokens": 580793,
-    "redundancy_duplicate_functions": 59,
-    "redundancy_duplicate_groups": 24,
-    "redundancy_excess": 28,
-    "redundancy_functions_analysed": 4650,
-    "redundancy_redundant_tokens": 1653,
-    "sum_abs_symbol_diffs": 3008894,
-    "sum_decision_points": 34228,
-    "sum_evidence_calls": 309,
+    "max_mcp_tool_overlap": 4,
+    "module_count": 660,
+    "pure_modules": 479,
+    "redundancy_body_tokens": 598424,
+    "redundancy_duplicate_functions": 55,
+    "redundancy_duplicate_groups": 22,
+    "redundancy_excess": 26,
+    "redundancy_functions_analysed": 4856,
+    "redundancy_redundant_tokens": 1575,
+    "sum_abs_symbol_diffs": 3338684,
+    "sum_decision_points": 35467,
+    "sum_evidence_calls": 333,
     "sum_protected_decls": 9,
-    "sum_symbols": 5117,
-    "total_edges": 201,
-    "total_mcp_tools": 45
+    "sum_symbols": 5334,
+    "total_edges": 208,
+    "total_mcp_tools": 47
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 580793,
-    "functions_analysed": 4650,
+    "body_tokens_total": 598424,
+    "functions_analysed": 4856,
     "groups": [
       {
         "copies": 5,
@@ -40,7 +40,7 @@
             "path": "src/mind_mem/causal_graph.py"
           },
           {
-            "line": 150,
+            "line": 159,
             "name": "_connect",
             "path": "src/mind_mem/drift_detector.py"
           },
@@ -68,7 +68,7 @@
             "path": "src/mind_mem/v4/block_kinds.py"
           },
           {
-            "line": 418,
+            "line": 425,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/block_metadata.py"
           },
@@ -162,7 +162,7 @@
             "path": "src/mind_mem/conflict_resolver.py"
           },
           {
-            "line": 114,
+            "line": 115,
             "name": "_extract_date",
             "path": "src/mind_mem/drift_detector.py"
           }
@@ -265,30 +265,12 @@
         "copies": 2,
         "functions": [
           {
-            "line": 110,
-            "name": "_child_env",
-            "path": "src/mind_mem/project_key.py"
-          },
-          {
-            "line": 64,
-            "name": "_child_env",
-            "path": "src/mind_mem/world_git_probe.py"
-          }
-        ],
-        "hash": "ccea22a36fcaa5f3",
-        "redundant_tokens": 49,
-        "tokens": 49
-      },
-      {
-        "copies": 2,
-        "functions": [
-          {
-            "line": 294,
+            "line": 301,
             "name": "_one_line",
             "path": "src/mind_mem/importers/quarantine.py"
           },
           {
-            "line": 87,
+            "line": 90,
             "name": "_one_line",
             "path": "src/mind_mem/lint_autofix.py"
           }
@@ -319,7 +301,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 243,
+            "line": 248,
             "name": "_term_vector",
             "path": "src/mind_mem/dedup.py"
           },
@@ -360,7 +342,7 @@
             "path": "src/mind_mem/bench/ab_seed.py"
           },
           {
-            "line": 160,
+            "line": 161,
             "name": "_utc_iso",
             "path": "src/mind_mem/bench/repo_task_mining.py"
           }
@@ -373,30 +355,12 @@
         "copies": 2,
         "functions": [
           {
-            "line": 182,
-            "name": "_text_tokens",
-            "path": "src/mind_mem/dedup.py"
-          },
-          {
-            "line": 177,
-            "name": "_tokenize",
-            "path": "src/mind_mem/granularity_align.py"
-          }
-        ],
-        "hash": "2067994d962e7563",
-        "redundant_tokens": 29,
-        "tokens": 29
-      },
-      {
-        "copies": 2,
-        "functions": [
-          {
             "line": 233,
             "name": "_close_all_conn_managers",
             "path": "src/mind_mem/calibration.py"
           },
           {
-            "line": 293,
+            "line": 295,
             "name": "close_all_conn_managers",
             "path": "src/mind_mem/sqlite_index.py"
           }
@@ -409,7 +373,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 1258,
+            "line": 1268,
             "name": "_hit_score",
             "path": "src/mind_mem/_recall_core.py"
           },
@@ -514,12 +478,12 @@
         "tokens": 20
       }
     ],
-    "groups_total": 24,
+    "groups_total": 22,
     "groups_truncated": false,
     "method": "normalised-function-hash/1",
     "min_body_tokens": 20,
-    "redundancy_score": 9972,
-    "redundant_tokens": 1653
+    "redundancy_score": 9974,
+    "redundant_tokens": 1575
   },
   "_repo_root": ".",
   "_scanner": {
@@ -547,11 +511,11 @@
   "_scope": {
     "declared": false,
     "files_in_scope": {
-      "go": 8,
+      "go": 11,
       "mind": 27,
-      "python": 1992,
+      "python": 2087,
       "rust": 0,
-      "typescript": 20
+      "typescript": 21
     },
     "files_out_of_scope": {},
     "nested_checkouts_skipped": [],
