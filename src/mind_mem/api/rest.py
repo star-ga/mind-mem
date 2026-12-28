@@ -1411,7 +1411,15 @@ def create_app(
         body: CreateAPIKeyRequest,
         _token: Annotated[str | None, Depends(_require_admin)],
     ) -> JSONResponse:
+        from mind_mem.compliance.door_screen import screened
+        from mind_mem.compliance.text_screen import TextRefused
+        from mind_mem.mcp.infra.workspace import _workspace
+
         store = _require_api_key_store()
+        try:  # the names of a key stay on disk: v4.redaction decides, as for each other storing call
+            screened(_workspace(), "rest.create_api_key", {"agent_id": body.agent_id, "scopes": body.scopes})
+        except TextRefused as exc:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
         raw_key = store.create(
             agent_id=body.agent_id,
             scopes=body.scopes,

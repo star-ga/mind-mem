@@ -25,12 +25,14 @@ import json
 import os
 import sqlite3
 import time
+from typing import Any
 
 from mind_mem.approval_identity import transport_call
 from mind_mem.observability import get_logger, log_context_active, metrics
 
 from .acl import (
     ADMIN_TOOLS,
+    USER_STAGING_WRITES,
     USER_TOOLS,
     WRITE_GATED_TOOLS,
     _get_request_scope,
@@ -81,6 +83,42 @@ def _is_db_error(exc: BaseException) -> bool:
     except Exception:
         return False
     return isinstance(exc, psycopg.Error)
+
+
+def _bound(signature: inspect.Signature | None, args: tuple[Any, ...], kwargs: dict[str, Any]) -> inspect.BoundArguments | None:
+    """The call on its signature; ``None`` when it does not bind, and the body then raises ``TypeError`` itself."""
+    try:
+        return signature.bind(*args, **kwargs) if signature is not None else None
+    except TypeError:
+        return None
+
+
+def _stores(tool_name: str, signature: inspect.Signature | None, args: tuple[Any, ...], kwargs: dict[str, Any]) -> bool:
+    """Does this call store something: an admin tool, a staging write, or a write mode of a reading tool?"""
+    if tool_name in ADMIN_TOOLS or tool_name in USER_STAGING_WRITES:
+        return True
+    if tool_name not in WRITE_GATED_TOOLS or (bound := _bound(signature, args, kwargs)) is None:
+        return False
+    bound.apply_defaults()
+    return write_mode_of(tool_name, dict(bound.arguments)) is not None
+
+
+def _screened_call(
+    tool_name: str, signature: inspect.Signature | None, args: tuple[Any, ...], kwargs: dict[str, Any]
+) -> tuple[tuple[Any, ...], dict[str, Any], str | None]:
+    """The arguments of a storing call as ``v4.redaction`` lets them reach disk, or the refusal."""
+    from ...compliance.door_screen import OWN_SCREEN, screened
+    from ...compliance.text_screen import TextRefused
+    from .workspace import _workspace
+
+    if tool_name in OWN_SCREEN or (bound := _bound(signature, args, kwargs)) is None:
+        return args, kwargs, None
+    try:
+        bound.arguments.update(screened(_workspace(), f"mcp.{tool_name}", bound.arguments))
+    except TextRefused as exc:
+        metrics.inc("compliance_redaction_refusals")
+        return args, kwargs, json.dumps({"error": str(exc), "_schema_version": MCP_SCHEMA_VERSION})
+    return bound.args, bound.kwargs, None
 
 
 def mcp_tool_observe(fn):
@@ -195,6 +233,10 @@ def mcp_tool_observe(fn):
 
         if (refused := _door_refusal(tool_name, root_arguments(_signature, args, kwargs))) is not None:
             return refused
+        if _stores(tool_name, _signature, args, kwargs):
+            args, kwargs, refused = _screened_call(tool_name, _signature, args, kwargs)
+            if refused is not None:
+                return refused
         start = time.monotonic()
         error_type = None
         success = True

@@ -176,7 +176,6 @@ def compiled_truth_add_evidence(
     entity_type: str = "topic",
 ) -> str:
     """Add evidence to a compiled truth page and auto-recompile."""
-    from mind_mem.compliance.text_screen import TextRefused, TextScreen
 
     ws = _workspace()
     try:
@@ -201,7 +200,6 @@ def compiled_truth_add_evidence(
                 error = f"Failed to add evidence: {name} must be one line of text with no control character"
                 return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
 
-        texts = TextScreen(ws).texts({"observation": observation, "source": source}, target="truth_page.evidence", fixed=("source",))
         page = load_truth_page(ws, entity_id)
         now_iso = datetime.now(timezone.utc).isoformat()
 
@@ -218,7 +216,7 @@ def compiled_truth_add_evidence(
         entry = EvidenceEntry(
             timestamp=now_iso,
             source=source,
-            observation=texts["observation"],
+            observation=observation,
             confidence=confidence,
             superseded=False,
         )
@@ -227,8 +225,6 @@ def compiled_truth_add_evidence(
         page = recompile_truth(page)
         path = save_truth_page(ws, page)
 
-    except TextRefused as exc:
-        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": str(exc)})
     except Exception as exc:
         return _page_failure("compiled_truth_add_evidence_failed", "Failed to add evidence", exc)
 

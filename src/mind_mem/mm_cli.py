@@ -5936,6 +5936,28 @@ _NO_STORE_VERBS: Final = frozenset(
 )
 
 
+#: The verbs that store something their arguments name: ``v4.redaction`` is asked first. A verb that only asks or reads is
+#: not here, and one that screens its own text (``send``, ``import``, ``tool-run``) is not either.
+_STORING_VERBS: Final = frozenset(
+    {"anchor", "bind", "chain", "config", "connect", "forget", "gate", "graph-backfill", "keep", "lineage", "recompact", "skill"}
+    | {"vault"}
+)
+
+
+def _screen_arguments(args: argparse.Namespace, named: Sequence[str]) -> str | None:
+    """Give the texts of a storing verb to ``v4.redaction``: *args* keeps what may be stored, and a refusal is the answer."""
+    from .compliance.door_screen import screened
+    from .compliance.text_screen import TextRefused
+
+    given = {name: value for name, value in vars(args).items() if name not in ("cmd", "func")}
+    workspace = named[0] if named else "" if args.cmd in _NO_STORE_VERBS else _workspace()
+    try:
+        vars(args).update(screened(workspace, f"mm.{args.cmd}", given))
+    except TextRefused as exc:
+        return str(exc)
+    return None
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     from .storage.corpus_files import cli_door
     from .workspace_registry import WorkspaceNotRegistered
@@ -5949,6 +5971,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         with cli_door(*roots):  # a failed start refuses first
             _run_auto_update_hook(args)
+            if args.cmd in _STORING_VERBS and (refused := _screen_arguments(args, named)) is not None:
+                print(f"error: {refused}", file=sys.stderr)
+                return 2
             return int(args.func(args))
     except SystemExit as end:
         # A folder that nobody took has no frame for a session: said on stderr, and the hook goes on. A store that cannot

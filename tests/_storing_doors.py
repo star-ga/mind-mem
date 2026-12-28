@@ -129,6 +129,8 @@ def _drive_tool(name: str, ws: str, ext: str) -> Planted:
             if value is None:
                 continue
             rate_limit._rate_limiters.clear()
+            if name == "vault_sync" and argument != "relative_path":
+                base["relative_path"] = f"{made}.md".replace("glpat-", "n-")  # an existing note is not written over
             if name == "reject_proposal":
                 base["proposal_id"] = _staged(ws, len(argument + form))
             with contextlib.suppress(Exception):  # an answer or a refusal: only the disk is asked here
@@ -226,6 +228,8 @@ def _drive_verb(name: str, ws: str, ext: str) -> Planted:
             text = frame.format(made)
             argv, last = name.split(), []
             for action in actions:
+                if action.dest == "relative_path":
+                    defaults["relative_path"] = f"{made}.md".replace("glpat-", "n-")
                 value = text if action is planted else str(action.choices and next(iter(action.choices)) or defaults.get(action.dest, "1"))
                 if action.option_strings and (action is planted or action.required or action.dest in ("workspace", "body", "id", "reason")):
                     argv += [action.option_strings[-1], value]
@@ -237,6 +241,13 @@ def _drive_verb(name: str, ws: str, ext: str) -> Planted:
             yield planted.dest, made
 
 
+def _bytes(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except FileNotFoundError:  # the write-ahead file of a database goes when its last reader closes
+        return b""
+
+
 def stored_by(door: str, ws: str, ext: str, *folders: str) -> dict[str, list[str]]:
     """``argument -> files``: where the credential of each argument of *door* was found, below *folders*, right after its call."""
     kind, name = door.split(":", 1)
@@ -244,6 +255,6 @@ def stored_by(door: str, ws: str, ext: str, *folders: str) -> dict[str, list[str
     held: dict[str, list[str]] = {}
     for argument, made in drive(name, ws, ext):
         files = [path for folder in folders for path in Path(folder).rglob("*") if path.is_file() and not path.is_symlink()]
-        if where := sorted(path.name for path in files if made.encode() in path.read_bytes()):
+        if where := sorted(path.name for path in files if made.encode() in _bytes(path)):
             held[argument] = sorted({*held.get(argument, []), *where})
     return held

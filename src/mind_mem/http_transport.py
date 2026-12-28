@@ -2261,6 +2261,15 @@ def build_handler(
             actor = self._door_actor()
             attribution: dict[str, Any] = {}
             if route.mutates:
+                from .compliance.door_screen import screened
+                from .compliance.text_screen import TextRefused
+
+                try:  # v4.redaction decides what a storing route hands on
+                    given = screened(workspace, f"http.{route.name}", {"payload": payload or {}, "tail": tail})
+                except TextRefused as exc:
+                    _write_json(self, 422, {"ok": False, "error": str(exc)})
+                    return
+                payload, tail = given["payload"], given["tail"]
                 attribution["actor"] = actor
                 _audit_ctx.record_authenticated_agent(actor)
             # The context's log bindings were snapshotted at bind time,

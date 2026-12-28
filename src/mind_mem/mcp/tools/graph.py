@@ -614,7 +614,6 @@ def entity_add_observation(entity: str, fact: str) -> str:
     fact is a deterministic no-op. Admin-scoped because it mutates the entity
     registry.
     """
-    from mind_mem.compliance.text_screen import TextRefused, TextScreen
     from mind_mem.knowledge_graph import KnowledgeGraph
     from mind_mem.v4.feature_flags import FeatureDisabledError
 
@@ -629,11 +628,6 @@ def entity_add_observation(entity: str, fact: str) -> str:
         return json.dumps({"error": "fact must be a non-empty string"})
     if len(entity) > 512:
         return json.dumps({"error": "entity name must be ≤512 chars"})
-
-    try:
-        fact = TextScreen(ws).texts({"entity": entity, "fact": fact}, target="entity.observation", fixed=("entity",))["fact"]
-    except TextRefused as exc:
-        return json.dumps({"error": str(exc)})
 
     kg = KnowledgeGraph(_kg_path(ws))
     try:

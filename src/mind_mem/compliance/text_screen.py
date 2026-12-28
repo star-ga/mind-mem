@@ -47,6 +47,10 @@ class TextScreen:
         except RedactionConfigError as exc:
             raise TextRefused(CONFIG_INVALID, f"the redaction policy is malformed: {exc}") from exc
 
+    @property
+    def is_off(self) -> bool:
+        return self._mode == MODE_OFF
+
     def texts(self, values: Mapping[str, str], *, target: str, fixed: Collection[str] = ()) -> dict[str, str]:
         """*values* as the policy lets them reach disk. A name in *fixed* says who or where: it is refused, never rewritten."""
         if self._mode == MODE_OFF:

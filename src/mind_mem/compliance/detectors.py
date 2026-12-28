@@ -301,9 +301,14 @@ SHAPE_DETECTORS = tuple(
 )
 
 
+_DATE_AND_TIME = re.compile(r"(?:19|20)\d\d(?:0[1-9]|1[0-2])(?:0[1-9]|[12]\d|3[01])(?:[01]\d|2[0-3])[0-5]\d[0-5]\d")
+
+
 class CreditCardDetector(RegexDetector):
     """13-19 digit runs that pass Luhn.
 
+    A run that begins with a date and a time (``20261227-223103``, the name of a
+    snapshot) is none: no card number begins like that, and one in ten passes Luhn.
     Without the check this fires on order numbers, build ids and hashes;
     a redactor that cries wolf gets turned off, which is a governance
     failure with extra steps.
@@ -315,7 +320,7 @@ class CreditCardDetector(RegexDetector):
 
     def validate(self, matched: str) -> bool:
         digits = [int(ch) for ch in matched if ch.isdigit()]
-        if not 13 <= len(digits) <= 19:
+        if not 13 <= len(digits) <= 19 or _DATE_AND_TIME.match("".join(map(str, digits))):
             return False
         total = 0
         for index, digit in enumerate(reversed(digits)):

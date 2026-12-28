@@ -3142,12 +3142,15 @@ def recall(
 
     # --- Retrieval logging (fire-and-forget) ---
     try:
+        from .compliance.door_screen import kept_question
+
         log_retrieval(
             workspace,
             _noted_query,
             top,
             intent_type=_intent_type,
             stage_counts=_stage_counts,
+            kept=kept_question(workspace, query, _get_config(workspace)),
         )
     except Exception as exc:
         _log.debug("retrieval_log_skipped", error=str(exc))

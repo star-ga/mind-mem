@@ -77,4 +77,5 @@ def test_a_credential_in_any_argument_reaches_no_file(door: str, mode: str, plac
 
 @pytest.mark.parametrize("door", sorted(LISTED))
 def test_the_control_with_no_policy_the_door_stores_what_the_list_says(door: str, place: tuple[str, str], tmp_path: Path) -> None:
-    assert json.dumps(sorted(_walk(door, place, tmp_path, None))) == json.dumps(LISTED[door])
+    stored = sorted(_walk(door, place, tmp_path, None))
+    assert stored == LISTED[door], f"STORES {json.dumps({door: stored})}"

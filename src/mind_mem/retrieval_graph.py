@@ -154,6 +154,7 @@ def log_retrieval(
     *,
     intent_type: str = "",
     stage_counts: dict | None = None,
+    kept: str | None = None,
 ) -> None:
     """Log a recall query and its results. Updates co-retrieval edges.
 
@@ -192,6 +193,7 @@ def log_retrieval(
         results: Final result dicts.
         intent_type: IntentRouter classification (e.g. "WHY", "WHEN").
         stage_counts: Per-stage candidate counts from the pipeline.
+        kept: The text to store in place of *query*, when ``v4.redaction`` took something out of it.
     """
     if not results:
         return
@@ -211,7 +213,7 @@ def log_retrieval(
             "(query_text, query_hash, mem_ids, scores, top_k, intent_type, stage_counts, credits) "
             "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             (
-                query,
+                query if kept is None else kept,
                 qhash,
                 json.dumps(mem_ids),
                 json.dumps(scores),
