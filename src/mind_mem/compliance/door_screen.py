@@ -32,7 +32,8 @@ import re
 from collections.abc import Mapping
 from typing import Any, Final
 
-from ..v4.feature_flags import flag_section_for_workspace
+from ..audit_context import current_audit_context
+from ..v4.feature_flags import UNREADABLE, flag_section_for_workspace
 from .detectors import DetectorSpecError, resolve_detectors
 from .reason_screen import CONFIG_INVALID, REFUSED
 from .redaction import (
@@ -45,9 +46,9 @@ from .redaction import (
     redact,
     redaction_chain_for_workspace,
 )
-from .text_screen import TextRefused, TextScreen, _texts_in, _with_texts
+from .text_screen import TextRefused, TextScreen, _texts_in, _with_texts, is_field_name
 
-__all__ = ["FREE_TEXTS", "OWN_SCREEN", "WRITES_NO_MEMORY", "kept_question", "screened"]
+__all__ = ["FREE_TEXTS", "OWN_SCREEN", "WRITES_NO_MEMORY", "kept_question", "policy_is_on", "screened"]
 
 #: The arguments that hold words of a person or a model, by name. Every other argument is a name and is never rewritten.
 FREE_TEXTS: Final = frozenset(
@@ -64,6 +65,9 @@ WRITES_NO_MEMORY: Final = frozenset(
     | {"decrypt_file", "encrypt_file", "export_memory", "load_core", "memory_verify", "reindex", "sign_model_tool", "unload_core"}
     | {"vault_sync", "verify_chain"}
 )
+
+#: The names that the frame below gives itself.
+_CALL_FIELDS: Final = frozenset({".call", ".arguments", ".call.request id", ".call.claimed actor", ".call.purpose"})
 
 #: The last name of a place that ``_texts_in`` gives: ``.payload.items[2]`` is ``items``.
 _LAST_NAME = re.compile(r"([^.\[\]]+)(?:\[\d+\])*\Z")
@@ -83,28 +87,54 @@ def _names_hold_a_finding(workspace: str, names: Mapping[str, str]) -> bool:
         return bool(redact(text, mode=MODE_FLAG, detectors=resolve_detectors(None)).findings)
 
 
-def screened(workspace: str, door: str, arguments: Mapping[str, Any]) -> dict[str, Any]:
-    """The *arguments* of one storing call as the policy lets them reach disk; :class:`TextRefused` stops the call."""
-    texts = {place: text for place, text in _texts_in(dict(arguments), "") if text.strip()}
+def _said_of_the_call() -> dict[str, str]:
+    """What the request says of itself (its id, its actor, its purpose): it goes into the evidence chain with the write."""
+    context = current_audit_context()
+    if context is None or not context.supplied:
+        return {}
+    return {"request id": context.request_id or "", "claimed actor": context.actor_claimed or "", "purpose": context.purpose or ""}
+
+
+def screened(workspace: str, door: str, arguments: Mapping[str, Any], *, repairs: bool = False) -> dict[str, Any]:
+    """The *arguments* of one storing call as the policy lets them reach disk; :class:`TextRefused` stops the call.
+
+    A malformed policy stops it too. A call that *repairs* the settings or stores nothing goes on then, when its names
+    hold nothing that a built-in detector finds.
+    """
+    given = {"call": _said_of_the_call(), "arguments": dict(arguments)}
+    texts = {place: text for place, text in _texts_in(given, "") if text.strip() and not is_field_name(place, _CALL_FIELDS)}
     if not texts:
         return dict(arguments)
     names = {place: text for place, text in texts.items() if not _is_free(place)}
     try:
         screen = TextScreen(workspace)
     except TextRefused:
-        if len(names) < len(texts):
+        if not repairs or len(names) < len(texts):
             raise
-        screen = None
-    if screen is not None and screen.is_off:
+        if _names_hold_a_finding(workspace, names):
+            raise TextRefused(CONFIG_INVALID, f"{door}: an argument holds a finding, and the redaction policy is malformed") from None
         return dict(arguments)
-    if len(names) == len(texts):
-        if not _names_hold_a_finding(workspace, names):
-            return dict(arguments)
-        if screen is None:
-            raise TextRefused(CONFIG_INVALID, f"{door}: an argument holds a finding, and the redaction policy is malformed")
-    assert screen is not None  # with no policy only names are left, and both ways out are above
+    if screen.is_off or (len(names) == len(texts) and not _names_hold_a_finding(workspace, names)):
+        return dict(arguments)
     clean = screen.texts(texts, target=door, fixed=tuple(names))
-    return dict(_with_texts(dict(arguments), "", {**dict(_texts_in(dict(arguments), "")), **clean}))
+    return dict(_with_texts(given, "", {**dict(_texts_in(given, "")), **clean})["arguments"])
+
+
+def _mode_here(config: Mapping[str, Any]) -> str:
+    """The mode for a caller that holds the settings: with the policy off it opens no file."""
+    block = config.get("v4") if isinstance(config, Mapping) else None
+    if block is not None and not isinstance(block, Mapping):
+        return mode_of(UNREADABLE)
+    here = isinstance(block, Mapping) and REDACTION_FLAG in block
+    return mode_of(block[REDACTION_FLAG] if here else flag_section_for_workspace("", REDACTION_FLAG))
+
+
+def policy_is_on(config: Mapping[str, Any]) -> bool:
+    """True when the settings *config* turn the policy on, in any mode, or are malformed: then no answer is kept in a cache."""
+    try:
+        return _mode_here(config) != MODE_OFF
+    except RedactionConfigError:
+        return True
 
 
 def kept_question(workspace: str, question: str, config: Mapping[str, Any]) -> str:
@@ -113,10 +143,8 @@ def kept_question(workspace: str, question: str, config: Mapping[str, Any]) -> s
     *config* is the settings that the recall already holds, so a recall with the policy off reads no file for this.
     A search is answered in each mode. A policy that does not parse, or a detector that fails, keeps no text.
     """
-    block: Any = config.get("v4") if isinstance(config, Mapping) else None
     try:
-        named = isinstance(block, Mapping) and REDACTION_FLAG in block
-        mode = mode_of(block[REDACTION_FLAG] if named else flag_section_for_workspace("", REDACTION_FLAG))
+        mode = _mode_here(config)
         if mode in (MODE_OFF, MODE_FLAG):
             return question
         return redact(question, mode=MODE_REDACT, detectors=redaction_chain_for_workspace(workspace)).text

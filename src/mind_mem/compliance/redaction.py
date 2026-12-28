@@ -45,7 +45,7 @@ from dataclasses import dataclass
 from typing import Sequence
 
 from ..path_redact import config_value
-from ..v4.feature_flags import flag_config_for_workspace, flag_section_for_workspace
+from ..v4.feature_flags import UNREADABLE, flag_config_for_workspace, flag_section_for_workspace
 from .detectors import Detector, DetectorSpecError, Finding, load_external_detector, resolve_detectors, scan_text
 
 __all__ = [
@@ -162,6 +162,8 @@ def mode_of(section: object) -> str:
     """
     if section is None or section is False:
         return MODE_OFF
+    if section is UNREADABLE:
+        raise RedactionConfigError("mind-mem.json cannot be read, does not parse, or holds a 'v4' that is no object: correct the file")
     if not isinstance(section, Mapping):
         raise RedactionConfigError(f"v4.redaction must be an object with 'enabled' and 'mode', not {config_value(section)!r}")
     enabled = section.get("enabled", False)

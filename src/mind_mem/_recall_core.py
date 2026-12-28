@@ -259,7 +259,7 @@ def _get_config(workspace: str) -> dict[str, Any]:
         return {}
     if mtime != _config_mtime.get(workspace):
         try:
-            _config_cache[workspace] = typed(json.loads(read_watched(cfg_path)), workspace)
+            _config_cache[workspace] = typed(json.loads(read_watched(cfg_path).removeprefix("\ufeff")), workspace)
         except OSError:  # a refused open is no answer: the next call reads again
             return _config_cache.get(workspace, {})
         except json.JSONDecodeError:

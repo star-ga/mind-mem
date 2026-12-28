@@ -5952,8 +5952,9 @@ _NO_STORE_VERBS: Final = frozenset(
 #: not here, and one that screens its own text (``send``, ``import``, ``tool-run``, ``chain recover``) is not asked either.
 _STORING_VERBS: Final = frozenset(
     {"anchor", "bind", "chain", "config", "connect", "forget", "gate", "graph-backfill", "keep", "lineage", "recompact", "skill"}
-    | {"vault"}
+    | {"compliance", "vault"}
 )
+_LEDGER_NAMES: Final = ("target", "agent", "actor_id", "actor_role", "session_id", "tool_id", "purpose")
 
 
 #: The storing verbs whose text goes into the workspace. They refuse beside sealed files with no passphrase. The others write the
@@ -5972,7 +5973,10 @@ def _screen_arguments(args: argparse.Namespace, named: Sequence[str]) -> str | N
     if args.cmd in _MEMORY_VERBS:
         refuse_without_key(workspace)
     try:
-        vars(args).update(screened(workspace, f"mm.{args.cmd}", given))
+        if args.cmd == "compliance":  # its text is there to be looked at; the names go into the audit ledger
+            screened(workspace, "mm.compliance", {name: given.get(name) for name in _LEDGER_NAMES}, repairs=True)
+        else:
+            vars(args).update(screened(workspace, f"mm.{args.cmd}", given, repairs=args.cmd == "config"))
     except TextRefused as exc:
         return str(exc)
     return None

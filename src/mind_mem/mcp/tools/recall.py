@@ -29,6 +29,7 @@ import time
 from datetime import date
 from typing import TYPE_CHECKING, Any
 
+from mind_mem.compliance.door_screen import policy_is_on
 from mind_mem.error_codes import ErrorCode
 from mind_mem.path_redact import config_number, public_cause
 from mind_mem.recall import _CONFIG_HASH_UNRESOLVED as _RECALL_CONFIG_HASH_UNRESOLVED
@@ -643,6 +644,7 @@ def _recall_impl_ranked(
             and _cache_cfg.get("enabled", True)
             and not _trace_on
             and not holds_sealed(ws, _backend_name(ws, _raw_config))  # an answer with an opened text is kept nowhere
+            and not policy_is_on(_raw_config)  # nor one that holds a question as it was asked
         )
         # The second corpus coordinate: a stat-only stamp of the index, the
         # knowledge graph and every corpus file. The anchor above moves only on

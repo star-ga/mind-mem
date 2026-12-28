@@ -120,10 +120,12 @@ def _screened_call(
         except StoreRefused as exc:
             _log.error("mcp_tool_store_refused", tool_name=tool_name, error=str(exc))
             return args, kwargs, json.dumps({**refusal_body(exc), "tool": tool_name, "_schema_version": "1.0"})
-    if tool_name in OWN_SCREEN or (bound := _bound(signature, args, kwargs)) is None:
+    if (bound := _bound(signature, args, kwargs)) is None:
         return args, kwargs, None
+    own = tool_name in OWN_SCREEN  # its arguments have a screen of their own; what the request says of itself has not
     try:
-        bound.arguments.update(screened(_workspace(), f"mcp.{tool_name}", bound.arguments))
+        given = screened(_workspace(), f"mcp.{tool_name}", {} if own else bound.arguments, repairs=tool_name in WRITES_NO_MEMORY)
+        bound.arguments.update(given)
     except TextRefused as exc:
         metrics.inc("compliance_redaction_refusals")
         return args, kwargs, json.dumps({"error": str(exc), "_schema_version": MCP_SCHEMA_VERSION})

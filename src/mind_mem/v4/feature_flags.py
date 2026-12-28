@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import json
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import Final
 
@@ -356,7 +357,7 @@ def _quiet_block(path: Path, mtime_ns: int, size: int) -> dict:
     hit = _QUIET_CACHE.get(key)
     if hit is not None:
         return hit
-    block = json.loads(read_text(path)).get("v4") or {}
+    block = json.loads(settings_text(path)).get("v4") or {}
     if not isinstance(block, dict):
         block = {}
     if len(_QUIET_CACHE) >= _QUIET_CACHE_MAX:
@@ -576,23 +577,48 @@ def flag_section_for_workspace(workspace: str, flag: str) -> object:
     """The value under *flag* as the config holds it, workspace-first and quiet; ``None`` when no config names it.
 
     For a policy that has to tell "not set" from "set to something that is no section": the two readers above answer
-    "off" for both.
+    "off" for both. A settings file that is there and cannot be read or parsed, and a ``v4`` that is no object, give
+    :data:`UNREADABLE`: nobody knows what they ask for. A workspace with no settings file has none.
     """
     if flag not in ALL_V4_FLAGS:
         return None
     if workspace:
-        try:
-            block = json.loads(settings_text(Path(workspace) / "mind-mem.json"))["v4"]
-            if flag in block:
-                return block[flag]
-        except (OSError, ValueError, TypeError, KeyError):
-            pass
+        own = _raw_section(Path(workspace) / "mind-mem.json", flag)
+        if own is not _NOT_NAMED:
+            return own
     try:
         path = _config_path()
-        st = path.stat()
-        return _quiet_block(path, st.st_mtime_ns, st.st_size).get(flag)
-    except Exception:  # as in is_enabled_quiet: no config, or one that does not parse
+    except Exception:  # as in is_enabled_quiet: no config can be found
         return None
+    ambient = _raw_section(path, flag)
+    return None if ambient is _NOT_NAMED else ambient
+
+
+#: What a settings file that nobody can read holds under each flag, and what one that does not name the flag holds.
+UNREADABLE, _NOT_NAMED = "a settings file that does not parse", object()
+
+
+@lru_cache(maxsize=32)
+def _raw_block(path: str, _changed: tuple[int, ...]) -> object:
+    """The ``v4`` value of the settings file *path*, kept while its times and its size stay the same."""
+    try:
+        data = json.loads(settings_text(path))
+    except (OSError, ValueError):
+        return UNREADABLE
+    return data.get("v4") if isinstance(data, dict) else UNREADABLE
+
+
+def _raw_section(path: Path, flag: str) -> object:
+    try:
+        st = path.stat()
+    except FileNotFoundError:
+        return _NOT_NAMED
+    except OSError:
+        return UNREADABLE
+    block = _raw_block(str(path), (st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_mode, st.st_ino))
+    if block is None:
+        return _NOT_NAMED
+    return block.get(flag, _NOT_NAMED) if isinstance(block, dict) else UNREADABLE
 
 
 def config_error() -> str:
@@ -612,6 +638,7 @@ __all__ = [
     "UNIMPLEMENTED",
     "FeatureDisabledError",
     "FlagState",
+    "UNREADABLE",
     "UnimplementedCapabilityError",
     "config_error",
     "enabled_unimplemented_flags",

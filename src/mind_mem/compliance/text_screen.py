@@ -63,6 +63,8 @@ class TextScreen:
             raise TextRefused(REFUSED, f"{target}: {exc}. Take the value out, or set v4.redaction.mode to 'redact'") from None
         except DetectorSpecError:  # no plugin text and no input text in the message
             raise TextRefused(DETECTOR_FAILED, f"{target}: a configured detector could not complete valid screening") from None
+        if any(name.endswith(_KEY) and out[name] != values[name] for name in values):
+            raise TextRefused(REFUSED, f"{target}: the name of a field holds a finding, and a name is never rewritten")
         if changed := [name for name in fixed if name in values and out[name] != values[name]]:
             raise TextRefused(
                 REFUSED, f"{target}: {', '.join(name.lstrip('.') for name in changed)} holds a finding, and a name is never rewritten"
@@ -92,12 +94,28 @@ class TextScreen:
             raise TextRefused(REFUSED, message) from exc
 
 
+#: The end of the place of a field's own name, beside the place of its value.
+_KEY = " (its name)"
+
+
+def _inner(place: str, name: object) -> str:
+    """The place of the field *name* below *place*: a dot inside of a name is written so that no two fields share a place."""
+    return f"{place}." + str(name).replace("\\", "\\\\").replace(".", "\\.")
+
+
+def is_field_name(place: str, known: Collection[str] = ()) -> bool:
+    """True for the place of a name that the program gives itself: one of *known*."""
+    return place.endswith(_KEY) and place[: -len(_KEY)] in known
+
+
 def _texts_in(value: Any, place: str) -> Iterator[tuple[str, str]]:
     if isinstance(value, str):
         yield place, value
     elif isinstance(value, Mapping):
         for name, item in value.items():
-            yield from _texts_in(item, f"{place}.{name}")
+            if not str(name).isidentifier() or len(str(name)) > 16:  # a short plain word is no finding
+                yield _inner(place, name) + _KEY, str(name)
+            yield from _texts_in(item, _inner(place, name))
     elif isinstance(value, (list, tuple)):
         for index, item in enumerate(value):
             yield from _texts_in(item, f"{place}[{index}]")
@@ -107,7 +125,7 @@ def _with_texts(value: Any, place: str, texts: Mapping[str, str]) -> Any:
     if isinstance(value, str):
         return texts[place]
     if isinstance(value, Mapping):
-        return {name: _with_texts(item, f"{place}.{name}", texts) for name, item in value.items()}
+        return {name: _with_texts(item, _inner(place, name), texts) for name, item in value.items()}
     if isinstance(value, (list, tuple)):
         return [_with_texts(item, f"{place}[{index}]", texts) for index, item in enumerate(value)]
     return value
