@@ -33,7 +33,7 @@ from .category_pages import only, pages_lock, remove_unwritten
 from .field_text import FieldTypeError, tags_of, text_of_field
 from .file_share import atomic_write, read_text
 from .private_files import make_dirs
-from .storage.corpus_files import Reader, start_reader
+from .storage.corpus_files import start_reader
 
 try:
     from .observability import get_logger
@@ -329,9 +329,9 @@ class CategoryDistiller:
     # Block scanning
     # ------------------------------------------------------------------
 
-    def _scan_blocks(self, workspace: str, read: Reader | None = None) -> list[dict]:
+    def _scan_blocks(self, workspace: str) -> list[dict]:
         """Scan the memory block files and return the blocks that recall may serve: a page is no way around admission."""
-        read = read or start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
+        read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
         blocks: list[dict] = []
         self.skipped = []
 
@@ -381,8 +381,8 @@ class CategoryDistiller:
             for name in ("Date", "Created", "Status"):
                 text_of_field(block, name)
         except FieldTypeError as exc:
-            self.skipped.append(str(exc))
-            _log.warning("category_block_skipped", reason=str(exc))
+            self.skipped.append(exc.words)
+            _log.warning("category_block_skipped", reason=exc.words)
             return False
         return True
 
@@ -516,14 +516,12 @@ class CategoryDistiller:
         Uses MIND C kernels for batch scoring when available, falls back
         to pure Python per-block categorization.
         """
-        read = start_reader(workspace)  # refuses before a folder is made
-        make_dirs(os.path.join(workspace, "categories"))
         with pages_lock(workspace):
-            return self._distill(workspace, read)
+            return self._distill(workspace)
 
-    def _distill(self, workspace: str, read: Reader) -> list[str]:
+    def _distill(self, workspace: str) -> list[str]:
         """:meth:`distill`, under the lock of the pages."""
-        blocks = self._scan_blocks(workspace, read)
+        blocks = self._scan_blocks(workspace)
 
         # Use MIND kernels for batch scoring when available
         if _mind_ffi is not None and len(blocks) > 0:

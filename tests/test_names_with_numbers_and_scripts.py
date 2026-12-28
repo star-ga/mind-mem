@@ -14,6 +14,7 @@ NAMED = [
     ("Node 3 runs the gateway and the queue for the whole team", "Node 4 runs the gateway and the queue for the whole team"),
     ("Plan A keeps the database on the first host", "Plan B keeps the database on the first host"),
     ("Release 5.0.7 ships the viewer and the bench", "Release 5.0.8 ships the viewer and the bench"),
+    ("Release 5.0.5 ships the viewer and the bench", "Release 5.0.1 ships the viewer and the bench"),
     ("Фаза 2 шлюза готова к выпуску", "Фаза 3 шлюза готова к выпуску"),
     ("Этап А проекта закрыт", "Этап Б проекта закрыт"),
     ("Φάση 2 της πύλης είναι έτοιμη", "Φάση 3 της πύλης είναι έτοιμη"),
@@ -94,7 +95,7 @@ def test_a_block_id_a_date_and_an_article_name_nothing() -> None:
     from mind_mem.word_split import name_words
 
     assert name_words("[D-20260101-001] decided on 2026-01-02 10:30 by a team, A good plan", frozenset("a")) == frozenset()
-    assert name_words("Plan A, node 3b") == {"A", "3b"}
+    assert name_words("Plan A, node 3b", frozenset("a")) == {"A", "3b"}
 
 
 def test_only_a_name_on_each_side_sets_two_texts_apart() -> None:

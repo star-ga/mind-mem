@@ -69,7 +69,7 @@ KEPT: dict[str, tuple[int, str]] = {
     "tools/model.py::verify_model_tool": (4, SIGNING),
     "tools/ontology.py::ontology_load": (2, ARGUMENT),
     "tools/ontology.py::ontology_validate": (1, ARGUMENT),
-    "tools/recall.py::_recall_impl_ranked": (2, ARGUMENT),
+    "tools/recall.py::_recall_impl_ranked": (3, ARGUMENT),
     "tools/recall.py::pack_recall_budget": (1, ARGUMENT),
     "tools/recall.py::recall_with_axis": (2, ARGUMENT),
     "tools/trajectory.py::similar_trajectories": (1, ARGUMENT),

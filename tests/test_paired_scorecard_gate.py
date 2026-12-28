@@ -528,7 +528,7 @@ def test_a_truncated_ranking_is_a_difference() -> None:
 _QUERIES = (
     "deterministic compiler",
     "evidence chain",
-    "recall index block 7",
+    "recall index block",  # with no number: one names a single block, whose lead then moves the ones served with it
     "ranking gate",
 )
 

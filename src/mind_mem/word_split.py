@@ -39,6 +39,9 @@ _STAMP = re.compile(r"\b[A-Za-z]{1,12}-\d{8}-\d{3,}(?:\.\d+)?\b|\b\d{4}-\d{2}-\d
 #: "Plan A": a capital in the middle of a sentence is a name, and no article.
 _LETTER_A = re.compile(r"(?<=\w )A(?!\w)")
 
+#: "5.0.7" is one name: its parts alone do not tell it from "5.0.5".
+_VERSION = re.compile(r"\d+(?:\.\d+)+")
+
 
 def runs(text: str) -> list[str]:
     """The runs of word characters of *text*, whole: how a full-text index of SQLite cuts it."""
@@ -71,6 +74,7 @@ def name_words(text: str, leave_out: frozenset[str] = frozenset()) -> frozenset[
     """The words of *text* that number or letter a thing (*leave_out*: stop words), without block ids and dates."""
     plain = _STAMP.sub(" ", text)
     names = {word for word in words(plain.lower().replace("_", " ")) if word not in leave_out and is_name(word)}
+    names.update(_VERSION.findall(plain))
     return frozenset(names | {"A"} if _LETTER_A.search(plain) else names)
 
 

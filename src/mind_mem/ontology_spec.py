@@ -80,8 +80,9 @@ def check_relations(data: Mapping[str, Any]) -> None:
     for name in data.get("predicates", {}):
         try:
             Predicate.from_str(name)
-        except ValueError as exc:
-            raise ValueError(f"predicates.{name}: {exc}") from None
+        except ValueError:
+            known = ", ".join(sorted(relation.value for relation in Predicate))
+            raise ValueError(f"predicates.{name} is no relation of the graph: known are {known}") from None
 
 
 def _check_predicate(name: str, raw: Any, known: set[str]) -> None:

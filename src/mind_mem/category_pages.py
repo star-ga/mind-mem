@@ -36,7 +36,7 @@ def pages_lock(workspace: str, timeout: float = 60.0) -> Iterator[None]:
     Raises:
         TimeoutError: another rebuild holds it for longer than *timeout*.
     """
-    lock = FileLock(os.path.join(workspace, FOLDER, "_pages"), timeout=timeout)
+    lock = FileLock(os.path.join(workspace, FOLDER), timeout=timeout)  # beside the folder, which need not exist yet
     try:
         lock.acquire()
     except LockTimeout as exc:

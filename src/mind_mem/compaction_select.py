@@ -29,6 +29,6 @@ def old_blocks(blocks: Iterable[dict[str, Any]], statuses: Collection[str], cuto
             if text_of_field(block, "Status") in statuses and text_of_field(block, "Date", "9999-99-99") < cutoff:
                 chosen.append(block)
         except FieldTypeError as exc:
-            _log.warning("compaction_block_skipped", reason=str(exc))
-            skipped.append(f"{SKIPPED}{exc}")
+            _log.warning("compaction_block_skipped", reason=exc.words)
+            skipped.append(f"{SKIPPED}{exc.words}")
     return chosen, skipped

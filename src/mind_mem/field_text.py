@@ -13,7 +13,9 @@ class FieldTypeError(ValueError):
     """A field of a block holds another type than its reader needs. The text names the block, the field and the type, no value."""
 
     def __init__(self, block: Mapping[str, Any], name: str, value: object) -> None:
-        super().__init__(f"{block.get('_id', '?')}: {name} is a {type(value).__name__}, not a text")
+        #: What a reply and a report may show.
+        self.words = f"{block.get('_id', '?')}: {name} is a {type(value).__name__}, not a text"
+        super().__init__(self.words)
 
 
 def text_of_field(block: Mapping[str, Any], name: str, default: str = "") -> str:

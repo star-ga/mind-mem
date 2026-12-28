@@ -173,8 +173,8 @@ class TestSpecRefusals:
 
     def test_spec_at_the_size_limit_is_not_refused_for_size(self, ws):
         """The cap is inclusive -- exactly 1 MiB is allowed through to parsing."""
-        padding = "y" * (1_048_576 - len('{"version":"big-1.0","types":{},"pad":""}'))
-        spec = '{"version":"big-1.0","types":{},"pad":"' + padding + '"}'
+        head, tail = '{"version":"big-1.0","types":{"BIG":{"name":"BIG","required":["', '"]}}}'
+        spec = head + "y" * (1_048_576 - len(head) - len(tail)) + tail
         assert len(spec) == 1_048_576
         out = json.loads(ontology_load(spec))
         assert out.get("loaded") is True

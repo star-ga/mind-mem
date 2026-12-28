@@ -63,7 +63,7 @@ def test_the_tool_refuses_an_empty_one_and_keeps_the_active_one(tmp_path, monkey
             reply = json.loads(ontology_load(f'{{"version": "v2", "types": {types}}}', make_active=True))
             assert reply["error"].startswith("invalid ontology: types")
         reply = json.loads(ontology_load(json.dumps(_spec(predicates={"part_off": {}})), make_active=True))
-        assert "Unknown predicate: 'part_off'" in reply["error"]
+        assert "predicates.part_off is no relation" in reply["error"]
     assert _helpers._ontology_registry().active().version == active
 
 

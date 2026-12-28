@@ -114,6 +114,7 @@ FIELD_WEIGHTS = {
 _STOPWORDS = frozenset(
     {
         "a",
+        "i",
         "an",
         "the",
         "is",

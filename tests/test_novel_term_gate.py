@@ -198,21 +198,22 @@ def test_unicode_query_and_corpus_agree_across_normalisation_forms():
     assert from_nfd == from_nfc
 
 
-def test_unicode_only_query_falls_through():
-    """Non-Latin script yields no ASCII stems — fail safe, never a blind hit."""
+def test_a_query_in_another_script_is_judged_by_its_words():
+    """Its words are stems as any other: unknown to the cache, so it falls through; known, so it is served."""
     verdict = evaluate("Привет мир", WARM_CORPUS)
 
-    assert verdict.query_stem_count == 0
+    assert verdict.query_stem_count == 2
     assert verdict.serve_from_cache is False
-    assert verdict.reason == REASON_NO_QUERY_STEMS
+    assert verdict.reason == REASON_NOVEL_RATIO_EXCEEDED
+    assert evaluate("Привет мир", f"{WARM_CORPUS} привет мир").serve_from_cache
 
 
-def test_mixed_script_query_is_decided_by_its_ascii_stems():
+def test_mixed_script_query_is_decided_by_all_its_stems():
     verdict = evaluate("Привет alpha7 zeta9", WARM_CORPUS)
 
-    assert verdict.query_stem_count == 2
-    assert verdict.novel_stems == ("zeta9",)
-    assert verdict.novel_ratio == 0.5
+    assert verdict.query_stem_count == 3
+    assert verdict.novel_stems == ("zeta9", "привет")
+    assert verdict.novel_ratio == pytest.approx(2 / 3)
     assert verdict.serve_from_cache is False
 
 

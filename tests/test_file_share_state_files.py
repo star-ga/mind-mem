@@ -302,7 +302,8 @@ SHARED = {
     "backup_restore.py::_whole_file",  # a program that copies the older archive away can have it open
     "block_store.py::_atomic_write",
     "category_distiller.py::CategoryDistiller._write_category_file",
-    "category_distiller.py::CategoryDistiller.distill",
+    "category_distiller.py::CategoryDistiller._distill",
+    "category_pages.py::forget",
     "client_config_io.py::atomic_write_text",
     "key_rotation.py::_replace_all",
     "key_pending.py::put_aside",  # a start can read it
