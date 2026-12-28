@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 
 from .file_share import atomic_write, read_text
+from .mind_filelock import FileLock
 from .private_files import make_dirs
 
 __all__ = ["SENT_FILE", "SentIds"]
@@ -43,16 +44,19 @@ class SentIds:
     def ids(self) -> set[str]:
         return set(self._all().get(self._place, []))
 
-    def _write(self, ids: set[str]) -> None:
+    def _change(self, change: Callable[[set[str]], set[str]]) -> None:
+        """Write what *change* makes of the ids, when it is another set. No other program writes between the read and the write."""
         make_dirs(os.path.dirname(self._path))
-        atomic_write(self._path, json.dumps({**self._all(), self._place: sorted(ids)}, indent=0) + "\n")
+        with FileLock(self._path, timeout=30.0):
+            every = self._all()
+            held = set(every.get(self._place, []))
+            if (new := change(held)) != held:
+                atomic_write(self._path, json.dumps({**every, self._place: sorted(new)}, indent=0) + "\n")
 
     def add(self, ids: Iterable[str]) -> None:
-        held = self.ids()
-        if more := set(ids) - held:
-            self._write(held | more)
+        more = set(ids)
+        self._change(lambda held: held | more)
 
     def remove(self, ids: Iterable[str]) -> None:
-        held = self.ids()
-        if less := held & set(ids):
-            self._write(held - less)
+        less = set(ids)
+        self._change(lambda held: held - less)
