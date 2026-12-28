@@ -3,8 +3,8 @@
 
 A trace run binds a :class:`Recorder`; the pipeline then reports the ordered
 output of each stage through :func:`seen`, which returns its argument
-unchanged. With no recorder bound, :func:`seen`, :func:`carry` and
-:func:`fan_out` read one context variable and return: no list is built, no
+unchanged. With no recorder bound, :func:`seen`, :func:`carry`,
+:func:`fan_out` and :func:`service` read one context variable and return: no list is built, no
 clock is read and no log line is written, so a serve that is not traced pays
 one lookup per stage.
 
@@ -144,6 +144,14 @@ def fan_out(queries: Sequence[Any]) -> int:
     if recorder is not None:
         recorder.mark("fan-out not traced")
     return len(queries)
+
+
+def service(url: T) -> T:
+    """Mark a traced query whose text leg a model service puts in order; return *url*."""
+    recorder = _ACTIVE.get()
+    if recorder is not None:
+        recorder.mark("the text leg was reranked by a model service that the run cannot fingerprint")
+    return url
 
 
 def score_bits(score: float) -> str:

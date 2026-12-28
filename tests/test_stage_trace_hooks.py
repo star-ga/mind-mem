@@ -50,6 +50,7 @@ HOOKS: tuple[tuple[str, str, str, str, str], ...] = (
     ("hybrid_recall.py", 'stage_trace.seen("rerank", result)', "result", "fts5", "rerank"),
 )
 FAN_OUT = ("hybrid_recall.py", "stage_trace.fan_out(queries)", "len(queries)")
+SERVICE = ("_recall_core.py", "stage_trace.service(llm_url)", "llm_url")
 
 # Each shared file, and the lines that name the trace outside of a hook: the import, and in the CLI the registration.
 SHARED: dict[str, tuple[str, ...]] = {
@@ -114,7 +115,7 @@ def test_removing_the_fan_out_hook_loses_the_fan_out_mark(tmp_path: Path) -> Non
 
 @pytest.mark.parametrize("lexical", ["fts5", "scan"])
 def test_unbound_recall_output_is_identical_to_the_pipeline_with_no_hooks(lexical: str, tmp_path: Path) -> None:
-    base = _mutant(tmp_path, [(n, o, w) for n, o, w, *_ in HOOKS] + [FAN_OUT])
+    base = _mutant(tmp_path, [(n, o, w) for n, o, w, *_ in HOOKS] + [FAN_OUT, SERVICE])
     assert all("stage_trace." not in (base / "mind_mem" / n).read_text(encoding="utf-8") for n in SHARED)
     assert _run(SRC.parent, tmp_path, "serve", lexical) == _run(base, tmp_path, "serve", lexical)
 
@@ -156,7 +157,7 @@ def test_two_processes_with_different_hash_seeds_trace_equal(lexical: str, tmp_p
 
 def _lines_of_the_trace(name: str, text: str) -> list[str]:
     """The lines of *text* that name the trace once each hook is taken out; a hook that takes a line of its own is an error."""
-    for path, old, new, *_ in (*HOOKS, FAN_OUT):
+    for path, old, new, *_ in (*HOOKS, FAN_OUT, SERVICE):
         if path == name:
             assert text.count(old) == 1 and "\n" not in old, (name, old)
             before = text

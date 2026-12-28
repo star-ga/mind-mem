@@ -4,9 +4,10 @@
 The reranker is a model beside the vector index, so its files are an input of
 the search. :mod:`stage_trace_inputs` fingerprints a model that is a folder.
 Every other reranker makes the query unverified: a model known only by its
-name, an ensemble (its members are known by name, or are a service), and a
-model service that reranks the text leg. A reranker that was due and gave no
-order is named too, because the search passes over it.
+name, and an ensemble (its members are known by name, or are a service). A
+reranker that was due and gave no order is named too, because the search
+passes over it. A model service that reranks the text leg is marked where the
+leg calls it (:func:`stage_trace.service`).
 """
 
 from __future__ import annotations
@@ -36,12 +37,11 @@ def _problem(backend: Any, active: bool, gave_order: bool) -> str | None:
 @contextmanager
 def watched(recorder: Recorder) -> Iterator[None]:
     """Mark *recorder* when a reranker of the search cannot be compared. The search itself is unchanged."""
-    from . import _recall_core
     from .cross_encoder_reranker import CrossEncoderReranker
     from .hybrid_recall import HybridBackend
 
     orders: list[int] = []
-    real_order, real_step, real_service = CrossEncoderReranker.rerank, HybridBackend._maybe_cross_encoder_rerank, _recall_core.llm_rerank
+    real_order, real_step = CrossEncoderReranker.rerank, HybridBackend._maybe_cross_encoder_rerank
 
     def order(self: Any, *args: Any, **kwargs: Any) -> list[dict]:
         ranked = real_order(self, *args, **kwargs)
@@ -57,14 +57,9 @@ def watched(recorder: Recorder) -> Iterator[None]:
             recorder.mark(problem)
         return ranked
 
-    def service(*args: Any, **kwargs: Any) -> list[dict]:
-        recorder.mark("the text leg was reranked by a model service that the run cannot fingerprint")
-        return real_service(*args, **kwargs)
-
     with (
         mock.patch.object(CrossEncoderReranker, "rerank", order),
         mock.patch.object(HybridBackend, "_maybe_cross_encoder_rerank", step),
-        mock.patch.object(_recall_core, "llm_rerank", service),
     ):
         yield
 

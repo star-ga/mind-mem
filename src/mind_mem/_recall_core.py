@@ -2987,7 +2987,7 @@ def recall(
             deduped[:llm_cap] = llm_rerank(
                 query,
                 deduped[:llm_cap],
-                url=llm_url,
+                url=stage_trace.service(llm_url),
                 model=llm_model,
                 weight=llm_weight,
                 workspace=workspace,
