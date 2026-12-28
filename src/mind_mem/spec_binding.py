@@ -33,10 +33,14 @@ from datetime import datetime, timezone
 from typing import Optional
 
 from .file_share import atomic_write, read_text
+from .file_stamp import at_rest, stamp
 from .observability import get_logger
 from .private_files import make_dirs
 
 _log = get_logger("spec_binding")
+
+#: The stamp of a binding file that changed a moment ago: it equals no other look, so the file is read.
+_CHANGED_NOW: tuple[int, ...] = ()
 
 _BINDING_FILENAME = ".spec_binding.json"
 _CURRENT_VERSION = "1.0.0"
@@ -226,7 +230,7 @@ class SpecBindingManager:
         self._config_path = os.path.abspath(config_path)
         self._binding_path = os.path.join(os.path.dirname(self._config_path), _BINDING_FILENAME)
         self._cached: Optional[SpecBinding] = None
-        self._cached_stamp: Optional[tuple[int, int, int]] = None
+        self._cached_stamp: Optional[tuple[int, ...]] = None
 
     # ------------------------------------------------------------------
     # Public API
@@ -252,7 +256,7 @@ class SpecBindingManager:
         )
         self._persist(binding)
         self._cached = binding
-        self._cached_stamp = self._binding_stamp()
+        self._cached_stamp = _CHANGED_NOW  # it was written just now: the next question reads it
         _log.info(
             "spec_binding.bound",
             config_path=abs_path,
@@ -341,18 +345,18 @@ class SpecBindingManager:
                 corrupted. Callers must decide explicitly whether to
                 rebuild the binding or refuse to operate.
         """
-        stamp = self._binding_stamp()
-        if self._cached is not None and stamp == self._cached_stamp:
+        now = self._binding_stamp()
+        if self._cached is not None and now == self._cached_stamp and now != _CHANGED_NOW:
             return self._cached
         return self._load()
 
-    def _binding_stamp(self) -> Optional[tuple[int, int, int]]:
+    def _binding_stamp(self) -> Optional[tuple[int, ...]]:
         """Cheap identity of the binding file on disk (a stat, never a read)."""
         try:
             st = os.stat(self._binding_path)
         except FileNotFoundError:
             return None
-        return (st.st_ino, st.st_mtime_ns, st.st_size)
+        return stamp(st) if at_rest(st) else _CHANGED_NOW
 
     def has_drifted(self) -> bool:
         """Return ``True`` if the config has changed or no binding exists.
@@ -386,10 +390,11 @@ class SpecBindingManager:
         if not os.path.exists(self._binding_path):
             return None
         try:
+            seen = self._binding_stamp()  # before the read
             data = json.loads(read_text(self._binding_path))
             binding = SpecBinding.from_dict(data)
             self._cached = binding
-            self._cached_stamp = self._binding_stamp()
+            self._cached_stamp = seen
             return binding
         except (json.JSONDecodeError, KeyError, ValueError) as exc:
             _log.warning("spec_binding.load_failed", error=str(exc))

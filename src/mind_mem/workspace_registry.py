@@ -24,6 +24,7 @@ from typing import Any
 
 from .block_create import BlockStoreError
 from .corpus_registry import BACKUP_DIRS, BACKUP_FILES, DATABASE_NAMES
+from .file_stamp import at_rest, stamp
 from .operator_text import command_hint
 from .private_files import owner_only
 
@@ -128,13 +129,13 @@ def _holds_block(path: str) -> bool:
 
     try:
         now = os.stat(path)
-        key = (path, now.st_ino, now.st_size, now.st_mtime_ns, now.st_ctime_ns)
+        key, rest = stamp(now), at_rest(now)
         if (known := _parsed.get(path)) is not None and known[0] == key:
             return known[1]
         held = not stat.S_ISREG(now.st_mode) or holds_record(path)
     except (OSError, ValueError):
         return True
-    if len(_parsed) < _WALK_LIMIT:
+    if rest and len(_parsed) < _WALK_LIMIT:
         _parsed[path] = (key, held)  # a running server asks at each call, and a parse costs more than a look
     return held
 

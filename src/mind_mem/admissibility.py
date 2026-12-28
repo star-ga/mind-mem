@@ -472,13 +472,13 @@ def unresolved_count() -> int | float:
 #: Single-slot cache keyed on ``(realpath, mtime_ns, size)`` of the decisions
 #: file. Any governance apply rewrites it and therefore changes the key, so a
 #: release takes effect on the next recall without a reindex.
-_RELEASE_CACHE: dict[tuple[str, int, int], frozenset[str]] = {}
+_RELEASE_CACHE: dict[tuple[object, ...], frozenset[str]] = {}
 
 
 #: Single-slot cache keyed on the identity of every corpus file the live
 #: status map was built from, so a workspace whose files have not moved
 #: since the last resolution re-reads nothing.
-_LIVE_STATUS_CACHE: dict[tuple[tuple[str, int, int], ...], dict[str, str]] = {}
+_LIVE_STATUS_CACHE: dict[tuple[object, ...], dict[str, str]] = {}
 
 
 def live_statuses(workspace: str) -> Mapping[str, str]:
@@ -531,14 +531,16 @@ def live_statuses(workspace: str) -> Mapping[str, str]:
     # either half alone silently never covers the other (I-14).
     paths = [os.path.join(workspace, rel) for _label, rel in sorted(discover_corpus_files(workspace), key=lambda row: row[1])]
     paths = [path for path in paths if os.path.isfile(path)]
-    key = tuple(_file_identity(path) for path in paths)
+    looks = [_look(path) for path in paths]
+    key = tuple(look for look, _rest in looks)
     cached = _LIVE_STATUS_CACHE.get(key)
     if cached is not None:
         return cached
 
     statuses = _parse_statuses(paths, start_reader(workspace))  # a failed encrypted start refuses before any read
     _LIVE_STATUS_CACHE.clear()
-    _LIVE_STATUS_CACHE[key] = statuses
+    if all(rest for _key, rest in looks):  # else a change in the same tick would not be seen
+        _LIVE_STATUS_CACHE[key] = statuses
     _log.info("live_statuses_resolved", blocks=len(statuses))
     metrics.inc("recall_live_status_resolutions")
     return statuses
@@ -580,15 +582,17 @@ def _parse_statuses(paths: Sequence[str], read: Reader) -> dict[str, str]:
     return statuses
 
 
-def _file_identity(path: str) -> tuple[str, int, int]:
-    """``(realpath, mtime_ns, size)`` — the cache key for one corpus file."""
+def _look(path: str) -> tuple[tuple[object, ...], bool]:
+    """The cache key of one corpus file, and whether an answer from it may be kept (:mod:`mind_mem.file_stamp`)."""
     import os
+
+    from .file_stamp import at_rest, stamp
 
     try:
         stat = os.stat(path)
     except OSError:  # pragma: no cover — defensive
-        return (path, 0, 0)
-    return (os.path.realpath(path), stat.st_mtime_ns, stat.st_size)
+        return (path,), False
+    return (os.path.realpath(path), *stamp(stat)), at_rest(stat)
 
 
 def with_live_statuses(
@@ -631,11 +635,9 @@ def workspace_release_ids(workspace: str) -> frozenset[str]:
     import os
 
     path = os.path.join(workspace, DECISIONS_FILE)
-    try:
-        stat = os.stat(path)
-    except OSError:
+    if not os.path.exists(path):
         return frozenset()
-    key = (os.path.realpath(path), stat.st_mtime_ns, stat.st_size)
+    key, rest = _look(path)
     cached = _RELEASE_CACHE.get(key)
     if cached is not None:
         return cached
@@ -649,5 +651,6 @@ def workspace_release_ids(workspace: str) -> frozenset[str]:
     result = release_ids(blocks)
     # Single slot: drop older keys rather than grow unbounded.
     _RELEASE_CACHE.clear()
-    _RELEASE_CACHE[key] = result
+    if rest:
+        _RELEASE_CACHE[key] = result
     return result
