@@ -14,7 +14,8 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from _storing_doors import ADMIN, ONLINE, SERVERS, all_doors, leaf_verbs, stored_by
+from _door_walk import call_map
+from _storing_doors import ADMIN, ONLINE, SERVERS, all_doors, leaf_verbs, stored_by, tools
 from test_acl_user_scope_read_only import _build_template
 
 from mind_mem.mcp.infra.acl import cross_client_reader_config_keys
@@ -79,3 +80,30 @@ def test_a_credential_in_any_argument_reaches_no_file(door: str, mode: str, plac
 def test_the_control_with_no_policy_the_door_stores_what_the_list_says(door: str, place: tuple[str, str], tmp_path: Path) -> None:
     stored = sorted(_walk(door, place, tmp_path, None))
     assert stored == LISTED[door], f"STORES {json.dumps({door: stored})}"
+
+
+#: Functions of the write door registry that no walked door reaches, and where their text comes from.
+NOT_BEHIND_A_DOOR = {
+    "restore": "puts files of a snapshot or a backup back as they were",
+    "rewind_snapshot": "puts files of a snapshot back as they were",
+    "_write_findings": "the scan writes findings that it made from stored blocks",
+    "write_seed": "the seed of a bench workspace, from a file that the operator named",
+    "_seed_governed": "the seed of a bench workspace, from a file that the operator named",
+}
+
+
+def test_each_writer_of_the_registry_is_behind_a_door_of_the_walk() -> None:
+    """A new writer that no walked door reaches is red until it is behind one, or its text is shown to need no screen."""
+    from mind_mem.http_transport import ROUTES
+
+    reached = {name for name in tools()} | {route.handler.__name__ for route in ROUTES}
+    reached |= {parser.get_default("func").__name__ for parser in leaf_verbs().values()}
+    todo, calls = list(reached), call_map()
+    while todo:
+        for name in calls.get(todo.pop(), frozenset()) - reached:
+            reached.add(name)
+            todo.append(name)
+    listed = json.loads((FIXTURE.parent / "write_door_registry.json").read_text(encoding="utf-8"))
+    writers = {key.split("::")[1].rsplit(".", 1)[-1] for key, entry in listed.items() if entry["class"] != "NON_CORPUS"}
+    assert "send_message" in writers & reached  # positive control
+    assert writers - reached <= set(NOT_BEHIND_A_DOOR), sorted(writers - reached - set(NOT_BEHIND_A_DOOR))

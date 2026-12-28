@@ -100,6 +100,7 @@ _LANDING: dict[str, dict[str, Any]] = {
     "staged_change": {"phase": "propose", "block_type": "decision", "statement": "Use the gauge", "rationale": "measured in the review"},
     "delete_memory_item": {"block_id": D1, "rationale": "a reason for the walk"},
     "anchor_root": {"chain": "local", "tx_hash": "00"},
+    "observe_signal": {"previous_query": "the frost telemetry note ends here", "new_query": "the frost telemetry note ends here now"},
 }
 
 
