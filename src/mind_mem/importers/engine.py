@@ -38,6 +38,7 @@ from ..capture import content_hash
 from ..enums import IngestTier
 from ..observability import get_logger
 from ..preimage import checked_join
+from ..settings_text import one_call
 from ..step_owner import mark
 from ..storage import _backend_name
 from ..storage.corpus_files import start_reader
@@ -429,6 +430,7 @@ def build_import_block(record: ImportRecord, *, batch: str = "") -> dict[str, An
     )
 
 
+@one_call()
 def _write_batch(
     workspace: str,
     plan: list[tuple[str, ImportRecord]],

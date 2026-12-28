@@ -25,7 +25,7 @@ from ..config_types import typed
 from ..file_share import open_bytes
 from ..observability import get_logger
 from ..path_redact import config_value
-from ..settings_text import settings_text
+from ..settings_text import once_in_a_call, settings_text
 from .refusal import config_refused
 
 __all__ = ["get_block_store", "corpus_store", "iter_active_blocks", "get_active_blocks", "iter_blocks"]
@@ -260,10 +260,15 @@ def _corpus_has_ciphertext(workspace: str, *, sources: Iterable[str] | None = No
     as plaintext here and come back as zero blocks there, silently.
     """
     from ..content_lifecycle import _safe_source_path
-    from ..corpus_registry import discover_corpus_files
     from ..encryption import _MAGIC, has_magic
 
-    paths = (rel for _label, rel in discover_corpus_files(workspace)) if sources is None else sources
+    if sources is None:  # each file that may be sealed, below the corpus folders too
+        from ..sealed_set import sealable_files
+        from .corpus_files import has_seal
+
+        look = f"seals of {os.path.realpath(workspace)}"
+        return bool(once_in_a_call(look, lambda: any(has_seal(path) for path, _inside in sealable_files(workspace))))
+    paths = sources
     for rel_path in paths:
         path = _safe_source_path(workspace, rel_path)
         if path is None:

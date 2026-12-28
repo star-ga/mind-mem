@@ -22,7 +22,7 @@ PASS = "a-passphrase-of-this-test-only"
 #: Doors that still keep a text there, and why it is no clear memory beside a sealed one.
 STILL = {
     "rest:POST /v1/admin/api_keys": "the names of a key, in the key database of the operator",
-    "mm:connect": "the settings of a client",
+    "mm:config set": "the settings of the operator",
     "mcp:vault_sync": "a folder of the operator outside of the workspace",
     "mm:vault write": "a folder of the operator outside of the workspace",
 }
@@ -125,12 +125,24 @@ def test_the_answer_says_what_is_missing(ws: str, capsys: pytest.CaptureFixture[
     assert "not stored" in capsys.readouterr().err
 
 
-def test_what_is_plain_is_read_as_before(ws: str) -> None:
+def test_a_search_refuses_and_a_look_at_a_plain_block_goes_on(ws: str) -> None:
     from mind_mem.mcp.tools.memory_ops import get_block
     from mind_mem.mcp.tools.recall import recall
 
     assert "frost telemetry for alpha" in get_block(D1)
-    assert D1 in recall("frost telemetry alpha")
+    assert "passphrase_missing" in recall("frost telemetry alpha")
+
+
+def test_a_sealed_file_below_a_corpus_folder_counts_for_a_write_and_a_search(ws: str) -> None:
+    from mind_mem.agent_messaging import send_message
+    from mind_mem.mcp.tools.recall import recall
+
+    below = Path(ws, "decisions", "2025")
+    below.mkdir()
+    Path(ws, "entities", "secret.md").rename(below / "OLD.md")
+    with pytest.raises(StoreRefused):
+        send_message(ws, "a plain note", to="bot")
+    assert "passphrase_missing" in recall("frost telemetry alpha")
 
 
 def test_a_workspace_with_no_sealed_file_is_written_as_before(ws: str) -> None:

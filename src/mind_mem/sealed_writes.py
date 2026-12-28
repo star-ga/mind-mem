@@ -5,13 +5,13 @@ With the passphrase the encrypted store starts at the door, and a file that it
 adds to a sealed corpus is sealed. Without it the plain store opens, and each
 write of it would lie in the clear beside the sealed files, where the owner
 expects none. So a write is refused with the cause ``passphrase_missing``. A
-read goes on: a plain file is served, and a sealed one gives no block.
+search refuses too, because an answer without the sealed files would look whole.
+A look at one block of a plain file, a list and an export go on.
 
 Asked at the doors that store something, and at the writers of a corpus file
 and of a proposal, for the programs that come through no door (the hooks, the
-daemon, the scheduled jobs). ``encrypt_file`` and the restore of a backup do not
-ask here: the first one needs the passphrase itself, and the second one puts
-back the files as they were.
+daemon, the scheduled jobs). ``encrypt_file`` needs the passphrase itself. A
+restore of a plain archive over a sealed workspace is refused without it too.
 """
 
 from __future__ import annotations

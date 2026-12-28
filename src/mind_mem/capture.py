@@ -36,6 +36,7 @@ from .enums import IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .secret_text import privacy_filter, scrubbed
+from .settings_text import one_call
 from .storage.corpus_files import cli_door
 
 _log = get_logger("capture")
@@ -529,6 +530,7 @@ def _by_policy(workspace: str, signals: list[dict]) -> tuple[list[dict], int]:
     return kept, len(signals) - len(kept)
 
 
+@one_call()
 def append_signals(
     workspace: str,
     signals: list[dict],

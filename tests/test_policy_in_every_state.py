@@ -136,7 +136,10 @@ def test_with_a_policy_on_no_answer_goes_into_the_cache(ws: Path, section: Any, 
 
 
 def _hook(event: str, args: tuple[Any, ...]) -> None:
-    if event == "open" and _opened is not None and isinstance(args[0], (str, os.PathLike)) and os.fspath(args[0]).endswith(".md"):
+    # open() with an opener tells of one file two times: from the opener there is no mode.
+    if event != "open" or _opened is None or args[1] is None:
+        return
+    if isinstance(args[0], (str, os.PathLike)) and os.fspath(args[0]).endswith(".md"):
         _opened.append(os.path.basename(os.fspath(args[0])))
 
 

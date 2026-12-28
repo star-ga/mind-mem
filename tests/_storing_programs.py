@@ -50,6 +50,7 @@ def _program(module: str, *argv: str) -> None:
 def _capture(ws: str, text: str) -> None:
     _daily_log(ws, text)
     _program("mind_mem.capture", ws)
+    Path(ws, "memory", f"{date.today().isoformat()}.md").unlink()  # the log is the file of the user: only what was made of it counts
 
 
 def _signals(ws: str, text: str) -> None:

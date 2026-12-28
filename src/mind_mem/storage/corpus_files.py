@@ -302,12 +302,11 @@ def has_seals(workspace: str) -> bool:
     """
     import os
 
-    from ..settings_text import once_in_a_call
     from . import _corpus_has_ciphertext
 
     if not os.path.isdir(os.path.join(workspace, KEY_FOLDER)):
         return False
-    return bool(once_in_a_call(f"seals of {os.path.realpath(workspace)}", lambda: _corpus_has_ciphertext(workspace)))
+    return _corpus_has_ciphertext(workspace)
 
 
 def refuse_unread_seals(workspace: str, backend: str) -> None:

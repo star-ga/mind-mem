@@ -52,3 +52,11 @@ def test_grpc_does_too(ws: str) -> None:
     answer = handle_governance(GovernanceRequest(operation="approve", args={"proposal_id": "P-20261227-001"}))
     assert answer.ok
     _says(json.loads(answer.payload), ws)
+
+
+def test_a_recall_over_grpc_does_too(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.api.grpc_server import RecallRequest, handle_recall
+    from mind_mem.mcp.tools import recall
+
+    monkeypatch.setattr(recall, "_recall_impl", lambda **_: json.dumps({"error": f"cannot read {ws}/decisions"}))
+    assert ws not in handle_recall(RecallRequest(query="quartz")).payload

@@ -40,6 +40,7 @@ from typing import Optional
 
 from .enums import INITIAL_STATUS, IngestTier, Status
 from .observability import get_logger
+from .settings_text import one_call
 
 _log = get_logger("agent_messaging")
 
@@ -153,6 +154,7 @@ def build_message_block(
     return block
 
 
+@one_call()
 def send_message(
     workspace: str,
     text: str,

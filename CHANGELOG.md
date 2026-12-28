@@ -44,8 +44,8 @@ All notable changes to MIND-Mem are documented in this file.
 - The JavaScript and the Go client give one error for a time limit, before the response and while its body is read. In
   JavaScript a body that is not JSON is a `MindMemError` too.
 - The release check compares every member of the wheel and of the source package with the source tree. It read 26
-  modules. An upload that stopped between two files can be run again: it sends the files that are missing.
-  The check refuses each other file in `dist/`.
+  modules. An upload that stopped between two files can be run again: it sends the files that are missing. The check
+  refuses each other file in `dist/`.
 - A step whose process ended between two of its writes is finished by a later run, one time, when it is proven which step
   it was. The next `mm import` writes the audit record that an earlier one did not. A delete of the same id again, or the
   new `mm anchor --removals`, writes the missing removal row from the deletion journal, on the Markdown, the PostgreSQL and
@@ -74,10 +74,13 @@ All notable changes to MIND-Mem are documented in this file.
 - **Action for the Go client with a server at a private address behind a proxy:** the default client asks a local address
   directly, and refuses a redirect from it to another host. A client that you give with `WithHTTPClient` is not changed.
 - **Action if a server runs without the passphrase of a workspace with sealed files:** each write is refused with the cause
-  `passphrase_missing`. It put clear text beside the sealed files. What is plain is read as before.
+  `passphrase_missing`. It put clear text beside the sealed files.
+  A search refuses there too, because an answer without the sealed files would look whole. A look at one block of a plain
+  file, a list and an export are as before. A plain archive cannot be restored over such a workspace without the key.
 - **Action for the `arch_*` tools over HTTP:** list the folders in `MIND_MEM_ARCH_ALLOWLIST`. Without it a caller over HTTP
   can name none.
-- **Action for `sign_model_tool` over HTTP:** the checkpoint and the key are in the workspace or below a folder of
+- **Action for `sign_model_tool` over HTTP:** the checkpoint and the key are in the part of the
+  workspace that the access list of the caller lets it read, or below a folder of
   `model_dirs`. The local client of a stdio server is not changed, here and for the `arch_*` tools.
 
 ### Fixed
