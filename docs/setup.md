@@ -290,6 +290,8 @@ Coming from 5.0.6 or older, read [To 5.0.7](#to-507) first. The changelog names 
 - **Update every program of a workspace together**, as with each release.
 - **`mm http-serve` with a token:** a token reads the blocks of `shared` now. Set `MIND_MEM_HTTP_WHOLE_CORPUS=1` when your
   clients need the whole workspace.
+- **A PostgreSQL store whose tables belong to another user:** let the owner of the tables start 5.0.8 once. It adds one column
+  to the deletion journal. Until then every write works, and a delete is noted there without its approval.
 - **A workspace with sealed files:** a search finds their memories now, and needs the passphrase for it. Without the
   passphrase it refuses and gives no empty answer.
 - **A Pinecone index with memories that you deleted before this version:** empty the namespace once and build the index again.

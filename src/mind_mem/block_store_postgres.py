@@ -30,7 +30,16 @@ from .block_create import undo_landing_on_error
 from .block_parser import DAY_SQL_PATTERN
 from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
-from .deleted_journal_pg import JOURNAL_INSERT, MIGRATION_JOURNAL_KEY, admission_column_ddl, deleted_blocks_ddl, migrate_deleted_journal
+from .deleted_journal_pg import (
+    ADMISSION_COLUMN,
+    JOURNAL_INSERT,
+    JOURNAL_INSERT_507,
+    MIGRATION_JOURNAL_KEY,
+    admission_column_ddl,
+    deleted_blocks_ddl,
+    has_admission_column,
+    migrate_deleted_journal,
+)
 from .operator_text import redact_pool_log
 from .private_files import make_dirs, owner_only
 from .recall_conditions import ACTIVE_ONLY_STATUSES, VECTOR_CANDIDATE_CAP, RecallConditions
@@ -404,8 +413,15 @@ def _ddl_steps(schema: str) -> list[tuple[str, Any]]:
         # any failed statement). delete_block() also guards the INSERT with
         # a SAVEPOINT for defence-in-depth on legacy schemas.
         ("deleted_blocks", deleted_blocks_ddl(s)),  # keyed by (block_id, deleted_at): every deletion of an id is kept
-        ("deleted_blocks.admission_id", admission_column_ddl(s)),  # two nodes of one schema: which of them deleted the block
+        (ADMISSION_COLUMN, admission_column_ddl(s)),  # two nodes of one schema: which of them deleted the block
     ]
+
+
+def _is_no_right(exc: BaseException) -> bool:
+    """Whether PostgreSQL refused a change because the user does not own the object."""
+    from psycopg import errors
+
+    return isinstance(exc, errors.InsufficientPrivilege)
 
 
 def _sql(schema: str, template: str, **parts: Any) -> Any:
@@ -1089,8 +1105,14 @@ class PostgresBlockStore(PostgresCreateMixin):
             return wanted <= state and (vector_schema is None or state.issuperset(_VECTOR_OBJECTS))
 
         if not is_current(have):
-            if run_schema_step(conn, self._schema, is_current, lambda state: self._apply_schema(conn, state)):
-                _log.info("postgres_block_store_schema_step_applied", extra={"schema": self._schema})
+            try:
+                if run_schema_step(conn, self._schema, is_current, lambda state: self._apply_schema(conn, state)):
+                    _log.info("postgres_block_store_schema_step_applied", extra={"schema": self._schema})
+            except Exception as exc:
+                if not (_is_no_right(exc) and wanted - have <= {ADMISSION_COLUMN}):
+                    raise
+                # The tables belong to another user. Every write works without this column; a delete then names no admission.
+                _log.warning("postgres_schema_step_needs_the_owner", extra={"schema": self._schema, "missing": ADMISSION_COLUMN})
             have = read_schema_state(conn, self._schema)
             vector_schema = _usable_vector_schema(conn)
         self._note_vector(have, vector_schema)
@@ -1676,7 +1698,6 @@ class PostgresBlockStore(PostgresCreateMixin):
             self._schema,
             "DELETE FROM {s}.blocks WHERE id = %s RETURNING id, content",
         )
-        sql_log = _sql(self._schema, JOURNAL_INSERT)
         try:
             with pool.connection() as conn:
                 with conn.transaction():
@@ -1688,7 +1709,10 @@ class PostgresBlockStore(PostgresCreateMixin):
                             return False
                         deleted_content = deleted_row[1] if len(deleted_row) > 1 else ""
                         # In the DELETE's transaction: a journal write that fails fails the delete (the row stays).
-                        cur.execute(sql_log, (block_id, deleted_content, receipt.evidence_id or None))
+                        if has_admission_column(cur, self._schema):
+                            cur.execute(_sql(self._schema, JOURNAL_INSERT), (block_id, deleted_content, receipt.evidence_id or None))
+                        else:
+                            cur.execute(_sql(self._schema, JOURNAL_INSERT_507), (block_id, deleted_content))
                         note_clock(cur)  # the time the readback of the door compares a re-created row with
         except Exception as exc:
             raise BlockStoreError(f"delete_block failed for {block_id!r}: {exc}") from exc

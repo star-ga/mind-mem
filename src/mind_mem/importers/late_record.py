@@ -114,7 +114,9 @@ def _finish(workspace: str, path: str, corpus_file: str, held: Callable[[], dict
         return ""
     admitted, named = _landed_here(workspace, note, at)
     head = note["audit_head"]
-    same_audit = os.path.isfile(audit) and (not head or any(row.get("entry_hash") == head for row in _rows(audit, head)))
+    # The run found an empty chain: with rows in it now, nobody can say whether it is still the same one.
+    known = any(row.get("entry_hash") == head for row in _rows(audit, head)) if head else not any(_rows(audit))
+    same_audit = os.path.isfile(audit) and known
     if not admitted or not same_audit or (shared and not named.issuperset(landed)):
         return batch
     record_import_in_chain(

@@ -26,6 +26,20 @@ MIGRATION_JOURNAL_KEY_DESC = "deleted_blocks keyed by (block_id, deleted_at): ev
 #: The journal row of one deletion; no conflict clause, so no deletion is dropped quietly.
 JOURNAL_INSERT = "INSERT INTO {s}.deleted_blocks (block_id, content, deleted_at, admission_id) VALUES (%s, %s, clock_timestamp(), %s)"
 
+#: The same row for a table with no such column: its owner did not run this release yet, and this user may not change it.
+JOURNAL_INSERT_507 = "INSERT INTO {s}.deleted_blocks (block_id, content, deleted_at) VALUES (%s, %s, clock_timestamp())"
+#: The object of the schema that a write can do without.
+ADMISSION_COLUMN = "deleted_blocks.admission_id"
+
+
+def has_admission_column(cur: Any, schema: str) -> bool:
+    cur.execute(
+        "SELECT 1 FROM information_schema.columns "
+        "WHERE table_schema = %s AND table_name = 'deleted_blocks' AND column_name = 'admission_id'",
+        (schema,),
+    )
+    return cur.fetchone() is not None
+
 
 def deleted_blocks_ddl(schema_ident: Any) -> Any:
     """``CREATE TABLE IF NOT EXISTS`` of the journal with its two-column key (*schema_ident* is a quoted identifier)."""

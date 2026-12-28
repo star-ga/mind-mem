@@ -90,11 +90,15 @@ def _rows_of(database: Any, admissions: list[str], since: datetime | None) -> li
         " FROM {table} WHERE admission_id = ANY(%s) OR deleted_at >= %s"
     ).format(table=table, all=pgsql.Literal(not admissions))
     first = since or datetime.max.replace(tzinfo=timezone.utc)
+    old = pgsql.SQL("SELECT block_id, deleted_at, content, '' FROM {table} WHERE deleted_at >= %s").format(table=table)
     try:
         with database._get_pool().connection() as conn:
             found = conn.execute(query, (admissions, admissions, first)).fetchall()
-    except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):  # no delete of this release was made there yet
+    except psycopg.errors.UndefinedTable:
         return []
+    except psycopg.errors.UndefinedColumn:  # the table of 5.0.7: its rows name no admission
+        with database._get_pool().connection() as conn:
+            found = conn.execute(old, (first,)).fetchall()
     return [Deleted(str(bid), at, str(text or ""), str(own or ""), True) for bid, stamp, text, own in found if (at := parse_time(stamp))]
 
 

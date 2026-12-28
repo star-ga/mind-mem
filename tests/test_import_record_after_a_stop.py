@@ -112,6 +112,15 @@ def test_no_record_is_written_into_another_audit_chain(tmp_path) -> None:
     assert run_import(ws, "mem0", DUMP).records_not_known and _records(ws) == []
 
 
+def test_no_record_is_written_when_the_run_found_an_empty_chain_and_it_has_rows_now(tmp_path) -> None:
+    """The first import of a workspace ended behind its record and before its note went, and a copy lost the chain."""
+    ws = _plain(tmp_path)
+    run_until(RECORD, STEP, ws, DUMP)
+    AuditChain(ws).append("create_block", "memory/IMPORTED.md", agent="test", reason="a row of the copy")
+    for _ in range(2):
+        assert run_import(ws, "mem0", DUMP).records_not_known and _records(ws) == []
+
+
 def test_an_import_again_after_a_restore_writes_nothing(tmp_path) -> None:
     from mind_mem.backup_restore import backup_workspace, restore_workspace
 

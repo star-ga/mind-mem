@@ -7,14 +7,14 @@ import json
 import os
 import uuid
 from collections.abc import Iterator
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
 from _ended import run_until
 from test_removal_rows import _DSN, DELETE, ONE, ROW, THREE, TWO, _delete, _named, _rows, _with_blocks, _write
 
-from mind_mem import mm_cli
+from mind_mem import mm_cli, removal_rows  # noqa: F401 — it reads the hour of a step before a test changes it
 from mind_mem.governance_gate import GovernanceGate, evict_gate, get_gate
 from mind_mem.init_workspace import init
 from mind_mem.verify_cli import EXIT_REMOVAL, verify_workspace
@@ -169,7 +169,6 @@ def test_a_journal_that_does_not_answer_ends_no_command(ws: str, monkeypatch, ca
 
 
 def test_no_store_is_made_and_no_journal_is_read_with_no_open_delete_of_the_id(ws: str, monkeypatch) -> None:
-    from mind_mem import removal_rows
 
     _delete(ws, ONE)
     rows = removal_rows._evidence_rows(ws)
@@ -192,3 +191,47 @@ def test_a_delete_door_that_reads_no_record_does_not_call_an_encrypted_store() -
             raise AssertionError("the store was called")
 
     assert delete_unchanged(Store(), {ONE: ""}).missing == (ONE,)
+
+
+@pytest.fixture
+def not_the_owner(nodes: tuple[str, str]) -> Iterator[tuple[str, str, str]]:
+    """The tables of 5.0.7, and a workspace whose database user may use them and may not change them."""
+    import psycopg
+
+    owner, other = nodes
+    schema = json.loads(Path(owner, "mind-mem.json").read_text(encoding="utf-8"))["block_store"]["schema"]
+    _write(owner, ONE, TWO, THREE)
+    user = f"app_{uuid.uuid4().hex[:8]}"
+    with psycopg.connect(_DSN, autocommit=True) as conn:
+        conn.execute(f"ALTER TABLE {schema}.deleted_blocks DROP COLUMN admission_id")
+        conn.execute(f"CREATE ROLE {user} LOGIN")
+        conn.execute(f"GRANT USAGE ON SCHEMA {schema} TO {user}")
+        conn.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {schema} TO {user}")
+        conn.execute(f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {schema} TO {user}")
+        config = Path(other, "mind-mem.json")
+        data = json.loads(config.read_text(encoding="utf-8"))
+        info = psycopg.conninfo.conninfo_to_dict(_DSN)
+        data["block_store"]["dsn"] = psycopg.conninfo.make_conninfo(**{**info, "user": user})
+        config.write_text(json.dumps(data), encoding="utf-8")
+        yield owner, other, schema
+        conn.execute(f"DROP OWNED BY {user}")
+        conn.execute(f"DROP ROLE {user}")
+
+
+def test_a_user_that_does_not_own_the_tables_writes_and_deletes_as_before(not_the_owner: tuple[str, str, str]) -> None:
+    import psycopg
+
+    from mind_mem.deletion_journal import read_journal
+    from mind_mem.storage import get_block_store
+
+    owner, other, schema = not_the_owner
+    _write(other, "D-20261201-009")
+    assert _delete(other, ONE) and _delete(other, TWO)
+    entries = read_journal(other, get_block_store(other), since=datetime.now(timezone.utc) - timedelta(hours=1))
+    assert [(entry.block_id, entry.admission) for entry in entries] == [(ONE, ""), (TWO, "")], "a table of 5.0.7 is read too"
+    evict_gate(owner)
+    _write(owner, "D-20261201-008")  # the owner brings the column
+    with psycopg.connect(_DSN) as conn:
+        assert _delete(other, THREE)
+        found = conn.execute(f"SELECT block_id, admission_id IS NOT NULL FROM {schema}.deleted_blocks ORDER BY deleted_at").fetchall()
+    assert found == [(ONE, False), (TWO, False), (THREE, True)]

@@ -8,11 +8,12 @@
 
 ## What gets append-only
 
-mind-mem writes three forensic audit trails as JSON-lines files:
+mind-mem writes four forensic audit trails as JSON-lines files:
 
 | File                                 | Purpose                                  | Added in |
 |--------------------------------------|------------------------------------------|----------|
 | `memory/deleted_blocks.jsonl`        | `delete_memory_item` deletion receipts   | v3.0.x   |
+| `memory/deleted_blocks_left.jsonl`   | One line for each delete whose block left its file | v5.0.8 |
 | `memory/decrypted_files.jsonl`       | `decrypt_file` admin-tool forensic trail | v4.0.15  |
 | `memory/audit.log` (chained)         | Hash-chained governance write events     | v2.x     |
 
@@ -28,6 +29,7 @@ defence (hash chain is the first).
 # before the attribute is set; mind-mem touches each file on first
 # write):
 sudo chattr +a /path/to/workspace/memory/deleted_blocks.jsonl
+sudo chattr +a /path/to/workspace/memory/deleted_blocks_left.jsonl
 sudo chattr +a /path/to/workspace/memory/decrypted_files.jsonl
 sudo chattr +a /path/to/workspace/memory/audit.log
 ```
@@ -59,6 +61,7 @@ lsattr /path/to/workspace/memory/decrypted_files.jsonl
 # normal writes via O_APPEND; blocks every other mutation including
 # unlink unless the operator clears the flag.
 sudo chflags uappnd /path/to/workspace/memory/deleted_blocks.jsonl
+sudo chflags uappnd /path/to/workspace/memory/deleted_blocks_left.jsonl
 sudo chflags uappnd /path/to/workspace/memory/decrypted_files.jsonl
 sudo chflags uappnd /path/to/workspace/memory/audit.log
 ```
