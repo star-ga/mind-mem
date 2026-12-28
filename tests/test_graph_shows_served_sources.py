@@ -127,7 +127,7 @@ def test_a_bundle_ships_only_edges_of_served_blocks(ws: str) -> None:
 
         with tarfile.open(fileobj=io.BytesIO(raw)) as bundle:
             raw = b"".join(bundle.extractfile(member).read() for member in bundle if member.isfile())
-    assert b"redis" in raw and b"codename" not in raw
+    assert LIVE.encode() in raw and SHARED.encode() in raw and HELD.encode() not in raw
 
 
 def test_the_links_of_a_note_leave_out_a_withheld_source(ws: str) -> None:
@@ -171,7 +171,7 @@ def test_an_equivalence_shows_no_name_of_a_withdrawn_block(ws: str) -> None:
     with KnowledgeGraph(default_db_path(ws)) as graph:
         graph.add_edge("nightfall", "depends_on", "x", source_block_id=HELD)
         for loser in ("nightfall", "mesh"):
-            proposal = graph.propose_entity_merge("redis", loser, "the same thing under two names")
+            proposal = graph.propose_entity_merge("redis", loser, rationale="the same thing under two names")
             graph.approve_entity_merge(proposal.proposal_id)
         assert graph.same_as_component("redis") == ("mesh", "nightfall", "redis")  # a writer sees each one
     out = _tool(ws, "graph_query", entity="redis", direction="both")
@@ -184,8 +184,8 @@ def test_the_review_queue_shows_no_text_of_a_withdrawn_block(ws: str) -> None:
         assert _tool(ws, "propose_edge", subject=subject, predicate="part_of", object="x", source_block_id=source)["status"] == "staged"
     with KnowledgeGraph(default_db_path(ws)) as graph:
         graph.add_edge("nightfall", "depends_on", "codename", source_block_id=HELD)
-        graph.propose_entity_merge("redis", "nightfall", "nightfall is another name")
-        graph.propose_entity_merge("redis", "mesh", "mesh is another name")
+        graph.propose_entity_merge("redis", "nightfall", rationale="nightfall is another name")
+        graph.propose_entity_merge("redis", "mesh", rationale="mesh is another name")
     edges = _tool(ws, "list_edge_proposals")["proposals"]
     assert {row.get("subject") for row in edges} == {"open", "early", None}
     withheld = next(row for row in edges if "withheld" in row)

@@ -36,6 +36,9 @@ _UNSPACED_CHAR = re.compile(rf"[{_UNSPACED}]")
 #: A block id and a calendar date with its time: they say where or when a text was written, not what it names.
 _STAMP = re.compile(r"\b[A-Za-z]{1,12}-\d{8}-\d{3,}(?:\.\d+)?\b|\b\d{4}-\d{2}-\d{2}(?:[Tt ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?)?")
 
+#: "Plan A": a capital in the middle of a sentence is a name, and no article.
+_LETTER_A = re.compile(r"(?<=\w )A(?!\w)")
+
 
 def runs(text: str) -> list[str]:
     """The runs of word characters of *text*, whole: how a full-text index of SQLite cuts it."""
@@ -66,7 +69,9 @@ def is_name(word: str) -> bool:
 
 def name_words(text: str, leave_out: frozenset[str] = frozenset()) -> frozenset[str]:
     """The words of *text* that number or letter a thing (*leave_out*: stop words), without block ids and dates."""
-    return frozenset(word for word in words(_STAMP.sub(" ", text).lower().replace("_", " ")) if word not in leave_out and is_name(word))
+    plain = _STAMP.sub(" ", text)
+    names = {word for word in words(plain.lower().replace("_", " ")) if word not in leave_out and is_name(word)}
+    return frozenset(names | {"A"} if _LETTER_A.search(plain) else names)
 
 
 def named_apart(one: frozenset[str], other: frozenset[str]) -> bool:

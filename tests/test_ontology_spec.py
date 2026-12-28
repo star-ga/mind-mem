@@ -69,7 +69,7 @@ def test_the_tool_refuses_an_empty_one_and_keeps_the_active_one(tmp_path, monkey
 @pytest.mark.parametrize(("name", "bound"), [("since", "yesterday"), ("until", "01.02.2026"), ("since", "2026-1-2")])
 def test_a_recall_refuses_a_bound_that_is_no_date(tmp_path, name: str, bound: str) -> None:
     from mind_mem.mcp.infra.workspace import use_workspace
-    from mind_mem.mcp.tools.recall import recall
+    from mind_mem.mcp.tools.public import recall
 
     (tmp_path / "decisions").mkdir()
     with use_workspace(str(tmp_path)):

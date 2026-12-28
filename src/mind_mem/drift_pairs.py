@@ -11,7 +11,6 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, field
-from itertools import combinations
 
 from .word_split import words
 
@@ -47,41 +46,38 @@ class Pairs:
     def possible(self) -> int:
         return len(self.sets) * (len(self.sets) - 1) // 2
 
-    def _near(self) -> Iterator[tuple[int, int]]:
-        """The pairs that share a word, the rarest word first, each pair one time, at most :attr:`limit`."""
+    def _near(self) -> Iterator[tuple[int, Sequence[int]]]:
+        """``(one, others)``: the pairs that share a word, the rarest word first, each pair one time, at most :attr:`limit`."""
         holders: dict[str, list[int]] = {}
         for at, text in enumerate(self.texts):
             for word in set(words(text.lower())):
                 holders.setdefault(word, []).append(at)
         shared = sorted({tuple(held) for held in holders.values() if len(held) > 1}, key=lambda held: (len(held), held))
-        seen: set[int] = set()
-        steps = 0
+        seen: list[set[int]] = [set() for _ in self.sets]
+        left, steps = self.limit, 4 * self.limit  # the steps count a pair again for each more word that it shares
         for held in shared:
-            for one, other in combinations(held, 2):
-                steps += 1
-                if steps > 4 * self.limit:  # the same pairs, met again by one more shared word
+            for at, one in enumerate(held[:-1]):
+                rest = held[at + 1 : at + 1 + steps]
+                others = [other for other in rest if other not in seen[one]][:left]
+                seen[one].update(others)
+                left, steps = left - len(others), steps - len(rest)
+                if others:
+                    yield one, others
+                if not left or not steps:
                     return
-                key = one * len(self.sets) + other
-                if key in seen:
-                    continue
-                if len(seen) >= self.limit:
-                    return
-                seen.add(key)
-                yield one, other
 
-    def alike(self, threshold: float) -> Iterator[tuple[int, int, float]]:
-        """``(one, other, similarity)`` of each compared pair whose Jaccard similarity is at least *threshold*."""
+    def alike(self, threshold: float) -> Iterator[tuple[int, list[tuple[int, float]]]]:
+        """``(one, [(other, similarity), ...])`` of the compared pairs whose Jaccard similarity is at least *threshold*."""
         masks, sizes = _masks(self.sets), [len(one) for one in self.sets]
-        chosen = combinations(range(len(masks)), 2) if self.possible <= self.limit else self._near()
-        for one, other in chosen:
-            self.compared += 1
-            small, large = sizes[one], sizes[other]
-            if small > large:
-                small, large = large, small
-            if not small or small < threshold * large:  # the similarity is at most small / large
-                similarity = 0.0
-            else:
-                both = (masks[one] & masks[other]).bit_count()
-                similarity = both / (small + large - both)
-            if similarity >= threshold:
-                yield one, other, similarity
+        every = range(len(masks))
+        for one, others in ((one, every[one + 1 :]) for one in every) if self.possible <= self.limit else self._near():
+            self.compared += len(others)
+            mask, size = masks[one], sizes[one]
+            shared = [(mask & masks[other]).bit_count() for other in others]
+            found = [
+                (other, similarity)
+                for other, both in zip(others, shared)
+                if (similarity := both / (size + sizes[other] - both) if both else 0.0) >= threshold
+            ]
+            if found:
+                yield one, found

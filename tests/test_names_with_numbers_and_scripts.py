@@ -31,7 +31,6 @@ SAME = [
         "Decided on 2026-01-02 to keep the queue in Redis for the gateway",
         "Decided on 2026-01-03 to keep the queue in Redis for the gateway",
     ),
-    ("[D-20260101-001] the queue stays in Redis for now", "[D-20260202-007] the queue stays in Redis for now"),
 ]
 DIFFERENT = [
     ("Мы храним решения в базе", "Команда едет в отпуск летом"),
@@ -89,6 +88,13 @@ def test_the_recall_tokenizer_keeps_numbers_and_other_scripts() -> None:
     assert tokenize("Phase 2") == ["phase", "2"]
     assert tokenize("Фаза 2 шлюза") == ["фаза", "2", "шлюза"]
     assert tokenize("the a an is") == []
+
+
+def test_a_block_id_a_date_and_an_article_name_nothing() -> None:
+    from mind_mem.word_split import name_words
+
+    assert name_words("[D-20260101-001] decided on 2026-01-02 10:30 by a team, A good plan") == frozenset()
+    assert name_words("Plan A, node 3b") == {"A", "3b"}
 
 
 def test_only_a_name_on_each_side_sets_two_texts_apart() -> None:

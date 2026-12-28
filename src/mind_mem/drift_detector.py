@@ -421,22 +421,28 @@ class DriftDetector:
         pairs = Pairs(texts, [_trigrams(text) for text in texts])
 
         found: list[tuple[float, int, int, float, bool]] = []
+        weakest: tuple[float, int, int] | None = None  # of the signals kept so far, once there are too many
         total = 0
         repeated = len({block["_id"] for block in blocks}) < len(blocks)
         seen: set[frozenset[str]] = set()
-        for i, j, similarity in pairs.alike(self.similarity_threshold):
-            if repeated:  # an id that two blocks carry gives one signal for each pair of ids
-                pair = frozenset({blocks[i]["_id"], blocks[j]["_id"]})
-                if pair in seen:
+        for i, near in pairs.alike(self.similarity_threshold):
+            day_a, mods_a = days[i], modalities[i]
+            for j, similarity in near:
+                if repeated:  # an id that two blocks carry gives one signal for each pair of ids
+                    pair = frozenset({blocks[i]["_id"], blocks[j]["_id"]})
+                    if pair in seen:
+                        continue
+                    seen.add(pair)
+                total += 1
+                conflict = bool(mods_a) and self._conflicting(mods_a, modalities[j])
+                apart = abs(day_a - day_b) if day_a is not None and (day_b := days[j]) is not None else None
+                minus = -self._compute_drift_confidence(similarity, conflict, apart)
+                if weakest is not None and (minus, i, j) > weakest:
                     continue
-                seen.add(pair)
-            conflict = self._conflicting(modalities[i], modalities[j])
-            day_a, day_b = days[i], days[j]
-            apart = abs(day_a - day_b) if day_a is not None and day_b is not None else None
-            found.append((-self._compute_drift_confidence(similarity, conflict, apart), i, j, similarity, conflict))
-            total += 1
-            if len(found) >= 4 * MAX_SIGNALS:
-                found = sorted(found)[:MAX_SIGNALS]
+                found.append((minus, i, j, similarity, conflict))
+                if len(found) >= 2 * MAX_SIGNALS:
+                    found = sorted(found)[:MAX_SIGNALS]
+                    weakest = found[-1][:3]
         found = sorted(found)[:MAX_SIGNALS]
         if pairs.compared < pairs.possible:
             self.limits.append(

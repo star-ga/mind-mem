@@ -37,9 +37,10 @@ def test_the_similarity_is_that_of_the_sets() -> None:
     texts = [*_texts(40), "", "ab", "ab"]
     sets = [_trigrams(text) for text in texts]
     expected = {(i, j): _jaccard(sets[i], sets[j]) for i, j in combinations(range(len(sets)), 2)}
-    found = {(i, j): similarity for i, j, similarity in Pairs(texts, sets).alike(0.0)}
+    found = {(i, j): similarity for i, near in Pairs(texts, sets).alike(0.0) for j, similarity in near}
     assert found == pytest.approx(expected)
-    assert {pair for pair, value in expected.items() if value >= 0.35} == {(i, j) for i, j, _s in Pairs(texts, sets).alike(0.35)}
+    alike = {(i, j) for i, near in Pairs(texts, sets).alike(0.35) for j, _similarity in near}
+    assert alike == {pair for pair, value in expected.items() if value >= 0.35}
 
 
 @pytest.mark.parametrize("alike", [False, True])
