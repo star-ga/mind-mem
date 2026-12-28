@@ -106,11 +106,11 @@ def test_the_verifier_names_the_delete_and_the_same_delete_again_writes_its_row(
 
 
 def test_the_late_row_holds_the_digest_of_the_removed_text(ws: str) -> None:
-    from mind_mem.deletion_journal import read_journal
+    from mind_mem.deletion_journal import EVER, read_journal
 
     run_until(ROW, DELETE, ws, ONE)
     _delete(ws, ONE)
-    (entry,) = read_journal(ws, get_block_store(ws))
+    (entry,) = read_journal(ws, get_block_store(ws), since=EVER)
     assert _rows(ws)[0]["payload_hash"] == hashlib.sha256(entry.content.encode()).hexdigest() and ONE in entry.content + entry.block_id
 
 

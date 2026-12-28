@@ -90,7 +90,6 @@ class ImportResult:
             on arrival, so the receipt says so out loud rather than
             letting a caller assume the blocks are live.
         skipped_files: What the walk of a directory source left out, with
-    records_not_known: tuple[str, ...] = ()
             the reason: a link that leads out of the tree, a name that is
             no regular file, a note over the size limit.
     """
@@ -107,6 +106,7 @@ class ImportResult:
     batch: str = ""
     status: str = "quarantined"
     skipped_files: tuple[Skipped, ...] = ()
+    records_not_known: tuple[str, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-serializable form (what ``mm import`` prints).
