@@ -5,8 +5,8 @@
 > Re-generate with: `anatomy .`
 
 **Project:** `mind-mem`
-**Files:** 2527 | **Est. tokens:** ~6,555,033
-**Generated:** 2026-12-28 09:49 UTC
+**Files:** 2527 | **Est. tokens:** ~6,555,064
+**Generated:** 2026-12-28 10:12 UTC
 
 ## Token Budget Guide
 
@@ -82,7 +82,7 @@
 | `skills/mind-mem/` | 1 | ~1,765 |
 | `skills/mind-mem/references/` | 6 | ~21,559 |
 | `src/` | 1 | ~280 |
-| `src/mind_mem/` | 409 | ~1,422,407 |
+| `src/mind_mem/` | 409 | ~1,422,415 |
 | `src/mind_mem/api/` | 7 | ~32,663 |
 | `src/mind_mem/bench/` | 17 | ~49,106 |
 | `src/mind_mem/compliance/` | 9 | ~19,295 |
@@ -98,7 +98,7 @@
 | `src/mind_mem/tool_output/` | 3 | ~6,283 |
 | `src/mind_mem/v4/` | 24 | ~97,175 |
 | `src/mind_mem/viewer_static/` | 3 | ~865 |
-| `tests/` | 1338 | ~3,300,430 |
+| `tests/` | 1338 | ~3,300,453 |
 | `tests/fixtures/` | 9 | ~19,975 |
 | `tests/fixtures/importers/` | 5 | ~1,218 |
 | `tests/fixtures/importers/agent_memory/` | 4 | ~383 |
@@ -1303,8 +1303,8 @@
 - `sqlite_wal.py` (~292 tok, medium) — # Copyright 2026 STARGA, Inc.
 - `stage_trace_diff.py` (~2617 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `stage_trace_inputs.py` (~2381 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `stage_trace.py` (~3431 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `stage_trace_rerank.py` (~790 tok, large) — # Copyright 2026 STARGA, Inc.
+- `stage_trace.py` (~3508 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `stage_trace_rerank.py` (~721 tok, large) — # Copyright 2026 STARGA, Inc.
 - `stage_trace_run.py` (~4107 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `stage_trace_schema.py` (~2475 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `staleness.py` (~1179 tok, large) — # Copyright 2026 STARGA, Inc.
@@ -2653,7 +2653,7 @@
 - `test_stage_trace_file_shape.py` (~1264 tok, large) — Stage trace: a file of the wrong shape, or with stored lists that disagree, is unverified.
 - `test_stage_trace_format.py` (~2791 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_stage_trace_guards.py` (~2482 tok, huge) — # Copyright 2026 STARGA, Inc.
-- `test_stage_trace_hooks.py` (~2237 tok, huge) — # Copyright 2026 STARGA, Inc.
+- `test_stage_trace_hooks.py` (~2260 tok, huge) — # Copyright 2026 STARGA, Inc.
 - `test_stage_trace_inputs.py` (~3236 tok, huge) — What a trace run reads: a copy of the content, never of a link, and every input outside the workspace.
 - `test_stage_trace_open_files.py` (~670 tok, large) — # Copyright 2026 STARGA, Inc.
 - `test_stage_trace_reranker.py` (~1952 tok, huge) — # Copyright 2026 STARGA, Inc.
