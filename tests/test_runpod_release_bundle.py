@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -54,47 +55,32 @@ def _bash_executable() -> str:
 
 
 def _bash_path(path: Path) -> str:
-    """Convert a fixture path to the POSIX spelling understood by Git Bash."""
+    """The spelling of a fixture path that Git Bash understands, by its drive: ``C:\\x`` is ``/c/x``.
+
+    Not by ``cygpath``: it answers ``/tmp/...`` for the temporary folder, and all shells that run at one time share one ``/tmp``.
+    A shell of another test with another temporary folder can move it while this test runs.
+    """
     if os.name != "nt":
         return path.as_posix()
-    bash = _bash_executable()
-    command = f"cygpath -u -- {shlex.quote(path.as_posix())}"
-    completed = subprocess.run(
-        [bash, "-lc", command],
-        check=False,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=10,
-    )
-    if completed.returncode != 0:
-        raise AssertionError(f"cygpath failed for fixture path: {completed.stderr.strip()}")
-    result = completed.stdout.strip()
-    if not result:
-        raise AssertionError("cygpath returned an empty fixture path")
-    return result
+    drive, rest = os.path.splitdrive(os.path.abspath(path))
+    assert re.fullmatch("[A-Za-z]:", drive), f"a fixture path with no drive letter: {path}"
+    return "/" + drive[0].lower() + rest.replace("\\", "/")
 
 
 def _native_path(remote: str) -> Path:
-    """Map a POSIX remote fixture path back to the host filesystem for SCP."""
+    """Map a POSIX remote fixture path back to the host filesystem for SCP: the way back of :func:`_bash_path`."""
     if os.name != "nt":
         return Path(remote)
-    bash = _bash_executable()
-    command = f"cygpath -w -- {shlex.quote(remote)}"
-    completed = subprocess.run(
-        [bash, "-lc", command],
-        check=False,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        timeout=10,
-    )
-    if completed.returncode != 0:
-        raise AssertionError(f"cygpath failed for remote fixture path: {completed.stderr.strip()}")
-    result = completed.stdout.strip()
-    if not result:
-        raise AssertionError("cygpath returned an empty native fixture path")
-    return Path(result)
+    assert re.match("/[a-z]/", remote), f"not a path by its drive: {remote}"
+    return Path(f"{remote[1].upper()}:{remote[2:]}")
+
+
+@pytest.mark.skipif(os.name != "nt", reason="drives are a thing of Windows")
+def test_a_fixture_path_does_not_go_through_the_shared_tmp(tmp_path):
+    spelled = _bash_path(tmp_path)
+    assert not spelled.startswith("/tmp") and _native_path(spelled).samefile(tmp_path)
+    (tmp_path / "seen").write_text("x", encoding="utf-8")
+    subprocess.run([_bash_executable(), "-c", f"test -f {shlex.quote(spelled)}/seen"], check=True, timeout=30)
 
 
 def test_release_bundle_preserves_train_src_and_eval_dependencies(monkeypatch):
