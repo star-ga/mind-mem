@@ -12,6 +12,7 @@ import json
 import os
 import re
 from collections.abc import Mapping
+from http.client import HTTPException
 from typing import Any
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit, urlunsplit
@@ -68,6 +69,7 @@ def _endpoint_url(endpoint: str, collection: str) -> str:
     try:
         parsed = urlsplit(endpoint.strip())
         hostname = parsed.hostname
+        _ = parsed.port
     except ValueError as exc:
         raise ImportParseError("qdrant endpoint is not a valid URL") from exc
     if parsed.scheme not in {"http", "https"} or not hostname:
@@ -164,7 +166,7 @@ def scroll_qdrant(
                 raw = response.read(min(max_response_bytes, remaining) + 1)
         except HTTPError as exc:
             raise ImportParseError(f"qdrant endpoint returned HTTP {exc.code}") from exc
-        except (OSError, URLError, TimeoutError) as exc:
+        except (OSError, URLError, TimeoutError, HTTPException) as exc:
             raise ImportParseError(f"qdrant endpoint request failed ({type(exc).__name__})") from exc
         if len(raw) > max_response_bytes:
             raise ImportParseError(f"qdrant response exceeds {max_response_bytes} bytes")

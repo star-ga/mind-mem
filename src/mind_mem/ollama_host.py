@@ -62,6 +62,10 @@ def _normalize(raw: str, *, source: str) -> str:
         raise ValueError(f"ollama base URL from {source} must use http or https, got {config_value(raw)!r}")
     if not parsed.hostname:
         raise ValueError(f"ollama base URL from {source} has no host: {config_value(raw)!r}")
+    try:
+        _ = parsed.port
+    except ValueError:
+        raise ValueError(f"ollama base URL from {source} has a port that is not a number from 0 to 65535: {config_value(raw)!r}") from None
     return value
 
 

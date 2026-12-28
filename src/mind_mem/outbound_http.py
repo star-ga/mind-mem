@@ -17,6 +17,7 @@ which reads the proxy settings itself, gets :func:`qdrant_direct`.
 
 from __future__ import annotations
 
+import http.client
 import inspect
 import ipaddress
 import socket
@@ -98,5 +99,12 @@ class _RefuseRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def open_url(request: urllib.request.Request, *, timeout: float) -> Any:
-    """``urllib.request.urlopen`` for a configured address: a redirect raises ``HTTPError``, a local address gets no proxy."""
-    return urllib.request.build_opener(_RefuseRedirect, DirectToLocal).open(request, timeout=timeout)
+    """``urllib.request.urlopen`` for a configured address: a redirect raises ``HTTPError``, a local address gets no proxy.
+
+    A port that is none and an answer that is not HTTP raise errors which no sender expects.
+    Here they are a ``URLError`` like every other failed connection.
+    """
+    try:
+        return urllib.request.build_opener(_RefuseRedirect, DirectToLocal).open(request, timeout=timeout)
+    except (http.client.HTTPException, OverflowError) as exc:
+        raise urllib.error.URLError(f"{type(exc).__name__}: {exc}") from exc

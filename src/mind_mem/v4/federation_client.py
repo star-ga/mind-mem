@@ -50,6 +50,7 @@ All methods raise:
 from __future__ import annotations
 
 import base64
+import http.client
 import json
 import os as _os
 import ssl
@@ -180,6 +181,10 @@ class FederationClient:
             )
         if not parts.netloc:
             raise FederationTransportError(f"federation base_url has no host: {base_url!r}")
+        try:
+            _ = parts.port
+        except ValueError as exc:
+            raise FederationTransportError(f"federation base_url has no usable port: {exc}") from None
         if (client_key or client_cert or cafile or capath or pinned_pubkey_sha256) and parts.scheme != "https":
             raise FederationTransportError(
                 f"TLS options (cafile/capath/client_cert/client_key/pinned_pubkey_sha256) were given for a "
@@ -395,7 +400,7 @@ class FederationClient:
             # documents "FederationTransportError on any network error" gets
             # an ssl exception instead.
             raise FederationTransportError(f"TLS error talking to federation peer: {exc}") from exc
-        except OSError as exc:
+        except (OSError, http.client.HTTPException) as exc:
             raise FederationTransportError(f"network error: {exc}") from exc
         try:
             payload = json.loads(raw.decode("utf-8"))
