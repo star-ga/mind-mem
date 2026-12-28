@@ -139,6 +139,7 @@ HELPERS: dict[str, str] = {
     "apply_writes.py:note_file_write": "a helper of a store: the write receipt hashes the bytes the store just wrote",
     "block_lookup.py:get_by_id_in_file": "a helper of a store: the block lookup of MarkdownBlockStore.get_by_id",
     "sqlite_index.py:_file_hash": "a helper of build_index: it hashes one path that the started build gives it",
+    "file_stamp.py:digest_of": "a helper of live_statuses and workspace_release_ids: each starts the store before it asks for a digest",
     "capture.py:plan": "a nested function of land_signals: its starter is the store that land_signals starts first",
     "admissibility.py:_parse_statuses": "a helper of live_statuses: it reads the paths with the reader that live_statuses started",
     "sqlite_index.py:_index_file": "a helper of build_index: it reads one path with the reader that the started build gives it",

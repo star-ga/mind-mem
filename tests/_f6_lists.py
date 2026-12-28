@@ -221,6 +221,7 @@ RAW_OPEN_ROWS: dict[str, str] = {
     "capture.py:plan": _R,
     "mcp/tools/governance.py:_recent_statements": _R,
     "sqlite_index.py:_file_hash": "the change hash of a corpus file for the incremental index, after the build's start",
+    "file_stamp.py:digest_of": "the digest of a corpus file that changed just now, after the start of its caller; no text leaves it",
     "dream_cycle.py:_collect_defined_ids": _R,
     "dream_cycle.py:_load_tracked_slugs": _R,
     "dream_cycle.py:pass_stale_detection": _R,

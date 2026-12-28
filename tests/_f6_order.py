@@ -39,6 +39,7 @@ STARTERS: dict[str, str] = {
     "admissibility.py:_parse_statuses": "admissibility.py:live_statuses",
     "sqlite_index.py:_index_file": "sqlite_index.py:build_index",
     "sqlite_index.py:_file_hash": "sqlite_index.py:build_index",
+    "file_stamp.py:digest_of": "store",
     "capture.py:plan": "capture.py:land_signals",
     "tree_files.py:read_inside": "agent_bridge.py:scan",
     "apply_writes.py:note_file_write": "store",
