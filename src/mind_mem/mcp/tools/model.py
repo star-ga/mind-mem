@@ -89,6 +89,27 @@ def _model_path_allowed(path: str, *, want_file: bool = False) -> bool:
     return path_readable(ws, path, principal, want_file=want_file, extra_roots=_configured_model_dirs(ws))
 
 
+def _signing_refusal(path: str, named: str, field: str) -> str | None:
+    """The refusal of a signing call over a network whose checkpoint or key is in no folder of the operator, else ``None``.
+
+    Signing reads a private key and writes beside the named paths. So a caller over a network names only paths of the
+    workspace that its ACL lets it read, or below a folder of ``model_dirs``. The text is the same for a path that is
+    there and one that is not. The local client of a stdio server names any path of its user, as before.
+    """
+    from ..infra.path_allowlist import inside, over_a_network
+    from ..infra.workspace import _workspace
+
+    if not over_a_network():
+        return None
+    ws = _workspace()
+    where = {"path": path, field: named if field == "key_file" else os.path.dirname(os.path.abspath(os.path.expanduser(named)))}
+    for name, value in where.items():
+        opened = inside(os.path.expanduser(value), [os.path.realpath(ws), *_configured_model_dirs(ws)])
+        if not opened or not _model_path_allowed(value, want_file=name == "key_file"):
+            return f"{name}: not in the workspace and in no folder of model_dirs in mind-mem.json, so a caller over HTTP cannot name it"
+    return None
+
+
 def _display_path(path: str) -> str:
     """The path exactly as the caller supplied it: never normalised, expanded or resolved."""
     return path
@@ -229,6 +250,8 @@ def sign_model_tool(
     err = _reject_bad_path(named, field)
     if err:
         return err
+    if (refused := _signing_refusal(path, named, field)) is not None:
+        return _model_json({"ok": False, "error": refused})
     try:
         if generate_key_prefix:
             result = sign_with_new_key(path, generate_key_prefix, write_sidecars=write_sidecars)[0]

@@ -36,6 +36,7 @@ import subprocess
 from typing import Any
 
 from ..infra.observability import mcp_tool_observe
+from ..infra.path_allowlist import allow_any, folders_of, inside, over_a_network
 
 # ---------------------------------------------------------------------------
 # Binary discovery
@@ -71,6 +72,7 @@ _ARCH_METRIC_ALLOWLIST = frozenset(
 # Anchor the entire identifier; `$` would also accept a trailing newline.
 _ARCH_ID_RE = re.compile(r"\A[A-Za-z0-9_.\-]{1,128}\Z")
 _ARCH_PATH_MAX = 4096
+_ALLOWLIST, _ALLOW_ANY = "MIND_MEM_ARCH_ALLOWLIST", "MIND_MEM_ARCH_ALLOW_ANY"
 _ARCH_HISTORY_DAYS_MAX = 36500  # ~100 years, generous upper bound
 
 
@@ -88,8 +90,10 @@ def _validate_arch_path(name: str, value: str) -> str:
       argument that arch-mind would parse as a flag).
 
     These guards keep subprocess-with-list-argv safe even if the caller
-    is hostile. We deliberately do NOT realpath / stat here — that is
-    arch-mind's job and depends on its own filesystem view.
+    is hostile. A caller over a network names only a path below a folder of
+    ``MIND_MEM_ARCH_ALLOWLIST``, in the form of ``MIND_MEM_VAULT_ALLOWLIST``;
+    with no list it names none. ``MIND_MEM_ARCH_ALLOW_ANY=true`` opens every
+    folder. The local client of a stdio server names any path of its user.
     """
     if not isinstance(value, str):
         raise ArchMindError(f"arch-mind {name}: expected str, got {type(value).__name__}")
@@ -101,6 +105,8 @@ def _validate_arch_path(name: str, value: str) -> str:
         raise ArchMindError(f"arch-mind {name}: NUL byte in path is not allowed")
     if value.startswith("-"):
         raise ArchMindError(f"arch-mind {name}: path may not start with '-' (flag-injection guard)")
+    if over_a_network() and not allow_any(_ALLOW_ANY) and not inside(value, folders_of(_ALLOWLIST)):
+        raise ArchMindError(f"arch-mind {name}: the path is in no folder of {_ALLOWLIST}, the list of the operator for callers over HTTP")
     return value
 
 
@@ -165,7 +171,16 @@ def _run(args: list[str], *, timeout: float = 60.0) -> dict[str, Any]:
     binary = _resolve_binary()
     cmd = [binary, *args]
     try:
-        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False, encoding="utf-8", errors="replace")
+        proc = subprocess.run(
+            cmd,
+            stdin=subprocess.DEVNULL,  # on stdio the input of this server holds the messages of the client
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            check=False,
+            encoding="utf-8",
+            errors="replace",
+        )
     except subprocess.TimeoutExpired:
         raise ArchMindError(f"arch-mind timed out after {timeout}s: {' '.join(cmd)}")
     parsed: Any = None
@@ -204,7 +219,8 @@ def arch_baseline(repo: str, fixture: str) -> dict[str, Any]:
     """
     repo = _validate_arch_path("repo", repo)
     fixture = _validate_arch_path("fixture", fixture)
-    return _run(["baseline", "--fixture", fixture, "--out", f"{repo}/.arch-mind/baseline.json"])
+    out = _validate_arch_path("repo", f"{repo}/.arch-mind/baseline.json")  # a link in the repository leads to no other folder
+    return _run(["baseline", "--fixture", fixture, "--out", out])
 
 
 @mcp_tool_observe

@@ -50,6 +50,11 @@ def serving(*, anonymous: bool) -> Iterator[None]:
         _anonymous_http = previous
 
 
+def is_served() -> bool:
+    """True while this process serves MCP HTTP with no token: every caller is then an unnamed one over the network."""
+    return _anonymous_http
+
+
 def unbound_status() -> str:
     """Status of a no-token call: ``refused`` on anonymous HTTP under a configured ACL, else ``unbound``."""
     if not _anonymous_http:

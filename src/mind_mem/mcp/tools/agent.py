@@ -25,6 +25,7 @@ from typing import Any
 from mind_mem.path_redact import redact_host_paths, supplied_pairs
 
 from ..infra.observability import mcp_tool_observe
+from ..infra.path_allowlist import allow_any, folders_of, inside
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _change_stream, _kg_path
 
@@ -64,36 +65,11 @@ def _vault_allowlist() -> list[str]:
     ``MIND_MEM_VAULT_ALLOW_ANY=true`` (not recommended; documented in
     SECURITY.md).
     """
-    raw = os.environ.get("MIND_MEM_VAULT_ALLOWLIST", "").strip()
-    if not raw:
-        return []
-    # Split on os.pathsep plus ";".
-    #
-    # The old rule was `";" if ";" in raw else ":"`, which silently destroys
-    # every Windows path: `C:\\Users\\me\\vault` has no semicolon, so it split on
-    # the DRIVE-LETTER colon into ["C", "\\Users\\me\\vault"] and the allowlist
-    # then matched nothing -- every vault call on Windows was refused as
-    # "outside MIND_MEM_VAULT_ALLOWLIST", including one pointing at the
-    # allowlisted directory itself.
-    #
-    # os.pathsep is the platform's own answer (";" on Windows, ":" on POSIX),
-    # so drive letters are safe there. ";" stays accepted everywhere so a POSIX
-    # operator who already writes the list that way is not broken by the fix.
-    seps = {os.pathsep, ";"}
-    parts: list[str] = []
-    current: list[str] = []
-    for ch in raw:
-        if ch in seps:
-            parts.append("".join(current))
-            current = []
-        else:
-            current.append(ch)
-    parts.append("".join(current))
-    return [os.path.realpath(part.strip()) for part in parts if part.strip()]
+    return folders_of("MIND_MEM_VAULT_ALLOWLIST")
 
 
 def _vault_allow_any() -> bool:
-    return os.environ.get("MIND_MEM_VAULT_ALLOW_ANY", "").lower() in ("1", "true", "yes")
+    return allow_any("MIND_MEM_VAULT_ALLOW_ANY")
 
 
 def _vault_root_allowed(vault_root: str) -> tuple[bool, str]:
@@ -107,14 +83,8 @@ def _vault_root_allowed(vault_root: str) -> tuple[bool, str]:
             "(issue #509 / T-006). Set MIND_MEM_VAULT_ALLOWLIST=/path/to/vault, "
             "or MIND_MEM_VAULT_ALLOW_ANY=true for the legacy open behaviour."
         )
-    target = os.path.realpath(vault_root.strip())
-    for root in allow:
-        try:
-            common = os.path.commonpath([target, root])
-        except ValueError:
-            continue
-        if common == root:
-            return True, ""
+    if inside(vault_root, allow):
+        return True, ""
     return False, (f"vault_root {vault_root!r} is outside MIND_MEM_VAULT_ALLOWLIST")
 
 
