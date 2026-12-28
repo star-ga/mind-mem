@@ -14,7 +14,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
-from _storing_doors import ADMIN, ONLINE, SERVERS, all_doors, drive, found_in, leaf_verbs
+from _storing_doors import ADMIN, ONLINE, SERVERS, all_doors, leaf_verbs, stored_by
 from test_acl_user_scope_read_only import _build_template
 
 from mind_mem.mcp.infra.acl import cross_client_reader_config_keys
@@ -57,8 +57,7 @@ def _policy(ws: str, mode: str | None) -> None:
 
 def _walk(door: str, place: tuple[str, str], tmp_path: Path, mode: str | None) -> dict[str, list[str]]:
     _policy(place[0], mode)
-    drive(door, *place)
-    return found_in(door, str(tmp_path), os.environ["HOME"], os.environ["MIND_MEM_WORKSPACE_REGISTRY"])
+    return stored_by(door, *place, str(tmp_path), os.environ["HOME"], os.environ["MIND_MEM_WORKSPACE_REGISTRY"])
 
 
 def test_each_door_of_the_registers_is_in_the_walk(place: tuple[str, str]) -> None:
@@ -78,4 +77,4 @@ def test_a_credential_in_any_argument_reaches_no_file(door: str, mode: str, plac
 
 @pytest.mark.parametrize("door", sorted(LISTED))
 def test_the_control_with_no_policy_the_door_stores_what_the_list_says(door: str, place: tuple[str, str], tmp_path: Path) -> None:
-    assert sorted(_walk(door, place, tmp_path, None)) == LISTED[door]
+    assert json.dumps(sorted(_walk(door, place, tmp_path, None))) == json.dumps(LISTED[door])

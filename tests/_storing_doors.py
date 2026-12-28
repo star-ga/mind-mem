@@ -2,8 +2,8 @@
 """Every door of the package, found from its own register, and a drive that puts one made credential into each text argument.
 
 A door is named ``mcp:<tool>``, ``http:<route>``, ``rest:<method> <path>`` or ``mm:<verb>``. :func:`all_doors` reads the
-running registers, so a new door is found with no line here. :func:`drive` calls one door once for each text argument and
-each form of the credential, and :func:`found_in` gives the arguments whose credential reached a file.
+running registers, so a new door is found with no line here. :func:`stored_by` calls one door once for each text argument
+and each form of the credential, and looks at every file after each call.
 """
 
 from __future__ import annotations
@@ -39,7 +39,7 @@ def credential(door: str, argument: str, form: str) -> str:
     return "glpat-" + hashlib.sha256(f"{door}|{argument}|{form}".encode()).hexdigest()[:26]
 
 
-FORMS = {"alone": "{}", "in a sentence": "the harbour note {} ends here"}
+FORMS = {"alone": "{}", "in a sentence": "the frost telemetry note {} ends here"}
 
 
 def leaf_verbs() -> dict[str, argparse.ArgumentParser]:
@@ -94,27 +94,52 @@ def _shaped(schema: dict[str, Any], text: str) -> Any:
     return {"note": text} if "object" in kinds or kinds == [None] else None
 
 
-def _drive_tool(name: str, ws: str, ext: str) -> None:
+#: Arguments that make a call land, for the tools whose schema alone does not say them.
+_LANDING: dict[str, dict[str, Any]] = {
+    "propose_update": {"block_type": "decision", "statement": "Use the harbour gauge", "rationale": "measured in the review"},
+    "staged_change": {"phase": "propose", "block_type": "decision", "statement": "Use the gauge", "rationale": "measured in the review"},
+    "delete_memory_item": {"block_id": D1, "rationale": "a reason for the walk"},
+    "anchor_root": {"chain": "local", "tx_hash": "00"},
+}
+
+
+def _staged(ws: str, number: int) -> str:
+    from mind_mem.mcp.tools.governance import propose_update
+
+    raw = propose_update(block_type="task", statement=f"Read the gauge of quay {number}", rationale="measured in the review")
+    return str(json.loads(raw).get("proposal_id", "P-20261221-001"))
+
+
+#: ``(argument, credential)`` of the call that a drive just made.
+Planted = Iterator[tuple[str, str]]
+
+
+def _drive_tool(name: str, ws: str, ext: str) -> Planted:
     from mind_mem.mcp.infra import rate_limit
     from mind_mem.mcp.server import mcp
 
     schema = tools()[name]
     fields = schema.get("properties", {})
     base = _probe_args(ext).get(name) or {key: _argument(key, fields[key]) for key in schema.get("required", [])}
+    base |= _LANDING.get(name, {})
     for argument, found in fields.items():
         for form, frame in FORMS.items():
-            value = _shaped(found, frame.format(credential(f"mcp:{name}", argument, form)))
+            made = credential(f"mcp:{name}", argument, form)
+            value = _shaped(found, frame.format(made))
             if value is None:
                 continue
             rate_limit._rate_limiters.clear()
+            if name == "reject_proposal":
+                base["proposal_id"] = _staged(ws, len(argument + form))
             with contextlib.suppress(Exception):  # an answer or a refusal: only the disk is asked here
                 asyncio.run(mcp.call_tool(name, {**base, argument: value}))
+            yield argument, made
 
 
 _BODY = {"block_id": D1, "agent_id": "peer-1", "query": "frost", "topic": "frost", "strategy": "last_writer_wins", "confirm": "yes"}
 
 
-def _drive_http(name: str, ws: str, ext: str) -> None:
+def _drive_http(name: str, ws: str, ext: str) -> Planted:
     import http.client
 
     from mind_mem.http_transport import ROUTES, serve_http
@@ -131,7 +156,8 @@ def _drive_http(name: str, ws: str, ext: str) -> None:
     try:
         for argument in sorted(arguments):
             for form, frame in FORMS.items():
-                text = frame.format(credential(f"http:{name}", argument, form))
+                made = credential(f"http:{name}", argument, form)
+                text = frame.format(made)
                 path = route.path + (text.replace(" ", "%20") if argument == "tail" else "")
                 body = json.dumps({**_BODY, argument: text}) if route.takes == "body" else None
                 if route.takes == "params":
@@ -140,6 +166,7 @@ def _drive_http(name: str, ws: str, ext: str) -> None:
                 conn.request(route.method, path, body=body, headers={AUTH_HEADER: ADMIN})
                 conn.getresponse().read()
                 conn.close()
+                yield argument, made
     finally:
         stop()
 
@@ -148,7 +175,7 @@ _REST = {"block_type": "decision", "statement": "Use the harbour gauge", "ration
 _REST |= {"proposal_id": "P-20261221-001", "receipt_ts": "20260101-000000", "reason": "a reason for it", "agent_id": "helper"}
 
 
-def _drive_rest(name: str, ws: str, ext: str) -> None:
+def _drive_rest(name: str, ws: str, ext: str) -> Planted:
     from fastapi.testclient import TestClient
 
     from mind_mem.api.rest import create_app
@@ -163,13 +190,15 @@ def _drive_rest(name: str, ws: str, ext: str) -> None:
     for argument in sorted(fields | asked | places):
         for form, frame in FORMS.items():
             rate_limit._rate_limiters.clear()
-            text = frame.format(credential(f"rest:{name}", argument, form))
+            made = credential(f"rest:{name}", argument, form)
+            text = frame.format(made)
             for value in (text, [text]):
                 url = path.format(**{place: text if place == argument else "k-1" for place in places})
                 body = {**{key: _REST[key] for key in fields if key in _REST}, argument: value} if fields else None
                 query = {argument: text} if argument in asked else None
                 with contextlib.suppress(Exception):
                     client.request(method, url, json=body, params=query, headers={"Authorization": f"Bearer {ADMIN}"})
+                yield argument, made
 
 
 def _verb_defaults(ws: str, ext: str) -> dict[str, str]:
@@ -183,7 +212,7 @@ def _verb_defaults(ws: str, ext: str) -> dict[str, str]:
     return values
 
 
-def _drive_verb(name: str, ws: str, ext: str) -> None:
+def _drive_verb(name: str, ws: str, ext: str) -> Planted:
     from mind_mem import mm_cli
 
     if name.split()[0] in SERVERS | ONLINE:
@@ -193,7 +222,8 @@ def _drive_verb(name: str, ws: str, ext: str) -> None:
     texts = [a for a in actions if a.type not in (int, float) and not a.choices]
     for planted in texts:
         for form, frame in FORMS.items():
-            text = frame.format(credential(f"mm:{name}", planted.dest, form))
+            made = credential(f"mm:{name}", planted.dest, form)
+            text = frame.format(made)
             argv, last = name.split(), []
             for action in actions:
                 value = text if action is planted else str(action.choices and next(iter(action.choices)) or defaults.get(action.dest, "1"))
@@ -204,33 +234,16 @@ def _drive_verb(name: str, ws: str, ext: str) -> None:
             out = io.StringIO()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out), contextlib.suppress(Exception, SystemExit):
                 mm_cli.main(argv + last)
+            yield planted.dest, made
 
 
-def drive(door: str, ws: str, ext: str) -> None:
+def stored_by(door: str, ws: str, ext: str, *folders: str) -> dict[str, list[str]]:
+    """``argument -> files``: where the credential of each argument of *door* was found, below *folders*, right after its call."""
     kind, name = door.split(":", 1)
-    {"mcp": _drive_tool, "http": _drive_http, "rest": _drive_rest, "mm": _drive_verb}[kind](name, ws, ext)
-
-
-def found_in(door: str, *folders: str) -> dict[str, list[str]]:
-    """``argument -> files`` for each made credential of *door* that a file below *folders* holds."""
-    kind, name = door.split(":", 1)
-    names: set[str] = set()
+    drive = {"mcp": _drive_tool, "http": _drive_http, "rest": _drive_rest, "mm": _drive_verb}[kind]
     held: dict[str, list[str]] = {}
-    files = [path for folder in folders for path in Path(folder).rglob("*") if path.is_file() and not path.is_symlink()]
-    texts = {path: path.read_bytes() for path in files}
-    if not any(b"glpat-" in data for data in texts.values()):
-        return held
-    if kind == "mcp":
-        names = set(tools()[name].get("properties", {}))
-    elif kind == "mm":
-        names = {action.dest for action in leaf_verbs()[name]._actions}
-    else:
-        names = {"tail", *_BODY, *_REST, "scopes", "tags", "confidence", "key_id", "merged_payload", "dry_run", "agent", "session_id"}
-        names |= {"proposal_digest", "backend", "scoring_instant", "intended_use", "rationale", "actor", "limit", "if_match"}
-    for argument in sorted(names):
-        for form in FORMS:
-            needle = credential(door, argument, form).encode()
-            where = [os.path.basename(path) for path, data in texts.items() if needle in data]
-            if where:
-                held.setdefault(argument, []).extend(sorted(set(where) - set(held.get(argument, []))))
-    return held or {"?": [str(path) for path, data in texts.items() if b"glpat-" in data]}
+    for argument, made in drive(name, ws, ext):
+        files = [path for folder in folders for path in Path(folder).rglob("*") if path.is_file() and not path.is_symlink()]
+        if where := sorted(path.name for path in files if made.encode() in path.read_bytes()):
+            held[argument] = sorted({*held.get(argument, []), *where})
+    return held
