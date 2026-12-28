@@ -3459,9 +3459,7 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
             for line in listing(texts) + removal_listing(removals, unread):
                 print(line)
             if archived:
-                print(
-                    f"\n{len(archived)} archived block(s) with no lifecycle row, of which it is not known what moved them: {archived[:20]}"
-                )
+                print(f"\n{len(archived)} archived block(s) with no lifecycle row, not known what moved them: {archived[:20]}")
         return 0
 
     result = restamp_unanchored(ws, actor=args.actor, limit=limit)

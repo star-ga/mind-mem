@@ -194,7 +194,7 @@ the original reproduction re-run against the fixed tree.
 - [x] `mm import`: a second run writes the audit record of blocks that an earlier run landed without one.
   Test: `tests/test_import_record_after_a_stop.py`.
 - [x] `mind-mem-verify` names a delete on a PostgreSQL or encrypted store that has no removal row (`removal_rows`, exit
-  code 13; Markdown too). Tests: `tests/test_removal_rows.py`, `tests/test_encrypted_removal_rows.py`.
+  code 13; on Markdown too). Tests: `tests/test_removal_rows.py`, `tests/test_encrypted_removal_rows.py`.
 - [x] `mm import` and deletes: the missing row is written from the batch and from the deletion journal, and says that it
   was written later. Tests: the three files above.
 - [x] A repeated outcome report folds into the provider reliability profile when the first one did not.

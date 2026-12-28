@@ -200,11 +200,14 @@ Exit code 12 also follows an edit that you made by hand in a corpus file.
 `mm anchor` lists the records, and `mm anchor --accept-changed` admits the
 text that is there now.
 
-Exit code 13 follows a delete whose process ended before it wrote what it
-removed. The same delete again writes the row, and so does `mm anchor --apply`,
-from the deletion journal. The row says `recorded_late` and gives the time of the
-delete in `removed_at`. On a PostgreSQL store the check reads the journal in the
-database, and only when an admitted delete has no removal row.
+Exit code 13 follows a delete of 5.0.8 or later whose process ended before it
+wrote what it removed. A delete of the same id again writes the row, and so does
+`mm anchor --removals`, from the deletion journal. The row says `recorded_late`
+and gives the time of the delete in `removed_at`. Deletes of 5.0.7 or older and of
+other nodes on the same PostgreSQL schema are a note in the output and change no
+exit code. On a PostgreSQL store the check reads the journal in the database, and
+only when an admitted delete has no removal row. It waits about 10 seconds for a
+database that does not answer.
 
 [`SECURITY.md`](../SECURITY.md) says what the check
 proves and what it does not.

@@ -311,24 +311,44 @@ corpus size that gave it.
 
 ## A step that ended between two of its writes
 
-Some steps write in more than one place, and a process can end in between. The next run of the same step finds
-what is there and writes the rest, one time. A ledger row that is written then says so and gives the time of the step
-that it is about. It is a new row at the end of its chain, and no row is changed.
+Some steps write in more than one place, and a process can end in between. The next run finds what is there and writes
+the rest, one time. A ledger row that is written then says so and gives the time of the step that it is about. It is a
+new row at the end of its chain, and no row is changed.
 
-| Step | What the next run writes | When |
-| --- | --- | --- |
-| `mm import` | the audit record of a batch that has none (`late_for`) | the next import that meets a block of the batch |
-| A delete, on every store | the removal row, from the deletion journal (`recorded_late`, `removed_at`) | the same delete again, or `mm anchor --apply` |
-| `report_outcome` | the provider profile and the trajectory file | the same report again |
-| An archived block, a tier demotion or eviction | its lifecycle rows (`recorded_late`, `changed_at`, `late_for`) | the next `mind-mem-compact` |
-| `mm skill optimize` | the signal id in the row of its mutation | the next run for that skill |
+A false row is worse than a missing one. So a late row is written only when it is proven which step it belongs to. What is
+not proven is listed as not known, and nothing is written.
 
-A step that still runs is left alone. A process of another machine, and a row of 5.0.7 or older, count as ended after one
-hour. `mm doctor` lists the session summaries that no signal names (`summaries_without_signal`) and changes nothing.
+| Step | What is written later | When | The proof |
+| --- | --- | --- | --- |
+| `mm import`, on every store | the audit record of the run (`late_for`) | the next `mm import` | the note that the run left in the workspace, and its admission in the evidence chain |
+| A delete, on every store | the removal row (`recorded_late`, `removed_at`) | a delete of the same id again, or `mm anchor --removals` | the entry of the deletion journal names the admission of the delete, and says that the block left the store |
+| `report_outcome` | the provider profile and the trajectory file | the same report again | the outcome database |
+| A tier demotion or eviction | its lifecycle rows (`recorded_late`, `changed_at`, `late_for`) | the next `mind-mem-compact` | a note in the transaction of the change |
+| An archived block | the same rows | the next `mind-mem-compact` | the file of the run names the blocks that it moved |
+| `mm skill optimize` | the signal id in the row of its mutation | the next run for that skill | the signal names the mutation and its text |
 
-Two limits. On a Markdown or encrypted store the journal is written before the block leaves its file. When the id came back
-after such a delete, the files do not show whether the first delete took it, so no row is written. The confidence values of
-blocks are best effort: a stop can lose one observation of them, and no later run adds it.
+`mind-mem-verify` ends with 13 for a delete that is proven and has no removal row. `mm anchor --removals` writes these rows
+and nothing else. `mm anchor` lists them, and what is not known. `mm import` lists an import that is not known in
+`records_not_known`. `mm doctor` lists the session summaries that no signal names and changes nothing.
+
+What is not known, and changes no exit code:
+
+- **A delete of 5.0.7 or older.** Its entry in the journal names no admission. No row is written for it.
+- **A delete by another node on the same PostgreSQL schema.** Each node has ledgers of its own, so its deletes are counted
+  as not compared. Look at them on that node.
+- **A delete on a Markdown or encrypted store that ended near the write of the file.** The journal is written before the
+  block leaves its file, and one more line after it. Without that line the block can have been taken out by hand later. On an
+  encrypted store the block must also be gone now, because the sealed file can be put back as it was.
+- **An import after a restore or a copy** into a workspace that does not have the ledgers of the old one.
+
+A step that still runs is left alone. Whether it runs is asked of its process, in the same run of the same machine and
+in the same container. A step of any other place counts as ended after one hour, and so does one of 5.0.7 or older. **One hour
+is also the limit of a step whose process still lives.** When a step takes longer, or the machine sleeps in the middle of
+it, another run can write its row while the step goes on. The step then writes its own row too, and the late one says
+`recorded_late` or `late_for`. Windows and macOS do not tell when a process started. There a process number that was given
+to another program waits for one hour.
+
+The confidence values of blocks are best effort: a stop can lose one observation of them, and no later run adds it.
 
 ## Restores
 

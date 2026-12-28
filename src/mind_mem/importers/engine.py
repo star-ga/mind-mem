@@ -22,11 +22,13 @@ than one proposal per block.
 
 from __future__ import annotations
 
+import functools
 import hashlib
 import json
 import os
 import re
 from collections.abc import Mapping
+from contextlib import nullcontext
 from dataclasses import asdict
 from typing import Any, Iterable
 
@@ -36,10 +38,11 @@ from ..capture import content_hash
 from ..enums import IngestTier
 from ..observability import get_logger
 from ..preimage import checked_join
-from ..step_owner import mark, running
+from ..step_owner import mark
+from ..storage import _backend_name
 from ..storage.corpus_files import start_reader
 from ..tree_files import Skipped
-from .late_record import batches_in, record_missing
+from .late_record import batches_in, finish_notes, noted_run
 from .okf_source import OKF_SYSTEM
 from .quarantine import (
     BATCH_FIELD,
@@ -501,6 +504,20 @@ def _existing_import_ids(workspace: str) -> dict[str, str]:
     return batches_in(blocks)
 
 
+def _finish_earlier_runs(workspace: str, existing: dict[str, str]) -> tuple[str, ...]:
+    """:func:`finish_notes` with the blocks of the file, or of the database when the store is one."""
+    from ..deletion_journal import in_database
+    from ..storage import get_block_store
+
+    store = functools.lru_cache(maxsize=1)(lambda: get_block_store(workspace))
+    shared = _backend_name(workspace) not in ("markdown", "encrypted")
+
+    def held() -> dict[str, str]:
+        return batches_in(store().get_all(active_only=False)) if shared and in_database(store()) else existing
+
+    return finish_notes(workspace, corpus_file=IMPORTED_CORPUS_FILE, held=functools.lru_cache(maxsize=1)(held), shared=shared)
+
+
 def _collapse_near_duplicates(records: Iterable[ImportRecord], threshold: float) -> tuple[ImportRecord, ...]:
     """Opt-in near-duplicate collapse via the existing dedup cosine layer."""
     from ..dedup import layer_cosine_dedup
@@ -798,6 +815,9 @@ def run_import(
         records = kept
 
     existing = _existing_import_ids(workspace)
+    not_known: tuple[str, ...] = ()
+    if not dry_run:  # an earlier run can have ended before its record
+        not_known = _finish_earlier_runs(workspace, existing)
     written: list[str] = []
     skipped_existing = 0
 
@@ -829,7 +849,9 @@ def run_import(
 
     planned_ids = [block_id for block_id, _record in plan]
     linked = 0
-    with running(batch):  # from the first block to its record
+    noted = plan and not dry_run and store is not None
+    note = noted_run(workspace, system=resolved, source_path=source_label, batch=batch, ids=planned_ids) if noted else nullcontext()
+    with note:  # from the first block to its record
         if dry_run or store is None:
             written.extend(planned_ids)
         else:
@@ -861,12 +883,6 @@ def run_import(
                 corpus_file=IMPORTED_CORPUS_FILE,
             )
 
-    # A block that was there before this run: the run that wrote it can have ended before its record.
-    there = {block_id_for(record) for record in records}.difference(written)
-    if there and store is not None:
-        held = existing or batches_in(store.get_all(active_only=False))
-        record_missing(workspace, system=resolved, source_path=source_label, corpus_file=IMPORTED_CORPUS_FILE, kept=there, held=held)
-
     result = ImportResult(
         system=resolved,
         source_path=source_label,
@@ -880,6 +896,7 @@ def run_import(
         batch=batch,
         status=QUARANTINE_STATUS,
         skipped_files=tuple(skipped_files),
+        records_not_known=not_known,
     )
     _log.info("import_completed", extra=result.as_dict())
     return result
