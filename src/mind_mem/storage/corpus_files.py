@@ -113,7 +113,8 @@ def one_search(started: str | None = None, store: BlockStore | None = None) -> I
             held.setdefault(started, store)
         with starts_once(started):
             if held and (seen := _STARTED.get()) is not None:
-                seen.update((workspace, None) for workspace in held)
+                for workspace in held:
+                    seen.add((workspace, None))
             yield
     finally:
         if token is not None:
