@@ -20,10 +20,12 @@ from pathlib import Path
 import pytest
 from _sealed_ws import GOOD, KEYS, NEXT, SEALED, fewer_rounds, make, read, text, tree
 
-from mind_mem import salt_file, sealed_presence
+from mind_mem import salt_file, sealed_mark, sealed_presence
 from mind_mem.encryption import _KMS_DEK_FILE, _KMS_MASTER_ENV, EncryptionManager
+from mind_mem.sealed_list import LIST
 from mind_mem.sealed_presence import SaltMissing, WorkspaceUnreadable
 from mind_mem.storage import get_block_store
+from mind_mem.storage.refusal import StoreRefused
 
 
 @pytest.fixture(autouse=True)
@@ -213,3 +215,72 @@ def test_the_look_and_the_making_of_the_salt_stand_under_one_lock(tmp_path: Path
     for start in starts:
         start.join(20)
     assert len(salts) == 2 and salts[0] == salts[1] and len(walks) == 1
+
+
+@pytest.fixture
+def unlisted(tmp_path: Path) -> Path:
+    """A workspace with a salt and no list: its next start looks at the files."""
+    ws = tmp_path / "ws"
+    (ws / "decisions").mkdir(parents=True)
+    for name in ("DECISIONS.md", "SECOND.md"):
+        (ws / "decisions" / name).write_text("[D-1]\nStatement: long enough to be a sealed record.\n", encoding="utf-8")
+    salt_file.load_or_make(str(ws), str(ws / KEYS))
+    return ws
+
+
+def _seal(ws: Path, name: str) -> None:
+    EncryptionManager(str(ws), GOOD).encrypt_file(str(ws / "decisions" / name))
+
+
+def _while_it_looks(ws: Path, monkeypatch: pytest.MonkeyPatch, then=lambda ws: None) -> list[int]:  # type: ignore[no-untyped-def]
+    """While the next start of *ws* looks at the files, another start makes the list and seals a file; *then* runs after it."""
+    from mind_mem import sealed_list_whole
+
+    real, others = sealed_list_whole._all_sealed, []
+
+    def late(files_of, listed):  # type: ignore[no-untyped-def]
+        if not others:
+            others.append(1)
+            _seal(ws, "DECISIONS.md")
+            then(ws)
+        return real(files_of, listed)
+
+    monkeypatch.setattr(sealed_list_whole, "_all_sealed", late)
+    return others
+
+
+def test_a_start_that_looks_while_another_one_seals_takes_its_list(unlisted: Path, monkeypatch) -> None:
+    others = _while_it_looks(unlisted, monkeypatch)
+    manager = EncryptionManager(str(unlisted), GOOD)
+    assert others == [1] and b"long enough" in manager.decrypt_file(str(unlisted / "decisions" / "DECISIONS.md"))
+
+
+def _no_list(ws: Path) -> None:
+    shutil.rmtree(ws / os.path.dirname(LIST))
+
+
+def _no_list_and_no_record(ws: Path) -> None:
+    _no_list(ws)
+    os.unlink(sealed_mark._file(str(ws)))
+
+
+def _a_changed_list(ws: Path) -> None:
+    raw = bytearray((ws / LIST).read_bytes())
+    raw[len(raw) // 2] ^= 1
+    (ws / LIST).write_bytes(bytes(raw))
+
+
+def _an_older_list(ws: Path) -> None:
+    first = (ws / LIST).read_bytes()
+    _seal(ws, "SECOND.md")
+    (ws / LIST).write_bytes(first)
+
+
+@pytest.mark.parametrize("then", [_no_list, _no_list_and_no_record, _a_changed_list, _an_older_list])
+def test_a_list_that_is_gone_changed_or_older_while_a_start_looks_still_refuses(unlisted: Path, monkeypatch, then) -> None:  # type: ignore[no-untyped-def]
+    others = _while_it_looks(unlisted, monkeypatch, then)
+    with pytest.raises(StoreRefused) as refused:
+        EncryptionManager(str(unlisted), GOOD)
+    assert others == [1]
+    if then is _no_list_and_no_record:
+        assert "is gone" in str(refused.value)

@@ -53,8 +53,9 @@ def begin(files_of: SealedList, *, new_workspace: bool) -> None:
     """At a start: make the list of a workspace that has none, from the sealed files that are there.
 
     A workspace of 5.0.6 or older has none, and its files are taken as they are, this one time. When this account saw a list
-    of this workspace before, or a file says that there was one, the start refuses. When a sealed file cannot be read or
-    opened no list is made: it would lock that file, and the workspace goes on as it did (``not_made`` says why).
+    of this workspace before, or a file says that there was one and no checked list is there now, the start refuses. When a
+    sealed file cannot be read or opened no list is made: it would lock that file, and the workspace goes on as it did
+    (``not_made`` says why).
     """
     if sealed_mark.a_restore_runs():
         return  # it puts the files back, and lists them at its end
@@ -65,6 +66,8 @@ def begin(files_of: SealedList, *, new_workspace: bool) -> None:
     except Unreadable as exc:
         return _not_made(files_of, f"{exc.why}. Let this user read them: the next start makes the list")
     if listed_before:
+        if files_of._load() is not None:
+            return  # another start made the list and sealed a file while this one looked; ``_load`` checked it
         files_of._refuse(LIST_GONE.format(repr(listed_before[0])))
     if closed:
         why = f"no key at hand opens {names_of(sorted(closed))}: with their key the next start makes the list, and mm seal accept"
