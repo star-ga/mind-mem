@@ -73,10 +73,11 @@ def create_beside(
 ) -> tuple[int, str]:
     """A new empty file in the folder of *target*, created exclusively under a random name: ``(descriptor, path)``.
 
-    It has the mode and the group of *target* where that is a regular file. For a new file it has *new_mode*, and with ``None`` what a
-    plain ``open`` would give (the umask applies). With *closes* a *target* that others can open is closed to all but its
-    owner; one that is open to its group only was shared on purpose. A link at *target* is not followed. The name starts with a dot and
-    the target's name, or it is *prefix* for a file that another program has to know, and ends with ``.tmp``.
+    It has the mode and the group of *target* where that is a regular file. For a new file it has *new_mode*, and with ``None``
+    what a plain ``open`` would give, but without a right to write for others (the umask applies). With *closes* a *target* that
+    others can open is closed to all but its owner; one that is open to its group only was shared on purpose. A link at *target*
+    is not followed. The name starts with a dot and the target's name, or it is *prefix* for a file that another program has to
+    know, and ends with ``.tmp``.
     """
     folder, name = os.path.split(os.fspath(target))
     folder = folder or "."
@@ -88,10 +89,10 @@ def create_beside(
     mode = stat.S_IMODE(there.st_mode) & 0o777 if there is not None and stat.S_ISREG(there.st_mode) else new_mode
     if closes and mode is not None and mode & stat.S_IRWXO:
         mode = OWNER_ONLY
-    if mode is None:  # ``mkstemp`` always asks for 0600; only the kernel knows what the umask leaves of 0666
+    if mode is None:  # ``mkstemp`` always asks for 0600; only the kernel knows what the umask leaves of the mode
         path = os.path.join(folder, f"{prefix}{secrets.token_hex(8)}.tmp")
         flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_BINARY", 0)
-        return os.open(path, flags, 0o666), path
+        return os.open(path, flags, 0o644), path  # others can read it, and only its owner writes it
     fd, path = tempfile.mkstemp(prefix=prefix, suffix=".tmp", dir=folder)
     if sys.platform != "win32":  # Windows has no owner and group bits, and a read-only temporary file could not be removed
         try:

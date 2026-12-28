@@ -138,11 +138,16 @@ def test_allowlist_blocks_federation_write_post(
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    try:
-        urllib.request.urlopen(req, timeout=2)
-        pytest.fail("expected 403 from peer-allowlist rejection")
-    except urllib.error.HTTPError as exc:
-        assert exc.code == 403, f"expected 403, got {exc.code}"
+    for _attempt in range(5):
+        try:
+            urllib.request.urlopen(req, timeout=2)
+            pytest.fail("expected 403 from peer-allowlist rejection")
+        except urllib.error.HTTPError as exc:
+            assert exc.code == 403, f"expected 403, got {exc.code}"
+            return
+        except (ConnectionAbortedError, ConnectionResetError):
+            continue  # Windows can drop the answer when the server closes with the body not read
+    pytest.fail("no answer in five attempts")
 
 
 # ---------------------------------------------------------------------------

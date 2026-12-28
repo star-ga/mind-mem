@@ -119,7 +119,7 @@ def test_a_new_note_gets_the_umask_mode_and_an_overwrite_keeps_its_mode(tmp_path
             vault_target_guard.write_note(str(target), "a note")
             assert target.read_text(encoding="utf-8") == "a note"
             if posix:
-                assert stat.S_IMODE(target.stat().st_mode) == 0o666 & ~mask
+                assert stat.S_IMODE(target.stat().st_mode) == 0o644 & ~mask
         finally:
             os.umask(old)
     kept = tmp_path / "kept.md"

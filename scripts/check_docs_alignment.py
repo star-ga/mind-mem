@@ -1324,14 +1324,14 @@ def _normalized_hf_card_text(text: str) -> str:
 
 _CARD_SCOPE = re.compile(
     r"^> \*\*Runtime and checkpoint scope \(([0-9]{4}-[0-9]{2}-[0-9]{2})\)\.\*\*\n"
-    r"> Published package \*\*mind-mem ((?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2})\*\* exposes ",
+    r"> Published package \*\*mind-mem ((?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2})\*\* exposes \*\*([0-9]+) registered MCP tools\*\*\.$",
     re.MULTILINE,
 )
-_CARD_LINK = re.compile(r"^> Package: https://pypi\.org/project/mind-mem/([^/\n]+)/$", re.MULTILINE)
+_CARD_LINK = re.compile(r"^> Package: https://pypi\.org/project/mind-mem/([^/\n]+)/\n> Source: `([0-9a-f]{6,40})`\.$", re.MULTILINE)
 
 
 def _card_release(text: str) -> tuple[str, tuple[str, ...]] | None:
-    """Return the package version and all text outside the three release fields."""
+    """Return the package version and all text outside the release fields: date, version, tool count, link and source."""
     scopes = list(_CARD_SCOPE.finditer(text))
     links = list(_CARD_LINK.finditer(text))
     if len(scopes) != 1 or len(links) != 1:
@@ -1343,11 +1343,14 @@ def _card_release(text: str) -> tuple[str, tuple[str, ...]] | None:
         date.fromisoformat(scope[1])
     except ValueError:
         return None
-    rest = (text[: scope.start(1)], text[scope.end(1) : scope.start(2)], text[scope.end(2) : link.start(1)], text[link.end(1) :])
-    return scope[2], rest
+    cuts = [0, *(edge for found, n in ((scope, 1), (scope, 2), (scope, 3), (link, 1), (link, 2)) for edge in found.span(n)), len(text)]
+    return scope[2], tuple(text[start:end] for start, end in zip(cuts[::2], cuts[1::2], strict=True))
 
 
-def _check_card_release(live: str, canonical: str, version: str) -> None:
+def _check_card_release(live: str, canonical: str, version: str) -> bool:
+    """Whether *live* is the card of an earlier package, the same as *canonical* outside the release fields.
+
+    Any other difference raises ``AuthorityError``."""
     target = _card_release(canonical)
     if live != canonical:
         previous = _card_release(live)
@@ -1361,6 +1364,7 @@ def _check_card_release(live: str, canonical: str, version: str) -> None:
     if "> **Runtime and checkpoint scope (" in canonical or "> Published package **mind-mem " in canonical or _CARD_LINK.search(canonical):
         if target is None or target[0] != version:
             raise AuthorityError(f"the canonical card must name the release version {version} in both package fields")
+    return live != canonical
 
 
 def check_live_hf_card(auth: Authorities, url: str = HF_CARD_URL, timeout: float = 30.0) -> list[Finding]:
@@ -1371,7 +1375,7 @@ def check_live_hf_card(auth: Authorities, url: str = HF_CARD_URL, timeout: float
     needs the network, so it is NOT part of the default run: the release
     preflight opts in with ``--check-live``, and a fetch failure raises
     ``AuthorityError`` (exit 2) rather than returning an empty list. The
-    public card can still name an earlier package and its scope date.
+    public card can still name an earlier package, with its date, tool count and source.
     """
     import urllib.error  # noqa: PLC0415
     import urllib.request  # noqa: PLC0415
@@ -1385,7 +1389,9 @@ def check_live_hf_card(auth: Authorities, url: str = HF_CARD_URL, timeout: float
         raise AuthorityError(f"could not fetch the published model card ({url}): {exc}") from exc
     if not text.strip():
         raise AuthorityError(f"the published model card at {url} came back empty")
-    _check_card_release(_normalized_hf_card_text(text), _normalized_hf_card_text(_canonical_hf_card_text()), auth.version)
+    canonical = _normalized_hf_card_text(_canonical_hf_card_text())
+    if _check_card_release(_normalized_hf_card_text(text), canonical, auth.version):
+        text = canonical  # the numbers of an earlier package were right for it: those of the next card are checked
     rel = "huggingface.co/star-ga/mind-mem-4b/README.md"
     # Same scanner as the in-tree surfaces: the published card is where the
     # wrapped and table shapes hide too, and a hub-only matcher would drift.

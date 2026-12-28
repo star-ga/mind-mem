@@ -1036,6 +1036,15 @@ class TestPublishedModelCard:
         self._stub_fetch(monkeypatch, live, tmp_path, canonical_text=self.RELEASE)
         assert cda.check_live_hf_card(make_authorities(version="5.0.10")) == []
 
+    def test_a_previous_package_had_its_own_tool_count_and_source(self, monkeypatch, tmp_path):
+        live = self.RELEASE.replace("5.0.10", "5.0.6").replace("**102 registered", "**99 registered").replace("abcdef", "123456")
+        self._stub_fetch(monkeypatch, live, tmp_path, canonical_text=self.RELEASE)
+        assert cda.check_live_hf_card(make_authorities(version="5.0.10")) == []
+        wrong = self.RELEASE.replace("**102 registered", "**98 registered")
+        self._stub_fetch(monkeypatch, live, tmp_path, canonical_text=wrong)
+        [finding] = cda.check_live_hf_card(make_authorities(version="5.0.10"))
+        assert (finding.kind, finding.claimed, finding.actual) == ("tools", "98", "102")
+
     @pytest.mark.parametrize(
         ("before", "after"),
         [
@@ -1046,8 +1055,9 @@ class TestPublishedModelCard:
             ("2026-12-25", "2026-02-30"),
             ("2026-01-01", "2026-01-02"),
             ("v4.1.1", "v4.1.2"),
-            ("102", "101"),
-            ("abcdef", "abcde0"),
+            ("102", "many"),
+            ("abcdef", "the tag"),
+            ("registered", "known"),
             ("exposes", "offers"),
         ],
     )
