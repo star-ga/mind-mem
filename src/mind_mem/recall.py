@@ -577,9 +577,11 @@ def recall(
         _carry_degraded(raw_leg, served_leg)
         return served_leg
     from .storage import corpus_store
-    from .storage.corpus_files import one_search
+    from .storage.corpus_files import one_search, opened_store
 
-    store = corpus_store(workspace)  # the serving door: a failed encrypted start refuses before the engine opens a corpus file
+    store = opened_store(
+        workspace, lambda: corpus_store(workspace)
+    )  # the serving door: a failed encrypted start refuses before the engine opens a corpus file
     # SNAPSHOT BEFORE THE ENGINE RUNS. Captured after _engine_recall, a policy change between ranking and
     # capture was recorded as if it had governed the retrieval (hash 4b586a38… ranked, 734aaf80… recorded).
     _snap_config, _snap_hash, _snap_anchor = capture_policy_snapshot(workspace)

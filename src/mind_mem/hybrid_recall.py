@@ -50,7 +50,7 @@ from .retrieval_trace import current_trace, is_trace_enabled
 from .retrieval_trace import step as _record_step
 from .retrieval_trace import trace as _open_trace
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .storage.corpus_files import one_search
+from .storage.corpus_files import in_one_thread, one_search, pass_refusal
 
 _log = get_logger("hybrid_recall")
 
@@ -1010,6 +1010,7 @@ class HybridBackend:
                 # now the exception type itself.
                 _log.error("query_expansion_refused_daily_token_cap", detail=str(exc))
             except Exception as exc:
+                pass_refusal(exc)
                 # Unrelated failure: the documented fan-out fallback, unchanged.
                 _log_fanout_failure("query_expansion_failed", exc)
 
@@ -1063,6 +1064,7 @@ class HybridBackend:
                         **kwargs,
                     )
             except Exception as exc:
+                pass_refusal(exc)
                 _log_fanout_failure("query_decomposition_failed", exc)
 
         # Postgres workspaces fuse BM25 + pgvector SERVER-SIDE: the local
@@ -1169,7 +1171,7 @@ class HybridBackend:
                 # other under whatever landed on disk meanwhile — a fused ranking with no single
                 # policy behind it, described by a row naming one.
                 bm25_future: Future = pool.submit(
-                    bind_current(self._bm25_search),
+                    in_one_thread(bind_current(self._bm25_search)),
                     query,
                     workspace,
                     limit=_leg_k,
@@ -1623,6 +1625,7 @@ class HybridBackend:
                 rec["top_score_delta"] = _top_score(scored) - _top_score(results)
             return scored
         except Exception as exc:  # pragma: no cover — defensive
+            pass_refusal(exc)
             _log.warning("trust_scores_failed", error=str(exc))
             return results
 
@@ -1697,6 +1700,7 @@ class HybridBackend:
         try:
             releases = workspace_release_ids(workspace)
         except Exception as exc:  # pragma: no cover — defensive
+            pass_refusal(exc)
             _log.warning("release_lookup_failed", error=str(exc))
             releases = frozenset()
         return admit_leg(hits, status_key="status", releases=releases, leg=leg.value)
@@ -1732,6 +1736,7 @@ class HybridBackend:
         except BlockStoreError:
             raise  # a failed encrypted start (or a sealed file that does not decrypt) refuses the recall
         except Exception as exc:  # pragma: no cover
+            pass_refusal(exc)
             _log.warning("corpus_load_failed", error=str(exc))
             return None
 
@@ -1794,6 +1799,7 @@ class HybridBackend:
         except BlockStoreError:
             raise
         except Exception as exc:  # pragma: no cover — defensive
+            pass_refusal(exc)
             _log.warning("entity_prefetch_failed", error=str(exc))
             return results
 
@@ -1845,6 +1851,7 @@ class HybridBackend:
         except BlockStoreError:
             raise
         except Exception as exc:  # pragma: no cover — defensive
+            pass_refusal(exc)
             _log.warning("graph_expand_failed", error=str(exc))
             return results
 
@@ -1902,6 +1909,7 @@ class HybridBackend:
         except BlockStoreError:
             raise
         except Exception as exc:  # pragma: no cover — defensive
+            pass_refusal(exc)
             _log.warning("kg_expand_failed", error=str(exc))
             return results
 
@@ -2208,6 +2216,7 @@ class HybridBackend:
         except ImportError:
             _log.debug("sqlite_index_not_available")
         except Exception as exc:
+            pass_refusal(exc)
             _log.warning("sqlite_index_fallback", error=str(exc))
 
         try:
@@ -2219,6 +2228,7 @@ class HybridBackend:
             # before RRF/finalisation and again at the serving boundary.
             return recall(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, _skip_validity=True, **kwargs)
         except Exception as exc:
+            pass_refusal(exc)
             _log.error("bm25_search_failed", error=str(exc))
             return []
 
@@ -2269,7 +2279,6 @@ class HybridBackend:
         store's blocks are counted, not the empty local corpus). ``False`` on any failure but a refusal, so an unavailable
         store never makes a false ``index_empty`` degradation on a fresh workspace. Only on the empty-FTS path.
         """
-        from .storage.corpus_files import pass_refusal
 
         try:
             from .storage import iter_active_blocks

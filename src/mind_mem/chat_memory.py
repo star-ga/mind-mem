@@ -378,7 +378,7 @@ def make_workspace_resolver(
     """
     from .admission import admit_read_one
     from .storage import get_block_store
-    from .storage.corpus_files import opened_store
+    from .storage.corpus_files import opened_store, pass_refusal
 
     cache: dict[str, bool] = {}
     store_box: list[Any] = []
@@ -409,6 +409,7 @@ def make_workspace_resolver(
             block = _store().get_by_id(key)
             found = bool(admit_read_one(block, workspace=workspace, surface="chat"))
         except Exception as exc:  # pragma: no cover — fail-closed on store errors
+            pass_refusal(exc)
             _log.warning("chat_resolver_failed", block_id=key, error=str(exc))
             found = False
         cache[key] = found

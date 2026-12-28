@@ -161,3 +161,36 @@ def test_the_order_pin_takes_a_shared_start_only_when_the_run_made_that_start() 
         [["start", root, "admissibility.py:live_statuses"], opened],  # the row asked for no store
     ):
         assert [p.split(":")[0] for p in pin_problems({"events": events})] == ["order"]
+
+
+def test_one_thread_of_a_search_takes_its_store_and_the_next_search_of_the_thread_does_not(monkeypatch: pytest.MonkeyPatch) -> None:
+    def start() -> object:
+        return object()
+
+    def opened() -> object:
+        with seam.one_search():
+            return seam.opened_store("a", start)
+
+    found: list[object] = []
+    with seam.one_search():
+        mine = seam.opened_store("a", start)
+        handed = seam.in_one_thread(opened)
+        worker = threading.Thread(target=lambda: found.extend([handed(), opened()]))
+        worker.start()
+        worker.join()
+    assert found[0] is mine and found[1] is not mine
+    assert seam.in_one_thread(opened) is opened, "with nothing to hand over it is the work itself"
+
+
+def test_a_request_lends_the_store_of_its_door_and_forgets_it() -> None:
+    door = object()
+    with seam.one_request():
+        seam.at_door("a", door)
+        for _ in range(2):
+            with seam.one_search():
+                assert seam.opened_store("a", object) is door
+        assert seam.opened_store("a", object) is door
+    with seam.one_search():
+        assert seam.opened_store("a", object) is not door
+    seam.at_door("a", door)
+    assert seam.opened_store("a", object) is not door, "outside of a request nothing is kept"

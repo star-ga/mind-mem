@@ -146,7 +146,10 @@ def mcp_tool_observe(fn):
     except (TypeError, ValueError):  # pragma: no cover - builtins only
         _signature = None
 
+    from ...storage.corpus_files import one_request
+
     @functools.wraps(fn)
+    @one_request()
     def _observed_body(*args, **kwargs):
         tool_name = fn.__name__
 

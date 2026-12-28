@@ -170,7 +170,7 @@ def _check_encrypted_start(ws: str) -> str | None:
     plain config and no passphrase this reads the config and one variable and returns.
     """
     from ...block_store import BlockStoreError
-    from ...storage.corpus_files import encryption_selected, is_refusal, start_backend
+    from ...storage.corpus_files import at_door, encryption_selected, is_refusal, start_backend
     from ...storage.refusal import refusal_body
 
     try:
@@ -179,7 +179,7 @@ def _check_encrypted_start(ws: str) -> str | None:
             return None
         from ...storage import corpus_store
 
-        corpus_store(ws)
+        at_door(ws, corpus_store(ws))
     except BlockStoreError as exc:
         if not is_refusal(exc):
             raise

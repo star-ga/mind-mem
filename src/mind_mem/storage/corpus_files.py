@@ -12,29 +12,37 @@ from __future__ import annotations
 import contextlib
 import contextvars
 from collections.abc import Callable, Iterator
-from typing import Any
+from typing import Any, TypeVar
 
 from ..block_store import BlockStore, BlockStoreError
 from ..path_redact import config_value
 
+T = TypeVar("T")
 Reader = Callable[[str], list[dict[str, Any]]]
+#: The folder of a workspace with its keys. It is there from the first start of the encrypted store on.
+KEY_FOLDER = ".mind-mem-keys"
 
 __all__ = [
     "Reader",
+    "at_door",
     "cli_door",
     "corpus_blocks",
     "corpus_files",
     "encryption_selected",
     "has_seal",
     "holds_sealed",
+    "in_one_thread",
     "is_refusal",
     "is_workspace",
+    "one_request",
     "one_search",
     "opened_store",
     "pass_refusal",
     "reader_of",
     "search_reader",
     "refusal_line",
+    "refuse_a_gap",
+    "refuse_unread_seals",
     "start_backend",
     "start_reader",
     "start_root",
@@ -51,6 +59,43 @@ _STARTED: contextvars.ContextVar[set[tuple[str, str | None]] | None] = contextva
 _OPENED: contextvars.ContextVar[dict[str, BlockStore] | None] = contextvars.ContextVar("corpus_opened", default=None)
 
 
+#: The stores that the door of the open :func:`one_request` started; None outside one.
+_AT_DOOR: contextvars.ContextVar[dict[str, BlockStore] | None] = contextvars.ContextVar("corpus_at_door", default=None)
+
+
+@contextlib.contextmanager
+def one_request() -> Iterator[None]:
+    """One request of a door: the store that the door starts (:func:`at_door`) is the one that its searches open files with."""
+    token = _AT_DOOR.set({})
+    try:
+        yield
+    finally:
+        _AT_DOOR.reset(token)
+
+
+def at_door(workspace: str, store: BlockStore) -> None:
+    """Give *store*, which a door started for *workspace*, to the searches of the open :func:`one_request`."""
+    if (held := _AT_DOOR.get()) is not None:
+        held[workspace] = store
+
+
+def in_one_thread(work: Callable[..., T]) -> Callable[..., T]:
+    """*work* for ONE thread, which opens files with the store of the search or request that hands it over.
+
+    A thread begins with no context, so it would derive the key again. Two threads never share a store: hand over one only.
+    """
+    held = dict(_OPENED.get() or _AT_DOOR.get() or {})
+
+    def run(*args: Any, **kwargs: Any) -> T:
+        token = _AT_DOOR.set(held)
+        try:
+            return work(*args, **kwargs)
+        finally:
+            _AT_DOOR.reset(token)
+
+    return run if held else work
+
+
 @contextlib.contextmanager
 def one_search(started: str | None = None, store: BlockStore | None = None) -> Iterator[None]:
     """:func:`starts_once` for a search, which reads and never writes: its readers share the one store that opens sealed files.
@@ -61,12 +106,14 @@ def one_search(started: str | None = None, store: BlockStore | None = None) -> I
         started: A workspace whose store the caller started right before the block.
         store: That store.
     """
-    token = _OPENED.set({}) if _OPENED.get() is None else None
+    token = _OPENED.set(dict(_AT_DOOR.get() or {})) if _OPENED.get() is None else None
     try:
         held = _OPENED.get()
         if held is not None and started is not None and store is not None:
             held.setdefault(started, store)
         with starts_once(started):
+            if held and (seen := _STARTED.get()) is not None:
+                seen.update((workspace, None) for workspace in held)
             yield
     finally:
         if token is not None:
@@ -77,7 +124,7 @@ def opened_store(workspace: str, start: Callable[[], BlockStore]) -> BlockStore:
     """The store that opens the sealed files of *workspace*: the one of the open search, else a new one from *start*."""
     held = _OPENED.get()
     if held is None:
-        return start()
+        return (_AT_DOOR.get() or {}).get(workspace) or start()
     if workspace not in held:
         held[workspace] = start()
         if (started := _STARTED.get()) is not None:
@@ -199,8 +246,10 @@ def start_reader(workspace: str, *, root: str | None = None) -> Reader:
     started = _STARTED.get()
     if started is None or (workspace, root) not in started:
         store = corpus_store(workspace, root=root)
-        if root is None and (held := _OPENED.get()) is not None:
-            held.setdefault(workspace, store)
+        if root is None:
+            at_door(workspace, store)
+            if (held := _OPENED.get()) is not None:
+                held.setdefault(workspace, store)
         if started is not None:
             started.add((workspace, root))
     return parse_file
@@ -210,35 +259,93 @@ def search_reader(workspace: str, backend: str) -> Reader:
     """Start the store as :func:`start_reader` does, and give the reader of a search: it opens a sealed file too.
 
     The opened text stays in memory and goes into the answer. A walk that writes what it reads takes :func:`start_reader`.
-    The store that decrypts starts at the first sealed file, so a workspace with none pays one look at each file.
+    With encryption selected each file goes through the store, a plain one too: the store knows which files are sealed ones.
 
     Raises:
-        BlockStoreError: the encrypted store is selected and cannot start, or a sealed file is not what its list says.
+        BlockStoreError: the encrypted store is selected and cannot start, a sealed file is not what its list says or is
+            gone, or a file is sealed and no passphrase is set.
     """
     from . import corpus_store
 
     plain = start_reader(workspace)
     if not encryption_selected(backend):
+        refuse_unread_seals(workspace, backend)
         return plain
-    opened: list[Reader] = []
+    store = opened_store(workspace, lambda: corpus_store(workspace))
+    _refuse_if_gone(store, workspace)
+    return reader_of(store)
 
-    def read(path: str) -> list[dict[str, Any]]:
-        if not opened and has_seal(path):
-            opened.append(reader_of(opened_store(workspace, lambda: corpus_store(workspace))))
-        return (opened[0] if opened else plain)(path)
 
-    return read
+def _refuse_if_gone(store: BlockStore, folder: str) -> None:
+    from ..block_store_encrypted import EncryptedBlockStore
+
+    if isinstance(store, EncryptedBlockStore):
+        store._em._files.refuse_if_gone(folder)
+
+
+def refuse_a_gap(workspace: str, backend: str, *folders: str) -> None:
+    """Refuse when a sealed file of one of the namespace *folders* is gone. A search of an agent asks it for its own ones."""
+    from . import corpus_store
+
+    if encryption_selected(backend):
+        store = opened_store(workspace, lambda: corpus_store(workspace))
+        for folder in folders:
+            _refuse_if_gone(store, folder)
+
+
+def refuse_unread_seals(workspace: str, backend: str) -> None:
+    """Refuse a search with no passphrase in a workspace with a sealed file: an answer without that file would look whole.
+
+    A workspace that never had a key pays one look for the key folder.
+
+    Raises:
+        StoreRefused: with the cause ``passphrase_missing``.
+    """
+    import os
+
+    from . import _MARKDOWN_BACKENDS, _corpus_has_ciphertext
+    from .refusal import StoreRefused
+
+    if backend not in _MARKDOWN_BACKENDS or encryption_selected(backend) or not os.path.isdir(os.path.join(workspace, KEY_FOLDER)):
+        return
+    if _corpus_has_ciphertext(workspace):
+        raise StoreRefused(
+            f"files of {workspace!r} are sealed, and the MIND_MEM_ENCRYPTION_PASSPHRASE environment variable is not set",
+            cause="passphrase_missing",
+            workspace=workspace,
+        )
 
 
 def holds_sealed(workspace: str, backend: str) -> bool:
-    """True when the encrypted store is selected and a corpus file is sealed.
+    """True when the encrypted store is selected and a corpus file is sealed, or the list says that one should be.
 
     No index holds the words of that file, and what a search writes down holds no word of the question: beside the id of a
     memory it would say what the sealed file is about.
     """
     from . import _corpus_has_ciphertext
 
-    return encryption_selected(backend) and _corpus_has_ciphertext(workspace)
+    return encryption_selected(backend) and (_corpus_has_ciphertext(workspace) or _seals_are_listed(workspace))
+
+
+def _seals_are_listed(workspace: str) -> bool:
+    """Whether the list names a sealed file. The answer is no check: the store that opens the files makes it.
+
+    A list that is damaged, or gone since this account saw it, counts as one that names a file.
+    """
+    import os
+
+    from ..file_share import open_bytes
+    from ..sealed_file import LIST, parsed
+    from ..sealed_mark import highest
+
+    root = os.path.realpath(workspace)
+    try:
+        with open_bytes(os.path.join(root, LIST)) as handle:
+            return bool(parsed(handle.read())[1]["files"])
+    except FileNotFoundError:
+        return highest(root) is not None
+    except (OSError, ValueError, KeyError, TypeError):
+        return True
 
 
 def is_workspace(path: str) -> bool:
@@ -299,7 +406,7 @@ def refusal_line(exc: BaseException, workspace: str) -> str:
 
 
 @contextlib.contextmanager
-def cli_door(*roots: str | Callable[[], str] | None) -> Iterator[Reader | None]:
+def cli_door(*roots: str | Callable[[], str] | None, searches: bool = False) -> Iterator[Reader | None]:
     """The door of a CLI entry, a wrapper: start the store of EACH root, run the body, and answer a refusal from any depth.
 
     *roots* are the folders that the entry serves, in order: each argument that names a folder, then the
@@ -309,7 +416,8 @@ def cli_door(*roots: str | Callable[[], str] | None) -> Iterator[Reader | None]:
     only by the rule of :mod:`mind_mem.workspace_registry`. A refusal, at the door or late
     in the body, prints :func:`refusal_line` on stderr and exits 1, never a traceback. A lock that another program held
     too long is answered the same way. What the body prints passes
-    :func:`~mind_mem.terminal_text.plain_output`. Gives the reader of the
+    :func:`~mind_mem.terminal_text.plain_output`. With *searches*, for a command that
+    answers one question, the body searches with the store of the door (:func:`one_request`). Gives the reader of the
     first root when that root is a workspace itself, else None::
 
         with cli_door(args.workspace) as read:
@@ -325,7 +433,7 @@ def cli_door(*roots: str | Callable[[], str] | None) -> Iterator[Reader | None]:
     first: Reader | None = None
     named: str | None = None
     try:
-        with plain_output():
+        with plain_output(), one_request() if searches else contextlib.nullcontext():
             started: set[str] = set()
             for i, given in enumerate(roots):
                 path = given() if callable(given) else given

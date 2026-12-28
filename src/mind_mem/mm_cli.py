@@ -2376,7 +2376,7 @@ def _cmd_ingest_serve(args: argparse.Namespace) -> int:
     finally:
         door.stop()
         # Apply whatever arrived between the last pass and the shutdown.
-        final = door.drain()
+        final = door.drain(wait=2.0)  # another program that holds the log applies the rest
         if final.processed:
             print(json.dumps(final.as_dict(), sort_keys=True))
     return 0
@@ -5974,6 +5974,10 @@ def _screen_arguments(args: argparse.Namespace, named: Sequence[str]) -> str | N
     return None
 
 
+#: Verbs that answer one question and end: their search opens sealed files with the store that the door started.
+_SEARCH_VERBS: Final = frozenset({"recall", "context", "inject"})
+
+
 def main(argv: Optional[list[str]] = None) -> int:
     from .storage.corpus_files import cli_door
     from .workspace_registry import WorkspaceNotRegistered
@@ -5985,7 +5989,7 @@ def main(argv: Optional[list[str]] = None) -> int:
         named = [os.path.dirname(os.path.realpath(os.path.expanduser(store)))]
     roots: Sequence[Any] = () if args.cmd in _NO_STORE_VERBS else named or (_workspace,)
     try:
-        with cli_door(*roots):  # a failed start refuses first
+        with cli_door(*roots, searches=args.cmd in _SEARCH_VERBS):  # a failed start refuses first
             _run_auto_update_hook(args)
             own_screen = getattr(args, "chain_action", None) == "recover"  # its reason is screened with an answer of its own
             if args.cmd in _STORING_VERBS and not own_screen and (refused := _screen_arguments(args, named)) is not None:

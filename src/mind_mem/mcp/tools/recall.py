@@ -41,6 +41,8 @@ from mind_mem.retrieval_graph import retrieval_diagnostics as _retrieval_diag
 from mind_mem.scoring_instant import format_scoring_instant, resolve_scoring_instant
 from mind_mem.sqlite_index import _index_present as fts_index_present
 from mind_mem.sqlite_index import query_index as fts_query
+from mind_mem.storage import _backend_name
+from mind_mem.storage.corpus_files import holds_sealed, one_search, pass_refusal
 
 from ..infra.config import QUERY_TIMEOUT_SECONDS, _get_limits, _load_config
 from ..infra.constants import MCP_SCHEMA_VERSION
@@ -327,6 +329,7 @@ def _record_anticipation_bundle(
 _FILTER_WIDEN = 4
 
 
+@one_search()
 def _recall_impl(
     query: str,
     limit: int = 10,
@@ -634,6 +637,7 @@ def _recall_impl_ranked(
             and isinstance(_cache_cfg, dict)
             and _cache_cfg.get("enabled", True)
             and not _trace_on
+            and not holds_sealed(ws, _backend_name(ws, _raw_config))  # an answer with an opened text is kept nowhere
         )
         # The second corpus coordinate: a stat-only stamp of the index, the
         # knowledge graph and every corpus file. The anchor above moves only on
@@ -1888,6 +1892,7 @@ def _kind_neighbours(ws: str, block_id: str, kind: str, limit: int, agent_id: st
         # limit + 1: the block is its own nearest neighbour at distance 0.
         hits = knn_by_kind(ws, kind, query, k=limit + 1)
     except Exception as exc:  # noqa: BLE001 - never take down the default leg
+        pass_refusal(exc)
         _log.warning("find_similar_kind_leg_failed", block_id=block_id, kind=kind, error=str(exc))
         return None
 
@@ -2221,7 +2226,8 @@ def prefetch(signals: str, limit: int = 5) -> str:
             indent=2,
             default=str,
         )
-    except Exception:
+    except Exception as exc:
+        pass_refusal(exc)
         import traceback
 
         _log.warning("prefetch_failed", signals=signal_list, traceback=traceback.format_exc())

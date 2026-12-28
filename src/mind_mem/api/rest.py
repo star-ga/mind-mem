@@ -1201,8 +1201,9 @@ def create_app(
     def recall(request: Request, body: RecallRequest, _token: Annotated[str | None, Depends(_require_auth)]) -> Any:
         from mind_mem.mcp.infra.workspace import _door_refusal
         from mind_mem.mcp.tools.recall import _recall_impl
+        from mind_mem.storage.corpus_files import one_request
 
-        with _reading_as(request):
+        with _reading_as(request), one_request():
             if (refused := _door_refusal("recall")) is not None:  # the door start: before the index is opened
                 return _parse_tool_json(refused)
             raw = _recall_impl(

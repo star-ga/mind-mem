@@ -7,7 +7,9 @@ All notable changes to MIND-Mem are documented in this file.
 ### Added
 
 - A search finds the memories of sealed files. It opens them in memory, writes no word of them and no word of the
-  question into the workspace, and refuses with a cause when the passphrase is missing or a file was changed.
+  question into the workspace, and refuses with a cause when the passphrase is missing or a file was changed or is gone.
+  In such a workspace `recall.llm_rerank` and the enrichment by a model are left out, and no answer is kept in a cache.
+  The next index build takes the words of a sealed file out of the bytes of the index.
 
 ### Changed
 
@@ -43,6 +45,7 @@ All notable changes to MIND-Mem are documented in this file.
   JavaScript a body that is not JSON is a `MindMemError` too.
 - The release check compares every member of the wheel and of the source package with the source tree. It read 26
   modules. An upload that stopped between two files can be run again: it sends the files that are missing.
+  The check refuses each other file in `dist/`.
 - A step whose process ended between two of its writes is finished by a later run, one time, when it is proven which step
   it was. The next `mm import` writes the audit record that an earlier one did not. A delete of the same id again, or the
   new `mm anchor --removals`, writes the missing removal row from the deletion journal, on the Markdown, the PostgreSQL and
@@ -53,14 +56,6 @@ All notable changes to MIND-Mem are documented in this file.
   names. See [A step that ended between two of its writes](docs/GOVERNED_WRITES.md#a-step-that-ended-between-two-of-its-writes).
 - On the encrypted store a delete of an id that is not there answers as on the other stores. Before, it could end with an
   error when a second sealed file was there.
-  The check refuses each other file in `dist/`.
-- A step whose process ended between two of its writes is finished by the next run, one time. A second `mm import` writes
-  the audit record that the first one did not. The same delete again, or `mm anchor --apply`, writes the missing removal
-  row from the deletion journal, and `mind-mem-verify` names such a delete on every store (`removal_rows`, exit code 13).
-  A repeated outcome report completes the provider profile and the trajectory. The next `mind-mem-compact` writes the
-  missing lifecycle rows, and the next `mm skill optimize` the signal id of a mutation. A row that is written later
-  says so and gives the time of the step. `mm doctor` lists session summaries that no signal names. See
-  [A step that ended between two of its writes](docs/GOVERNED_WRITES.md#a-step-that-ended-between-two-of-its-writes).
 - `mm serve` with its own TLS certificate counts a connection and starts its time limit before the handshake.
 - **Action when you use the transcript scan, the session summaries or `bootstrap_corpus`:** they read only the
   sessions of projects that you named with `mm connect claude` or listed in `auto_ingest.projects`, and before they
@@ -113,7 +108,7 @@ All notable changes to MIND-Mem are documented in this file.
   no accepted event, and an event that arrives while the log is shortened stays in it. One of them works at a time.
 - A scan of transcripts names a file that is gone since it was listed, and reads the others. It ended there before.
 - Credentials are recognised in more written forms: behind a line end, a quote or a separator as JSON, a web address,
-  a web page, a log or a terminal writes them.
+  a web page, a log or a terminal writes them, in a tag (`<password>`) and behind an option (`--password`).
 
 ## [5.0.7] - 2026-12-27
 

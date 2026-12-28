@@ -248,15 +248,17 @@ def handle_recall(request: RecallRequest) -> RecallResponse:
     from mind_mem.mcp.infra.reply_edge import public_reply
     from mind_mem.mcp.infra.workspace import _door_refusal
     from mind_mem.mcp.tools.recall import _recall_impl
+    from mind_mem.storage.corpus_files import one_request
 
-    payload = _door_refusal("recall") or _recall_impl(
-        query=request.query,
-        limit=request.limit,
-        active_only=request.active_only,
-        backend=request.backend,
-        format=request.format,
-        scoring_instant=request.scoring_instant or None,
-    )
+    with one_request():
+        payload = _door_refusal("recall") or _recall_impl(
+            query=request.query,
+            limit=request.limit,
+            active_only=request.active_only,
+            backend=request.backend,
+            format=request.format,
+            scoring_instant=request.scoring_instant or None,
+        )
     took_ms = (time.perf_counter() - t0) * 1000.0
     return RecallResponse(payload=public_reply(payload), took_ms=round(took_ms, 3))
 

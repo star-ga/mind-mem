@@ -90,7 +90,7 @@ from .retrieval_graph import (
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .storage import _backend_name
-from .storage.corpus_files import holds_sealed, one_search, search_reader
+from .storage.corpus_files import encryption_selected, holds_sealed, one_search, pass_refusal, refuse_a_gap, search_reader
 from .telemetry import traced as _traced
 from .validity_gate import apply_validity_gate
 
@@ -741,6 +741,7 @@ def _refresh_stale_index_sources(
                 source_file=source,
             )
         except Exception as exc:  # source resolution failure must not serve cache
+            pass_refusal(exc)
             _log.warning("indexed_source_admission_failed", source=source, error=str(exc))
             continue
         for admitted in decision.admitted:
@@ -2040,6 +2041,10 @@ def recall(
     # Adjust effective limit for retrieval (retrieve more candidates, trim later)
     limit = int(limit * qparams.get("extra_limit_factor", 1.0))
 
+    # With a sealed file no word of the question is noted, and no text goes to a model that ranks or labels the hits.
+    _sealed = holds_sealed(workspace, _store_backend)
+    _noted_query = "" if _sealed else query
+
     # Load all blocks with source file tracking.
     #
     # I-14: discovery is the corpus TABLE plus the ``CORPUS_DIRS`` markdown
@@ -2088,6 +2093,8 @@ def recall(
     # it must not enumerate other agents, and each logical shared file is read
     # at most once.
     if ns_manager and agent_id:
+        folders = [folder for folder in ("shared", f"agents/{agent_id}") if ns_manager.can_read(f"{folder}/decisions/DECISIONS.md")]
+        refuse_a_gap(workspace, _store_backend, *(os.path.join(workspace_real, folder) for folder in folders))
         seen_shared_paths: set[str] = set()
         for label, rel_path in CORPUS_FILES.items():
             ns_path = os.path.join("shared", rel_path)
@@ -2964,7 +2971,7 @@ def recall(
                 _log.info("cross_encoder_rerank", candidates=len(ce_input), blend_weight=ce_config.get("blend_weight", 0.6))
                 # #429: Record hard negatives — blocks BM25 liked but CE rejected
                 try:
-                    record_hard_negatives(workspace, query, deduped)
+                    record_hard_negatives(workspace, _noted_query, deduped)
                 except Exception as hn_exc:
                     _log.debug("hard_negative_recording_failed", error=str(hn_exc))
         except ImportError:
@@ -2999,7 +3006,9 @@ def recall(
     _stage_counts["validity_demoted"] = sum(1 for r in deduped if r.get("_validity_demoted"))
 
     # Stage 2.7: Optional LLM-based reranking — config-gated, stdlib only
-    if recall_cfg.get("llm_rerank", False) and deduped:
+    if recall_cfg.get("llm_rerank", False) and _sealed:
+        _log.info("llm_rerank_left_out", reason="sealed_files")
+    elif recall_cfg.get("llm_rerank", False) and deduped:
         # llm_rerank_url (full endpoint) wins; else the shared resolver:
         # recall.ollama_url > OLLAMA_HOST env > http://localhost:11434.
         from .ollama_host import ollama_base_url
@@ -3096,7 +3105,6 @@ def recall(
             _stage_counts["sufficiency_effective_hits"] = _suff["effective_hits"]
             _stage_counts["sufficiency_demand"] = _suff["demand"]
 
-    _noted_query = "" if holds_sealed(workspace, _store_backend) else query
     # --- A-MEM: record access and evolve keywords for returned blocks ---
     if meta_mgr and top:
         try:
@@ -3116,7 +3124,7 @@ def recall(
             _log.warning("amem_access_record_failed", error=str(e))
 
     # --- Optional LLM extraction enrichment (config-gated) ---
-    if _HAS_LLM_EXTRACTOR and top:
+    if _HAS_LLM_EXTRACTOR and top and not _sealed:
         try:
             top = _llm_enrich_results(top, workspace=workspace)
         except DailyTokenCapExceeded as e:
@@ -3151,7 +3159,7 @@ def recall(
             top,
             intent_type=_intent_type,
             stage_counts=_stage_counts,
-            kept=kept_question(workspace, query, _get_config(workspace)),
+            kept=kept_question(workspace, _noted_query, _get_config(workspace)),
         )
     except Exception as exc:
         _log.debug("retrieval_log_skipped", error=str(exc))
@@ -3290,6 +3298,7 @@ def _load_backend(workspace: str) -> str | RecallBackend | None:
 # ---------------------------------------------------------------------------
 
 
+@one_search()
 def prefetch_context(
     workspace: str,
     recent_signals: list[str],
@@ -3355,32 +3364,39 @@ def prefetch_context(
         except RecursionError:
             raise  # structural cycle — never swallow silently
         except Exception as e:
+            pass_refusal(e)
             _log.warning("prefetch_recall_failed", signal=sig, error=str(e))
             return []
 
     # Preserve signal order: collect results by index, then flatten in order
     ordered_hits: list[list[dict]] = [[] for _ in signals]
-    with ThreadPoolExecutor(max_workers=min(len(signals), 4)) as executor:
-        # ``bind_current`` and not ``_recall_signal`` directly: a ThreadPoolExecutor worker starts
-        # with a FRESH context, so a worker submitted bare would read live config while the request
-        # that spawned it is bound — N+1 signal recalls each ranking under whatever is on disk when
-        # its thread happens to run, under a row claiming the captured snapshot. Re-binding inside
-        # the worker also means the parent's receipt counts the worker's reads, so a fan-out that
-        # ignored the context cannot be reported as proven.
-        futures = {executor.submit(bind_current(_recall_signal), sig): idx for idx, sig in enumerate(signals)}
-        for future in as_completed(futures):
-            idx = futures[future]
-            try:
-                ordered_hits[idx] = future.result()
-            except RecursionError:
-                # A structural recursion in a worker must surface loudly,
-                # exactly as in the synchronous multi-hop path. Propagate
-                # it (the executor context-exit joins the other workers)
-                # rather than letting it be masked as an empty prefetch.
-                raise
-            except Exception as e:  # noqa: BLE001 — one bad signal must not sink prefetch
-                _log.warning("prefetch_future_failed", error=str(e))
-                ordered_hits[idx] = []
+    # One store opens the sealed files of all signals, one after the other: each thread would derive the key again.
+    one_store = encryption_selected(_backend_name(workspace, _get_config(workspace)))
+    for idx, sig in enumerate(signals if one_store else ()):
+        ordered_hits[idx] = _recall_signal(sig)
+    if not one_store:
+        with ThreadPoolExecutor(max_workers=min(len(signals), 4)) as executor:
+            # ``bind_current`` and not ``_recall_signal`` directly: a ThreadPoolExecutor worker starts
+            # with a FRESH context, so a worker submitted bare would read live config while the request
+            # that spawned it is bound — N+1 signal recalls each ranking under whatever is on disk when
+            # its thread happens to run, under a row claiming the captured snapshot. Re-binding inside
+            # the worker also means the parent's receipt counts the worker's reads, so a fan-out that
+            # ignored the context cannot be reported as proven.
+            futures = {executor.submit(bind_current(_recall_signal), sig): idx for idx, sig in enumerate(signals)}
+            for future in as_completed(futures):
+                idx = futures[future]
+                try:
+                    ordered_hits[idx] = future.result()
+                except RecursionError:
+                    # A structural recursion in a worker must surface loudly,
+                    # exactly as in the synchronous multi-hop path. Propagate
+                    # it (the executor context-exit joins the other workers)
+                    # rather than letting it be masked as an empty prefetch.
+                    raise
+                except Exception as e:  # noqa: BLE001 — one bad signal must not sink prefetch
+                    pass_refusal(e)
+                    _log.warning("prefetch_future_failed", error=str(e))
+                    ordered_hits[idx] = []
 
     # Audit R-11: reserve slots for category-aware hits before
     # flushing per-signal hits into ``results``. The previous order
@@ -3438,6 +3454,7 @@ def prefetch_context(
             except RecursionError:
                 raise  # structural cycle — never swallow silently
             except Exception as e:
+                pass_refusal(e)
                 _log.warning("prefetch_category_recall_failed", error=str(e))
     except ImportError:
         _log.debug("category_distiller_unavailable", hint="prefetch categories skipped")

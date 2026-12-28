@@ -102,7 +102,7 @@ from .http_read_scope import bounded_listing, described, reader_for, reading_as,
 from .preimage import checked_join
 from .protection import AUTH_HEADER
 from .request_text import load_json, query_problem
-from .storage.corpus_files import is_refusal
+from .storage.corpus_files import at_door, is_refusal, one_request
 from .storage.refusal import StoreRefused, refusal_body
 from .workspace_registry import late_refusal
 
@@ -704,13 +704,14 @@ def _door_start(handler: Any) -> Any:
     def door(workspace: str, *args: Any, **kwargs: Any) -> tuple[int, dict[str, Any]]:
         from .storage import corpus_store
 
-        try:
-            corpus_store(workspace)
-        except Exception as exc:
-            if is_refusal(exc):
-                return 500, refusal_body(exc)
-            raise
-        answer: tuple[int, dict[str, Any]] = handler(workspace, *args, **kwargs)
+        with one_request():
+            try:
+                at_door(workspace, corpus_store(workspace))
+            except Exception as exc:
+                if is_refusal(exc):
+                    return 500, refusal_body(exc)
+                raise
+            answer: tuple[int, dict[str, Any]] = handler(workspace, *args, **kwargs)
         return answer
 
     return door

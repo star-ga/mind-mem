@@ -49,6 +49,13 @@ def sealed(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.M
     return ws
 
 
+def _set(ws: str, section: str, **values: Any) -> None:
+    path = Path(ws, "mind-mem.json")
+    config = json.loads(path.read_text(encoding="utf-8"))
+    config.setdefault(section, {}).update(values)
+    path.write_text(json.dumps(config), encoding="utf-8")
+
+
 def _ids(ws: str, words: str) -> list[str]:
     return [hit["_id"] for hit in recall(ws, words, limit=10)]
 
@@ -117,3 +124,149 @@ def test_no_door_of_the_search_writes_the_text_or_the_question_down(
         answer = json.dumps(_handle_query(sealed, {"query": question})[1])
     assert "D-20260101-001" in answer, "the control: the door serves the memory"
     assert _holds(sealed, b"quartz") == []
+
+
+def _replaced(ws: str) -> None:
+    Path(ws, "decisions", "DECISIONS.md").write_text(_block(7, "The quartz lamp is another one."), encoding="utf-8")
+
+
+def _deleted(ws: str) -> None:
+    Path(ws, "decisions", "DECISIONS.md").unlink()
+
+
+def _by_hybrid(ws: str) -> Any:
+    from mind_mem.hybrid_recall import HybridBackend
+
+    return HybridBackend.from_config({}).search("quartz lamp", ws, limit=5)
+
+
+def _by_prefetch(ws: str) -> Any:
+    from mind_mem._recall_core import prefetch_context
+
+    return prefetch_context(ws, ["quartz lamp", "granite table"], limit=5)
+
+
+SEARCHES = {"library": lambda ws: recall(ws, "quartz lamp", limit=5), "hybrid": _by_hybrid, "prefetch": _by_prefetch}
+
+
+@pytest.mark.parametrize("search", SEARCHES)
+@pytest.mark.parametrize("change", [_replaced, _deleted, "another passphrase", "no passphrase"])
+def test_every_search_refuses_and_gives_no_empty_answer(sealed: str, monkeypatch: pytest.MonkeyPatch, change: Any, search: str) -> None:
+    from mind_mem import sealed_list
+
+    monkeypatch.setattr(sealed_list, "READ_WAIT", 0.0)
+    assert "D-20260101-001" in [hit["_id"] for hit in SEARCHES[search](sealed)], "the control"
+    if callable(change):
+        change(sealed)
+    else:
+        monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", change if change != "no passphrase" else "")
+    with pytest.raises(StoreRefused):
+        SEARCHES[search](sealed)
+
+
+def test_a_sealed_file_with_no_passphrase_and_the_plain_backend_is_a_refusal(sealed: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    _set(sealed, "block_store", backend="markdown")
+    assert "D-20260101-001" in _ids(sealed, "quartz lamp"), "the control: the passphrase alone selects the store"
+    build_index(sealed, incremental=False)
+    monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE")
+    for search in (SEARCHES["library"], SEARCHES["hybrid"]):
+        with pytest.raises(StoreRefused) as caught:
+            search(sealed)
+        assert caught.value.cause == "passphrase_missing"
+
+
+def test_a_gone_sealed_file_of_a_namespace_is_a_refusal_for_its_agent(sealed: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import sealed_list
+    from mind_mem.encryption import EncryptionManager
+
+    monkeypatch.setattr(sealed_list, "READ_WAIT", 0.0)
+    path = Path(sealed, "shared", "decisions", "DECISIONS.md")
+    path.parent.mkdir(parents=True)
+    path.write_text(_block(5, "The quartz lamp is shared."), encoding="utf-8")
+    EncryptionManager(sealed, PASSPHRASE).encrypt_file(str(path))
+    assert "D-20260101-005" in [hit["_id"] for hit in recall(sealed, "quartz lamp", limit=5, agent_id="coder")], "the control"
+    path.unlink()
+    with pytest.raises(StoreRefused):
+        recall(sealed, "quartz lamp", limit=5, agent_id="coder")
+
+
+@pytest.fixture
+def derived(monkeypatch: pytest.MonkeyPatch) -> list[int]:
+    """One entry for each time that a key was derived."""
+    from mind_mem import encryption
+
+    real, seen = encryption._derive_pair, []
+
+    def count(passphrase: str, salt: bytes) -> Any:
+        seen.append(1)
+        return real(passphrase, salt)
+
+    monkeypatch.setattr(encryption, "_derive_pair", count)
+    return seen
+
+
+@pytest.mark.parametrize("door", ["library", "hybrid", "prefetch", "mm", "mcp", "mcp prefetch"])
+def test_one_search_derives_the_key_one_time(sealed: str, monkeypatch: pytest.MonkeyPatch, derived: list[int], door: str) -> None:
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", sealed)
+    if door == "mm":
+        from mind_mem import mm_cli
+
+        assert mm_cli.main(["recall", "quartz lamp"]) == 0
+    elif door.startswith("mcp"):
+        pytest.importorskip("fastmcp")
+        from mind_mem.mcp.tools import recall as tools
+
+        answer = str(tools.recall("quartz lamp", backend="hybrid") if door == "mcp" else tools.prefetch("quartz lamp, granite table"))
+        assert "D-20260101-001" in answer
+    else:
+        assert SEARCHES[door](sealed)
+    assert len(derived) == 1
+
+
+def test_the_answer_of_a_sealed_workspace_goes_into_no_shared_cache(sealed: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    pytest.importorskip("fastmcp")
+    from mind_mem import recall_cache
+    from mind_mem.mcp.tools.recall import recall as tool
+
+    held: dict[str, str] = {}
+
+    class Shared:
+        def get(self, key: str) -> str | None:
+            return held.get(key)
+
+        def set(self, key: str, value: str, ttl_seconds: int = 0) -> None:
+            held[key] = value
+
+    cache = recall_cache.RecallCache()
+    cache._redis = Shared()  # type: ignore[assignment]
+    monkeypatch.setattr(recall_cache, "_singleton", cache)
+    monkeypatch.setattr("mind_mem.mcp.tools.recall._corpus_stamp", lambda *_a: "one state")
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", sealed)
+    assert "D-20260101-001" in str(tool("quartz lamp")) and held == {}
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", sealed + "-plain")
+    _set(sealed + "-plain", "block_store", backend="markdown")
+    monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE")
+    assert "D-20260101-001" in str(tool("quartz lamp")) and len(held) == 1, "the control: a plain workspace uses it"
+
+
+def test_no_text_of_a_sealed_file_goes_to_a_model_that_ranks_or_labels(sealed: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import _recall_core as core
+
+    sent: list[str] = []
+    monkeypatch.setattr(core, "llm_rerank", lambda _query, hits, **_more: sent.append("rank") or hits)
+    monkeypatch.setattr(core, "_llm_enrich_results", lambda hits, **_more: sent.append("label") or hits)
+    monkeypatch.setattr(core, "_HAS_LLM_EXTRACTOR", True)
+    for ws in (sealed, sealed + "-plain"):
+        _set(ws, "recall", llm_rerank=True, backend="scan")
+        assert "D-20260101-001" in _ids(ws, "quartz lamp")
+        assert sent == ([] if ws == sealed else ["rank", "label"]), "the plain workspace is the control"
+
+
+def test_a_build_after_the_seal_leaves_no_old_word_in_the_index(sealed: str) -> None:
+    ws = sealed + "-plain"
+    build_index(ws, incremental=False)
+    folder = os.path.join(ws, ".mind-mem-index")
+    assert _holds(folder, b"quartz"), "the control: the index of the plain file"
+    encrypt_workspace(ws)
+    build_index(ws, incremental=True)
+    assert _holds(folder, b"quartz") == []

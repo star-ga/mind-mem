@@ -72,7 +72,7 @@ from .recall_conditions import ACTIVE_ONLY_STATUSES, READ_ON_CAP, RecallConditio
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .status_cell import status_cell
-from .storage.corpus_files import Reader, cli_door, holds_sealed, one_search, start_reader
+from .storage.corpus_files import Reader, cli_door, holds_sealed, one_search, refuse_unread_seals, start_reader
 
 _log = get_logger("sqlite_index")
 
@@ -1580,6 +1580,23 @@ def _build_index_from_store(workspace: str, conn: sqlite3.Connection, start: dat
     return summary
 
 
+def _forget_deleted_words(conn: sqlite3.Connection) -> None:
+    """Take the words of deleted rows out of the bytes of the index file and its log: a file can be sealed since they were written.
+
+    A reader that has the index open can stop this. The next build that changes a row tries again.
+    """
+    try:
+        tables = conn.execute("SELECT name FROM sqlite_master WHERE type = 'table' AND sql LIKE '%USING fts5%'").fetchall()
+        for (table,) in map(tuple, tables):
+            conn.execute(f"INSERT INTO {table}({table}) VALUES ('optimize')")  # nosec B608 — a table name of this schema
+        conn.commit()
+        conn.execute("VACUUM")
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    except sqlite3.OperationalError as exc:
+        conn.rollback()
+        _log.warning("index_keeps_deleted_words", error=str(exc))
+
+
 def build_index(workspace: str, incremental: bool = True) -> dict:
     """Build or incrementally update the FTS5 index.
 
@@ -1604,6 +1621,8 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
     Returns:
         Summary dict with files_checked, files_indexed, blocks_indexed, elapsed_ms.
     """
+    from .storage import _backend_name
+
     ws = os.path.abspath(workspace)
     start = datetime.now()
     read = start_reader(ws)  # the build starts its own root, before the index file is made or changed
@@ -1786,6 +1805,8 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
             summary["total_blocks"] = admitted_count + withheld_count
             summary["blocks_admitted"] = admitted_count
             summary["blocks_withheld"] = withheld_count
+            if changed and holds_sealed(ws, _backend_name(ws)):
+                _forget_deleted_words(conn)
         except BaseException:
             conn.rollback()  # under the write lock: no half-built file stays open (or is committed by the next writer)
             raise
@@ -2261,8 +2282,10 @@ def _query_index_impl(
     from .storage import _backend_name
 
     db_path = _db_path(workspace)
-    # The index holds no word of a sealed file: the walk opens it.
-    if not os.path.isfile(db_path) or holds_sealed(workspace, _backend_name(workspace, _get_config(workspace))):
+    # The index holds no word of a sealed file: the walk opens it, or refuses.
+    backend = _backend_name(workspace, _get_config(workspace))
+    refuse_unread_seals(workspace, backend)
+    if not os.path.isfile(db_path) or holds_sealed(workspace, backend):
         _log.info("index_missing_fallback", db=db_path)
         return fallback()
 
