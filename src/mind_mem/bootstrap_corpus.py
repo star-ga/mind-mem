@@ -53,11 +53,11 @@ from __future__ import annotations
 import argparse
 import os
 import sys
-from dataclasses import dataclass
 from datetime import datetime
 from typing import IO, Optional
 
 from .bootstrap_limit import TranscriptLimit
+from .bootstrap_report import BootstrapReport, print_report
 from .capture import append_signals, find_all_logs, scan_log
 from .entity_ingest import entities_to_signals, extract_entities, filter_new_entities, load_existing_entities
 from .enums import IngestTier
@@ -103,20 +103,6 @@ def flag_enabled(workspace: str = "") -> bool:
     from .v4.feature_flags import is_enabled_for_workspace
 
     return is_enabled_for_workspace(workspace, FLAG)
-
-
-@dataclass(frozen=True)
-class BootstrapReport:
-    """What one backfill run found and wrote. Immutable by construction."""
-
-    transcripts: int = 0
-    logs: int = 0
-    markdown_files: int = 0
-    signals_detected: int = 0
-    signals_written: int = 0
-    entities_proposed: int = 0
-    summaries_created: int = 0
-    dry_run: bool = False
 
 
 def scan_markdown_file(file_path: str) -> list[dict]:
@@ -182,8 +168,7 @@ def _phase_transcripts(
             print(f"  Processing transcript {i}/{len(transcripts)}...", file=out)
 
         messages, digest = read_transcript(t_path)  # the one read: signals, entities and summary
-        if limit.finished(digest):
-            continue
+        summarised = limit.finished(digest)
         signals = scan_messages(messages, t_path)
         detected += len(signals)
         landed = append_signals(workspace, signals, today) if signals and not dry_run else 0
@@ -192,15 +177,15 @@ def _phase_transcripts(
 
         if messages:
             entity_text.append(" ".join(str(m.get("content", "")) for m in messages[:50]))
-            if dry_run:
+            if dry_run and not summarised:
                 sess_id = write_summary(workspace, t_path, messages, dry_run=True, transcript_hash=digest)
-            else:
+            elif not summarised:
                 sess_id = _write_summary_admitted(workspace, t_path, messages, digest)
             summaries += bool(sess_id)
         limit.count(bool(landed or sess_id), signals, dry_run)
 
     print(f"  Transcripts done: {detected} signals detected, {written} written, {summaries} summaries", file=out)
-    print(file=out)
+    print(limit.said(), file=out)
     return (limit.read if limit.on else len(transcripts)), detected, written, summaries
 
 
@@ -347,22 +332,7 @@ def run_bootstrap(
         dry_run=dry_run,
     )
 
-    print("=" * 60, file=stream)
-    print("Bootstrap Corpus Complete", file=stream)
-    print("=" * 60, file=stream)
-    print(f"  Transcripts processed:  {report.transcripts}", file=stream)
-    print(f"  Daily logs scanned:     {report.logs}", file=stream)
-    print(f"  Markdown files scanned: {report.markdown_files}", file=stream)
-    print(f"  Total signals found:    {report.signals_detected}", file=stream)
-    print(f"  New signals written:    {report.signals_written}", file=stream)
-    print(f"  Entities proposed:      {report.entities_proposed}", file=stream)
-    print(f"  Summaries created:      {report.summaries_created}", file=stream)
-    print("  Everything written is PENDING — recall withholds it until a", file=stream)
-    print("  governance proposal releases it. Review with: mm scan", file=stream)
-    if dry_run:
-        print("  (DRY RUN — nothing was written)", file=stream)
-    print(file=stream)
-
+    print_report(report, stream)
     _log.info(
         "bootstrap_complete",
         transcripts=report.transcripts,
