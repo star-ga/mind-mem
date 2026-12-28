@@ -114,8 +114,8 @@ class TestTheListOfFiles:
     def test_an_entry_that_leads_out_is_named_and_not_read(self, ws: Path, snap_dir: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         store = MarkdownBlockStore(str(ws))
         store.snapshot(str(snap_dir))
-        outside = ws.parent / "outside.md"
-        outside.write_text("other\n", encoding="utf-8")
+        for root in (ws, snap_dir):  # a file at the place that the entry names, seen from each of the two folders
+            (root.parent / "outside.md").write_text("other\n", encoding="utf-8")
         manifest = snap_dir / "MANIFEST.json"
         data = json.loads(manifest.read_text(encoding="utf-8"))
         data["files"].append("../outside.md")
