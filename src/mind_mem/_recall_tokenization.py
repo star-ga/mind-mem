@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-import re
-
 from ._recall_constants import _IRREGULAR_LEMMA, _STOPWORDS
+from .word_split import words
 
 __all__ = ["_stem", "tokenize"]
 
@@ -90,5 +89,5 @@ def _stem(word: str) -> str:
 
 
 def tokenize(text: str) -> list[str]:
-    """Split text into lowercase stemmed tokens, filtering stopwords."""
-    return [_stem(t) for t in re.findall(r"[a-z0-9_]+", text.lower()) if t not in _STOPWORDS and len(t) > 1]
+    """Split text into lowercase stemmed tokens, filtering stopwords. The words are those of :func:`~mind_mem.word_split.words`."""
+    return [_stem(t) for t in words(text.lower()) if t not in _STOPWORDS]

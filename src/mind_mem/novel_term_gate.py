@@ -113,18 +113,10 @@ class NovelTermVerdict:
 def _stems(text: str) -> list[str]:
     """Stems of one text, normalised so spelling variants agree.
 
-    NFC normalisation is applied first because the shared tokenizer keeps
-    only ``[a-z0-9_]`` runs: decomposed ``cafe`` + combining acute and
-    precomposed ``café`` would otherwise stem to two different tokens, and
-    the same word would read as novel purely because of how it was
-    encoded.
-
-    deferred: non-ASCII letters are dropped entirely by the shared recall
-    tokenizer, so a non-Latin-script query yields no stems and fails safe
-    (falls through to the store) rather than being judged. Upgrade path:
-    widen the token pattern in ``_recall_tokenization.tokenize`` to
-    Unicode word characters — it must change there, for the recall index
-    and this gate together, never here alone.
+    NFC normalisation is applied first: decomposed ``cafe`` + combining
+    acute and precomposed ``café`` would otherwise stem to two different
+    tokens, and the same word would read as novel purely because of how it
+    was encoded.
     """
     return tokenize(unicodedata.normalize("NFC", text))
 

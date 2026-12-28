@@ -73,6 +73,7 @@ from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .status_cell import status_cell
 from .storage.corpus_files import Reader, cli_door, holds_sealed, one_search, refuse_unread_seals, start_reader
+from .word_split import runs
 
 _log = get_logger("sqlite_index")
 
@@ -150,8 +151,8 @@ def _bm25_weights() -> str:
     return ", ".join(str(w) for w in (_BLOCK_ID_WEIGHT, *(w for _, w in FTS5_COLUMNS)))
 
 
-# Only allow alphanumeric tokens (plus _ - .) through to FTS5 queries to prevent wildcard injection (e.g. "*" matching entire corpus)
-_FTS5_SAFE = re.compile(r"^[a-zA-Z0-9_\-\.]+$")
+# Only allow words of any script (plus _ - .) through to FTS5 queries to prevent wildcard injection (e.g. "*" matching entire corpus)
+_FTS5_SAFE = re.compile(r"^[^\s\x00-,/:-@\[-^`{-\x7f]+$")
 
 
 # --------------------------------------------------------------------------- Admission — which blocks the index may carry statistics for
@@ -2352,7 +2353,7 @@ def _query_index_impl(
     # tokens outright measured net-positive on the affected questions but lost
     # one on an unaffected control, because the lemma and month expansions do
     # real work; a union keeps both token spaces reachable and lets bm25 decide.
-    _raw_terms = [t for t in re.findall(r"[a-z0-9_]+", query.lower()) if t not in _STOPWORDS and len(t) > 1 and _FTS5_SAFE.match(t)]
+    _raw_terms = [t for t in runs(query.lower()) if t not in _STOPWORDS and _FTS5_SAFE.match(t)]
     _match_terms: list[str] = []
     for _t in list(query_tokens) + _raw_terms:
         if _FTS5_SAFE.match(_t) and _t not in _match_terms:

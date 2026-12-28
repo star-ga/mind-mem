@@ -39,6 +39,7 @@ from typing import Any
 
 from .observability import get_logger, metrics
 from .path_redact import config_number
+from .word_split import name_words, named_apart, words
 
 _log = get_logger("dedup")
 
@@ -107,7 +108,6 @@ class DedupConfig:
 # Text tokenization (lightweight, no external deps)
 # ---------------------------------------------------------------------------
 
-_TOKEN_RE = re.compile(r"[a-z0-9]+")
 _STOP_WORDS = frozenset(
     {
         "a",
@@ -180,8 +180,13 @@ _STOP_WORDS = frozenset(
 
 
 def _text_tokens(text: str) -> list[str]:
-    """Tokenize text into lowercase alphanumeric tokens, removing stop words."""
-    return [t for t in _TOKEN_RE.findall(text.lower()) if t not in _STOP_WORDS and len(t) > 1]
+    """Tokenize text of any script into lowercase tokens, removing stop words. A number and a single letter count."""
+    return [t for t in words(text.lower().replace("_", " ")) if t not in _STOP_WORDS]
+
+
+def _names(text: str) -> frozenset[str]:
+    """The numbers and single letters by which *text* names a thing."""
+    return name_words(text, _STOP_WORDS)
 
 
 # ---------------------------------------------------------------------------
@@ -296,7 +301,8 @@ def layer_cosine_dedup(
 
     Iterates through results in score-descending order. For each result, if
     its text has cosine similarity >= ``threshold`` with any already-kept
-    result, it is dropped.
+    result, it is dropped. Two texts that each name something else by a number
+    or a letter ("Phase 2", "Phase 3") are two results, however alike they are.
 
     Args:
         results: Scored search results sorted by descending score.
@@ -312,23 +318,15 @@ def layer_cosine_dedup(
         return results
 
     kept: list[dict[str, Any]] = []
-    kept_vectors: list[dict[str, int]] = []
+    kept_vectors: list[tuple[dict[str, int], frozenset[str]]] = []
 
     for r in results:
         text = _get_result_text(r)
-        tokens = _text_tokens(text)
-        vec = _term_vector(tokens)
+        vec, names = _term_vector(_text_tokens(text)), _names(text)
 
-        is_dup = False
-        for kv in kept_vectors:
-            sim = _cosine_similarity(vec, kv)
-            if sim >= threshold:
-                is_dup = True
-                break
-
-        if not is_dup:
+        if not any(_cosine_similarity(vec, kv) >= threshold and not named_apart(names, kn) for kv, kn in kept_vectors):
             kept.append(r)
-            kept_vectors.append(vec)
+            kept_vectors.append((vec, names))
 
     return kept
 
@@ -381,19 +379,14 @@ def layer_vector_cosine_dedup(
 
             if embeddings and len(embeddings) == len(results):
                 kept: list[dict[str, Any]] = []
-                kept_embeddings: list[list[float]] = []
+                kept_embeddings: list[tuple[list[float], frozenset[str]]] = []
 
-                for i, r in enumerate(results):
-                    emb = embeddings[i]
-                    is_dup = False
-                    for kept_emb in kept_embeddings:
-                        sim = backend.cosine_similarity(emb, kept_emb)
-                        if sim >= threshold:
-                            is_dup = True
-                            break
-                    if not is_dup:
+                for r, text, emb in zip(results, texts, embeddings):
+                    names = _names(text)
+                    alike = (kn for ke, kn in kept_embeddings if backend.cosine_similarity(emb, ke) >= threshold)
+                    if all(named_apart(names, kn) for kn in alike):
                         kept.append(r)
-                        kept_embeddings.append(emb)
+                        kept_embeddings.append((emb, names))
 
                 _log.info(
                     "dedup_layer_2b_vector_cosine",

@@ -66,7 +66,7 @@ def extract_field_tokens(block: dict) -> dict[str, list[str]]:
 
     bid = block.get("_id", "")
     if bid:
-        field_tokens["_id"] = tokenize(bid)
+        field_tokens["_id"] = [t for t in tokenize(bid) if len(t) > 1]  # the one letter of a prefix ("D-") is in each id of the kind
 
     for field in SEARCH_FIELDS:
         val = block.get(field, "")
