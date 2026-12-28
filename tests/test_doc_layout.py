@@ -353,9 +353,10 @@ class TestThisTree:
         _put(scratch, "docs/cli/long.md", "x\n" * (MAX_LINES + 1))
         assert _problems(scratch, _markdown(scratch)) == [f"docs/cli/long.md: {MAX_LINES + 1} lines"]
 
-    def test_the_gate_counts_a_release_file_with_the_changelog(self) -> None:
+    def test_the_gate_counts_a_release_file_with_the_changelog(self, monkeypatch) -> None:
         rows = [(path, 1, "private-name", "", "") for path in ("CHANGELOG.md", "changelog/v4.0.15.md")]
-        limit = gates.ALLOW[("CHANGELOG.md", "private-name")][0]
+        limit = 3  # a made pin: the real list holds none for the changelog
+        monkeypatch.setattr(gates, "ALLOW", {("CHANGELOG.md", "private-name"): (limit, "a made pin")})
         kept, _ = gates.apply_allow(rows * limit)
         assert len(kept) == 2 * limit, "both files count against one pin"
         kept, _ = gates.apply_allow([rows[1]] * limit)

@@ -196,3 +196,55 @@ def test_an_ipv6_host_is_one_peer_with_all_its_addresses(address: str, peer: str
     from mind_mem.door_limits import peer_key
 
     assert peer_key(address) == peer
+
+
+class _Sent:
+    """The read side of a connection that holds *data* and then waits past every limit."""
+
+    def __init__(self, data: bytes) -> None:
+        self.data = data
+
+    def settimeout(self, _seconds: float) -> None:
+        pass
+
+    def recv_into(self, buffer) -> int:
+        if not self.data:
+            raise TimeoutError("nothing more arrives")
+        count = min(len(buffer), len(self.data))
+        buffer[:count], self.data = self.data[:count], self.data[count:]
+        return count
+
+
+def _refused(length: str, sent: bytes):
+    import io
+
+    from mind_mem.door_limits import TimedRequests, _TimedReads
+
+    handler = object.__new__(TimedRequests)
+    handler._reads = _TimedReads(_Sent(sent), 30.0)
+    handler.rfile = io.BufferedReader(handler._reads)
+    handler.headers = {"Content-Length": length} if length else {}
+    handler.close_connection = False
+    handler.drop_body()
+    return handler
+
+
+def test_the_body_of_a_refused_request_is_read_so_that_the_answer_arrives() -> None:
+    handler = _refused("5000", b"x" * 5000 + b"NEXT")
+    assert handler.rfile.read(4) == b"NEXT" and handler.close_connection is False
+
+
+def test_a_refused_request_with_no_body_changes_nothing() -> None:
+    assert _refused("", b"NEXT").close_connection is False
+    assert _refused("0", b"NEXT").rfile.read(4) == b"NEXT"
+
+
+@pytest.mark.parametrize(
+    ("length", "sent", "read"),
+    [("65537", b"x" * 70_000, 0), ("-4", b"xxxx", 0), ("many", b"xxxx", 0), ("5000", b"x" * 100, 100)],
+    ids=["above-the-limit", "negative", "no-number", "sender-stops"],
+)
+def test_a_refused_body_that_is_not_read_to_its_end_closes_the_connection(length: str, sent: bytes, read: int) -> None:
+    handler = _refused(length, sent)
+    assert handler.close_connection is True
+    assert len(sent) - len(handler._reads._connection.data) == read

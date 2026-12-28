@@ -195,6 +195,8 @@ APPENDS = {
     ("proposal_sink.py", "stage_proposal_block"): "only on a proposal file that is plain; a sealed one is written back whole",
     ("audit_chain.py", "append"): "a ledger, JSON lines",
     ("block_store.py", "_record_deletion"): "the deletion journal, JSON lines",
+    ("deletion_journal.py", "note_left"): "the list of deletes whose record is owed, JSON lines",
+    ("importers/late_record.py", "noted_run"): "makes the audit chain file when it is absent and writes nothing: a ledger, JSON lines",
     ("evidence_objects.py", "_append_to_file"): "a ledger, JSON lines",
     ("ingestion_pipeline.py", "append"): "the event log, JSON lines",
     ("interaction_signals.py", "observe"): "the signal log, JSON lines",

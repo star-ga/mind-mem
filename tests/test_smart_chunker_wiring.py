@@ -427,6 +427,9 @@ def test_flag_off_logs_nothing_the_unwired_tree_would_not(ws, monkeypatch):
     not.
     """
     _set_config(ws, {"smart_chunking": ["not", "a", "mapping"]}, stamp=6_000_000)
+    # A file that comes to rest between two calls gets a new mark, and the next call then resolves the live statuses
+    # once more with its log line. That is a fact of the clock and not of the seam, so the files are at rest from the start.
+    monkeypatch.setattr("mind_mem.file_stamp.at_rest", lambda _st: True)
 
     # Warm first: several subsystems log once per process on their first call
     # (``live_statuses_resolved`` among them), and a first-run-only line is not

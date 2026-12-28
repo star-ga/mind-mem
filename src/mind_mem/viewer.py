@@ -219,6 +219,7 @@ class ViewerHandler(TimedRequests):
 
     def _reject_method(self) -> None:
         """Reject registered non-GET methods through the guarded JSON path."""
+        self.drop_body()
         if not self._origin_allowed():
             self._reject(HTTPStatus.FORBIDDEN, "host or origin is not allowed")
             return

@@ -150,7 +150,7 @@ class _ConformingStore:
 
 
 class _FakeCursor:
-    """The three statements ``PostgresBlockStore.delete_block`` issues (write gate, delete, journal)."""
+    """The four statements ``PostgresBlockStore.delete_block`` issues (write gate, delete, column check, journal)."""
 
     def __init__(self, rows: dict[str, str], journal: list[tuple[str, str]]) -> None:
         self._rows = rows
@@ -170,6 +170,8 @@ class _FakeCursor:
         elif "DELETE FROM" in sql:
             bid = str(params[0])
             self._last = (bid, self._rows.pop(bid)) if bid in self._rows else None
+        elif "information_schema.columns" in sql:  # the journal of this release: it has the admission column
+            self._last = (1,)
         elif "INSERT INTO" in sql:
             self._journal.append((str(params[0]), str(params[1])))
             self._last = None

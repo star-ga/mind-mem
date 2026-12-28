@@ -36,6 +36,9 @@ MAX_CONNECTIONS = 128
 PEER_SHARE = 0.25
 #: Largest request body: the cap of every door but MCP HTTP.
 MAX_BODY_BYTES = 1_048_576
+#: The most bytes, and the most seconds, that a door spends on the body of a request that it refuses.
+REFUSED_BODY_BYTES = 65_536
+REFUSED_BODY_SECS = 1.0
 
 
 def peer_key(address: str) -> str:
@@ -112,8 +115,8 @@ class _TimedReads(io.RawIOBase):
         self._seconds = seconds
         self.begin()
 
-    def begin(self) -> None:
-        self._ends = time.monotonic() + self._seconds
+    def begin(self, seconds: float | None = None) -> None:
+        self._ends = time.monotonic() + (self._seconds if seconds is None else seconds)
 
     def readable(self) -> bool:
         return True
@@ -151,6 +154,29 @@ class TimedRequests(BaseHTTPRequestHandler):
     def begin_body(self) -> None:
         """Start the limit of the body; a handler calls it before it reads one."""
         self._reads.begin()
+
+    def drop_body(self) -> None:
+        """Read the body of a request that was refused before its body, so that the answer reaches the sender.
+
+        Some systems reset a connection that is closed with bytes not read, and the sender then gets an error in place
+        of the status. A body above :data:`REFUSED_BODY_BYTES`, or one that does not arrive within
+        :data:`REFUSED_BODY_SECS`, is not read to its end: the connection ends after the answer, as before.
+        """
+        try:
+            left = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            left = -1
+        if left == 0:
+            return
+        if 0 < left <= REFUSED_BODY_BYTES:
+            self._reads.begin(REFUSED_BODY_SECS)
+            try:
+                while left > 0 and (got := self.rfile.read1(left)):
+                    left -= len(got)
+            except OSError:  # a slow or broken sender: the rest stays unread
+                pass
+        if left:
+            self.close_connection = True
 
 
 class BodyLimit:

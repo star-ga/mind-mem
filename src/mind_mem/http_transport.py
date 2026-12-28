@@ -2326,6 +2326,7 @@ def build_handler(
         def do_POST(self) -> None:
             with self._audit_scope():
                 if not self._guards_passed():
+                    self.drop_body()
                     return
                 # Body first, route second — unchanged. An oversized body
                 # is a 413 whatever path it was aimed at, so a caller

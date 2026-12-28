@@ -87,14 +87,18 @@ def build_webhook_handler(setup: WebhookSetup) -> type[BaseHTTPRequestHandler]:
             return
 
         def do_POST(self) -> None:
+            unread = True
             try:
                 self._admit_caller()
                 body = self._body()
+                unread = False
                 if not self._client_admitted():
                     self._answer(429, {"accepted": False, "reason": "rate_limited"}, {"Retry-After": "1"})
                     return
                 accepted = _accept(setup, _event_of(setup, body))
             except _Refused as refused:
+                if unread:
+                    self.drop_body()
                 setup.ingestion.reject()
                 if refused.reason:
                     self._answer(refused.status, {"accepted": False, "reason": refused.reason})

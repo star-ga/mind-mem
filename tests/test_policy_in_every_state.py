@@ -181,7 +181,9 @@ def test_a_question_reaches_no_file_when_the_settings_do_not_parse_and_the_works
     from mind_mem.compliance.door_screen import policy_is_on
     from mind_mem.recall import recall
 
-    (ws / "decisions" / "note.md").write_text("[D-20260101-001]\nDate: 2026-01-01\nStatus: active\nStatement: the frost gauge\n", "utf-8")
+    (ws / "decisions" / "note.md").write_text(
+        "[D-20260101-001]\nDate: 2026-01-01\nStatus: active\nStatement: the frost gauge\n", encoding="utf-8"
+    )
     monkeypatch.delenv("MIND_MEM_WORKSPACE")
     assert policy_is_on({}, str(ws)) is False, "the control"
     _policy(ws, {"enabled": True, "mode": "reject"})
