@@ -414,8 +414,8 @@ class TestAgentMemoryDirectory:
     def test_index_links_by_path_and_by_wikilink(self) -> None:
         records = {r.external_id: r for r in parse_payload("agentmem", load_note_tree(AGENT_MEMORY))}
         links = records["MEMORY.md"].links
-        assert "reference_pool_health_checks" in links
-        assert "feedback_append_only_writes" in links
+        assert "reference_pool_health_checks.md" in links
+        assert "feedback_append_only_writes.md" in links
         assert "nested_retention_policy" in links
 
     def test_note_wikilinks_resolve_across_the_directory(self) -> None:
