@@ -17,6 +17,7 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlsplit, urlunsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from ..outbound_http import DirectToLocal
 from .records import ImportParseError
 
 __all__ = [
@@ -55,9 +56,6 @@ class _RejectRedirect(HTTPRedirectHandler):
 
     def redirect_request(self, _request: Request, _fp: Any, _code: int, _msg: str, _headers: Any, _new_url: str) -> None:
         raise ImportParseError("qdrant endpoint returned a redirect; refusing to follow it")
-
-
-_OPENER = build_opener(_RejectRedirect)
 
 
 def _endpoint_url(endpoint: str, collection: str) -> str:
@@ -148,6 +146,7 @@ def scroll_qdrant(
     if key is not None:
         headers["api-key"] = key
 
+    opener = build_opener(_RejectRedirect, DirectToLocal)
     points: list[Mapping[str, Any]] = []
     offset: Any = None
     seen_offsets: set[str] = set()
@@ -161,7 +160,7 @@ def scroll_qdrant(
             body["offset"] = offset
         request = Request(url, data=json.dumps(body, separators=(",", ":")).encode("utf-8"), headers=headers, method="POST")
         try:
-            with _OPENER.open(request, timeout=float(timeout)) as response:  # nosec B310 — endpoint is scheme/host validated above
+            with opener.open(request, timeout=float(timeout)) as response:  # nosec B310 — endpoint is scheme/host validated above
                 raw = response.read(min(max_response_bytes, remaining) + 1)
         except HTTPError as exc:
             raise ImportParseError(f"qdrant endpoint returned HTTP {exc.code}") from exc

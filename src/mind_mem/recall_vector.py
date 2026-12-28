@@ -56,6 +56,7 @@ from .corpus_registry import discover_corpus_files
 from .enums import TaskStatus
 from .file_share import open_text, read_text, replace_file
 from .observability import get_logger, metrics, timed
+from .outbound_http import qdrant_direct
 from .path_redact import config_value
 from .private_files import connect_private, make_dirs, owner_only
 from .recall import (
@@ -1261,7 +1262,7 @@ class VectorBackend(RecallBackend):
         url = self.config.get("qdrant_url", "http://localhost:6333")
         collection = self.config.get("qdrant_collection", "mind-mem")
 
-        client = QdrantClient(url=url)
+        client = QdrantClient(url=url, **qdrant_direct(QdrantClient, url))
 
         # Recreate collection
         try:
@@ -1688,7 +1689,7 @@ class VectorBackend(RecallBackend):
         url = self.config.get("qdrant_url", "http://localhost:6333")
         collection = self.config.get("qdrant_collection", "mind-mem")
 
-        client = QdrantClient(url=url)
+        client = QdrantClient(url=url, **qdrant_direct(QdrantClient, url))
 
         # The query goes through the same provider route that index() embedded the blocks with
         query_emb = self._embed_for_provider([query])[0]

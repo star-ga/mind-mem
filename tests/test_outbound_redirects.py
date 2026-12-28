@@ -214,3 +214,10 @@ def test_every_outbound_request_goes_through_the_door() -> None:
             if name in {"urlopen", "build_opener", "urlretrieve", "OpenerDirector"}:
                 found.add(file.relative_to(package).as_posix())
     assert found == set(OWN_OPENERS)
+
+
+@pytest.mark.parametrize("file", ["importers/qdrant_source.py", "v4/federation_client.py"])
+def test_an_opener_of_its_own_asks_a_local_address_directly(file: str) -> None:
+    tree = ast.parse((Path(alerting.__file__).parent / file).read_text(encoding="utf-8"))
+    names = [node.id for node in ast.walk(tree) if isinstance(node, ast.Name)]
+    assert "DirectToLocal" in names

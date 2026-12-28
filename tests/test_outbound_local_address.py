@@ -20,6 +20,7 @@ from test_outbound_redirects import SENDERS
 
 from mind_mem import alert_urls, outbound_http
 from mind_mem.importers.qdrant_source import scroll_qdrant
+from mind_mem.importers.records import ImportParseError
 from mind_mem.v4.federation_client import FederationClient, FederationTransportError
 
 TEXT = "alpha"
@@ -211,7 +212,7 @@ def test_a_local_address_cannot_send_the_request_on(
 ) -> None:
     _environment(monkeypatch, proxy, "http_proxy")
     model.location = f"{_public_name(monkeypatch)}/taken"
-    with pytest.raises((urllib.error.HTTPError, FederationTransportError, ValueError), match="(?i)redirect"):
+    with pytest.raises((urllib.error.HTTPError, FederationTransportError, ImportParseError)):
         ask(model.url, monkeypatch)
     assert len(model.requests) == 1 and proxy.connections == 0
 

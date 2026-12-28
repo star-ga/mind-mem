@@ -60,6 +60,7 @@ from typing import Any, Sequence
 from urllib.parse import quote, urlsplit
 
 from mind_mem.audit_context import outbound_audit_headers
+from mind_mem.outbound_http import DirectToLocal
 
 # Issue #529: response-size cap mirrors the server-side body cap so a
 # hostile or buggy peer can't stream gigabytes into the client process.
@@ -457,7 +458,7 @@ def _build_strict_opener(
     ssl_context: ssl.SSLContext | None = None,
     pins: frozenset[str] | None = None,
 ) -> urllib.request.OpenerDirector:
-    """Build an opener with the same-origin redirect handler installed.
+    """Build an opener with the same-origin redirect handler installed; a peer in a private network is asked with no proxy.
 
     When ``ssl_context`` is given it is installed as the opener's HTTPS
     handler, so every request this client makes negotiates under that
@@ -470,7 +471,7 @@ def _build_strict_opener(
     a caller asked for pinning: with ``pins=None`` this function builds
     the same two handlers it always did.
     """
-    handlers: list[urllib.request.BaseHandler] = [_SameOriginRedirectHandler(scheme, netloc)]
+    handlers: list[urllib.request.BaseHandler] = [_SameOriginRedirectHandler(scheme, netloc), DirectToLocal()]
     if ssl_context is not None:
         if pins:
             from mind_mem.v4.tls_floor import pinned_https_handler  # noqa: PLC0415
