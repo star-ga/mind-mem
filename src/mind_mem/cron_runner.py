@@ -210,7 +210,14 @@ def run_job(job_name: str, workspace: str) -> dict:
     start = time.monotonic()
     try:
         result = subprocess.run(  # nosec B603 — argv is [sys.executable, "-P", "-m", "mind_mem.<module>", workspace] + extra_args; module is a fixed package-internal name from JOB_DEFS validated to exist under SCRIPTS_DIR; shell=False (default)
-            job.argv, timeout=120, capture_output=True, text=True, encoding="utf-8", errors="replace", env=job.env
+            job.argv,
+            stdin=subprocess.DEVNULL,
+            timeout=120,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=job.env,
         )
         elapsed_ms = (time.monotonic() - start) * 1000
         metrics.observe(f"job_{job_name}_ms", elapsed_ms)

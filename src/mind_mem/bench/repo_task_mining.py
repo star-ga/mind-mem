@@ -113,6 +113,7 @@ def git(repo: str, *args: str) -> str:
     # Fixed argv, shell=False, read-only git subcommands.
     proc = subprocess.run(  # nosec B603 B607
         ["git", "-C", repo, *args],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         text=True,
         encoding="utf-8",

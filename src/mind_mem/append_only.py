@@ -225,6 +225,7 @@ def _apply(path: str, mechanism: str) -> str | None:
     try:
         proc = subprocess.run(  # nosec B603 - fixed argv, absolute path from shutil.which, shell=False
             [binary, "+a", os.path.abspath(path)],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=_CHATTR_TIMEOUT_S,

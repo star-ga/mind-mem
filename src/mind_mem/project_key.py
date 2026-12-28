@@ -133,6 +133,7 @@ def _run(directory: str, args: list[str]) -> tuple[int, str]:
     try:
         proc = subprocess.run(  # nosec B603 — fixed argv, shell=False, directory is a resolved local path
             [executable, "-C", directory, *args],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=PROBE_TIMEOUT_SECONDS,

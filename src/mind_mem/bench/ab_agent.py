@@ -156,7 +156,7 @@ def make_command_agent(argv: Sequence[str], nice_level: int = 15) -> Callable[[A
                 cmd,
                 cwd=request.tree,
                 env=dict(request.env),
-                input=request.prompt if uses_stdin else None,
+                input=request.prompt if uses_stdin else "",
                 capture_output=True,
                 text=True,
                 encoding="utf-8",

@@ -397,6 +397,7 @@ def check_preconditions(ws):
         # nosec B603 — fixed argument list, sys.executable, shell=False
         result = subprocess.run(  # nosec B603
             validate.argv,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -458,6 +459,7 @@ def check_preconditions(ws):
         scan = module_command("mind_mem.intel_scan", ws, "--no-semantic-drift")
         result = subprocess.run(  # nosec B603 — fixed argument list using sys.executable; no user input in args; shell=False (default)
             scan.argv,
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=60,

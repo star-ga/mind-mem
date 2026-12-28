@@ -92,6 +92,7 @@ def _run(root: str, args: Sequence[str], timeout: float) -> tuple[int, str]:
     try:
         proc = subprocess.run(  # nosec B603 — fixed argv, shell=False, ref validated by _validate_ref
             [executable, "-C", root, *args],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=timeout,

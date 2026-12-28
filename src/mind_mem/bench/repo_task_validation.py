@@ -175,6 +175,7 @@ def extract_tree(repo: str, sha: str, dest: str) -> None:
     # Fixed argv, shell=False, read-only git archive.
     proc = subprocess.Popen(  # nosec B603 B607
         ["git", "-C", repo, "archive", "--format=tar", sha],
+        stdin=subprocess.DEVNULL,
         stdout=subprocess.PIPE,
     )
     if proc.stdout is None:  # pragma: no cover - defensive
@@ -255,6 +256,7 @@ def _hypothesis_flags(python: str) -> tuple[str, ...]:
     """
     probe = subprocess.run(  # nosec B603
         [python, "-c", "import hypothesis"],
+        stdin=subprocess.DEVNULL,
         capture_output=True,
         check=False,
         timeout=60,
@@ -285,6 +287,7 @@ def run_pytest(python: str, tree: str, home: str, tests: Sequence[str], timeout:
         # argv is built above from repository-relative test paths; shell=False.
         proc = subprocess.run(  # nosec B603
             cmd,
+            stdin=subprocess.DEVNULL,
             cwd=tree,
             env=sandbox_env(tree, home),
             capture_output=True,
