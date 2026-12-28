@@ -293,7 +293,14 @@ Coming from 5.0.6 or older, read [To 5.0.7](#to-507) first. The changelog names 
 - **A PostgreSQL store whose tables belong to another user:** let the owner of the tables start 5.0.8 once. It adds one column
   to the deletion journal. Until then every write works, and a delete is noted there without its approval.
 - **A workspace with sealed files:** a search finds their memories now, and needs the passphrase for it. Without the
-  passphrase it refuses and gives no empty answer.
+  passphrase it refuses and gives no empty answer, and a write is refused too.
+- **`v4.redaction` is on:** every door that stores text asks the policy now, the capture programs too. A section that is
+  no object, and a `mind-mem.json` that does not parse, are a malformed policy: a storing call is refused until the file is
+  right.
+- **A model server or a federation peer at a private address behind a proxy:** it is asked directly now, also by the Go
+  client.
+- **The `arch_*` tools over HTTP:** list the folders in `MIND_MEM_ARCH_ALLOWLIST`.
+- **Graph edges that cite a web address or a standard:** they are kept and not shown. Cite a block that holds the reference.
 - **A Pinecone index with memories that you deleted before this version:** empty the namespace once and build the index again.
 
 ### To 5.0.7
