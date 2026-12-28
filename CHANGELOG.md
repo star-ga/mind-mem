@@ -57,10 +57,6 @@ All notable changes to MIND-Mem are documented in this file.
 - On the encrypted store a delete of an id that is not there answers as on the other stores. Before, it could end with an
   error when a second sealed file was there.
 - `mm serve` with its own TLS certificate counts a connection and starts its time limit before the handshake.
-- **Action when you use the transcript scan, the session summaries or `bootstrap_corpus`:** they read only the
-  sessions of projects that you named with `mm connect claude` or listed in `auto_ingest.projects`, and before they
-  read those of every project. With no named project they read nothing and say so. A workspace with the encrypted store
-  needs the list in the settings.
 - **Action if your model server or federation peer is at a private address behind a proxy:** a loopback or private
   address is asked directly now. Before, the request went to the proxy of the environment, a prompt with memory text
   for a model on the same machine included. A public address keeps the proxy.
