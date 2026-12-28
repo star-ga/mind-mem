@@ -902,6 +902,9 @@ def pass_recompaction(
             proposals.append(stage_recompact_proposal(workspace, payload) if stage else payload)
         except (OSError, ValueError) as exc:
             proposals.append({"status": "refused", "block_id": block_id, "error": public_cause(exc), "write": "not_written"})
+        except Exception as exc:  # a store error: the proposals of the other blocks, and the other passes, go on
+            error = _pass_failed(f"Recompaction of {block_id}", exc)
+            proposals.append({"status": "failed", "block_id": block_id, "error": error, "write": "not_written"})
     metrics.inc("dream_recompaction_proposals", len(proposals))
     return proposals
 
@@ -963,6 +966,9 @@ def _format_report_markdown(report: DreamCycleReport) -> str:
     if report.recompaction_proposals:
         lines += ["## H1: Recompaction Proposals", ""]
         for proposal in report.recompaction_proposals:
+            if "error" in proposal and "source_ids" not in proposal:
+                lines.append(f"- `{proposal['status']}` for `{proposal['block_id']}`: {proposal['error']}")
+                continue
             lines.append(
                 f"- `{proposal.get('status', 'unknown')}` for {len(proposal.get('source_ids', ()))} source blocks; "
                 f"input `{proposal.get('input_digest', '')}`; semantic verification not established"
@@ -1468,22 +1474,13 @@ def run_dream_cycle(
     # model run merely because dream maintenance is enabled.
     if recompact_ids:
         with timed("dream_pass_recompaction", _log):
-            proposals = pass_recompaction(
-                ws,
-                recompact_ids,
-                compressor=recompact_compressor,
-                stage=recompact_stage and not dry_run,
-            )
-        report = DreamCycleReport(
-            timestamp=report.timestamp,
-            workspace=report.workspace,
-            entity_proposals=report.entity_proposals,
-            broken_citations=report.broken_citations,
-            stale_blocks=report.stale_blocks,
-            consolidation_candidates=report.consolidation_candidates,
-            recompaction_proposals=tuple(proposals),
-            errors=report.errors,
-        )
+            try:
+                stage = recompact_stage and not dry_run
+                proposals = pass_recompaction(ws, recompact_ids, compressor=recompact_compressor, stage=stage)
+                failed = [str(p["error"]) for p in proposals if p.get("status") == "failed"]
+            except Exception as exc:
+                proposals, failed = [], [_pass_failed("Recompaction", exc)]
+        report = replace(report, recompaction_proposals=tuple(proposals), errors=(*report.errors, *failed))
 
     # Keep the published pass numbers. Write the summary after the
     # optional repair so the file and the returned report agree.

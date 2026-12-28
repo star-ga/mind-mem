@@ -19,6 +19,7 @@ from contextlib import AbstractContextManager, nullcontext
 from pathlib import Path
 from typing import Any
 
+from .recompact_place import of_one_place, place_of
 from .recompaction import RecompactionConfig, cluster_digest, recompact_cluster
 
 _MAX_COMPRESSED_CHARS = 10_000
@@ -168,6 +169,8 @@ def _verify_payload_current(workspace: str, payload: dict[str, Any]) -> None:
         raise RecompactError("active source blocks changed since the proposal was computed")
     if payload.get("sources") != sources:
         raise RecompactError("proposal source identity is stale or forged")
+    if len(of_one_place(cluster)) != len(cluster) or payload.get("scope") != place_of(cluster[0])[0]:
+        raise RecompactError("proposal joins blocks of more than one scope or namespace, or names another scope")
 
 
 def resolve_similarity_cluster(
@@ -183,6 +186,7 @@ def resolve_similarity_cluster(
     the real MCP ``find_similar`` implementation, scoped with its existing
     workspace context. Every returned ID must still be present in the active
     corpus, so an old index cannot cause withheld content to enter a proposal.
+    A neighbour of another scope or namespace than the target is left out.
     """
 
     if not isinstance(block_id, str) or not _BLOCK_ID.fullmatch(block_id):
@@ -229,9 +233,12 @@ def resolve_similarity_cluster(
         raise RecompactError(f"similarity index returned blocks outside the active corpus: {', '.join(missing[:5])}")
     if block_id in neighbour_ids:
         raise RecompactError("find_similar returned the target block as a neighbour")
-    cluster = [target] + [blocks[candidate] for candidate in neighbour_ids]
+    cluster = of_one_place([target] + [blocks[candidate] for candidate in neighbour_ids])
     if len(cluster) < 2:
-        raise RecompactError("at least one active similar block is required; no proposal was created")
+        raise RecompactError(
+            "at least one active similar block of the same scope and namespace is required; no proposal was created"
+            + (f" ({len(neighbour_ids)} similar outside of scope {place_of(target)[0]} or its namespace)" if neighbour_ids else "")
+        )
     return cluster
 
 
@@ -265,6 +272,7 @@ def make_recompact_proposal(
         "mode": "dream" if dream else "recompact",
         "requires_approval": True,
         "semantic_verification": "not_established",
+        "scope": place_of(cluster[0])[0],
         "source_ids": list(result.source_ids),
         "sources": source_records,
         "input_digest": result.input_digest,
@@ -301,7 +309,7 @@ def stage_recompact_proposal(
     source_ids = [str(item) for item in payload["source_ids"]]
     rationale = (
         f"{payload['mode']} fixed-point proposal from {len(source_ids)} active blocks; "
-        f"input_digest={payload['input_digest']}; source_ids={','.join(source_ids)}. "
+        f"scope={payload['scope']}; input_digest={payload['input_digest']}; source_ids={','.join(source_ids)}. "
         "Semantic verification is not established; operator review is required."
     )
     tags = "recompaction"  # the sources travel whole in DerivedFrom; a tag list held at most 14 of them
