@@ -45,6 +45,32 @@ def test_no_fact_is_lost(tmp_path: Path, monkeypatch) -> None:
         assert len(graph.entities.observations("gateway")) == WRITERS * FACTS
 
 
+def test_the_read_and_the_write_are_one_step(tmp_path: Path, monkeypatch) -> None:
+    """While one writer has read the facts, no other one can write: it does not depend on the timing of processes."""
+    import sqlite3
+
+    from mind_mem import knowledge_graph
+    from mind_mem.v4 import feature_flags
+
+    monkeypatch.setattr(feature_flags, "require_enabled", lambda _flag: None)
+    path = str(tmp_path / "memory" / "knowledge_graph.db")
+    decode, refused = knowledge_graph._decode_observations, []
+
+    def between(raw):
+        with sqlite3.connect(path, timeout=0) as other:
+            try:
+                other.execute("UPDATE entities SET observations = '[]'")
+            except sqlite3.OperationalError as exc:
+                refused.append(str(exc))
+        return decode(raw)
+
+    with KnowledgeGraph(path) as graph:
+        graph.entities.add_observation("gateway", "one")
+        monkeypatch.setattr(knowledge_graph, "_decode_observations", between)
+        graph.entities.add_observation("gateway", "two")
+    assert refused == ["database is locked"]
+
+
 def test_a_write_that_fails_leaves_the_facts_and_the_store_usable(tmp_path: Path, monkeypatch) -> None:
     from mind_mem import knowledge_graph
     from mind_mem.v4 import feature_flags

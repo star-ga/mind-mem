@@ -81,6 +81,38 @@ def test_the_edges_that_one_walk_reads_are_limited(tmp_path: Path, monkeypatch) 
     assert out["limits_met"]["steps"] == 40
 
 
+def test_each_direction_has_a_budget_of_its_own(tmp_path: Path, monkeypatch) -> None:
+    from mind_mem import causal_walk
+
+    monkeypatch.setattr(causal_walk, "MAX_STEPS", 20)
+    ws = _store(tmp_path, [*[("D-TOP", f"D-UP-{at:03d}") for at in range(30)], ("D-DOWN", "D-TOP")])
+    out, _text = _traverse(ws, "D-TOP")
+    assert [node["block_id"] for node in out["downstream"]["reachable_nodes"]] == ["D-DOWN"]
+    assert out["limits_met"]["steps"] == 20
+
+
+def test_the_paths_that_wait_are_limited(tmp_path: Path, monkeypatch) -> None:
+    from mind_mem import causal_walk
+
+    ws = _store(tmp_path, _layers(12, 3))
+    walk = causal_walk.Walk(ws)
+    walk.chains("D-TOP", 1)
+    monkeypatch.setattr(causal_walk, "MAX_STEPS", 11)
+    walk._seen.update({key: edges for key, edges in walk._seen.items()})
+    assert walk.chains("D-TOP", 1) and walk.report()["limits_met"]["steps"] == 11
+
+
+def test_the_command_and_the_review_name_a_limit(tmp_path: Path) -> None:
+    from mind_mem import mm_cli, review_evidence
+
+    ws = _store(tmp_path, _layers(8, 4))
+    text = mm_cli._render_inspect_text({"_id": "D-TOP"}, mm_cli._build_provenance(ws, "D-TOP"))
+    assert f"the limit of {CHAINS} causal chains was met" in text
+    notes: list[str] = []
+    assert len(review_evidence._provenance(ws, "D-TOP", notes)[2]) <= CHAINS
+    assert review_evidence.CHAIN_DEPTH < 3 or notes == [f"provenance is cut at the limit of {CHAINS} causal chains"]
+
+
 def test_the_order_is_that_of_the_library_walk(tmp_path: Path) -> None:
     from mind_mem import causal_walk
 

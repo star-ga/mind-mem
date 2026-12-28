@@ -116,6 +116,59 @@ def _workspace(root: Path, texts: list[str]) -> str:
     return str(root)
 
 
+UNSPACED = {
+    "数据库使用主从复制保证可用": "主从复制",
+    "网关第2阶段已经完成部署": "第2阶段",
+    "データベースは毎晩バックアップします": "バックアップ",
+    "ระบบสำรองข้อมูลทุกคืน": "สำรองข้อมูล",
+}
+
+
+@pytest.mark.parametrize("leg", ["scan", "sqlite", "hybrid", "tool"])
+def test_a_part_of_a_sentence_without_spaces_is_found(tmp_path: Path, leg: str) -> None:
+    import json
+
+    from mind_mem.hybrid_recall import HybridBackend
+    from mind_mem.mcp.infra.workspace import use_workspace
+    from mind_mem.mcp.tools.recall import recall as tool
+    from mind_mem.recall import recall
+    from mind_mem.sqlite_index import build_index, query_index
+
+    ws = _workspace(tmp_path, [*UNSPACED, "The gateway keeps its queue in Redis"])
+    if leg != "scan":
+        build_index(ws)
+
+    def ask(question: str) -> list[dict]:
+        if leg == "tool":
+            with use_workspace(ws):
+                return json.loads(tool(question, limit=3))["results"]
+        return {"scan": recall, "sqlite": query_index, "hybrid": lambda w, q, limit: HybridBackend({}).search(q, w, limit=limit)}[leg](
+            ws, question, limit=3
+        )
+
+    found = [str((ask(part) or [{"_id": ""}])[0]["_id"]) for part in UNSPACED.values()]
+    assert found == [f"D-20260101-{n:03d}" for n in range(1, len(UNSPACED) + 1)]
+
+
+def test_the_letter_of_an_id_is_no_word_of_a_block() -> None:
+    from mind_mem._recall_detection import extract_field_tokens
+
+    assert extract_field_tokens({"_id": "D-20260101-001"})["_id"] == ["20260101", "001"]
+
+
+@pytest.mark.parametrize("indexed", [False, True])
+def test_a_number_that_only_counts_pulls_no_block_up(tmp_path: Path, indexed: bool) -> None:
+    from mind_mem.recall import recall
+    from mind_mem.sqlite_index import build_index, query_index
+
+    ws = _workspace(tmp_path, ["The gateway keeps the queue in Redis", "Phase 3 is green", "We hold 3 copies of 3 disks"])
+    if indexed:
+        build_index(ws)
+    hits = (query_index if indexed else recall)(ws, "Give me 3 facts about the gateway queue", limit=5)
+    assert [hit["_id"] for hit in hits] == ["D-20260101-001"]
+    assert [hit["_id"] for hit in (query_index if indexed else recall)(ws, "phase 3", limit=5)][:1] == ["D-20260101-002"]
+
+
 @pytest.mark.parametrize("indexed", [False, True])
 def test_recall_finds_a_numbered_name_first_and_a_russian_text_at_all(tmp_path: Path, indexed: bool) -> None:
     from mind_mem.recall import recall

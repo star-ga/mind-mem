@@ -106,6 +106,35 @@ def test_a_page_that_cannot_be_read_does_not_stop_the_delete(ws: Path, monkeypat
     assert ONE not in (ws / "decisions" / "DECISIONS.md").read_text(encoding="utf-8")
 
 
+def test_a_rebuild_holds_the_lock_from_its_read_to_its_write(ws: Path, monkeypatch) -> None:
+    from mind_mem.category_pages import pages_lock
+
+    scan, refused = CategoryDistiller._scan_blocks, []
+
+    def reading(self, workspace):
+        try:
+            with pages_lock(workspace, timeout=0.05):
+                pass
+        except TimeoutError as exc:
+            refused.append(str(exc))
+        return scan(self, workspace)
+
+    monkeypatch.setattr(CategoryDistiller, "_scan_blocks", reading)
+    _rebuild(ws)
+    assert refused == ["the category pages are in use"]
+
+
+def test_a_delete_that_stops_after_the_removal_takes_the_text_out_too(ws: Path) -> None:
+    from mind_mem.governance_gate import get_gate
+    from mind_mem.storage import get_block_store
+
+    _rebuild(ws)
+    with pytest.raises(RuntimeError), get_gate(str(ws)).admit_delete(ONE, rationale="the owner asked", actor="pytest"):
+        assert get_block_store(str(ws)).delete_block(ONE)
+        raise RuntimeError("stop")
+    assert not any(ONE in text for text in _pages(ws).values())
+
+
 def _hold(ws: str, ready, go) -> None:
     from mind_mem.category_pages import pages_lock
 

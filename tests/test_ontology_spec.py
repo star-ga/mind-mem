@@ -79,6 +79,42 @@ def test_a_recall_refuses_a_bound_that_is_no_date(tmp_path, name: str, bound: st
 
 @pytest.mark.parametrize("bound", ["2026", "2026-01", "2026-01-02", "2026-01-02T10:00:00Z", "2026-01-02 10:00", "", None])
 def test_a_date_in_each_written_form_passes(bound) -> None:
-    from mind_mem.recall_conditions import check_dates
+    from mind_mem.recall_conditions import check_filters
 
-    check_dates(bound, bound)
+    check_filters(bound, bound)
+
+
+FILTERS = [
+    ({"since": "2026-13-45"}, "since must be a date"),
+    ({"until": "2026-02-30"}, "until must be a date"),
+    ({"lifecycle": "durabel"}, "lifecycle must be one of durable, ephemeral, generated"),
+]
+
+
+@pytest.mark.parametrize(("wrong", "words"), FILTERS)
+@pytest.mark.parametrize("door", ["library", "index", "hybrid", "tool"])
+def test_each_door_refuses_a_filter_that_no_block_can_meet(tmp_path, door: str, wrong: dict, words: str) -> None:
+    from mind_mem.hybrid_recall import HybridBackend
+    from mind_mem.mcp.infra.workspace import use_workspace
+    from mind_mem.mcp.tools.public import recall as tool
+    from mind_mem.recall import recall
+    from mind_mem.sqlite_index import query_index
+
+    ws = str(tmp_path)
+    (tmp_path / "decisions").mkdir()
+    if door == "tool":
+        with use_workspace(ws):
+            assert words in json.loads(tool("anything", **wrong))["error"]
+        return
+    doors = {"library": lambda: recall(ws, "anything", **wrong), "index": lambda: query_index(ws, "anything", **wrong)}
+    doors["hybrid"] = lambda: HybridBackend({}).search("anything", ws, **wrong)
+    with pytest.raises(ValueError, match=words):
+        doors[door]()
+
+
+def test_the_command_refuses_a_bound_that_is_no_date(tmp_path, monkeypatch, capsys) -> None:
+    from mind_mem import mm_cli
+
+    monkeypatch.setattr(mm_cli, "_workspace", lambda: str(tmp_path))
+    args = mm_cli.build_parser().parse_args(["recall", "anything", "--since", "yesterday"])
+    assert args.func(args) == 2 and "since must be a date" in capsys.readouterr().err

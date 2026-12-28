@@ -143,8 +143,10 @@ def test_the_fused_recall_does_not_walk_through_a_withheld_source(ws: str) -> No
     corpus = [{"_id": LIVE, "Status": "active", "Statement": "x"}, {"_id": HELD, "Status": "quarantined", "Statement": "y"}]
     hit = [{"_id": "D-20260101-009", "score": 1.0}]
     with KnowledgeGraph(default_db_path(ws)) as graph:
-        found = kg_expand(hit, corpus, graph, "codename", workspace=ws)
-    assert [row["_kg_entity"] for row in found[1:]] == ["codename"]  # reached by its served edge, not over the withheld one
+        graph.add_edge("alpha", "depends_on", "beta", source_block_id=HELD)
+        graph.add_edge("beta", "depends_on", "gamma", source_block_id=LIVE)
+        assert kg_expand(hit, corpus, graph, "alpha", workspace=ws) == hit  # gamma lies behind the withheld edge
+        assert [row["_id"] for row in kg_expand(hit, corpus, graph, "beta", workspace=ws)[1:]] == [LIVE]
 
 
 def test_a_deleted_block_takes_its_edges_out_of_every_answer(ws: str, capsys, monkeypatch) -> None:
@@ -193,6 +195,80 @@ def test_the_review_queue_shows_no_text_of_a_withdrawn_block(ws: str) -> None:
     merges = _tool(ws, "list_entity_merge_proposals")["proposals"]
     assert sorted("withheld" in row for row in merges) == [False, True]
     assert "nightfall" not in json.dumps(edges + merges)
+
+
+def test_a_hidden_entity_joins_no_equivalence_and_no_corroboration(ws: str) -> None:
+    from mind_mem.graph_sources import GraphSources
+
+    with KnowledgeGraph(default_db_path(ws)) as graph:
+        graph.add_edge("nightfall", "depends_on", "x", source_block_id=HELD)
+        graph.add_edge("gateway", "depends_on", "redis", source_block_id=HELD)
+        graph.approve_entity_merge(graph.propose_entity_merge("redis", "nightfall", rationale="the same thing").proposal_id)
+        graph.sources = GraphSources(ws)
+        assert graph.same_as_component("redis") == ("redis",)
+        assert graph.same_as_component("nightfall") == ()
+        assert graph.corroboration_of("gateway", "depends_on", "redis").source_block_ids == (LIVE,)
+
+
+@pytest.mark.parametrize("door", ["graph_add_edge", "propose_edge"])
+def test_a_write_of_an_edge_that_no_door_shows_says_so(ws: str, door: str) -> None:
+    def write(subject: str, source: str) -> dict:
+        return _tool(ws, door, subject=subject, predicate="part_of", object="x", source_block_id=source)
+
+    before = _tool(ws, "graph_stats")["edges_not_shown"]
+    web, rfc, live = write("one", "https://wiki.example/a"), write("two", "RFC-9110"), write("three", LIVE)
+    assert web["shown"] is False and "no block can have this id" in web["shown_reason"]
+    assert rfc["shown"] is False and "RFC-9110" in rfc["shown_reason"] and "can have" not in rfc["shown_reason"]
+    assert "shown" not in live and "error" not in live
+    assert (before, _tool(ws, "graph_stats")["edges_not_shown"]) == (1, 3 if door == "graph_add_edge" else 1)
+
+
+def test_one_chat_reads_the_corpus_one_time_for_each_check(ws: str, monkeypatch) -> None:
+    from mind_mem import namespace_retrieval
+    from mind_mem.chat_memory import chat_with_memory
+
+    read, calls = namespace_retrieval.operator_blocks, []
+    monkeypatch.setattr(namespace_retrieval, "operator_blocks", lambda workspace: calls.append(1) or read(workspace))
+    assert chat_with_memory(ws, "what does the gateway depend on?", graph_seed="gateway").grounded
+    assert len(calls) <= 3
+
+
+def test_a_chat_that_cites_a_live_block_outside_of_the_graph_says_what_is_wrong(ws: str) -> None:
+    from mind_mem.chat_memory import chat_with_memory
+
+    other = "D-20260101-008"
+    with (Path(ws) / "decisions" / "DECISIONS.md").open("a", encoding="utf-8") as corpus:
+        corpus.write(_block(other))
+    answer = chat_with_memory(
+        ws, "what does the gateway depend on?", graph_seed="gateway", generator=lambda _r: f"It is so [[{other}]].", on_invalid="abstain"
+    )
+    assert answer.rejected and "unresolvable" not in " ".join(answer.warnings)
+
+
+def test_the_lineage_and_the_stale_list_leave_out_a_withdrawn_block(ws: str) -> None:
+    from mind_mem.causal_graph import CausalGraph
+    from mind_mem.mcp.tools.lineage import add_block_edge, block_lineage
+    from mind_mem.mcp.tools.memory_ops import stale_blocks
+
+    CausalGraph(ws).add_edge(HELD, LIVE, "depends_on")
+    CausalGraph(ws).add_edge(SHARED, HELD, "depends_on")
+    CausalGraph(ws).propagate_staleness(HELD)
+    CausalGraph(ws).propagate_staleness(LIVE)
+    with use_workspace(ws):
+        for target in (HELD, SHARED):
+            assert "error" not in json.loads(add_block_edge(LIVE, target, "cites"))
+        lineage, stale = block_lineage(LIVE), stale_blocks()
+    assert SHARED in lineage and HELD not in lineage
+    assert SHARED in stale and HELD not in json.dumps(json.loads(stale).get("stale_blocks", json.loads(stale))).replace("Upstream", "")
+
+
+def test_the_fused_recall_finds_an_entity_with_a_number() -> None:
+    from types import SimpleNamespace
+
+    from mind_mem.kg_fusion import resolve_query_entities
+
+    known = SimpleNamespace(lookup=lambda name: name if name in {"phase 2", "d-20260101-001"} else None)
+    assert resolve_query_entities("phase 2 status of D-20260101-001", known) == ["phase 2", "d-20260101-001"]
 
 
 def test_an_edge_without_a_source_block_stays() -> None:
