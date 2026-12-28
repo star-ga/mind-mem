@@ -2,6 +2,16 @@
 
 MIND-Mem is configured via `mind-mem.json` in your workspace root. This file is created automatically by `init_workspace.py`. Missing features use their documented defaults; enabling a feature may require additional fields, such as the explicit day limits for content-category lifetimes.
 
+A section, a number or a switch of a wrong type (`"limits": 5`) stops no recall and no chat: the default is used, and one
+warning (`config_field_ignored`) names the field. A wrong `block_store` and a wrong `recall.namespace_properties` are
+refused with the cause, because a default would read another store or show a namespace that you took out.
+
+A model, embedding, rerank or vector server and a federation peer at a loopback or private address is asked with no proxy,
+whatever `http_proxy`, `https_proxy`, `all_proxy` or the system settings say. A name with no dot, a name that ends in
+`.local`, `.lan`, `.internal`, `.home.arpa` or the like, and a name that resolves to such an address count as private. A
+public address keeps the proxy. A name of your own network that does not resolve at the moment is not known to be
+private: list it in `no_proxy`.
+
 ---
 
 ## Full Configuration
@@ -731,7 +741,7 @@ Then set the backend in `mind-mem.json`:
 }
 ```
 
-The factory raises `BlockStoreError` if `backend` is `"encrypted"` and the environment variable is absent or empty, or if the encrypted store cannot start (a passphrase under 8 characters, a damaged salt file, a key directory that cannot be written). The error names the cause and the workspace, never the passphrase. No caller opens the plain store in its place. The passphrase set on its own (backend `"markdown"` or no `block_store` section) selects the encrypted store too, with the same refusal: on a workspace that was never sealed that store reads and writes plaintext and creates `.mind-mem-keys/`. With no passphrase and no `"encrypted"` backend the plain Markdown store opens.
+The factory raises `BlockStoreError` if `backend` is `"encrypted"` and the environment variable is absent or empty, or if the encrypted store cannot start (a passphrase under 8 characters, a damaged salt file, a key directory that cannot be written). The error names the cause and the workspace, never the passphrase. No caller opens the plain store in its place. The passphrase set on its own (backend `"markdown"` or no `block_store` section) selects the encrypted store too, with the same refusal: on a workspace that was never sealed that store reads and writes plaintext and creates `.mind-mem-keys/`. With no passphrase and no `"encrypted"` backend the plain Markdown store opens. When a corpus file of the workspace is sealed, that store takes no write: each one is refused with the cause `passphrase_missing`, because the text would lie in the clear beside the sealed files. What is plain is read as before.
 
 #### Known limits of the encrypted backend
 
@@ -1107,14 +1117,26 @@ mutating the workspace.
 
 ## Redaction Detectors (`v4.redaction`)
 
-Redaction is off unless the flag is explicitly enabled. It covers
-`propose_update`, slot proposals, the reasons of a rollback and a rejection, and
-each door that stores text without a proposal: `mm send`, the inbox folder,
-`mm ingest-serve` (before its log), `mm import`, truth page evidence, entity
-observations, `mm tool-run`, session summaries and the dream cycle. With
-`reject` such a door stores nothing and names the detectors; with `redact` it
-stores `[REDACTED:<detector>]` in place of the value, but refuses a sender, a
-recipient or an entity name that holds a finding.
+Redaction is off unless the flag is explicitly enabled. It covers each call
+that stores something. The arguments of every storing MCP tool, of every writing
+route of `mm http-serve`, of the key route of REST and of the storing `mm`
+commands pass one screen before the call starts. `propose_update`, slot
+proposals and the reasons of a rollback and a rejection have the same screen
+with answers of their own, and so do `mm send`, the inbox folder,
+`mm ingest-serve` (before its log), `mm import`, `mm tool-run`, session summaries
+and the dream cycle. With `reject` a call with a finding stores nothing and names
+the detectors. With `redact` a free text (a statement, a rationale, a reason, a
+fact, an observation, a title, a body, evidence, the two queries of a signal)
+is stored with `[REDACTED:<detector>]` in place of the value. A sender, a
+recipient, an entity name, an id or a path is never rewritten: a finding there
+refuses the call.
+
+A search is answered in each mode. Its log keeps the question without the
+findings, with `redact` and with `reject`.
+
+A section that is no object (`"redaction": true`) and an `enabled` that is not
+true or false are a malformed policy, not "off": a text is refused with
+`compliance_config_invalid` until it is right.
 
 The shipped detector pack is selected by `detectors` (all of them when omitted):
 `email`, `credit_card`, `secret_key_prefix` and one for each credential shape of

@@ -54,7 +54,7 @@ Everything below applies to a BOUND caller; an unbound caller (stdio / local ope
 - A bound caller may only point these at (a) a directory listed in the new `model_dirs` config key (operator-designated, absolute paths) or (b) a path inside the workspace its ACL lets it read (for a directory: every file under it). Every other path -- an unreadable namespace, a path outside the workspace, a path that does not exist -- gets the same body: `{"ok": false, "error": "model path not found: <path as supplied>"}` (audit) / `missing_file ... not found in <path as supplied>` (verify). Filenames, per-file sha256, `file_count` and `total_bytes` of an unreadable namespace are no longer returned and missing-vs-present no longer differs.
 - `verify_model_tool(pubkey_path=...)` applies the same rule to the key file: an unreadable one reads as absent.
 - Replies to a bound caller echo the path as supplied, never the resolved absolute host path (`model_path`, error text).
-- `sign_model_tool` is admin scope and unchanged.
+- `sign_model_tool` is admin scope. From 5.0.8 on a caller over HTTP names only paths of the workspace that its ACL lets it read, or below a folder of `model_dirs`: the checkpoint, the key file and the folder of a new key. The answer is the same for a path that exists and one that does not. The local client of a stdio server names any path, as before.
 
 ## vault_scan
 - A vault root that lies inside the workspace is corpus: a bound caller can scan it only if its ACL lets it read every file under it; otherwise the reply is `vault root not found: <resolved path>`, the answer for a vault that does not exist. A vault outside the workspace is governed by the existing operator allowlist (`MIND_MEM_VAULT_ALLOWLIST`) and is unchanged. `vault_sync` is admin scope and unchanged.
@@ -107,7 +107,7 @@ Everything below applies to a BOUND caller; an unbound caller (stdio / local ope
 - Regression: `tests/test_read_surface_host_paths.py` calls every tool in `USER_TOOLS` (read from the registry) and every `mind-mem://` resource, as an unbound and as a shared-only caller, and fails on any absolute workspace path or `$HOME` in a response.
 
 ## New configuration
-- `model_dirs` (list of absolute paths) in `mind-mem.json`: model checkpoint directories that bound callers may audit / verify.
+- `model_dirs` (list of absolute paths) in `mind-mem.json`: model checkpoint directories that bound callers may audit, verify and (admin scope) sign.
 
 ## Invalid ACL file: fail closed
 - One loader (`mind_mem.acl_file.load_acl_file`) answers ABSENT, VALID or INVALID for both `NamespaceManager` and `namespace_acl_configured`, so the two can no longer disagree (a directory at the ACL path used to read as "configured" to one and "no file" to the other).

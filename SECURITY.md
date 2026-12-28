@@ -238,6 +238,8 @@ set from `mind-mem.json`.
 | `FORWARDED_ALLOW_IPS` | Address of the reverse proxy in front of REST or MCP HTTP. Only then is the client address read from `X-Forwarded-For`. |
 | `MIND_MEM_ACL_DISABLED` | Opt out of the default-on ACL gate (N-01/T-002). |
 | `MIND_MEM_VAULT_ALLOWLIST` | `:`-separated vault roots. `vault_scan`/`vault_sync` refuse when unset (T-006). |
+| `MIND_MEM_ARCH_ALLOWLIST` | Folders that a caller over HTTP may name in the `arch_*` tools, in the form of `MIND_MEM_VAULT_ALLOWLIST`. Unset, such a caller names none. The local client of a stdio server names any path of its user. |
+| `MIND_MEM_ARCH_ALLOW_ANY` | `true` opens every folder of the host to those tools over HTTP. Not recommended. |
 | `MIND_MEM_VAULT_ALLOW_ANY` | Restores the pre-T-006 open vault behaviour. Not recommended. |
 | `MIND_MEM_ALERT_URL_ALLOWLIST` | Comma-separated hosts alerts may be delivered to. When set it is authoritative: a publicly routable host that is not listed is still refused (T-004). |
 | `MIND_MEM_RECALL_CACHE_KEY_FILE` | The key file of the Redis recall cache (default `~/.mind-mem/recall-cache.key`, created 0600). A Redis value without a good HMAC under this key is a miss. |

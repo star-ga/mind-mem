@@ -62,6 +62,36 @@ All notable changes to MIND-Mem are documented in this file.
   says so and gives the time of the step. `mm doctor` lists session summaries that no signal names. See
   [A step that ended between two of its writes](docs/GOVERNED_WRITES.md#a-step-that-ended-between-two-of-its-writes).
 - `mm serve` with its own TLS certificate counts a connection and starts its time limit before the handshake.
+- **Action when you use the transcript scan, the session summaries or `bootstrap_corpus`:** they read only the
+  sessions of projects that you named with `mm connect claude` or listed in `auto_ingest.projects`, and before they
+  read those of every project. With no named project they read nothing and say so. A workspace with the encrypted store
+  needs the list in the settings.
+- **Action if your model server or federation peer is at a private address behind a proxy:** a loopback or private
+  address is asked directly now. Before, the request went to the proxy of the environment, a prompt with memory text
+  for a model on the same machine included. A public address keeps the proxy.
+- **Action if `v4.redaction` is on:** every call that stores something passes the policy before it starts: all storing MCP
+  tools, the writing routes of `mm http-serve`, the key route of REST and the storing `mm` commands. Graph edges and
+  their proposals, entity merges, search signals, outcomes, calibration feedback, the reason of a delete, vault notes
+  and anchors were stored as given. An entity name, an id or a path with a finding refuses the call. The search log keeps
+  a question without its findings. A name of a snapshot (`20261227-223103`) no longer counts as a card number.
+- **Action if `v4.redaction` is not an object, or its `enabled` is not true or false:** that was "off". It is a
+  malformed policy now, and a text is refused with `compliance_config_invalid`.
+- **Action if a server runs without the passphrase of a workspace with sealed files:** each write is refused with the cause
+  `passphrase_missing`. It put clear text beside the sealed files. What is plain is read as before.
+- **Action for the `arch_*` tools over HTTP:** list the folders in `MIND_MEM_ARCH_ALLOWLIST`. Without it a caller over HTTP
+  can name none.
+- **Action for `sign_model_tool` over HTTP:** the checkpoint and the key are in the workspace or below a folder of
+  `model_dirs`. The local client of a stdio server is not changed, here and for the `arch_*` tools.
+
+### Fixed
+
+- A section, a number or a switch of a wrong type in `mind-mem.json` stops no recall and no chat. The default is used and
+  one warning names the field. Before, `"limits": 5` stopped each recall and `"recall": "x"` each chat.
+- A port that is no number, and a server that does not speak HTTP, are a service that is not there. A probe of a model
+  answers no, where it raised an error before.
+- REST and gRPC answer `approve_apply` without the path of the receipt on the server, as MCP does.
+- A program that the package starts does not read the input of the process. Over stdio it could take a message of the client.
+  `mm tool-run` still gives its command the input of the person who starts it.
 - With the Pinecone index a deleted memory leaves the service at the next index build, not only a withheld one. The list
   of what was sent begins with 5.0.8: to take out records of memories that were deleted before, empty the namespace
   once and build the index again.
