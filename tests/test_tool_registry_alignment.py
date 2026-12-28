@@ -118,6 +118,14 @@ class TestApiReferenceDrift:
         text = "## Python API\n\n| Fn | x |\n|---|---|\n| `freeze_baseline` | x |\n\n## MCP Server\n\n| `recall` | x |\n"
         assert cts.api_reference_drift(text, {"recall"}) == {"ghosts": [], "missing": []}
 
+    def test_a_ghost_in_a_folder_below_docs_is_seen(self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+        page = tmp_path / "docs" / "cli" / "core.md"
+        page.parent.mkdir(parents=True)
+        page.write_text("## MCP Tools\n\nrecall, scan, graph_query, nope_tool\n", encoding="utf-8")
+        monkeypatch.setattr(cts, "ROOT", tmp_path)
+        ghosts = cts.ghost_tool_names({"recall", "scan", "graph_query"})
+        assert [names for names in ghosts.values()] == [["nope_tool"]]
+
     def test_real_reference_has_no_ghost_and_no_missing_tool(self) -> None:
         real = set(cts.registered_tools())
         assert len(real) >= 100

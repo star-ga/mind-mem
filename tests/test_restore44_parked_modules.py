@@ -456,6 +456,15 @@ def test_the_endpoint_predicate_counts_a_second_writer() -> None:
     assert len(governance_write_endpoints({"federation": {"peers": ["http://c:8765"]}})) == 2
 
 
+def test_an_example_in_a_folder_below_docs_is_read(tmp_path: pathlib.Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A page of a split document holds shipped examples too."""
+    page = tmp_path / "docs" / "configuration" / "examples.md"
+    page.parent.mkdir(parents=True)
+    page.write_text('```json\n{"federation": {"peers": ["http://c:8765"]}}\n```\n', encoding="utf-8")
+    monkeypatch.setitem(globals(), "REPO_ROOT", tmp_path)
+    assert [len(governance_write_endpoints(config)) for _, config in _shipped_configs()] == [2]
+
+
 # --- memory_mesh: "never a second parallel sync surface"
 
 
