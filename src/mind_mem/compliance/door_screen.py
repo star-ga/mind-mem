@@ -125,8 +125,9 @@ def _mode_here(config: Mapping[str, Any]) -> str:
     block = config.get("v4") if isinstance(config, Mapping) else None
     if block is not None and not isinstance(block, Mapping):
         return mode_of(UNREADABLE)
-    here = isinstance(block, Mapping) and REDACTION_FLAG in block
-    return mode_of(block[REDACTION_FLAG] if here else flag_section_for_workspace("", REDACTION_FLAG))
+    if isinstance(block, Mapping) and REDACTION_FLAG in block:
+        return mode_of(block[REDACTION_FLAG])
+    return mode_of(flag_section_for_workspace("", REDACTION_FLAG))
 
 
 def policy_is_on(config: Mapping[str, Any]) -> bool:

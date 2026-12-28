@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import uuid
 from pathlib import Path
 from typing import Any, Iterator
@@ -47,8 +48,9 @@ LEGS: dict[str, dict[str, Any]] = {
 
 
 def _embed(_self: Any, texts: list[str]) -> list[list[float]]:
-    """The 5 lie farther from the query than each of the 295."""
-    return [[0.5, 1.0, 0.0, 0.0] if "farword" in t else [1.0, len(t) % 97 / 1000, 0.0, 0.0] for t in texts]
+    """The 5 lie farther from the query than each of the 295, which differ enough for a search to use them."""
+    numbers = [int(found[1]) if (found := re.search(r"number (\d+)", t)) else 0 for t in texts]
+    return [[0.5, 1.0, 0.0, 0.0] if "farword" in t else [1.0, 0.0, n % 10 / 12, 0.0] for t, n in zip(texts, numbers)]
 
 
 def _blocks(condition: str, *, words: bool = True, repeat: int = 1) -> list[dict[str, Any]]:

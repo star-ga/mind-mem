@@ -20,8 +20,8 @@ at full weight, so noise is blended with BM25's real signal and the result is
 labelled "hybrid". The label lies, and nothing in the system says so.
 
 So: measure the spread from the vectors ALREADY CACHED in the index (no model
-load, no re-embedding), and when it falls below the floor, drop the vector leg's
-fusion weight to zero and SAY SO in the degraded marker and in
+load, no re-embedding), and when it falls below the floor, leave the hits of the
+vector leg out and SAY SO in the degraded marker and in
 ``retrieval_diagnostics``. A governed store that can prove its recall claims
 should refuse to fake a hybrid.
 
@@ -214,10 +214,7 @@ def measure(workspace: str, *, floor: float = DEFAULT_SPREAD_FLOOR) -> Inertness
             reason=(
                 f"inter-block cosine spread {spread:.4f} < floor {floor}: the vectors "
                 "are effectively indistinguishable, so the vector ranking is noise. "
-                "Vector leg dropped from fusion: its RRF weight is zero, so it "
-                "contributes no ranking signal. (A vector-only block can still "
-                "appear at the tail with score 0 when BM25 returns fewer than "
-                "`limit` hits -- it is unranked padding, not a contribution.)"
+                "Vector leg dropped from fusion: none of its blocks is in the answer."
             ),
         )
     return InertnessReport(

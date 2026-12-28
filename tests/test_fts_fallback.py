@@ -262,10 +262,11 @@ class TestBlockSizeCap(unittest.TestCase):
     by truncating without crashing."""
 
     def test_oversized_file_truncated_without_crash(self):
-        """A file >100KB is truncated and still returns blocks where possible."""
+        """A file over the limit gives the blocks that are whole. The one that the limit cuts is left out."""
         with tempfile.NamedTemporaryFile(mode="w", suffix=".md", delete=False, encoding="utf-8") as f:
             # Write a valid block at the start
             f.write("[D-20260101-001]\nStatement: First block before the overflow\nStatus: active\n\n---\n\n")
+            f.write("[D-20260101-002]\nStatement: The block that the limit cuts\nStatus: active\n\n")
             # Pad with enough content to exceed 100KB
             # Each line is ~80 chars; need >100_000 bytes total
             padding_lines = (MAX_PARSE_SIZE // 40) + 100
@@ -279,8 +280,7 @@ class TestBlockSizeCap(unittest.TestCase):
             blocks = parse_file(tmp_path)
             self.assertIsInstance(blocks, list)
             # The first block should have been parsed before truncation
-            self.assertGreater(len(blocks), 0)
-            self.assertEqual(blocks[0]["_id"], "D-20260101-001")
+            self.assertEqual([block["_id"] for block in blocks], ["D-20260101-001"])
         finally:
             os.unlink(tmp_path)
 
