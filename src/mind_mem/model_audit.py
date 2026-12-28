@@ -4,7 +4,7 @@ Seven attack surfaces covered:
   1. Remote-code hooks  — auto_map / trust_remote_code flags in config files
   2. Python files       — any .py shipping with the checkpoint
   3. Weight format      — safetensors/gguf (safe) vs .bin/.pt/.pth (pickle, unsafe)
-  4. Pickle opcodes     — dangerous imports (os, subprocess, socket, ctypes, eval, exec, __builtin__)
+  4. Pickle opcodes     — every import is on a list of known ones, every stream parses to its end
   5. Tokenizer strings  — URLs / shell redirectors / script refs inside tokenizer.json
   6. Safetensors header — 8-byte LE length + JSON metadata sanity check
   7. Provenance         — base_model claim must match an allowlisted publisher
@@ -27,31 +27,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-DANGEROUS_PICKLE_IMPORTS = {
-    "os",
-    "posix",
-    "nt",
-    "subprocess",
-    "socket",
-    "ctypes",
-    "importlib",
-    "builtins",
-    "__builtin__",
-    "runpy",
-    "pty",
-    "pickle",
-    "shelve",
-    "pathlib",
-    "shutil",
-    "tempfile",
-    "urllib",
-    "requests",
-    "httpx",
-    "eval",
-    "exec",
-    "compile",
-    "__import__",
-}
+from .path_redact import public_cause
+from .pickle_scan import problems_of
+from .terminal_text import styled
 
 UNSAFE_WEIGHT_SUFFIXES = {".bin", ".pt", ".pth", ".ckpt", ".pkl", ".pickle"}
 SAFE_WEIGHT_SUFFIXES = {".safetensors", ".gguf"}
@@ -121,7 +99,7 @@ def check_remote_code_hooks(root: Path) -> CheckResult:
         try:
             data = json.loads(cfg.read_text(encoding="utf-8"))
         except Exception as exc:
-            hits.append(f"{cfg.name}: unreadable ({exc})")
+            hits.append(f"{cfg.name}: unreadable ({public_cause(exc)})")
             continue
         if not isinstance(data, dict):
             hits.append(f"{cfg.name}: not a JSON object ({type(data).__name__})")
@@ -180,128 +158,19 @@ def check_weight_format(root: Path) -> CheckResult:
     )
 
 
-def _scan_pickle_bytes(raw: bytes) -> set[str]:
-    """Raw-byte opcode walk over a pickle stream.
-
-    Avoids pickletools.genops' encoding assumptions (Python 3.12 defaults
-    read_stringnl to ASCII, which fails on legitimate non-ASCII trainer
-    configs). We only need to find GLOBAL / STACK_GLOBAL references to
-    dangerous modules — everything else we skip by length.
-
-    Opcodes we care about (Pickle protocol 0-5):
-      'c' GLOBAL        — <module>\\n<name>\\n
-      '\\x93' STACK_GLOBAL — module+name on stack above (preceding *UNICODE opcodes)
-      '\\x8c' SHORT_BINUNICODE — <len:1><bytes>
-      'B' BINUNICODE     — <len:4 LE><bytes>
-      '\\x8d' BINUNICODE8 — <len:8 LE><bytes>
-    """
-    bad: set[str] = set()
-    short_strings: list[str] = []
-    i = 0
-    n = len(raw)
-    while i < n:
-        op = raw[i]
-        i += 1
-        if op == 0x63:  # 'c' GLOBAL
-            # Read up to two newline-terminated strings.
-            end1 = raw.find(b"\n", i)
-            if end1 < 0:
-                break
-            module = raw[i:end1].decode("utf-8", errors="replace")
-            i = end1 + 1
-            end2 = raw.find(b"\n", i)
-            if end2 < 0:
-                break
-            i = end2 + 1
-            root_mod = module.split(".", 1)[0]
-            if root_mod in DANGEROUS_PICKLE_IMPORTS:
-                bad.add(root_mod)
-        elif op == 0x8C:  # SHORT_BINUNICODE
-            if i >= n:
-                break
-            length = raw[i]
-            i += 1
-            if i + length > n:
-                break
-            s = raw[i : i + length].decode("utf-8", errors="replace")
-            i += length
-            short_strings.append(s)
-            if len(short_strings) > 4096:
-                short_strings = short_strings[-2048:]
-            root_mod = s.split(".", 1)[0]
-            if root_mod in DANGEROUS_PICKLE_IMPORTS and len(s) < 64:
-                # Flag only if also used by a subsequent STACK_GLOBAL.
-                # Conservative: flag immediately, these shouldn't appear in
-                # trainer-config pickles at all.
-                bad.add(root_mod)
-        elif op == 0x8D:  # BINUNICODE8
-            if i + 8 > n:
-                break
-            length = int.from_bytes(raw[i : i + 8], "little")
-            i += 8
-            if length > 1 << 30:  # sanity cap
-                break
-            i += length
-        elif op == 0x42 and i + 4 <= n:
-            # Could be BINBYTES ('B') or BINUNICODE ('X'=0x58) — disambiguate
-            # by opcode. 'B' = 0x42 is BINBYTES; actual BINUNICODE is 0x58.
-            length = int.from_bytes(raw[i : i + 4], "little")
-            i += 4
-            if length > 1 << 30:
-                break
-            i += length
-        elif op == 0x58:  # 'X' BINUNICODE
-            if i + 4 > n:
-                break
-            length = int.from_bytes(raw[i : i + 4], "little")
-            i += 4
-            if length > 1 << 30:
-                break
-            if i + length > n:
-                break
-            s = raw[i : i + length].decode("utf-8", errors="replace")
-            i += length
-            root_mod = s.split(".", 1)[0]
-            if root_mod in DANGEROUS_PICKLE_IMPORTS and len(s) < 64:
-                bad.add(root_mod)
-        elif op == 0x93:  # STACK_GLOBAL
-            # Module + qualname are on the stack as the two most recent
-            # *UNICODE strings. We've already flagged them above if they
-            # matched DANGEROUS_PICKLE_IMPORTS.
-            pass
-        # For all other opcodes, we only care about consuming the correct
-        # number of bytes. Since we don't need to interpret them, we fall
-        # through — the single-byte advance above handles most ops. This
-        # is intentionally conservative: we may skip some opcodes incorrectly
-        # and drift, but GLOBAL ops appear near the beginning of trainer-
-        # config pickles so early-stream fidelity is what matters.
-        # If drift produces garbage module names they won't match the
-        # DANGEROUS list by construction, so false positives are bounded.
-    return bad
-
-
 def check_pickle_safety(root: Path) -> CheckResult:
-    """Raw-byte opcode scan of every pickle file for dangerous imports."""
+    """Read the opcodes of every pickle file: each import is a known one, and each stream parses to its end."""
     flagged: list[str] = []
-    pickle_files: list[Path] = []
-    for suffix in UNSAFE_WEIGHT_SUFFIXES:
-        pickle_files.extend(root.rglob(f"*{suffix}"))
+    pickle_files = sorted(p for p in root.rglob("*") if p.suffix.lower() in UNSAFE_WEIGHT_SUFFIXES and p.is_file())
     for pkl in pickle_files:
-        try:
-            raw = pkl.read_bytes()
-            bad = _scan_pickle_bytes(raw)
-        except Exception as exc:
-            flagged.append(f"{pkl.name}: failed to read ({exc})")
-            continue
-        if bad:
-            flagged.append(f"{pkl.name}: dangerous imports {sorted(bad)}")
+        flagged += [f"{pkl.name}: {problem}" for problem in problems_of(pkl)]
     return CheckResult(
         name="pickle_safety",
         passed=not flagged,
         detail=(
-            f"{len(pickle_files)} pickle file(s) disassembled, no dangerous imports"
+            f"{len(pickle_files)} pickle file(s) disassembled, only known imports"
             if not flagged
-            else f"{len(flagged)} pickle file(s) with dangerous imports"
+            else f"{len(flagged)} pickle file(s) with unknown imports or an unreadable stream"
         ),
         evidence=flagged,
     )
@@ -345,7 +214,7 @@ def check_tokenizer_injection(root: Path) -> CheckResult:
         try:
             data = json.loads(tok_file.read_text(encoding="utf-8"))
         except Exception as exc:
-            hits.append(f"{tok_file.name}: unreadable ({exc})")
+            hits.append(f"{tok_file.name}: unreadable ({public_cause(exc)})")
             continue
         if not isinstance(data, dict):
             hits.append(f"{tok_file.name}: not a JSON object ({type(data).__name__})")
@@ -360,7 +229,7 @@ def check_tokenizer_injection(root: Path) -> CheckResult:
         try:
             data = json.loads(cfg_file.read_text(encoding="utf-8"))
         except Exception as exc:
-            hits.append(f"{cfg_file.name}: unreadable ({exc})")
+            hits.append(f"{cfg_file.name}: unreadable ({public_cause(exc)})")
             continue
         if not isinstance(data, dict):
             hits.append(f"{cfg_file.name}: not a JSON object ({type(data).__name__})")
@@ -407,7 +276,7 @@ def check_safetensors_header(root: Path) -> CheckResult:
                     if any(tok in key.lower() for tok in ("code", "script", "exec", "eval", "python")):
                         bad.append(f"{st.name}: suspicious metadata key {key}")
         except Exception as exc:
-            bad.append(f"{st.name}: header parse failed ({exc})")
+            bad.append(f"{st.name}: header parse failed ({public_cause(exc)})")
     return CheckResult(
         name="safetensors_header",
         passed=not bad,
@@ -428,9 +297,8 @@ def compute_manifest(root: Path) -> tuple[dict[str, str], int]:
             while chunk := f.read(1 << 20):
                 h.update(chunk)
                 total += len(chunk)
-        # POSIX keys, matching ``model_signing.compute_manifest_text``: a
-        # manifest is checked on a machine that is not the one that built
-        # it, so os-native separators would mismatch every nested path.
+        # POSIX keys, matching ``model_manifest.compute_manifest_text``: a manifest is checked on a machine that is not
+        # the one that built it, so os-native separators would mismatch every nested path.
         manifest[p.relative_to(root).as_posix()] = h.hexdigest()
     return manifest, total
 
@@ -486,7 +354,7 @@ def audit_model(
 
 def format_report_text(report: AuditReport, *, color: bool = True) -> str:
     def c(text: str, code: str) -> str:
-        return f"\033[{code}m{text}\033[0m" if color else text
+        return styled(text, code) if color else text
 
     ok = c("PASS", "32")
     bad = c("FAIL", "31")

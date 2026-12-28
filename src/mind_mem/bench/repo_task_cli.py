@@ -24,6 +24,7 @@ import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
+from ..terminal_text import plain_output
 from .repo_task_mining import Candidate, MiningStats, git, select_candidates
 from .repo_task_validation import Validation, validate
 
@@ -270,6 +271,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+@plain_output()
 def main(argv: list[str] | None = None) -> int:
     """CLI entry point. Prints machine-greppable count and yield lines."""
     args = _parse_args(argv)

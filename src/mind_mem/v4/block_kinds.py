@@ -79,6 +79,7 @@ from enum import Enum
 from pathlib import Path
 from typing import Iterable
 
+from ..private_files import connect_private, make_dirs
 from .feature_flags import require_enabled
 
 __all__ = [
@@ -195,8 +196,8 @@ def ensure_block_kind_column(workspace: str | Path) -> None:
     require_enabled(FLAG)
     db = Path(workspace) / "index.db"
     if not db.parent.is_dir():
-        db.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+        make_dirs(db.parent)
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         # The v4 store's own ``blocks`` table. On a workspace that has not used
         # the v4 surface this creates it empty, and the ALTER below then adds
         # the column to an empty table — the honest description of the common
@@ -231,7 +232,7 @@ def get_block_kind(workspace: str | Path, block_id: str) -> BlockKind:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return DEFAULT_KIND
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _has_kind_column(conn):
             return DEFAULT_KIND
         row = conn.execute(
@@ -272,7 +273,7 @@ def list_blocks_by_kind(
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return []
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _has_kind_column(conn):
             return []
         rows: Iterable[tuple[str]] = conn.execute(
@@ -341,8 +342,8 @@ def ensure_block_kind_tags_table(workspace: str | Path) -> None:
     require_enabled(FLAG)
     db = Path(workspace) / "index.db"
     if not db.parent.is_dir():
-        db.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+        make_dirs(db.parent)
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         conn.executescript(_TAGS_SCHEMA_SQL)
         conn.commit()
 
@@ -374,8 +375,8 @@ def set_block_kinds(
             validated.add(k)
     db = Path(workspace) / "index.db"
     if not db.parent.is_dir():
-        db.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+        make_dirs(db.parent)
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         conn.executescript(_TAGS_SCHEMA_SQL)
         conn.execute("DELETE FROM block_kind_tags WHERE block_id = ?", (block_id,))
         if validated:
@@ -403,7 +404,7 @@ def get_block_kind_tags(workspace: str | Path, block_id: str) -> set[BlockKind]:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return set()
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _table_exists(conn, "block_kind_tags"):
             return set()
         rows = conn.execute(
@@ -464,8 +465,8 @@ def set_block_kind(
         kind = BlockKind(kind)
     db = Path(workspace) / "index.db"
     if not db.parent.is_dir():
-        db.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+        make_dirs(db.parent)
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         conn.execute("CREATE TABLE IF NOT EXISTS blocks (id TEXT PRIMARY KEY, content TEXT)")
         cols = {row[1] for row in conn.execute("PRAGMA table_info(blocks)")}
         if "kind" not in cols:
@@ -609,7 +610,7 @@ def prune_kind_index(workspace: str | Path, keep_ids: Iterable[str]) -> int:
     if not db.is_file():
         return 0
     removed = 0
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _has_kind_column(conn):
             return 0
         owned: set[str] = {r[0] for r in conn.execute("SELECT id FROM blocks WHERE kind IS NOT NULL AND kind != ?", (DEFAULT_KIND.value,))}

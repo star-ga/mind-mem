@@ -27,6 +27,7 @@ import time
 from typing import Any
 
 import pytest
+from _measured import within
 
 from mind_mem.recall_abstention import (
     BAND_ACT,
@@ -163,11 +164,8 @@ def test_none_input_is_an_empty_set() -> None:
 def test_large_set_is_linear_and_deterministic() -> None:
     rng = random.Random(99)
     scores = [rng.random() * 100 for _ in range(50_000)]
-    start = time.perf_counter()
-    first = separation_statistic(scores)
-    elapsed = time.perf_counter() - start
+    first = within(2.0, lambda: separation_statistic(scores), "the top-2 selection over 50k scores")
     assert first == separation_statistic(list(reversed(scores)))
-    assert elapsed < 2.0, f"top-2 selection over 50k scores took {elapsed:.2f}s"
 
 
 # ---------------------------------------------------------------------------

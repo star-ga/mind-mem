@@ -33,6 +33,7 @@ import urllib.request
 from dataclasses import dataclass
 from typing import Any, Callable, Mapping
 
+from . import outbound_http
 from .observability import get_logger
 from .ollama_host import ollama_base_url
 
@@ -193,7 +194,7 @@ def make_service_generator(
             method="POST",
         )
         try:
-            with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user input
+            with outbound_http.open_url(req, timeout=timeout) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user input
                 body = json.loads(resp.read().decode("utf-8"))
         except (urllib.error.URLError, OSError, ValueError) as exc:
             _log.warning("chat_generation_service_failed", url=url, error=str(exc))

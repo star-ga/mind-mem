@@ -9,7 +9,6 @@ Tables (created in recall.db alongside FTS5 index):
     retrieval_log: per-query log (query_text, mem_ids, scores, timestamp)
     co_retrieval:  weighted undirected edges between co-returned blocks
     hard_negatives: blocks that BM25 liked but cross-encoder rejected
-
 Zero external deps — sqlite3, json, hashlib (all stdlib).
 """
 
@@ -22,7 +21,10 @@ import sqlite3
 from datetime import date, timedelta
 from typing import Any
 
+from .lineage_kinds import edges_have_kinds
 from .observability import get_logger
+from .path_redact import public_cause
+from .private_files import connect_private, make_dirs
 from .scoring_instant import resolve_scoring_instant
 
 _log = get_logger("retrieval_graph")
@@ -103,8 +105,8 @@ def graph_db_path(workspace: str) -> str:
 
 def _connect(workspace: str) -> sqlite3.Connection:
     path = _db_path(workspace)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    conn = sqlite3.connect(path, timeout=5)
+    make_dirs(os.path.dirname(path))
+    conn = connect_private(path, timeout=5)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("PRAGMA busy_timeout=3000")
@@ -181,11 +183,8 @@ def log_retrieval(
       without bound. That is a real cost for no gain against a door that
       can neither name a block nor choose a relation.
 
-    The claim is bounded, not waived: the confinement is asserted by
-    ``tests/test_governed_artifact_writes.py``
-    (``TestTheTelemetrySinkIsNotAnAssertionDoor``), so an edit that lets
-    this function write a typed kind fails the build and this argument
-    stops being available.
+    The claim is bounded, not waived: ``tests/test_governed_artifact_writes.py``
+    (``TestTheTelemetrySinkIsNotAnAssertionDoor``) fails an edit that lets this function write a typed kind.
 
     Args:
         workspace: Workspace root path.
@@ -204,7 +203,7 @@ def log_retrieval(
 
         mem_ids = [r.get("_id", "") for r in results if r.get("_id")]
         scores = [r.get("score", 0) for r in results]
-        qhash = hashlib.sha256(query.encode()).hexdigest()[:16]
+        qhash = hashlib.sha256(query.encode("utf-8", "surrogatepass")).hexdigest()[:16]
         credits = {r["_id"]: r["feedback_credit"] for r in results if r.get("_id") and isinstance(r.get("feedback_credit"), dict)}
 
         conn.execute(
@@ -243,7 +242,10 @@ def log_retrieval(
         if _retention_counter % 100 == 0:
             try:
                 conn.execute("DELETE FROM retrieval_log WHERE timestamp < datetime('now', '-30 days')")
-                conn.execute("DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days')")
+                if edges_have_kinds(conn):  # a typed edge stays
+                    conn.execute("DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days') AND kind = 'cooccurrence'")
+                else:
+                    conn.execute("DELETE FROM co_retrieval WHERE updated_at < datetime('now', '-30 days')")
                 _log.debug("retention_cleanup", counter=_retention_counter)
             except Exception as cleanup_exc:
                 _log.debug("retention_cleanup_failed", error=str(cleanup_exc))
@@ -382,7 +384,7 @@ def record_hard_negatives(
     try:
         conn = _connect(workspace)
         conn.executescript(_SCHEMA_SQL)
-        qhash = hashlib.sha256(query.encode()).hexdigest()[:16]
+        qhash = hashlib.sha256(query.encode("utf-8", "surrogatepass")).hexdigest()[:16]
 
         for cand in candidates:
             bm25 = cand.get("score", 0)
@@ -802,9 +804,8 @@ def retrieval_diagnostics(
             feedback_quality["avg"] = {k: round(v / credit_hits, 4) for k, v in credit_sums.items()}
             feedback_quality["latest_per_block"] = latest_per_block
 
-        # Group I item 2: recall-sufficiency score summary, additive key.
-        # `queries_scored: 0` (and nothing else) when no logged query
-        # carried the score — flag-off diagnostics stay a structural no-op.
+        # Group I item 2: recall-sufficiency score summary, additive key. `queries_scored: 0` (and nothing else) when
+        # no logged query carried the score — flag-off diagnostics stay a structural no-op.
         from ._recall_constants import SUFFICIENCY_STARVED_THRESHOLD
 
         recall_sufficiency_summary: dict[str, Any] = {"queries_scored": len(suff_scores)}
@@ -839,7 +840,7 @@ def retrieval_diagnostics(
 
     except Exception as exc:
         _log.debug("retrieval_diagnostics_failed", error=str(exc))
-        return {"error": str(exc), "queries_analyzed": 0}
+        return {"error": public_cause(exc), "queries_analyzed": 0}
     finally:
         if conn:
             try:

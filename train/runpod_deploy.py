@@ -10,15 +10,16 @@ Flow:
     4. ssh into the pod; pip install deps; run runpod_full_ft.py.
     5. Poll training log until the saved model appears.
     6. scp the merged weights back to the local weights root.
-    7. Push to HF at star-ga/mind-mem-4b.
-    8. Tear down the pod.
+    7. Tear down the pod.
+
+The publication runs on this machine, from the weights that came back and
+their own evaluation receipts. The pod never gets a publish token.
 
 Requires:
     - MM_BASE_MODEL naming the exact operator-selected base model
     - Exact approval marker and budget (or MM_APPROVAL_FILE)
     - RunPod API key in ~/.runpod/config.toml (already present)
     - SSH key at ~/.ssh/runpod_key{,.pub}
-    - HF write token file (path in MM_HF_TOKEN_FILE)
     - Corpus built at the path in MM_CORPUS (default: corpus.jsonl under the training output directory)
 
 Approval scope: R2 binds the exact tag, decimal budget and requested provider
@@ -42,8 +43,10 @@ import urllib.request
 from pathlib import Path, PurePosixPath
 
 try:
+    from .pod_host_key import pin_host, ssh_options
     from .spend_guard import ApprovalError, launch_config_sha256, validate_approval
 except ImportError:  # direct ``python train/runpod_deploy.py`` invocation
+    from pod_host_key import pin_host, ssh_options
     from spend_guard import ApprovalError, launch_config_sha256, validate_approval
 
 # ---------------------------------------------------------------------------
@@ -70,7 +73,6 @@ WEIGHTS_OUT = Path(
         "/data/checkpoints/mm-workspace/full-ft",
     )
 )
-HF_TOKEN_FILE = Path(os.environ.get("MM_HF_TOKEN_FILE", "/tmp/hf_write_token"))
 RUNPOD_CONFIG = Path(os.environ.get("MM_RUNPOD_CONFIG", str(Path.home() / ".runpod" / "config.toml")))
 
 # Image ships PyTorch 2.x + CUDA 12.x; add our deps via pip at runtime.
@@ -91,7 +93,6 @@ REMOTE_FULLFT_DIR = f"{REMOTE_TRAIN_ROOT}/full-ft"
 REMOTE_CORPUS = f"{REMOTE_TRAIN_ROOT}/corpus.jsonl"
 REMOTE_EVAL_REPORT = f"{REMOTE_TRAIN_ROOT}/eval_report.json"
 REMOTE_HOLDOUT_REPORT = f"{REMOTE_TRAIN_ROOT}/eval_holdout_report.json"
-REMOTE_TOKEN_FILE = f"{REMOTE_ROOT}/.hf_token"
 
 # These are the source files needed by training, both gated evaluations, the
 # receipt validator, the model-card builder, and the canonical Qwen loader.
@@ -264,8 +265,7 @@ def destroy(pod_id: str) -> None:
 
 
 _SSH_OPTS = [
-    "-o", "StrictHostKeyChecking=no",
-    "-o", "UserKnownHostsFile=/dev/null",
+    *ssh_options(),
     "-o", "LogLevel=ERROR",
     "-o", "ServerAliveInterval=30",
     # 30s × 20 = 10 min before disconnect — tolerates brief network blips
@@ -351,23 +351,16 @@ def _stage_release_bundle(ip: str, port: int, repo_root: Path | None = None) -> 
     )
 
 
-def _stage_hf_token(ip: str, port: int) -> None:
-    """Transfer the token file without placing its contents in a command."""
-    _scp_to(ip, port, str(HF_TOKEN_FILE), REMOTE_TOKEN_FILE)
-    _ssh_cmd(ip, port, f"chmod 600 {shlex.quote(REMOTE_TOKEN_FILE)}")
-
-
 def _training_command_body() -> str:
-    """Build the inner shell that exports the token before exec-ing Python."""
+    """Build the inner shell that runs the training. It holds no credential."""
     return (
-        f'export HF_TOKEN="$(cat {shlex.quote(REMOTE_TOKEN_FILE)})" && '
         f"{_remote_env(include_base_model=True)} "
         "exec python3 -u train/runpod_full_ft.py"
     )
 
 
 def _training_launch_command() -> str:
-    """Build the detached training command without exposing the HF token."""
+    """Build the detached training command."""
     return (
         f"cd {shlex.quote(REMOTE_SOURCE_ROOT)} && nohup bash -lc "
         + shlex.quote(_training_command_body())
@@ -394,7 +387,7 @@ def _run_gated_evals(ip: str, port: int) -> None:
 
 
 def _run_release_commands(ip: str, port: int, version_tag: str, *, skip_upload: bool) -> None:
-    """Gate, card, and optionally upload a completed remote checkpoint."""
+    """Gate and card a completed remote checkpoint, and say how it is published from this machine."""
     _run_gated_evals(ip, port)
     _ssh_cmd(
         ip,
@@ -406,17 +399,17 @@ def _run_release_commands(ip: str, port: int, version_tag: str, *, skip_upload: 
         print("--skip-upload set: NOT pushing to HF. Eval locally first, then re-run upload manually.")
         return
 
-    # The base is operator-selectable through MM_BASE_MODEL.  Keep the
-    # publication message truthful for overrides instead of naming the
-    # repository's default model unconditionally.
-    commit_msg = f"Full-FT retrain on configured base ({version_tag})"
-    _ssh_cmd(
-        ip,
-        port,
-        f"cd {shlex.quote(REMOTE_SOURCE_ROOT)} && "
-        f"{_remote_env()} HF_TOKEN=\"$(cat {shlex.quote(REMOTE_TOKEN_FILE)})\" "
-        f"python3 -u train/upload_to_hf.py --commit-message {shlex.quote(commit_msg)}",
-    )
+    # The receipts of the pod name its own paths, so both evaluations run
+    # again here, on the bytes that are published. The base is
+    # operator-selectable: the message names no default model.
+    root = shlex.quote(str(WEIGHTS_OUT.parent))
+    message = shlex.quote(f"Full-FT retrain on configured base ({version_tag})")
+    steps = ("train/eval_harness.py", "train/eval_holdout.py", "train/build_model_card.py")
+    print("publish from this machine when the weights are back:")
+    print(f"  export MM_TRAIN_ROOT={root} MM_WEIGHTS_DIR={shlex.quote(str(WEIGHTS_OUT))}")
+    for step in steps:
+        print(f"  python3 {step}")
+    print(f"  HF_TOKEN=... python3 train/upload_to_hf.py --commit-message {message}")
 
 
 # ---------------------------------------------------------------------------
@@ -469,14 +462,14 @@ def main() -> None:
         action="store_true",
         default=True,
         help="Don't destroy the pod after training (default on — protects "
-        "against losing weights if scp-back or HF upload fails). Use "
+        "against losing weights if scp-back fails). Use "
         "--auto-destroy to override.",
     )
     parser.add_argument(
         "--auto-destroy",
         dest="keep_pod",
         action="store_false",
-        help="Destroy the pod automatically after training + upload complete. Only safe once you've verified the artifacts landed.",
+        help="Destroy the pod automatically after training and the copy back are complete. Only safe once you've verified the artifacts landed.",
     )
     parser.add_argument(
         "--verify-first",
@@ -488,7 +481,7 @@ def main() -> None:
         "--skip-upload",
         action="store_true",
         default=False,
-        help="Skip the HF upload step. Use when you want to eval locally before publishing.",
+        help="Do not print the steps that publish the model from this machine.",
     )
     args = parser.parse_args()
 
@@ -529,8 +522,6 @@ def main() -> None:
 
     if not CORPUS.is_file():
         sys.exit(f"corpus missing: {CORPUS}. Run build_corpus.py first.")
-    if not HF_TOKEN_FILE.is_file():
-        sys.exit(f"HF write token missing: {HF_TOKEN_FILE}")
     if not Path(f"{SSH_KEY}.pub").is_file():
         sys.exit(f"SSH key missing: {SSH_KEY}(.pub)")
 
@@ -543,6 +534,7 @@ def main() -> None:
             print(f"pod {pod_id} alive; SSH at {ip}:{port}")
             print(f"ssh -i {SSH_KEY} -p {port} root@{ip}")
             return
+        pin_host(ip, port, fresh=not args.pod_id)
 
         # 1. Prep remote workspace + deps
         # Pin versions to a tested-green set:
@@ -577,11 +569,7 @@ def main() -> None:
         # which previously SIGHUP'd training when it ran inside the SSH
         # session). Now: detach via nohup, then poll the log file via
         # short ssh sessions until the run finishes or fails.
-        #
-        # HF_TOKEN goes to a file on the pod first (mode 600) so its contents
-        # never appear in an SSH command, process argument, or log.
-        print("staging HF token + launching full FT via nohup (survives SSH drops) …")
-        _stage_hf_token(ip, port)
+        print("launching full FT via nohup (survives SSH drops) …")
         _ssh_cmd(ip, port, _training_launch_command())
         # Poll until the saved-model marker appears in the log or the
         # training process is gone with no marker (= failure).

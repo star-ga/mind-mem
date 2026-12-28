@@ -28,6 +28,6 @@ def test_min_maturity_filter_applied():
 
 
 def test_no_filters_is_identity():
-    hits = [_h(id="A"), _h(id="B")]
+    hits = [_h(id="A", excerpt="tigers"), _h(id="B", excerpt="lions")]
     out = _apply_post_filters(hits, since=None, until=None, lifecycle=None, event_id=None, min_maturity=None, limit=10)
     assert out == hits

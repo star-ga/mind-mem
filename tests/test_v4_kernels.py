@@ -55,9 +55,8 @@ def fake_v3_recall(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
         def recall(_w: str, _q: str) -> list[dict]:
             return list(hits)
 
-    sys.modules["mind_mem._recall_core"] = _Mod  # type: ignore[assignment]
-    yield hits
-    sys.modules.pop("mind_mem._recall_core", None)
+    monkeypatch.setitem(sys.modules, "mind_mem._recall_core", _Mod)
+    return hits
 
 
 # ---------------------------------------------------------------------------
@@ -306,13 +305,10 @@ def test_graph_walk_no_seeds_no_default_hits(cfg_on: Path, monkeypatch: pytest.M
         def recall(_w: str, _q: str) -> list[dict]:
             return []
 
-    sys.modules["mind_mem._recall_core"] = _NoOp  # type: ignore[assignment]
-    try:
-        _make_co_retrieval(cfg_on, edges=[("X", "Y", "cites")])
-        out = graph_walk_kernel(str(cfg_on), "q")
-        assert out.hits == []
-    finally:
-        sys.modules.pop("mind_mem._recall_core", None)
+    monkeypatch.setitem(sys.modules, "mind_mem._recall_core", _NoOp)
+    _make_co_retrieval(cfg_on, edges=[("X", "Y", "cites")])
+    out = graph_walk_kernel(str(cfg_on), "q")
+    assert out.hits == []
 
 
 # ---------------------------------------------------------------------------

@@ -35,6 +35,7 @@ from __future__ import annotations
 import os
 from typing import Any, Mapping
 
+from .. import tree_files
 from ._shared import clean_text as _clean_text
 from ._shared import flatten_metadata as _flatten_metadata
 from .fs_source import (
@@ -65,8 +66,8 @@ _METADATA_SKIP = frozenset({"_id", "Date", "Statement"})
 def _bounds_check(root: str) -> None:
     """Refuse an OKF bundle that is too large to read safely.
 
-    :func:`~mind_mem.core_export.import_okf_bundle` ``rglob``s every
-    ``*.md`` under the root and ``read_text``s each one with no cap, so
+    :func:`~mind_mem.core_export.import_okf_bundle` reads every ``*.md``
+    under the root and has no limit on their number or sum, so
     the bound has to be applied *before* it runs. The limits are
     :mod:`~mind_mem.importers.fs_source`'s own — one note-tree reader
     should not be an order of magnitude more permissive than the other
@@ -83,7 +84,7 @@ def _bounds_check(root: str) -> None:
             if not filename.endswith(NOTE_EXTENSIONS):
                 continue
             full = os.path.join(dirpath, filename)
-            if not os.path.isfile(full):
+            if not os.path.isfile(full) or not tree_files.is_inside(root, full):  # neither is read
                 continue
             size = os.path.getsize(full)
             if size > MAX_NOTE_BYTES:
@@ -96,12 +97,13 @@ def _bounds_check(root: str) -> None:
                 raise ImportParseError(f"OKF bundle exceeds {MAX_TREE_BYTES} bytes: {root}")
 
 
-def load_okf_bundle(path: str) -> tuple[dict[str, Any], ...]:
+def load_okf_bundle(path: str, *, skipped: list[tree_files.Skipped] | None = None) -> tuple[dict[str, Any], ...]:
     """Read the OKF bundle directory at *path* into raw block dicts.
 
     Delegates the format work to
     :func:`mind_mem.core_export.import_okf_bundle` — this is the wiring,
-    not a second parser — after bounding the tree.
+    not a second parser — after bounding the tree. *skipped* takes one entry
+    for each file that was left out.
 
     Raises:
         ImportParseError: the path is missing, is not a directory, or the
@@ -119,7 +121,7 @@ def load_okf_bundle(path: str) -> tuple[dict[str, Any], ...]:
     from ..core_export import import_okf_bundle
 
     try:
-        blocks = import_okf_bundle(root)
+        blocks = import_okf_bundle(root, skipped=skipped)
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         raise ImportParseError(f"OKF bundle is unreadable ({exc}): {path}") from exc
     return tuple(blocks)

@@ -56,6 +56,9 @@ walks of one:
   corpus is human-editable Markdown, and a block appended to it by hand
   was indexed, served, and verified green against empty ledgers
   (:mod:`mind_mem.anchoring`).
+* ``landed_text`` — the text of each corpus record against the digest that
+  its last admitted write recorded, and each sealed apply state against the
+  digest of its apply (:mod:`mind_mem.landed_text`).
 * ``evidence_archives`` — every damaged-chain archive attested by a live
   recovery anchor, re-hashed against its pinned digest and byte count.
 * ``merkle_root`` / ``chain_head`` from an optional
@@ -81,6 +84,7 @@ Exit codes:
     9  — a write scope opened and never landed
     10 — corpus blocks exist that no write scope ever admitted
     11 — the ledgers are each intact and describe different histories
+    12 — a corpus record, or a sealed apply state, is not what its last admitted write left
 """
 
 from __future__ import annotations
@@ -96,10 +100,10 @@ from typing import Optional
 from .evidence_objects import EvidenceChain
 from .hash_chain_v2 import HashChainV2
 from .merkle_tree import MerkleTree
+from .path_redact import config_value, public_cause
 from .spec_binding import SpecBindingCorruptedError, SpecBindingManager
 
-# ---------------------------------------------------------------------------
-# Exit codes
+# --------------------------------------------------------------------------- Exit codes
 # ---------------------------------------------------------------------------
 
 
@@ -137,6 +141,12 @@ EXIT_UNANCHORED: int = 10
 #: them, and the remedy is to find out which one was rewritten.
 EXIT_CROSS_LEDGER: int = 11
 
+#: A corpus record, or a sealed apply state, is not what its last admitted write left.
+#:
+#: The ledgers are intact; the content went another way. The remedy is to look at the
+#: record, then to put its text back or to admit it (``mm anchor --accept-changed``).
+EXIT_TEXT: int = 12
+
 #: Every ledger row :func:`verify_workspace` is required to produce. The
 #: gate in ``tests/test_ledger_hierarchy.py`` asserts the report carries
 #: exactly these, so adding a ledger without walking it fails the build
@@ -164,6 +174,7 @@ NON_LEDGER_CHECKS: tuple[str, ...] = (
     "evidence_archives",
     "open_scopes",
     "unanchored_blocks",
+    "landed_text",
     "chain_head_seal",
     "cross_ledger",
     "snapshot_anchor",
@@ -172,8 +183,7 @@ NON_LEDGER_CHECKS: tuple[str, ...] = (
 )
 
 
-# ---------------------------------------------------------------------------
-# Report
+# --------------------------------------------------------------------------- Report
 # ---------------------------------------------------------------------------
 
 
@@ -243,8 +253,7 @@ class VerifyReport:
         }
 
 
-# ---------------------------------------------------------------------------
-# Individual checks
+# --------------------------------------------------------------------------- Individual checks
 # ---------------------------------------------------------------------------
 
 
@@ -256,8 +265,7 @@ def check_hash_chain(workspace: str, report: VerifyReport, *, strict: bool = Fal
     """
     db_path = os.path.join(workspace, "memory", "hash_chain_v2.db")
     if not os.path.isfile(db_path):
-        # An empty workspace with no writes yet is still valid — unless
-        # the caller asked for strict, in which case a deleted ledger
+        # An empty workspace with no writes yet is still valid — unless the caller asked for strict, in which case a deleted ledger
         # must not read the same as one that was never written.
         report.record_absent(
             "hash_chain",
@@ -271,7 +279,7 @@ def check_hash_chain(workspace: str, report: VerifyReport, *, strict: bool = Fal
         chain = HashChainV2.open_readonly(db_path)
         ok, broken_idx = chain.verify_chain()
     except (sqlite3.DatabaseError, OSError) as exc:
-        report.record("hash_chain", False, f"cannot read ledger: {exc}")
+        report.record("hash_chain", False, f"cannot read ledger: {public_cause(exc)}")
         if report.exit_code == EXIT_OK:
             report.exit_code = EXIT_CHAIN
         return
@@ -371,7 +379,7 @@ def check_evidence_archives(workspace: str, report: VerifyReport, *, strict: boo
     try:
         checks = verify_archives(path) if os.path.isfile(path) else ()
     except (OSError, UnicodeError) as exc:
-        report.record("evidence_archives", False, f"cannot read recovery claims from evidence ledger: {exc}")
+        report.record("evidence_archives", False, f"cannot read recovery claims from evidence ledger: {public_cause(exc)}")
         if report.exit_code == EXIT_OK:
             report.exit_code = EXIT_EVIDENCE
         return
@@ -524,7 +532,7 @@ def check_unanchored_blocks(workspace: str, report: VerifyReport, *, strict: boo
 
     anchors = unanchored_report(workspace)
     details = {
-        "backend": anchors.backend,
+        "backend": config_value(anchors.backend),
         "unanchored": len(anchors.unanchored),
         "corpus_blocks": anchors.corpus_blocks,
         "landed_blocks": anchors.landed_blocks,
@@ -540,8 +548,8 @@ def check_unanchored_blocks(workspace: str, report: VerifyReport, *, strict: boo
         # pass this whole module exists to stop being.
         report.record_absent(
             "unanchored_blocks",
-            f"mind-mem.json:block_store.backend={anchors.backend}",
-            f"corpus lives in the {anchors.backend!r} backend, which the Markdown walk cannot read",
+            f"mind-mem.json:block_store.backend={config_value(anchors.backend)}",
+            f"corpus lives in the {config_value(anchors.backend)!r} backend, which the Markdown walk cannot read",
             strict=strict,
             details=details,
         )
@@ -589,6 +597,51 @@ def check_unanchored_blocks(workspace: str, report: VerifyReport, *, strict: boo
             report.exit_code = EXIT_UNANCHORED
         return
     report.record("unanchored_blocks", True, detail, details=details)
+
+
+def check_landed_text(workspace: str, report: VerifyReport, *, strict: bool = False) -> None:
+    """Compare each corpus record with the text that its last admitted write left.
+
+    The corpus is Markdown that a person can edit, so this is where an edit
+    after the approval shows. The row carries counts and never an id, for the
+    reason that :func:`check_unanchored_blocks` gives; ``mm anchor`` lists the
+    records, and ``mm anchor --accept-changed`` admits them after a look.
+    """
+    from .anchoring import configured_backend
+    from .landed_text import in_markdown
+    from .landed_text import report as text_report
+
+    if not in_markdown(workspace):
+        backend = configured_backend(workspace)
+        report.record_absent(
+            "landed_text",
+            f"mind-mem.json:block_store.backend={config_value(backend)}",
+            f"the records of the {config_value(backend)!r} backend are not in Markdown files, so their text is not compared",
+            strict=strict,
+            details={"backend": config_value(backend)},
+        )
+        return
+    found = text_report(workspace)
+    details = {
+        "compared": found.compared,
+        "changed": len(found.changed),
+        "missing": len(found.missing),
+        "not_compared": found.not_compared,
+        "altered_states": len(found.altered_states),
+    }
+    if found.ok:
+        rest = f"; {found.not_compared} record(s) have no recorded text and were not compared" if found.not_compared else ""
+        report.record("landed_text", True, f"{found.compared} record(s) hold the text of their last admitted write{rest}", details=details)
+        return
+    report.record(
+        "landed_text",
+        False,
+        f"{len(found.changed)} record(s) changed and {len(found.missing)} gone since their last admitted write, "
+        f"{len(found.altered_states)} sealed apply state(s) altered — run `mm anchor` to list them",
+        details=details,
+    )
+    if report.exit_code == EXIT_OK:
+        report.exit_code = EXIT_TEXT
 
 
 def check_chain_head_seal(workspace: str, report: VerifyReport, *, strict: bool = False) -> None:
@@ -766,6 +819,7 @@ def check_served_ledger(workspace: str, report: VerifyReport, *, strict: bool = 
     until 5.0.2 no verifier called.
     """
     from .served_ledger import ledger_enabled, ledger_path, verify_served_chain
+    from .served_ledger_tail import unproven_repairs
 
     if not ledger_enabled(workspace):
         report.record_absent(
@@ -788,11 +842,14 @@ def check_served_ledger(workspace: str, report: VerifyReport, *, strict: bool = 
 
     verdict = verify_served_chain(workspace)
     if verdict.ok:
+        unproven = unproven_repairs(workspace)
+        note = f"; a repair moved a cut row aside, and later rows may be missing: {', '.join(unproven)}" if unproven else ""
+        details = {"enabled": True, "rows_checked": verdict.rows_checked, "bad_seq": verdict.bad_seq}
         report.record(
             "served_ledger",
             True,
-            f"{verdict.rows_checked} rows verified",
-            details={"enabled": True, "rows_checked": verdict.rows_checked, "bad_seq": verdict.bad_seq},
+            f"{verdict.rows_checked} rows verified{note}",
+            details={**details, "later_rows_unproven": unproven} if unproven else details,
         )
         return
     report.record(
@@ -849,7 +906,7 @@ def check_snapshot(
         with open(manifest_path, "r", encoding="utf-8") as fh:
             manifest = json.load(fh)
     except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
-        report.record("snapshot_anchor", False, f"cannot read manifest: {exc}")
+        report.record("snapshot_anchor", False, f"cannot read manifest: {public_cause(exc)}")
         if report.exit_code == EXIT_OK:
             report.exit_code = EXIT_SNAPSHOT
         return
@@ -869,7 +926,7 @@ def check_snapshot(
         try:
             latest = HashChainV2.open_readonly(db_path).get_latest(n=1)
         except (sqlite3.DatabaseError, OSError) as exc:
-            report.record("snapshot_anchor", False, f"cannot read ledger: {exc}")
+            report.record("snapshot_anchor", False, f"cannot read ledger: {public_cause(exc)}")
             if report.exit_code == EXIT_OK:
                 report.exit_code = EXIT_SNAPSHOT
             return
@@ -886,9 +943,8 @@ def check_snapshot(
 
     merkle_root = manifest.get("merkle_root")
     merkle_leaves = manifest.get("merkle_leaves")
-    # Signal the obvious corruption case: exactly one of the Merkle
-    # anchors is present. A snapshot that anchored once must keep both
-    # or neither — a lone root / lone leaf list means something dropped.
+    # Signal the obvious corruption case: exactly one of the Merkle anchors is present. A snapshot that anchored once
+    # must keep both or neither — a lone root / lone leaf list means something dropped.
     if bool(merkle_root) != bool(merkle_leaves):
         report.record(
             "merkle_root",
@@ -939,10 +995,8 @@ def verify_workspace(
     the same reason: a row that appears only when there is something to
     say cannot be distinguished from a check that did not run.
 
-    ``strict`` turns every absent artifact into a failure. Without it a
-    workspace whose ledgers were deleted verifies exactly like a fresh
-    one: the messages disclose the state, but ``ok`` / ``exit_code`` —
-    the layer a CI gate reads — cannot tell the two apart.
+    ``strict`` turns every absent artifact into a failure: without it a workspace whose
+    ledgers were deleted verifies like a fresh one in ``ok`` / ``exit_code``.
 
     The one deliberate exception is ``served_ledger`` when the workspace
     has opted out: a ledger that was told not to record has no rows to
@@ -957,7 +1011,9 @@ def verify_workspace(
         report.record("workspace", False, f"not a directory: {workspace}")
         report.exit_code = EXIT_GENERIC
         return report
+    from .storage import corpus_store
 
+    corpus_store(workspace)  # a failed encrypted start raises BlockStoreError here, before any ledger or corpus read
     check_hash_chain(workspace, report, strict=strict)
     check_chain_head_seal(workspace, report, strict=strict)
     check_spec_binding(workspace, report, strict=strict)
@@ -968,6 +1024,7 @@ def verify_workspace(
     check_served_ledger(workspace, report, strict=strict)
     check_cross_ledger(workspace, report, strict=strict)
     check_unanchored_blocks(workspace, report, strict=strict)
+    check_landed_text(workspace, report, strict=strict)
     check_snapshot(workspace, report, snapshot=snapshot)
 
     return report
@@ -1017,21 +1074,24 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: Optional[list[str]] = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    report = verify_workspace(args.workspace, snapshot=args.snapshot, strict=args.strict)
+    from .storage.corpus_files import cli_door
 
-    if args.json:
-        print(json.dumps(report.as_dict(), indent=2))
-    else:
-        for line in report.messages:
-            print(line)
-        if report.missing and not args.strict:
+    with cli_door(args.workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        report = verify_workspace(args.workspace, snapshot=args.snapshot, strict=args.strict)
+
+        if args.json:
+            print(json.dumps(report.as_dict(), indent=2))
+        else:
+            for line in report.messages:
+                print(line)
+            if report.missing and not args.strict:
+                print()
+                print(f"note: {len(report.missing)} artifact(s) absent, not verified: {', '.join(report.missing)}")
+                print("      run with --strict to treat an absent artifact as a failure")
             print()
-            print(f"note: {len(report.missing)} artifact(s) absent, not verified: {', '.join(report.missing)}")
-            print("      run with --strict to treat an absent artifact as a failure")
-        print()
-        print("OK" if report.ok else f"FAIL (exit={report.exit_code})")
+            print("OK" if report.ok else f"FAIL (exit={report.exit_code})")
 
-    return report.exit_code
+        return report.exit_code
 
 
 if __name__ == "__main__":  # pragma: no cover

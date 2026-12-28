@@ -12,6 +12,7 @@ import json
 from pathlib import Path
 
 import pytest
+from _measured import assert_linear
 
 from mind_mem.fact_slots import canonical_tokens, changed_fact, fact_slots, slots_differ
 from mind_mem.granularity_align import find_merge_candidates, find_similar_pairs, merge_blocks, scan_pairs
@@ -569,22 +570,11 @@ def test_contradiction_report_never_echoes_withheld_text(tmp_path: Path) -> None
 
 
 def test_to_month_text_stays_linear() -> None:
-    import time
-
-    def seconds(n: int) -> float:
-        # best of three: one sample on a shared host flips this check on scheduler noise
-        runs = []
-        for _ in range(3):
-            start = time.perf_counter()
-            changed_fact("to May " * n, "to May " * n + "x")
-            runs.append(time.perf_counter() - start)
-        return min(runs)
+    def work(n: int) -> None:
+        changed_fact("to May " * n, "to May " * n + "x")
 
     # Scaling, not a wall-clock budget, which fails on a loaded host. Was quadratic: ~570 s at 40,000.
-    half = seconds(20000)
-    full = seconds(40000)
-    assert full < 30.0
-    assert full <= 3.0 * half + 0.25, f"doubling the input took {full:.2f}s vs {half:.2f}s: super-linear"
+    assert_linear(lambda: work(20000), lambda: work(40000))
 
 
 def test_planner_never_keeps_a_block_another_block_supersedes(tmp_path: Path) -> None:
@@ -759,21 +749,8 @@ def test_round9_not_changes(new: str, old: str) -> None:
     ids=["decimals", "versions", "durations"],  # pytest puts the id in an env var, capped at 32,767 chars on Windows
 )
 def test_context_checks_stay_linear(text: str) -> None:
-    import time
-
-    def seconds(t: str) -> float:
-        # best of three: one sample on a shared CI runner flips this check on scheduler noise
-        runs = []
-        for _ in range(3):
-            start = time.perf_counter()
-            changed_fact(t, t + " x")
-            runs.append(time.perf_counter() - start)
-        return min(runs)
-
-    half = seconds(text[: len(text) // 2])
-    full = seconds(text)
-    assert full < 30.0
-    assert full <= 3.0 * half + 0.25, f"doubling the input took {full:.2f}s vs {half:.2f}s: super-linear"
+    half = text[: len(text) // 2]
+    assert_linear(lambda: changed_fact(half, half + " x"), lambda: changed_fact(text, text + " x"))
 
 
 @pytest.mark.parametrize("superseder", [{"_id": "D-9", "Supersedes": "C"}, {"_id": "D-9", "Supersedes": "C", "content": "x"}])

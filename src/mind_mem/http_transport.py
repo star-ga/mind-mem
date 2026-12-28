@@ -19,7 +19,8 @@ HTTP transport convention). Credentials are captured once per request from
 ``MIND_MEM_TOKENS`` / ``MIND_MEM_TOKEN`` and ``MIND_MEM_ADMIN_TOKEN``.
 When the admin variable is configured, user credentials cannot invoke
 admin routes; an empty or comma-only admin value keeps those routes closed.
-When it is unset, legacy single-token full access remains supported.
+When it is unset, admin routes answer 404 unless the operator sets
+``MIND_MEM_HTTP_SINGLE_TIER=1``, which gives every admitted caller full access.
 Localhost-only by default; ``--allow-unauthenticated-localhost`` permits
 unauthenticated loopback access only when no credentials are configured.
 
@@ -75,7 +76,6 @@ from __future__ import annotations
 
 import functools
 import hashlib
-import hmac
 import inspect
 import json
 import logging
@@ -89,16 +89,22 @@ from contextlib import AbstractContextManager
 from contextvars import ContextVar
 from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from socketserver import ThreadingMixIn
 from typing import Any, Callable
 
 from . import audit_context as _audit_ctx
 from .admission import admit_read
+from .approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
 from .block_cas import record_digest
-from .mcp.infra.http_auth import static_principal
+from .credentials import matches, read_admin_variable, read_credentials, say_ignored_token
+from .door_guard import is_own_origin, is_own_request
+from .door_limits import PEER_TIMEOUT_SECS, BoundedThreadingMixIn, TimedRequests
+from .http_read_scope import bounded_listing, described, reader_for, reading_as, start_notice
 from .preimage import checked_join
 from .protection import AUTH_HEADER
-from .token_expiry import active_token_values
+from .request_text import load_json, query_problem
+from .storage.corpus_files import is_refusal
+from .storage.refusal import refusal_body
+from .workspace_registry import late_refusal
 
 
 def _corpus_encoding_response(exc: Any, workspace: str, **extra: Any) -> tuple[int, dict[str, Any]]:
@@ -168,32 +174,31 @@ def _safe_log(value: Any, max_len: int = 200) -> str:
 
 _log = logging.getLogger("mind_mem.http_transport")
 
-# ---------------------------------------------------------------------------
-# Constants
+# --------------------------------------------------------------------------- Constants
 # ---------------------------------------------------------------------------
 
 MAX_BODY_BYTES = 1_048_576  # 1 MiB cap on POST/DELETE bodies
 DEFAULT_PORT = 8765
 DEFAULT_HOST = "127.0.0.1"
 
-# Per-IP sliding-window rate limit (audit S-2). The HTTP transport exposes
-# expensive paths (POST /consolidate triggers a full dream cycle,
-# POST /query runs vector search) so a single authenticated caller could
-# rack up CPU + LLM cost in a tight loop. Defaults are intentionally
+# Sliding-window rate limit, per address and verified token (audit S-2). The HTTP transport exposes expensive paths
+# (POST /consolidate triggers a full dream cycle,
+# POST /query runs vector search) so a single authenticated caller could rack up CPU + LLM cost in a tight loop. Defaults are intentionally
 # generous; operators can tune via MIND_MEM_HTTP_RATE_*.
 DEFAULT_RATE_MAX_CALLS = 120
 DEFAULT_RATE_WINDOW_SECS = 60
 MAX_TRACKED_CLIENTS = 1024  # LRU cap to bound limiter memory under attack
-_AUTH_ENV_UNSET = object()
+#: The operator's written choice of one tier: with no admin token configured, every admitted caller reaches the admin routes.
+SINGLE_TIER_ENV = "MIND_MEM_HTTP_SINGLE_TIER"
 
 
 # -- Token rotation primitive (roadmap v4.0.x) -----------------------------
 # ``MIND_MEM_TOKENS`` (comma-separated) supports N-of-K active tokens with
 # a grace window during rotation. Old single-token deployments keep using
-# ``MIND_MEM_TOKEN``; setting ``MIND_MEM_TOKENS`` overrides + extends.
+# ``MIND_MEM_TOKEN``. Which tokens are active is decided by
+# :mod:`mind_mem.credentials`, the same for every door.
 #
-# Rotation flow: operator runs ``mm token rotate`` and applies its
-# expiry-bearing export to the server process environment. The new token is
+# Rotation flow: operator runs ``mm token rotate`` and applies its expiry-bearing export to the server process environment. The new token is
 # canonical; old tokens remain valid until their recorded deadlines. The
 # server rereads that process environment on every request after it changes.
 @dataclass(frozen=True, slots=True)
@@ -217,20 +222,24 @@ class _RequestAuthSnapshot:
     admin_tokens: tuple[str, ...]
     admin_configured: bool
     auth_configured: bool = True
+    #: Whether a variable names the user tokens. A token the server was only started with has no static principal.
+    user_named: bool = True
 
 
 def _read_admin_auth_state() -> _AdminAuthState:
-    """Read admin configuration once, without manufacturing a credential."""
+    """Read admin configuration once, without manufacturing a credential.
 
-    raw = os.environ.get("MIND_MEM_ADMIN_TOKEN")
-    if raw is None:
-        # UNSET: this deployment has no privilege separation. Legacy
-        # single-token full access, which stays supported.
-        return _AdminAuthState((), False)
-    toks = tuple(t for t in (part.strip() for part in raw.split(",")) if t)
-    # SET BUT EMPTY OR MALFORMED: configured remains true, so admin routes
-    # deny, while the empty value is never inserted into a bearer set.
-    return _AdminAuthState(toks, True)
+    UNSET: no admin credential exists, and admin routes stay closed unless the
+    operator chose one tier (_single_tier_chosen). SET BUT EMPTY OR
+    MALFORMED: configured remains true, so admin routes deny, while the empty
+    value is never inserted into a bearer set.
+    """
+    return _AdminAuthState(*read_admin_variable())
+
+
+def _single_tier_chosen() -> bool:
+    """Whether the operator wrote that every admitted caller of this door is an admin."""
+    return os.environ.get(SINGLE_TIER_ENV, "").strip().lower() in ("1", "true", "yes", "on")
 
 
 def _active_admin_tokens() -> list[str]:
@@ -245,8 +254,7 @@ def _active_admin_tokens() -> list[str]:
     already counts, so an operator configures one admin credential rather than
     two spellings of it.
     """
-    state = _read_admin_auth_state()
-    return active_token_values(",".join(state.tokens), now=time.time())
+    return list(read_credentials().admin_tokens)
 
 
 def _caller_is_admin(presented: str | None, active_admin: Sequence[str]) -> bool:
@@ -259,112 +267,27 @@ def _caller_is_admin(presented: str | None, active_admin: Sequence[str]) -> bool
     a user-tier caller is the defect this exists to close. An admin route must
     never be reachable *because* admin identity could not be established.
 
-    Constant-time, and one comparison per configured credential whatever the
-    answer, matching the timing discipline ``_authorized`` already keeps.
+    The comparison is :func:`~mind_mem.credentials.matches`, the one of every door.
     """
-    if not presented or not active_admin:
-        return False
-    results = [hmac.compare_digest(presented, t) for t in active_admin]
-    return any(results)
+    return matches(presented, active_admin)
 
 
 def _active_tokens(fallback: str | None = None, *, now: float | int | None = None) -> list[str]:
-    """Return the set of currently-active tokens.
+    """Return the set of currently-active tokens, user and admin.
 
-    Reads ``MIND_MEM_TOKENS`` (comma-separated) on every call so a
-    rotation applied to the server process lands on its next request. Falls
-    back to ``MIND_MEM_TOKEN`` (single-token deployments) and then
-    to the handler-bound *fallback* (the server's startup-time token).
-    Whitespace + empty entries are stripped.
+    :func:`~mind_mem.credentials.read_credentials` reads the environment on
+    every call, so a rotation applied to the server process lands on its next
+    request; *fallback* is the server's startup-time token.
     """
-    admin = _read_admin_auth_state().tokens
-    return _active_tokens_with_admin(fallback=fallback, admin=admin, now=now)
-
-
-def _active_tokens_with_admin(
-    *,
-    fallback: str | None,
-    admin: Sequence[str],
-    now: float | int | None = None,
-    raw_multi: str | None | object = _AUTH_ENV_UNSET,
-    raw_single: str | None | object = _AUTH_ENV_UNSET,
-) -> list[str]:
-    """Build the active bearer set from one already-captured admin state."""
-
-    observed_at = time.time() if now is None else now
-    if raw_multi is _AUTH_ENV_UNSET:
-        raw_multi = os.environ.get("MIND_MEM_TOKENS")
-    if raw_multi is not None and not isinstance(raw_multi, str):
-        raise TypeError("raw_multi must be a string or None")
-    if raw_multi is not None and raw_multi.strip():
-        # A configured list is authoritative even when every entry has
-        # expired. Falling through here would resurrect a retired token.
-        user_tokens = active_token_values(raw_multi, now=observed_at)
-        return _merge_admin(user_tokens, admin, now=observed_at)
-
-    if raw_single is _AUTH_ENV_UNSET:
-        raw_single = os.environ.get("MIND_MEM_TOKEN")
-    if raw_single is not None and not isinstance(raw_single, str):
-        raise TypeError("raw_single must be a string or None")
-    if raw_single is not None and raw_single.strip():
-        # The configured singular source is authoritative after parsing too;
-        # an expired entry must not fall back to the handler-bound credential.
-        user_tokens = active_token_values(raw_single, now=observed_at)
-        return _merge_admin(user_tokens, admin, now=observed_at)
-
-    if fallback:
-        return _merge_admin(active_token_values(fallback, now=observed_at), admin, now=observed_at)
-    # No user credential configured. An admin credential alone is still a
-    # credential, and refusing it here would make an admin-only deployment
-    # unauthenticable.
-    return _merge_admin([], admin, now=observed_at)
+    return list(read_credentials(fallback=fallback, now=now).tokens)
 
 
 def _capture_auth_snapshot(*, fallback: str | None) -> _RequestAuthSnapshot:
     """Capture all environment-backed auth inputs exactly once."""
-
-    observed_at = time.time()
-    admin_state = _read_admin_auth_state()
-    raw_multi = os.environ.get("MIND_MEM_TOKENS")
-    raw_single = os.environ.get("MIND_MEM_TOKEN")
-    active = _active_tokens_with_admin(
-        fallback=fallback,
-        admin=admin_state.tokens,
-        now=observed_at,
-        raw_multi=raw_multi,
-        raw_single=raw_single,
-    )
-    admin = active_token_values(",".join(admin_state.tokens), now=observed_at)
-    # The admin subset is derived from the same raw read and timestamp as the
-    # general bearer set. It remains a separate authorization input.
-    auth_configured = (
-        bool(fallback) or bool(raw_multi and raw_multi.strip()) or bool(raw_single and raw_single.strip()) or admin_state.configured
-    )
-    return _RequestAuthSnapshot(tuple(active), tuple(admin), admin_state.configured, auth_configured)
-
-
-def _merge_admin(user_tokens: list[str], admin_tokens: Sequence[str], *, now: float | int | None = None) -> list[str]:
-    """User credentials plus admin credentials, de-duplicated, order preserved.
-
-    THE DEFECT THIS CLOSES. Authorisation was added to this transport on top of
-    an authentication path that did not know the admin credential existed. With
-    the documented configuration -- MIND_MEM_TOKEN=user, MIND_MEM_ADMIN_TOKEN=admin
-    -- MEASURED: _active_tokens() returned ['user'] only, so the admin passed
-    _caller_is_admin and then FAILED AUTHENTICATION before ever reaching it. The
-    admin routes became unreachable by the admin unless the operator duplicated
-    the admin token into the general set, which is precisely the mistake an
-    operator should not have to know to avoid.
-
-    An admin credential authenticates BECAUSE it is a credential; whether it may
-    run a given route is the separate question ``_caller_is_admin`` answers.
-    Keeping the two questions distinct is the point -- merging here does not
-    grant a user token any authority, and does not let an admin token skip the
-    scope check.
-    """
-    observed_at = time.time() if now is None else now
-    active_admin = active_token_values(",".join(admin_tokens), now=observed_at)
-    seen = set(user_tokens)
-    return list(user_tokens) + [t for t in active_admin if t not in seen]
+    state = _read_admin_auth_state()
+    creds = read_credentials(fallback=fallback, admin=(state.tokens, state.configured))
+    # The admin subset comes from the same read and instant as the general bearer set. It remains a separate authorization input.
+    return _RequestAuthSnapshot(creds.tokens, creds.admin_tokens, creds.admin_configured, creds.configured, creds.user_named)
 
 
 # Endpoint paths — kept as constants so tests can import them.
@@ -397,24 +320,20 @@ _LOOPBACK_ADDRS = frozenset({"127.0.0.1", "::1", "localhost"})
 AUDIT_TRANSPORT = "http"
 
 
-# ---------------------------------------------------------------------------
-# Internal helpers
+# --------------------------------------------------------------------------- Internal helpers
 # ---------------------------------------------------------------------------
 
 
-class _ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
+class _ThreadingHTTPServer(BoundedThreadingMixIn, HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
-    # Bound the per-request handler thread join at shutdown so stop() is
-    # deterministic and never blocks on a stuck client connection.
+    # Bound the per-request handler thread join at shutdown so stop() is deterministic and never blocks on a stuck client connection.
     block_on_close = True
 
 
-#: How long a peer gets to finish a TLS handshake. The handshake runs in
-#: the accept loop (that is where the connection is wrapped), so without a
-#: bound one client that connects and then says nothing stalls every other
-#: client. Only the handshake is bounded: the socket goes back to blocking
-#: afterwards, so request handling behaves exactly as it does over plain HTTP.
+#: How long a peer gets to finish a TLS handshake. It runs in the thread of
+#: the connection, never in the accept loop, so it delays no other client.
+#: The handler then sets its own ``timeout``, as it does over plain HTTP.
 _TLS_HANDSHAKE_TIMEOUT_SECS = 10.0
 
 
@@ -441,17 +360,21 @@ class _TlsThreadingHTTPServer(_ThreadingHTTPServer):
 
     def get_request(self) -> tuple[Any, Any]:
         sock, addr = super().get_request()
-        sock.settimeout(self._handshake_timeout)
         try:
-            tls_sock = self._ssl_context.wrap_socket(sock, server_side=True)
-        except OSError:
-            # A refused handshake (no client certificate, TLS 1.2 peer, a
-            # port scanner) is an expected outcome, not a server fault.
-            # Close our end and let the accept loop's OSError guard drop it.
+            return self._ssl_context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False), addr
+        except OSError:  # the peer is gone already; the accept loop's OSError guard drops it
             sock.close()
             raise
-        tls_sock.settimeout(None)
-        return tls_sock, addr
+
+    def finish_request(self, request: Any, client_address: Any) -> None:
+        request.settimeout(self._handshake_timeout)
+        try:
+            request.do_handshake()
+        except OSError:
+            # A refused handshake (no client certificate, TLS 1.2 peer, a port scanner) is an expected outcome, not a server fault.
+            return  # the caller closes the connection
+        request.settimeout(None)
+        super().finish_request(request, client_address)
 
 
 # Server-startup readiness handshake (deterministic boot). HTTPServer.__init__
@@ -474,8 +397,7 @@ def _wait_until_accepting(host: str, port: int, *, deadline: float) -> None:
     closed; it does not issue an HTTP request, so it does not perturb the
     rate limiter or any application state.
     """
-    # 0.0.0.0 / :: are bind-all sentinels that are not necessarily
-    # connectable as destinations; probe loopback instead.
+    # 0.0.0.0 / :: are bind-all sentinels that are not necessarily connectable as destinations; probe loopback instead.
     connect_host = host
     if host in ("", "0.0.0.0", "::"):  # nosec B104 — not a bind; remaps bind-all sentinels to loopback for the readiness probe
         connect_host = "127.0.0.1"
@@ -558,22 +480,16 @@ def _read_body(handler: BaseHTTPRequestHandler) -> tuple[bytes | None, int]:
     return (handler.rfile.read(length), 0)
 
 
-# ---------------------------------------------------------------------------
-# Audit-header propagation (roadmap v4.0.0 Group D)
+# --------------------------------------------------------------------------- Audit-header propagation (roadmap v4.0.0 Group D)
 # ---------------------------------------------------------------------------
 #
-# The REST and gRPC legs carry ``X-MindMem-Request-Id`` /
-# ``X-MindMem-Actor`` / ``X-MindMem-Purpose`` through
+# The REST and gRPC legs carry ``X-MindMem-Request-Id`` / ``X-MindMem-Actor`` / ``X-MindMem-Purpose`` through
 # :mod:`mind_mem.audit_context`; this transport carried none of them, so a
-# request served by ``mm serve`` correlated with nothing and the chain row
-# a ``DELETE`` left named the door credential and no request.
+# request served by ``mm serve`` correlated with nothing and the chain row a ``DELETE`` left named the door credential and no request.
 #
-# All three are OPTIONAL and stay optional. The only thing a caller who
-# sends nothing gets that they did not get before is a minted
-# ``X-MindMem-Request-Id`` on the response — a correlation token is
-# useless if only well-behaved callers have one. Nothing else changes for
-# them: no echoed actor or purpose is invented, and
-# :func:`_request_audit_metadata` returns ``None``, which the gate reads
+# All three are OPTIONAL and stay optional. The only thing a caller who sends nothing gets that they did not get before is a minted
+# ``X-MindMem-Request-Id`` on the response — a correlation token is useless if only well-behaved callers have one. Nothing else changes for
+# them: no echoed actor or purpose is invented, and :func:`_request_audit_metadata` returns ``None``, which the gate reads
 # as ``metadata or {}`` — the same chain entry as before, key for key.
 
 
@@ -724,6 +640,8 @@ def _admitted_blocks(workspace: str, *, active_only: bool, surface: str) -> tupl
     """
     from .storage import get_block_store
 
+    if (own := bounded_listing(workspace, active_only=active_only)) is not None:
+        return own, 0  # not counted: a number over the namespaces of others would say what they hold
     store = get_block_store(workspace)
     blocks = store.get_all(active_only=active_only)
     admission = admit_read(blocks, workspace=workspace, surface=surface)
@@ -765,10 +683,8 @@ def _summarise(block: dict[str, Any]) -> dict[str, Any]:
         "id": block.get("_id"),
         "etag": record_digest(block),  # send it back as If-Match on DELETE /memories/{id} (compare-and-set)
         "type": _first_field(block, _SUMMARY_TYPE_FIELDS),
-        # No store emits a category field; the category *distiller* files
-        # blocks into ``categories/<name>.md`` without stamping the block.
-        # Kept as a declared null rather than dropped: removing a key is a
-        # breaking change for a client that reads it, and inventing a
+        # No store emits a category field; the category *distiller* files blocks into ``categories/<name>.md`` without stamping the block.
+        # Kept as a declared null rather than dropped: removing a key is a breaking change for a client that reads it, and inventing a
         # value from the id prefix would be reporting a guess as data.
         "category": block.get("Category"),
         "subject": _first_field(block, _SUMMARY_SUBJECT_FIELDS),
@@ -779,6 +695,25 @@ def _summarise(block: dict[str, Any]) -> dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Endpoint handlers — pure functions of (workspace, body, params)
 # ---------------------------------------------------------------------------
+
+
+def _door_start(handler: Any) -> Any:
+    """The door start of a route that reaches the store only past its own checks: a refusal is the answer, first."""
+
+    @functools.wraps(handler)
+    def door(workspace: str, *args: Any, **kwargs: Any) -> tuple[int, dict[str, Any]]:
+        from .storage import corpus_store
+
+        try:
+            corpus_store(workspace)
+        except Exception as exc:
+            if is_refusal(exc):
+                return 500, refusal_body(exc)
+            raise
+        answer: tuple[int, dict[str, Any]] = handler(workspace, *args, **kwargs)
+        return answer
+
+    return door
 
 
 def _refuse_under_namespace_acl(handler: Any) -> Any:
@@ -834,17 +769,15 @@ def _handle_status(workspace: str) -> tuple[int, dict[str, Any]]:
 
     try:
         store = get_block_store(workspace)
-        # deferred: this is the count of block-containing *artifacts*, not
-        # of memories — the same list_blocks type confusion that made
-        # POST /clear delete nothing (see _corpus_block_ids). Measured: a
-        # 7-block corpus in one file reports memory_count 1. Not corrected
-        # here because the honest count costs a full corpus parse on a
-        # polled, rate-limited health endpoint, which is a cost decision
-        # rather than a bug fix. Upgrade path: read the count off the
-        # recall index (sqlite_index) instead of parsing the corpus.
+        # deferred: this is the count of block-containing *artifacts*, not of memories — the same list_blocks type confusion that made
+        # POST /clear delete nothing (see _corpus_block_ids). Measured: a 7-block corpus in one file reports memory_count 1. Not corrected
+        # here because the honest count costs a full corpus parse on a polled, rate-limited health endpoint, which is a cost decision
+        # rather than a bug fix. Upgrade path: read the count off the recall index (sqlite_index) instead of parsing the corpus.
         block_ids = store.list_blocks()
         memory_count = len(block_ids)
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, {"ok": False, **refusal_body(exc)}
         _log.warning("status_block_store_unavailable", extra={"error": str(exc)})
         memory_count = -1
 
@@ -861,12 +794,9 @@ def _handle_status(workspace: str) -> tuple[int, dict[str, Any]]:
         200,
         {
             "ok": True,
-            # Audit S-4: return the workspace basename only. The absolute
-            # filesystem path was visible to every authenticated caller
-            # (and to unauthenticated-localhost callers) — useful operator
-            # info but also a free filesystem-layout disclosure for any
-            # caller who reaches the endpoint. Basename keeps the
-            # human-readable signal without leaking the layout.
+            # Audit S-4: return the workspace basename only. The absolute filesystem path was visible to every authenticated caller
+            # (and to unauthenticated-localhost callers) — useful operator info but also a free filesystem-layout disclosure for any
+            # caller who reaches the endpoint. Basename keeps the human-readable signal without leaking the layout.
             "workspace": os.path.basename(os.path.abspath(workspace)),
             "memory_count": memory_count,
             "last_scan_timestamp": last_scan_ts,
@@ -889,9 +819,9 @@ def _handle_query(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, 
           "persona"?:     "brief" | "detailed" | "technical"
         }
     """
-    query = body.get("query")
-    if not isinstance(query, str) or not query.strip():
-        return (400, {"error": "query is required and must be a non-empty string"})
+    if problem := query_problem(body.get("query")):
+        return (400, {"error": problem})
+    query = str(body["query"])
     try:
         limit = int(body.get("limit", 10))
     except (TypeError, ValueError):
@@ -908,8 +838,7 @@ def _handle_query(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, 
     # Computed abstention is opt-in PER REQUEST on this route. The workspace-wide
     # ``recall.abstention.enabled`` switch applies to the envelope doors (MCP /
     # REST / gRPC) where the config is already in hand; honouring it here would
-    # cost a config stat on every request that never asked, and this route's
-    # payload is a fixed shape clients already parse.
+    # cost a config stat on every request that never asked, and this route's payload is a fixed shape clients already parse.
     from .recall_abstention import validate_intended_use
 
     try:
@@ -933,11 +862,15 @@ def _handle_query(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, 
             query=query,
             limit=limit,
             active_only=active_only,
-            agent_id=agent_id,
+            agent_id=reader_for(agent_id),
         )
     except InvalidAgentIdError:
         return (400, {"error": "invalid agent_id"})
+    except PermissionError as exc:
+        return (403, {"error": str(exc)})
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         _log.error("query_failed", extra={"error": str(exc)})
         return (500, {"error": "internal recall error"})
 
@@ -954,24 +887,21 @@ def _handle_query(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, 
         # directly until 5.0.2 and served block content that nothing recorded:
         # the attestation was bound on one caller (the MCP recall handler), so
         # "mind-mem can prove what it served" was a property of that handler
-        # rather than of the product. It now calls the serving entry, which
-        # derives the record and appends the served-ledger row before
-        # returning, and the record is surfaced here so an HTTP client can
-        # replay the run from its ``scoring_instant`` and check the served
+        # rather than of the product. It now calls the serving entry, which derives the record and appends the served-ledger row before
+        # returning, and the record is surfaced here so an HTTP client can replay the run from its ``scoring_instant`` and check the served
         # digest against what it received.
         #
         # ``persona`` is a PROJECTION applied after the fact — it rewrites the
         # per-hit fields a client sees, never the set or the order — so the
         # record still commits to exactly the ids in ``results``. Deriving it
-        # from the projected list instead would bind a shape rather than a
-        # ranking.
+        # from the projected list instead would bind a shape rather than a ranking.
         "attestation": getattr(results, "attestation", None),
     }
     if persona is not None:
         payload["persona"] = persona
     if intended_use is not None:
         _attach_abstention(payload, workspace, results, intended_use)
-    return (200, payload)
+    return (200, described(payload))
 
 
 def _attach_abstention(payload: dict[str, Any], workspace: str, results: Any, intended_use: str) -> None:
@@ -1040,22 +970,20 @@ def _handle_list_memories(workspace: str, params: dict[str, str]) -> tuple[int, 
     try:
         blocks, withheld = _admitted_blocks(workspace, active_only=active_only, surface="http:GET /memories")
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         _log.error("list_memories_failed", extra={"error": _safe_log(exc)})
         return (500, {"error": "internal block store error"})
 
     summaries = [_summarise(b) for b in blocks[:limit]]
     return (
         200,
-        {
-            "count": len(summaries),
-            "total": len(blocks),
-            "withheld": withheld,
-            "memories": summaries,
-        },
+        described({"count": len(summaries), "total": len(blocks), "withheld": withheld, "memories": summaries}),
     )
 
 
 @_refuse_under_namespace_acl
+@_door_start
 def _handle_walkthrough(workspace: str, body: dict[str, Any]) -> tuple[int, dict[str, Any]]:
     """``POST /walkthrough`` — dependency-ordered walkthrough.
 
@@ -1063,9 +991,9 @@ def _handle_walkthrough(workspace: str, body: dict[str, Any]) -> tuple[int, dict
 
         {"topic": "...", "limit"?: int, "active_only"?: bool, "agent_id"?: str}
     """
-    topic = body.get("topic")
-    if not isinstance(topic, str) or not topic.strip():
-        return (400, {"error": "topic is required and must be a non-empty string"})
+    if problem := query_problem(body.get("topic"), "topic"):
+        return (400, {"error": problem})
+    topic = str(body["topic"])
     try:
         limit = int(body.get("limit", 25))
     except (TypeError, ValueError):
@@ -1086,15 +1014,19 @@ def _handle_walkthrough(workspace: str, body: dict[str, Any]) -> tuple[int, dict
             topic=topic,
             limit=limit,
             active_only=active_only,
-            agent_id=agent_id,
+            agent_id=reader_for(agent_id),
         )
     except InvalidAgentIdError:
         return (400, {"error": "invalid agent_id"})
+    except PermissionError as exc:
+        return (403, {"error": str(exc)})
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         _log.error("walkthrough_failed", extra={"error": str(exc)})
         return (500, {"error": "internal walkthrough error"})
 
-    return (200, {"topic": topic, "steps": steps, "count": len(steps)})
+    return (200, described({"topic": topic, "steps": steps, "count": len(steps)}))
 
 
 def _handle_consolidate(workspace: str, body: dict[str, Any], *, actor: str) -> tuple[int, dict[str, Any]]:
@@ -1109,14 +1041,10 @@ def _handle_consolidate(workspace: str, body: dict[str, Any], *, actor: str) -> 
     dry_run = bool(body.get("dry_run", False))
     auto_repair = bool(body.get("auto_repair", False))
 
-    # Attribution reaches the server log even where it cannot yet reach
-    # the chain: ``auto_repair`` rewrites blocks through writers this
-    # module does not own.
-    # deferred: would pass ``actor`` into ``run_dream_cycle`` so the gate
-    # scopes it opens carry the door identity rather than the contextvar
-    # fallback; stubbed because ``dream_cycle`` is outside this module's
-    # change — upgrade path: an ``actor`` keyword on ``run_dream_cycle``
-    # threaded to every ``admit_*`` call it makes.
+    # Attribution reaches the server log even where it cannot yet reach the chain: ``auto_repair`` rewrites blocks through writers this
+    # module does not own. deferred: would pass ``actor`` into ``run_dream_cycle`` so the gate
+    # scopes it opens carry the door identity rather than the contextvar fallback; stubbed because ``dream_cycle`` is outside this module's
+    # change — upgrade path: an ``actor`` keyword on ``run_dream_cycle`` threaded to every ``admit_*`` call it makes.
     _log.info(
         "consolidate_requested",
         extra={"actor": _safe_log(actor), "dry_run": dry_run, "auto_repair": auto_repair},
@@ -1127,6 +1055,8 @@ def _handle_consolidate(workspace: str, body: dict[str, Any], *, actor: str) -> 
     try:
         report = run_dream_cycle(workspace, dry_run=dry_run, auto_repair=auto_repair)
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         _log.error("consolidate_failed", extra={"error": str(exc)})
         return (500, {"error": "internal dream cycle error"})
 
@@ -1279,6 +1209,17 @@ def _valid_block_id(block_id: str) -> bool:
     return True
 
 
+def _log_delete_fault(event: str, exc: Exception, workspace: str, *, level: int = logging.ERROR, trace: bool = True, **fields: Any) -> None:
+    """Log what stopped a delete door, with secrets replaced and paths relative to *workspace*.
+
+    The stdlib formatter drops ``extra``, so the cause is in the *trace* too: the frames of *exc* with the redacted texts.
+    """
+    from .erase_log import logged_cause, logged_trace
+
+    cause = {key: _safe_log(text, max_len=2000) for key, text in logged_cause(exc, workspace).items()}
+    _log.log(level, event, exc_info=logged_trace(exc, workspace) if trace else None, extra={**cause, **fields})
+
+
 def _handle_delete_memory(
     workspace: str,
     block_id: str,
@@ -1308,12 +1249,12 @@ def _handle_delete_memory(
     none — and ``None`` is what the gate already spreads as ``metadata or
     {}``, so an unattributed delete writes the entry it always wrote.
 
-    There is **no existence pre-check**: inside a covering scope the store
-    returns ``False`` for an absent id, the same 404 with an authorisation
-    row behind it (:func:`~mind_mem.admission.require_delete_admission`).
+    There is **no existence pre-check** at this door: an id that no corpus holds
+    answers 404 with an authorisation row behind it, and an id that only a
+    namespace holds is refused by the gate before that row, with the same 404.
     The delete is compare-and-set: its expectation is the request's
     ``If-Match`` (the ``etag`` of ``GET /memories``), else this door's own
-    read. A record that does not hold it answers 409 and names the id.
+    read. A record that does not hold it answers 409, names the id, and changes nothing.
 
     Args:
         actor: Identity to attribute the deletion to. The dispatcher
@@ -1325,78 +1266,46 @@ def _handle_delete_memory(
         rationale: Overrides :data:`DEFAULT_DELETE_RATIONALE`.
 
     Returns 403 when governance refuses the scope: the block is still
-    there, which is the fail-closed direction — a refused authorisation
-    must never be reported as a completed deletion.
+    there. An erase that stopped after its first write answers 409 with
+    ``erase_incomplete`` (:mod:`mind_mem.erase_door`).
     """
     if not _valid_block_id(block_id):
         return (400, {"error": "invalid block id"})
     if not _is_named_actor(actor):
-        # Fail closed: nothing is removed, and no record is minted
-        # claiming a deletion nobody can be held to.
+        # Fail closed: nothing is removed, and no record is minted claiming a deletion nobody can be held to.
         _log.error("delete_memory_unnamed_actor", extra={"block_id": _safe_log(block_id)})
         return (500, {"error": "delete requires a named actor"})
 
-    from .block_cas import delete_unchanged, door_read
-    from .block_store import CorpusEncodingError
-    from .governance_gate import GovernanceBypassError, get_gate
+    from .block_cas import StaleBlockError
+    from .erase_door import AbsentBlockError, EraseRequest, erase_block, failure_reply
     from .storage import get_block_store
 
     try:
-        store = get_block_store(workspace)
+        request = EraseRequest(get_block_store(workspace), {block_id: (_IF_MATCH.get() or "").strip().strip('"') or None})
     except Exception as exc:
-        _log.error(
-            "delete_memory_store_init_failed",
-            extra={"error": _safe_log(exc), "block_id": _safe_log(block_id)},
-        )
-        return (500, {"error": "internal block store error"})
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
+        _log_delete_fault("delete_memory_store_init_failed", exc, workspace, block_id=_safe_log(block_id))
+        return (500, {**failure_reply(exc, workspace)[1], "id": block_id})
 
-    admission_id = ""
     try:
-        gate = get_gate(workspace)
-        with gate.admit_delete(
-            block_id,
+        done = erase_block(
+            workspace,
+            request,
             rationale=rationale or DEFAULT_DELETE_RATIONALE,
             actor=actor,
             metadata=_request_audit_metadata(),
-        ) as receipt:
-            admission_id = receipt.entry_id
-            seen = (_IF_MATCH.get() or "").strip().strip('"') or door_read(store, block_id)
-            outcome = delete_unchanged(store, {block_id: seen})  # removes only what the client or this door read
-        if outcome.refused:
-            return (409, {"error": "block changed after it was read; nothing was removed, read it again", "id": block_id})
-        removed = bool(outcome.removed)
-    except (FileNotFoundError, KeyError):
-        return (404, {"error": "block not found", "id": block_id})
-    except CorpusEncodingError as exc:
-        # Anticipated and answered by name: a decode error used to fall through to the generic 500 below
-        # (a Windows fixture wrote an em dash through the locale codepage, and `delete_block` scans the corpus).
-        _log.error(
-            "delete_memory_corpus_encoding",
-            extra={"error": _safe_log(exc), "block_id": _safe_log(block_id), "file": _safe_log(exc.path)},
         )
-        return _corpus_encoding_response(exc, workspace, id=block_id)
-    except GovernanceBypassError as exc:
-        # The block is still there. Reporting this as anything but a
-        # refusal would tell a caller their content is gone when it is
-        # not, which is the one answer a memory product must never give.
-        _log.error(
-            "delete_memory_refused",
-            extra={"error": _safe_log(exc), "block_id": _safe_log(block_id)},
-        )
-        return (403, {"error": "delete refused by governance", "id": block_id})
     except Exception as exc:
-        # ``exc_info`` on purpose: the one branch that answers 500 for a reason not anticipated; the stdlib
-        # formatter drops ``extra``. The traceback goes to the server log only; the body names nothing.
-        _log.error(
-            "delete_memory_failed",
-            exc_info=True,
-            extra={"error": _safe_log(exc), "block_id": _safe_log(block_id)},
-        )
-        return (500, {"error": "internal block store error"})
+        # The cause goes to the server log only. An absent or a changed block is no fault of the server: no trace.
+        status, body = failure_reply(exc, workspace, request)
+        fault = not isinstance(exc, (AbsentBlockError, StaleBlockError))
+        _log_delete_fault("delete_memory_failed", exc, workspace, trace=fault, block_id=_safe_log(block_id), status=status)
+        return (status, {**body, "id": block_id})
 
-    if not removed:
-        return (404, {"error": "block not found", "id": block_id})
-    return (200, {"ok": True, "id": block_id, "admission": admission_id})
+    if not done.removed and not done.tombstoned:
+        return (404, {"error": "block not found", "id": block_id, **done.others})
+    return (200, {"ok": True, "id": block_id, "admission": done.receipt.entry_id, **done.finished()})
 
 
 def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_CALL_ACTOR) -> tuple[int, dict[str, Any]]:
@@ -1454,8 +1363,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
     rationale = body.get("rationale")
     confirm = body.get("confirm")
     if not _is_named_actor(actor):
-        # Fail closed, before the corpus is even enumerated: a wipe is
-        # the largest act this surface offers and the least defensible
+        # Fail closed, before the corpus is even enumerated: a wipe is the largest act this surface offers and the least defensible
         # one to record against nobody.
         _log.error("clear_unnamed_actor", extra={"workspace": _safe_log(workspace)})
         return (500, {"error": "clear requires a named actor"})
@@ -1470,9 +1378,11 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             },
         )
 
+    from .admission import AdmissionReceipt
     from .block_cas import delete_unchanged, door_read
     from .block_create import WriteVerificationError
     from .block_store import CorpusEncodingError
+    from .erase_door import INTERNAL_ERROR, REFUSED_ERROR, EraseRequest, aside_copies, batch_failure, batch_kept
     from .governance_gate import GovernanceBypassError, get_gate
     from .storage import get_block_store
 
@@ -1480,8 +1390,10 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
         store = get_block_store(workspace)
         block_ids, unidentified = _corpus_block_ids(store)
     except Exception as exc:
-        _log.error("clear_failed", extra={"error": str(exc)})
-        return (500, {"error": "internal block store error"})
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
+        _log_delete_fault("clear_failed", exc, workspace)
+        return (500, {"error": INTERNAL_ERROR, "verified": False})
 
     if unidentified:
         _log.warning(
@@ -1490,8 +1402,7 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
         )
 
     if not block_ids:
-        # No scope: a receipt covering nothing authorises nothing, and
-        # minting one would put a decision in the chain that never had a
+        # No scope: a receipt covering nothing authorises nothing, and minting one would put a decision in the chain that never had a
         # subject. Nothing died, so there is nothing to record.
         empty: dict[str, Any] = {"ok": True, "deleted": 0, "rationale": rationale, "admission": None}
         if unidentified:
@@ -1499,12 +1410,12 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
         return (200, empty)
 
     batch_id = _clear_batch_id(block_ids)
-    deleted = 0
-    removed_ids: list[str] = []
-    admission_id = ""
     #: block id -> the CorpusEncodingError that stopped its removal.
-    undecodable: dict[str, Exception] = {}
+    undecodable: dict[str, CorpusEncodingError] = {}
     refused: list[str] = []
+    failed: list[str] = []
+    request = EraseRequest(store, dict.fromkeys(block_ids))  # each digest is read right before its removal, so none is expected here
+    receipt: AdmissionReceipt | None = None
     try:
         gate = get_gate(workspace)
         with gate.admit_delete_batch(
@@ -1513,33 +1424,22 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             rationale=rationale,
             actor=actor,
             metadata=_request_audit_metadata(),
+            request=request,
         ) as receipt:
-            admission_id = receipt.entry_id
             # deferred: O(n²) on one Markdown file (each delete rewrites it; 800 blocks 1.43 s); upgrade path in block_cas.delete_unchanged.
             for bid in block_ids:
                 try:  # compare-and-set: a record changed after this read is refused and named, never removed
-                    outcome = delete_unchanged(store, {bid: door_read(store, bid)})
-                    deleted += len(outcome.removed)
-                    removed_ids.extend(outcome.removed)
-                    refused.extend(outcome.refused)
-                except GovernanceBypassError:
+                    refused.extend(delete_unchanged(store, {bid: door_read(store, bid)}).refused)
+                except (GovernanceBypassError, WriteVerificationError):
                     # Never swallowed. A store refusing a block this
                     # scope was supposed to cover means the receipt and
-                    # the loop disagree about what was authorised, which
-                    # is exactly the failure the scope exists to catch.
+                    # the loop disagree about what was authorised, and a
+                    # delete the read-back does not show is not a purge.
                     raise
-                except WriteVerificationError as verify_exc:
-                    # Never skipped: a delete the store reported and the read-back does not show is not a purge.
-                    raise WriteVerificationError(
-                        f"{verify_exc}; removed by this clear before it stopped: {removed_ids or 'none'}"
-                    ) from verify_exc
                 except CorpusEncodingError as enc_exc:
-                    # NOT a debug-level skip. The block may be sitting in
-                    # the very file that could not be decoded, so counting
-                    # this as "handled" and answering `ok` is a partial
-                    # purge reported as a whole one. It is named in the
-                    # response instead, beside the ids that resolved to no
-                    # file at all.
+                    # NOT a debug-level skip. The block may be sitting in the very file that could not be decoded, so counting
+                    # this as "handled" and answering `ok` is a partial purge reported as a whole one. It is named in the
+                    # response instead, beside the ids that resolved to no file at all.
                     undecodable[bid] = enc_exc
                     _log.warning(
                         "clear_block_corpus_encoding",
@@ -1547,22 +1447,18 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
                     )
                     continue
                 except Exception as block_exc:
-                    # One bad block must not abort the wipe; recorded at debug for the operator.
-                    _log.debug(
-                        "clear_block_skip",
-                        extra={"block_id": _safe_log(bid), "error": _safe_log(block_exc)},
-                    )
+                    # One bad block must not abort the wipe; it is named in the reply.
+                    failed.append(bid)
+                    _log_delete_fault("clear_block_skip", block_exc, workspace, level=logging.WARNING, block_id=_safe_log(bid))
                     continue
-    except GovernanceBypassError as exc:
-        _log.error("clear_refused", extra={"error": _safe_log(exc)})
-        return (403, {"error": "clear refused by governance"})
-    except WriteVerificationError as exc:
-        _log.error("clear_verification_failed", extra={"error": _safe_log(exc), "removed": len(removed_ids)})
-        return (500, {"error": f"clear stopped: {exc}", "removed": removed_ids})
     except Exception as exc:
-        _log.error("clear_failed", extra={"error": str(exc)})
-        return (500, {"error": "internal block store error"})
+        _log_delete_fault("clear_failed", exc, workspace)
+        status, body = batch_failure(exc, request, receipt, workspace)
+        if body["error"] == REFUSED_ERROR:
+            body["error"] = "clear refused by governance"
+        return (status, body)
 
+    deleted = len(receipt.removals)
     _log.warning(
         "workspace_cleared",
         extra={
@@ -1571,25 +1467,29 @@ def _handle_clear(workspace: str, body: dict[str, Any], *, actor: str = DIRECT_C
             "rationale": _safe_log(rationale, max_len=120),
         },
     )
-    out: dict[str, Any] = {"ok": not (undecodable or refused), "deleted": deleted, "rationale": rationale, "admission": admission_id}
+    kept = bool(undecodable or refused or failed)
+    out: dict[str, Any] = {"ok": not kept, "deleted": deleted, "rationale": rationale, "admission": receipt.entry_id}
     if refused:
         out["refused"] = sorted(refused)  # changed after the clear read them: kept, named
+    if failed:
+        out["failed"] = sorted(failed)  # an error stopped the removal: kept, named; the server log holds the cause
     if unidentified:
         out["unreachable"] = unidentified
     if undecodable:
         out["undecodable"] = [
-            {"id": bid, "file": os.path.basename(getattr(exc, "path", "")), "detail": getattr(exc, "reason", str(exc))}
-            for bid, exc in sorted(undecodable.items())
+            {"id": bid, "file": os.path.basename(exc.path), "detail": exc.reason} for bid, exc in sorted(undecodable.items())
         ]
-    return (200, out)
+    if kept and (partial := batch_kept(request, receipt, workspace)) is not None:  # a derived block is withheld while a source stays
+        return (409, {**partial, **out})
+    return (200, {**out, **request.others(), **(aside_copies(workspace) if deleted else {})})
 
 
-# ---------------------------------------------------------------------------
-# Request dispatcher — single class, all endpoints
+# --------------------------------------------------------------------------- Request dispatcher — single class, all endpoints
 # ---------------------------------------------------------------------------
 
 
 @_refuse_under_namespace_acl
+@_door_start
 def _handle_fed_vclock(workspace: str, block_id: str) -> tuple[int, dict[str, Any]]:
     """GET /federation/vclock/<block_id> — read per-agent version vector.
 
@@ -1606,10 +1506,10 @@ def _handle_fed_vclock(workspace: str, block_id: str) -> tuple[int, dict[str, An
     try:
         vec = fed.get_version_vector(workspace, block_id)
     except Exception as exc:
-        # Audit S-3: separate feature-flag-off from internal failure.
-        # FeatureDisabledError remains 503 + a stable string; any other
-        # exception is logged with detail server-side, surfaced as a
-        # generic "federation unavailable" so paths/schema/IO errors
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
+        # Audit S-3: separate feature-flag-off from internal failure. FeatureDisabledError remains 503 + a stable string; any other
+        # exception is logged with detail server-side, surfaced as a generic "federation unavailable" so paths/schema/IO errors
         # don't leak in the wire response.
         return _fed_error_response(exc, "vclock")
     return (200, {"ok": True, "block_id": block_id, "version_vector": vec})
@@ -1632,6 +1532,7 @@ def _fed_error_response(exc: Exception, endpoint: str) -> tuple[int, dict[str, A
 
 
 @_refuse_under_namespace_acl
+@_door_start
 def _handle_fed_conflicts(workspace: str, params: dict[str, str]) -> tuple[int, dict[str, Any]]:
     """GET /federation/conflicts?limit=N — list outstanding (unresolved) conflicts."""
     try:
@@ -1646,6 +1547,8 @@ def _handle_fed_conflicts(workspace: str, params: dict[str, str]) -> tuple[int, 
     try:
         reports = fed.list_conflicts(workspace, limit=limit)
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         return _fed_error_response(exc, "conflicts")
     return (
         200,
@@ -1665,6 +1568,7 @@ def _handle_fed_conflicts(workspace: str, params: dict[str, str]) -> tuple[int, 
     )
 
 
+@_door_start
 def _handle_fed_write(workspace: str, body: dict[str, Any], *, actor: str) -> tuple[int, dict[str, Any]]:
     """POST /federation/write {block_id, agent_id} — record agent write.
 
@@ -1698,6 +1602,8 @@ def _handle_fed_write(workspace: str, body: dict[str, Any], *, actor: str) -> tu
         new_version = fed.record_agent_write(workspace, block_id, agent_id)
         report = fed.detect_conflict(workspace, block_id)
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         return _fed_error_response(exc, "write")
     out: dict[str, Any] = {
         "ok": True,
@@ -1715,6 +1621,7 @@ def _handle_fed_write(workspace: str, body: dict[str, Any], *, actor: str) -> tu
     return (200, out)
 
 
+@_door_start
 def _handle_fed_resolve(workspace: str, body: dict[str, Any], *, actor: str) -> tuple[int, dict[str, Any]]:
     """POST /federation/resolve {block_id, strategy, merged_payload?}.
 
@@ -1755,11 +1662,12 @@ def _handle_fed_resolve(workspace: str, body: dict[str, Any], *, actor: str) -> 
     try:
         resolution = fed.resolve_conflict(workspace, block_id, strategy, merger=merger)
     except ValueError as exc:
-        # FP-4: THREE_WAY_MERGE without merger now raises ValueError. Map
-        # caller-facing programming errors to 400 (not 503) so the
+        # FP-4: THREE_WAY_MERGE without merger now raises ValueError. Map caller-facing programming errors to 400 (not 503) so the
         # operator sees a configuration bug, not a transient outage.
         return (400, {"ok": False, "error": str(exc)})
     except Exception as exc:
+        if is_refusal(exc):  # the code and the cause, never the path or the error text
+            return 500, refusal_body(exc)
         return _fed_error_response(exc, "resolve")
     if resolution is None:
         return (404, {"ok": False, "error": "no open conflict for block_id"})
@@ -1856,23 +1764,20 @@ class Route:
     scope_reason: str = ""
 
     def __post_init__(self) -> None:
-        # Import-time, not test-time: a malformed route cannot be loaded,
-        # so the module refuses to serve rather than serving something
+        # Import-time, not test-time: a malformed route cannot be loaded, so the module refuses to serve rather than serving something
         # nobody classified.
         if self.verdict not in _VERDICTS:
             raise ValueError(f"route {self.method} {self.path} has verdict {self.verdict!r}; must be one of {sorted(_VERDICTS)}")
         if self.takes not in _TAKES:
             raise ValueError(f"route {self.method} {self.path} takes {self.takes!r}; must be one of {sorted(_TAKES)}")
-        # Scope, in the same idiom and for the same reason. Mandatory
-        # constructor syntax is not validation: `scope="admn"` type-checks,
+        # Scope, in the same idiom and for the same reason. Mandatory constructor syntax is not validation: `scope="admn"` type-checks,
         # constructs, and then silently fails every `route.scope == "admin"`
         # test in the dispatcher -- the route becomes user-reachable through a
         # typo. Rejected at import so a malformed route cannot be loaded.
         if self.scope not in _SCOPES:
             raise ValueError(f"route {self.method} {self.path} has scope {self.scope!r}; must be one of {sorted(_SCOPES)}")
         # A route that changes governed state is admin. Enforced here rather
-        # than only in a test, so the rule cannot be violated by a route added
-        # in a module a test does not sweep.
+        # than only in a test, so the rule cannot be violated by a route added in a module a test does not sweep.
         if self.mutates and self.scope != _SCOPE_ADMIN:
             raise ValueError(
                 f"route {self.method} {self.path} mutates but is declared {self.scope!r}; a door that changes governed state is admin"
@@ -2042,16 +1947,6 @@ def _match_route(method: str, base: str) -> tuple[Route | None, str]:
     return (None, "")
 
 
-_LOOPBACK_ORIGINS = frozenset(
-    {
-        "http://127.0.0.1",
-        "http://localhost",
-        "https://127.0.0.1",
-        "https://localhost",
-    }
-)
-
-
 def build_handler(
     workspace: str,
     *,
@@ -2067,8 +1962,9 @@ def build_handler(
     # still an authenticated (closed) server, never an anonymous fallback.
     loopback_anonymous_opt_in = allow_unauthenticated_localhost and _is_loopback(bind_host)
 
-    class Handler(BaseHTTPRequestHandler):
+    class Handler(TimedRequests):
         server_version = "mind-mem-http/0.1"
+        timeout = PEER_TIMEOUT_SECS  # for the whole head, and again for the whole body
 
         def handle_one_request(self) -> None:
             """Give each keep-alive request a fresh authentication snapshot.
@@ -2081,6 +1977,7 @@ def build_handler(
             credentials while an in-flight request still sees one snapshot.
             """
             self._request_auth_snapshot: _RequestAuthSnapshot | None = None
+            self._request_principal = ""
             try:
                 super().handle_one_request()
             finally:
@@ -2090,12 +1987,17 @@ def build_handler(
             return
 
         # -- rate-limiting (S-2) ----------------------------------------
-        def _rate_limited(self) -> bool:
-            """Return True iff the request is denied; emits a 429 response."""
+        def _rate_limited(self, *, verified: bool) -> bool:
+            """Return True iff the request is denied; emits a 429 response.
+
+            A verified token has a budget of its own at each peer address. Every other request counts on
+            the address alone, so a flood without a credential locks out no token behind that address.
+            """
             if rate_limiter is None:
                 return False
-            client_key = self.client_address[0] if self.client_address else "unknown"
-            allowed, retry_after = rate_limiter.allow(client_key)
+            peer = self.client_address[0] if self.client_address else "unknown"
+            holder = _token_actor(self.headers.get(AUTH_HEADER, "")) if verified else ""
+            allowed, retry_after = rate_limiter.allow(f"{holder} {peer}")
             if allowed:
                 return False
             # Send 429 with Retry-After header so clients back off cleanly.
@@ -2115,25 +2017,21 @@ def build_handler(
             self.wfile.write(body)
             return True
 
+        def _host_ok(self) -> bool:
+            """With no credential to ask for, serve only this loopback door's own name and own page."""
+            if not loopback_anonymous_opt_in or self._auth_snapshot().auth_configured:
+                return True
+            return is_own_request(self.headers, int(getattr(self.server, "server_port", 0)))
+
         # -- CORS / CSRF guard (S-7) ------------------------------------
         def _origin_ok(self) -> bool:
-            """Refuse cross-origin requests from non-loopback Origins.
+            """Refuse a request of any page but this door's own (:func:`~mind_mem.door_guard.is_own_origin`).
 
-            A browser tab loaded from evil.example.com would otherwise be
-            able to issue cross-origin POSTs to the loopback transport.
-            The custom ``X-MindMem-Token`` header forces a CORS preflight,
-            and we reject the preflight + any explicit non-loopback Origin
-            on the actual request."""
-            origin = self.headers.get("Origin", "").strip()
-            if not origin:
-                # Same-origin or non-browser caller (curl, MCP client) —
-                # no Origin sent. Accept.
-                return True
-            origin_norm = origin.split("/", 3)
-            if len(origin_norm) < 3:
-                return False
-            host_url = "/".join(origin_norm[:3])
-            return host_url in _LOOPBACK_ORIGINS
+            A page of another site, or of another server on this machine, would
+            otherwise be able to send requests to the loopback transport. A
+            caller that is no browser (curl, an MCP client) sends no ``Origin``.
+            """
+            return is_own_origin(self.headers.get("Origin") or None, int(getattr(self.server, "server_port", 0)))
 
         # -- auth --------------------------------------------------------
         def _auth_snapshot(self) -> _RequestAuthSnapshot:
@@ -2161,19 +2059,11 @@ def build_handler(
             # Read at request time so an expiry-bearing environment update
             # takes effect for the next request. A separate CLI process cannot
             # mutate this server process's environment.
-            active = snapshot.active_tokens
-            if not active:
-                return False
-            # Constant-time comparison against EVERY active token (audit
-            # S-1). The list comprehension is the load-bearing part: with a
-            # generator, ``any`` returns on the first True, so the number of
-            # compare_digest calls would be 1 for a token at index 0 and
-            # len(active) for a miss — leaking the matched token's position
-            # through timing. Materialising the list runs exactly one
-            # comparison per active token whatever the answer is; each
-            # comparison is itself constant-time.
-            results = [hmac.compare_digest(sent, t) for t in active]
-            return any(results)
+            # One comparison per active token, and the same match names the caller for :meth:`_door_actor`.
+            admin = matches(sent, snapshot.admin_tokens)
+            user = matches(sent, [t for t in snapshot.active_tokens if t not in snapshot.admin_tokens])
+            self._request_principal = ADMIN_PRINCIPAL if admin else USER_PRINCIPAL if user and snapshot.user_named else ""
+            return admin or user
 
         # -- peer allowlist (roadmap v4.0.x federation hardening) -------
         def _peer_allowed(self) -> bool:
@@ -2215,8 +2105,8 @@ def build_handler(
 
             Derived from the credential that just passed :meth:`_authenticated`,
             at the dispatcher, once. A static token (``MIND_MEM_ADMIN_TOKEN``,
-            ``MIND_MEM_TOKEN``) is its principal on every transport
-            (:func:`~mind_mem.mcp.infra.http_auth.static_principal`). Else:
+            ``MIND_MEM_TOKENS``, ``MIND_MEM_TOKEN``) is its principal on every
+            transport (:meth:`~mind_mem.credentials.CredentialSet.principal`). Else:
 
             ``http:tok:<sha256(token)[:12]>``
                 a request that presented a token on the active set. The
@@ -2233,7 +2123,13 @@ def build_handler(
             snapshot, sent = self._auth_snapshot(), self.headers.get(AUTH_HEADER, "")
             if loopback_anonymous_opt_in and not snapshot.auth_configured:
                 return HTTP_UNAUTHENTICATED_ACTOR
-            return static_principal(sent, snapshot.admin_tokens) or _token_actor(sent)
+            return self._request_principal or _token_actor(sent)
+
+        def _read_principal(self) -> str:
+            """The principal whose namespaces this request reads; empty for the loopback door that asks for no token."""
+            if loopback_anonymous_opt_in and not self._auth_snapshot().auth_configured:
+                return ""
+            return self._request_principal or USER_PRINCIPAL  # a token the server was only started with is a user token
 
         def _reject_auth(self) -> None:
             _write_status(self, 401, "missing or invalid token")
@@ -2242,39 +2138,43 @@ def build_handler(
             _write_status(self, 403, "source IP not on MIND_MEM_FED_PEERS allowlist")
 
         # -- body parsing -----------------------------------------------
-        def _read_json_body(self) -> tuple[dict[str, Any] | None, int]:
+        def _read_json_body(self) -> tuple[dict[str, Any], int, str]:
+            """``(payload, 0, "")``, or the refusing status and its reason."""
+            self.begin_body()
             raw, err = _read_body(self)
             if err:
-                return (None, err)
+                return ({}, err, f"Content-Length must be a length of at most {MAX_BODY_BYTES} bytes")
             if not raw:
-                return ({}, 0)
+                return ({}, 0, "")
             try:
-                payload = json.loads(raw.decode("utf-8"))
-            except (json.JSONDecodeError, UnicodeDecodeError):
-                return (None, 400)
-            if not isinstance(payload, dict):
-                return (None, 400)
-            return (payload, 0)
+                payload = load_json(raw)
+            except ValueError as exc:
+                return ({}, 400, str(exc))
+            return (payload, 0, "") if isinstance(payload, dict) else ({}, 400, "the body must be a JSON object")
 
         # -- request guards, in one place -------------------------------
         def _guards_passed(self) -> bool:
-            """Origin, rate limit, peer allowlist, auth — in that order.
+            """Host, origin, rate limit, peer allowlist, auth — in that order.
 
-            The order is load-bearing and unchanged: a cross-origin
-            request is refused before it consumes rate-limit budget, and
-            the federation peer allowlist is checked *before* auth, so a
-            valid token from an address the operator did not list still
-            gets 403.
+            The order is load-bearing: a cross-origin request is refused
+            before it consumes rate-limit budget, and the federation peer
+            allowlist answers *before* auth, so a valid token from an
+            address the operator did not list still gets 403. Whether the
+            token is active is asked first, because it picks the budget.
             """
+            if not self._host_ok():
+                _write_status(self, 403, "this server answers only to its own loopback address")
+                return False
             if not self._origin_ok():
                 _write_status(self, 403, "cross-origin request rejected")
                 return False
-            if self._rate_limited():
+            authenticated, listed = self._authenticated(), self._peer_allowed()
+            if self._rate_limited(verified=authenticated and listed and self._auth_snapshot().auth_configured):
                 return False
-            if not self._peer_allowed():
+            if not listed:
                 self._reject_peer()
                 return False
-            if not self._authenticated():
+            if not authenticated:
                 self._reject_auth()
                 return False
             return True
@@ -2336,22 +2236,17 @@ def build_handler(
             #
             # Denial is 404, not 403: a user-scope caller learns nothing about
             # which admin routes exist, matching how an unmatched path answers.
-            # Enforced ONLY when the operator has configured an admin
-            # credential. That is not a softening -- it is where the defect
-            # actually lives. With one token there is no privilege separation
-            # to breach: the operator issued one credential with full access
-            # and got exactly that. The hole is an operator who configures
-            # MIND_MEM_ADMIN_TOKEN, hands out the user-tier token, and finds
-            # this transport IGNORING the distinction they set up, so the user
-            # token reaches POST /clear. Enforcing unconditionally would instead
-            # make every existing single-token deployment lose its admin routes
-            # on upgrade, which breaks public compatibility to fix a hole those
-            # deployments do not have.
+            # One credential has one authority on every door: the MCP and REST
+            # doors read MIND_MEM_TOKEN as user scope whether or not an admin
+            # credential exists, so this door does too. A deployment that wants
+            # its one token to reach the admin routes says so in writing
+            # (MIND_MEM_HTTP_SINGLE_TIER); that choice never overrides a
+            # configured MIND_MEM_ADMIN_TOKEN.
             auth_snapshot = self._auth_snapshot()
             _admin_tokens = auth_snapshot.admin_tokens
             if (
                 route.scope == "admin"
-                and auth_snapshot.admin_configured
+                and (auth_snapshot.admin_configured or not _single_tier_chosen())
                 and not _caller_is_admin(self.headers.get(AUTH_HEADER, ""), _admin_tokens)
             ):
                 _log.warning(
@@ -2359,6 +2254,9 @@ def build_handler(
                     extra={"route": _safe_log(route.name), "actor": _safe_log(self._door_actor())},
                 )
                 _write_status(self, 404, "not found")
+                return
+            if (unnamed := late_refusal(workspace)) is not None:
+                _write_json(self, 403, unnamed)
                 return
             actor = self._door_actor()
             attribution: dict[str, Any] = {}
@@ -2368,7 +2266,7 @@ def build_handler(
             # The context's log bindings were snapshotted at bind time,
             # before auth had run, so the resolved identity is pushed here
             # rather than backfilled into a frame that already exists.
-            with _audit_ctx.log_scope(agent=actor):
+            with _audit_ctx.log_scope(agent=actor), reading_as(self._read_principal()):
                 _IF_MATCH.set(self.headers.get("If-Match"))
                 if route.takes == "workspace":
                     status, body = route.handler(workspace, **attribution)
@@ -2417,14 +2315,9 @@ def build_handler(
                 # Body first, route second — unchanged. An oversized body
                 # is a 413 whatever path it was aimed at, so a caller
                 # cannot use an unknown path to smuggle one past the cap.
-                payload, err = self._read_json_body()
+                payload, err, reason = self._read_json_body()
                 if err:
-                    _write_status(self, err, "bad request body")
-                    return
-                if payload is None:
-                    # err==0 implies non-None payload, but be defensive
-                    # rather than assert — a stale handler shouldn't 500.
-                    _write_status(self, 400, "empty body")
+                    _write_json(self, err, {"status": err, "error": "bad request body", "reason": reason})
                     return
                 self._dispatch("POST", payload)
 
@@ -2517,6 +2410,9 @@ def serve_http(
             max_clients=MAX_TRACKED_CLIENTS,
         )
 
+    from .apply_settle import settle_at_start
+
+    settle_at_start(workspace)  # a killed apply is undone before the first answer
     handler_cls = build_handler(
         workspace,
         token=token,
@@ -2566,4 +2462,7 @@ def serve_http(
         "http_transport_started",
         extra={"host": host, "port": port, "auth": "token" if configured_auth else "none"},
     )
+    say_ignored_token()
+    if configured_auth and (notice := start_notice(workspace)):
+        _log.warning("http_transport_serves_whole_workspace", extra={"notice": notice})
     return thread, _stop

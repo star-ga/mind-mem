@@ -14,6 +14,7 @@ import re
 from dataclasses import dataclass, field
 
 from .observability import get_logger
+from .private_files import make_dirs, owner_only
 
 _log = get_logger("intent_router")
 
@@ -261,12 +262,12 @@ class IntentRouter:
         if not path:
             return
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
+            make_dirs(os.path.dirname(path))
             data = {
                 "intent_stats": self._intent_stats,
                 "adaptation_weights": self._adaptation_weights,
             }
-            with open(path, "w", encoding="utf-8") as f:
+            with open(path, "w", encoding="utf-8", opener=owner_only) as f:
                 json.dump(data, f, indent=2)
             _log.debug("stats_saved", path=path)
         except OSError as exc:

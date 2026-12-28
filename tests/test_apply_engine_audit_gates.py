@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from datetime import datetime, timedelta, timezone
@@ -38,6 +39,7 @@ from mind_mem.apply_engine import (
     rollback,
     write_receipt,
 )
+from mind_mem.approval_identity import approving_as, local_operator
 
 # tzset() is POSIX-only; the Windows CI rows cannot rebind local time.
 requires_tzset = pytest.mark.skipif(
@@ -165,6 +167,22 @@ class TestIntelScanGateProbesWhatItRuns:
         assert not any("SKIP" in line for line in report), report
         assert any("intel_scan: PASS" in line for line in report), report
         assert ["-m", "mind_mem.intel_scan"] == [c for c in calls[-1] if c in ("-m", "mind_mem.intel_scan")]
+        assert "--no-semantic-drift" in calls[-1]  # the comparison of every pair has no part in the gate
+
+    @pytest.mark.parametrize("left_out", [False, True])
+    def test_only_the_flag_leaves_out_the_comparison_of_every_pair(self, monkeypatch, tmp_path, left_out: bool) -> None:
+        from mind_mem import intel_scan
+        from mind_mem.init_workspace import init
+
+        ws, ran = str(tmp_path / "ws"), []
+        init(ws)
+        monkeypatch.setattr(intel_scan, "_run_semantic_drift_detector", lambda *_args: ran.append(1))
+        monkeypatch.setattr(sys, "argv", ["intel_scan", ws, *(["--no-semantic-drift"] if left_out else [])])
+        try:
+            intel_scan.main()
+        except SystemExit as ended:
+            assert not ended.code
+        assert ran == ([] if left_out else [1])
 
     def test_gate_skips_when_the_module_is_not_importable(self, monkeypatch, tmp_path) -> None:
         """The SKIP path is kept — it now keys on the real precondition."""
@@ -202,7 +220,8 @@ class TestRollbackReportsWhatItFound:
         )
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as ws:
             _snapshot_workspace(ws, "20260829-120000")
-            ok = rollback(ws, "20260829-120000")
+            with approving_as(local_operator()):  # the caller is the one that approved
+                ok = rollback(ws, "20260829-120000")
         out = capsys.readouterr()
         assert ok is True, "the restore itself succeeded, so the default contract still reports True"
         assert "post-rollback validation FAILED" in out.out
@@ -218,7 +237,8 @@ class TestRollbackReportsWhatItFound:
         )
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as ws:
             _snapshot_workspace(ws, "20260829-120001")
-            assert rollback(ws, "20260829-120001", strict=True) is False
+            with approving_as(local_operator()):  # the caller is the one that approved
+                assert rollback(ws, "20260829-120001", strict=True) is False
 
     def test_strict_still_succeeds_on_a_clean_postcheck(self, monkeypatch) -> None:
         monkeypatch.setattr(
@@ -228,7 +248,8 @@ class TestRollbackReportsWhatItFound:
         )
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as ws:
             _snapshot_workspace(ws, "20260829-120002")
-            assert rollback(ws, "20260829-120002", strict=True) is True
+            with approving_as(local_operator()):  # the caller is the one that approved
+                assert rollback(ws, "20260829-120002", strict=True) is True
 
     def test_receiptless_snapshot_is_refused_and_says_why(self, monkeypatch, capsys) -> None:
         """A snapshot with no receipt is reachable (apply aborts before writing one).

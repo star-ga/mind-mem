@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from mind_mem import backup_restore
+from mind_mem import archive_members
 from mind_mem.apply_engine import rewind_snapshot
 from mind_mem.backup_restore import backup_workspace, restore_workspace
 from mind_mem.block_store import _carry_ledgers_into
@@ -209,24 +209,25 @@ def test_ordinary_hardlink_remains_a_restorable_nonledger_file(tmp_path: Path) -
 
     assert result["refused_ledgers"] == 0
     assert result["restored"] == 1
-    assert ordinary.read_bytes() == b"ordinary replacement\n"
+    assert alias.read_bytes() == b"ordinary replacement\n"
+    assert ordinary.read_bytes() == b"ordinary original\n", "a restore replaces a file whole and never writes through a second name of it"
 
 
-def test_hardlink_refusal_mutant_reopens_the_ledger_write(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    from mind_mem.evidence_objects import EvidenceChainCompromisedError
-
+def test_without_the_hardlink_refusal_the_ledger_is_still_not_written(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The refusal is the first guard. The second one: a restore replaces a file whole, so it writes no other name of it."""
     workspace = _workspace(tmp_path / "mutant")
     _governed_write(workspace)
     evidence = workspace / "memory" / "evidence_chain.jsonl"
     alias = workspace / "memory" / "hardlink-mutant"
     os.link(evidence, alias)
+    before = evidence.read_bytes()
     archive = tmp_path / "mutant.tar.gz"
     _archive_with_members(archive, {"memory/hardlink-mutant": b"STALE-HARDLINK-MARKER\n"})
-    monkeypatch.setattr(backup_restore, "is_ledger_target", lambda _workspace, rel: is_ledger_path(rel))
+    monkeypatch.setattr(archive_members, "is_ledger_target", lambda _workspace, rel: is_ledger_path(rel))
 
-    with pytest.raises(EvidenceChainCompromisedError):
-        restore_workspace(str(workspace), str(archive), force=True)
-    assert b"STALE-HARDLINK-MARKER" in evidence.read_bytes()
+    result = restore_workspace(str(workspace), str(archive), force=True)
+    assert result["refused_ledgers"] == 0 and alias.read_bytes() == b"STALE-HARDLINK-MARKER\n"
+    assert evidence.read_bytes().startswith(before) and b"STALE-HARDLINK-MARKER" not in evidence.read_bytes()
 
 
 def test_hardlink_alias_is_excluded_from_capture_and_legacy_carry(tmp_path: Path) -> None:

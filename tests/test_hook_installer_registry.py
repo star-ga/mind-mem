@@ -12,6 +12,7 @@ import pytest
 from mind_mem.hook_installer import (
     AGENT_REGISTRY,
     AgentSpec,
+    _hook_path,
     detect_installed_agents,
     install_all,
     install_config,
@@ -278,8 +279,9 @@ class TestClaudeCodeHookFormat:
         result = install_config("claude-code", str(tmp_path), dry_run=True)
         content = json.loads(result["content"])
         commands = [inner.get("command") for entry in content["hooks"]["SessionStart"] for inner in entry.get("hooks", [])]
-        assert "mm resume-on-start" in commands, commands
-        assert "mm status" in commands, commands
+        workspace = _hook_path(str(tmp_path))
+        assert f"mm resume-on-start --workspace {workspace}" in commands, commands
+        assert f"mm status --workspace {workspace}" in commands, commands
 
     def test_every_installed_command_is_a_verb_the_cli_accepts(self, tmp_path: Path) -> None:
         """The census that would have caught ``mm capture`` and

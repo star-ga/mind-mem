@@ -25,9 +25,8 @@ These tests assert:
 
 from __future__ import annotations
 
-import time
-
 import pytest
+from _measured import within
 
 from mind_mem.extractor import (
     _FACT_TEXT_MAX,
@@ -89,11 +88,7 @@ def test_30kb_observation_under_one_second() -> None:
     text = chunk * 268  # chunk is 112 chars → ~30 KB
     assert 28_000 < len(text) < 32_000
 
-    t0 = time.perf_counter()
-    cards = extract_facts(text, speaker="Alex", source_id="BLOCK-3")
-    elapsed = time.perf_counter() - t0
-
-    assert elapsed < 1.0, f"30 KB scan took {elapsed:.3f}s — windowing regression"
+    cards = within(1.0, lambda: extract_facts(text, speaker="Alex", source_id="BLOCK-3"), "the scan of 30 KB")
     assert cards, "expected at least one fact card from 30 KB of factful text"
 
 
@@ -111,12 +106,8 @@ def test_200kb_adversarial_input_is_bounded() -> None:
     text = "I'm a happy person. Today was great. " * 5_500
     assert len(text) > 200_000
 
-    t0 = time.perf_counter()
-    cards = extract_facts(text, speaker="Alex", source_id="BLOCK-4")
-    elapsed = time.perf_counter() - t0
-
     # Whatever the result count, the runtime must be bounded.
-    assert elapsed < 3.0, f"200 KB adversarial scan took {elapsed:.3f}s — anti-ReDoS bound broken"
+    cards = within(3.0, lambda: extract_facts(text, speaker="Alex", source_id="BLOCK-4"), "the scan of 200 KB")
     # And we must not have scanned more than the window budget.
     # (Each card carries source_id but no offset; the budget bound is
     # asserted via runtime; cards may dedup down to small count.)

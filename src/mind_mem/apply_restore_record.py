@@ -23,9 +23,9 @@ from .mind_filelock import FileLock
 _HELD: ContextVar[frozenset[str]] = ContextVar("mind_mem_restore_held", default=frozenset())
 
 
-def file_lock(path: str) -> AbstractContextManager[Any]:
+def file_lock(path: str, timeout: float = 10.0) -> AbstractContextManager[Any]:
     """``FileLock(path)``, or nothing when the undo window of this process holds that lock already."""
-    return nullcontext() if os.path.realpath(path) in _HELD.get() else FileLock(path)
+    return nullcontext() if os.path.realpath(path) in _HELD.get() else FileLock(path, timeout=timeout)
 
 
 @contextmanager

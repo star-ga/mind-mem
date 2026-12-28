@@ -78,7 +78,7 @@ if os.path.isdir(_SRC_DIR) and _SRC_DIR not in sys.path:
 # inserts ``src/`` onto ``sys.path`` before the exec.
 
 # Symbols used by tests that patch attributes on this module.
-from mind_mem.block_parser import BlockCorruptedError, get_active, parse_file  # noqa: E402, F401
+from mind_mem.block_parser import BlockCorruptedError, get_active  # noqa: E402, F401
 from fastmcp import FastMCP  # noqa: E402, F401
 from mind_mem.observability import get_logger, metrics  # noqa: E402, F401
 from mind_mem.sqlite_index import _db_path as fts_db_path  # noqa: E402, F401

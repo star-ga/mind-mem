@@ -68,8 +68,10 @@ from __future__ import annotations
 import re
 from typing import Any, Final, Iterable, Mapping, Sequence
 
+from .derivation_closure import TOMBSTONE_STATUS, is_tombstoned
 from .enums import INITIAL_STATUS, TaskStatus, is_servable, mints_quarantine
 from .observability import get_logger, metrics
+from .storage.corpus_files import Reader, start_reader
 
 __all__ = [
     "DECISIONS_FILE",
@@ -216,8 +218,7 @@ def is_admissible_status(status: object) -> bool:
     if status is None:
         return True
     if not isinstance(status, str):
-        # Anything else is unstated only if it is empty; a populated
-        # non-string is a status this code cannot read, so it is withheld.
+        # Anything else is unstated only if it is empty; a populated non-string is a status this code cannot read, so it is withheld.
         return isinstance(status, (list, tuple, set, frozenset)) and not status
     normalised = status.strip().lower()
     if not normalised:
@@ -290,11 +291,11 @@ def release_ids(blocks: Iterable[Mapping[str, Any]]) -> frozenset[str]:
 
 
 def _admitted(item: Mapping[str, Any], status_key: str, releases: frozenset[str], allow: frozenset[str]) -> bool:
-    """``admissible := recognised-and-admitted status, released, or allowed``."""
+    """``admissible := not tombstoned, and a recognised-and-admitted status, released, or allowed``."""
     status = item.get(status_key)
-    if is_admissible_status(status):
-        return True
-    if isinstance(status, str) and status.strip().lower() in allow:
+    if is_tombstoned(status):  # an erased source's derived block: refused ahead of the allow-list and the release set
+        return False
+    if is_admissible_status(status) or (isinstance(status, str) and status.strip().lower() in allow):
         return True
     return _block_id(item) in releases
 
@@ -306,11 +307,7 @@ def admissible(
     status_key: str = "Status",
     allow: frozenset[str] = frozenset(),
 ) -> frozenset[str]:
-    """The ids in *blocks* recall may serve.
-
-    One pass for the release set, one pass for the answer, both over
-    headers the caller has already parsed. No IO.
-    """
+    """The ids in *blocks* recall may serve: one pass for the release set, one for the answer, no IO."""
     admitted = releases if releases is not None else release_ids(blocks)
     return frozenset(bid for block in blocks if (bid := _block_id(block)) and _admitted(block, status_key, admitted, allow))
 
@@ -509,6 +506,7 @@ def live_statuses(workspace: str) -> Mapping[str, str]:
     """
     import os
 
+    start_reader(workspace)  # before the index is opened: a failed encrypted start refuses first
     from .sqlite_index import DB_REL_PATH, is_stale
 
     if not os.path.isfile(os.path.join(workspace, DB_REL_PATH)):
@@ -538,7 +536,7 @@ def live_statuses(workspace: str) -> Mapping[str, str]:
     if cached is not None:
         return cached
 
-    statuses = _parse_statuses(paths)
+    statuses = _parse_statuses(paths, start_reader(workspace))  # a failed encrypted start refuses before any read
     _LIVE_STATUS_CACHE.clear()
     _LIVE_STATUS_CACHE[key] = statuses
     _log.info("live_statuses_resolved", blocks=len(statuses))
@@ -546,7 +544,7 @@ def live_statuses(workspace: str) -> Mapping[str, str]:
     return statuses
 
 
-def _parse_statuses(paths: Sequence[str]) -> dict[str, str]:
+def _parse_statuses(paths: Sequence[str], read: Reader) -> dict[str, str]:
     """``id -> Status`` over *paths*, skipping whatever will not parse.
 
     A file that cannot be read contributes nothing rather than raising:
@@ -554,22 +552,18 @@ def _parse_statuses(paths: Sequence[str]) -> dict[str, str]:
     must not take recall down. Its blocks simply keep whatever status
     the leg already carried, which the allow-list then judges.
 
-    A non-string ``Status`` is classified by :func:`is_admissible_status`
-    itself rather than by a second copy of its rules here, so the two cannot
-    drift: whatever the direct-parse path would serve maps to the unstated
-    spelling ``""``, and whatever it would withhold maps to
-    :data:`UNREADABLE_STATUS`. Flattening both to ``""`` — as this did — was
-    fail-OPEN on precisely the path :func:`live_statuses` exists to make
-    fail-closed: a block whose ``Status`` parsed as ``["quarantined"]`` is
-    withheld when recall reads the corpus directly, and was SERVED once a
-    stale index sent it through here.
+    A ``Status`` of any form that holds the tombstone maps to the tombstone, so
+    a release cannot readmit it here either. Any other non-string one is classified by
+    :func:`is_admissible_status` itself, so the two cannot drift: what the
+    direct-parse path would serve maps to the unstated spelling ``""``, and
+    what it would withhold maps to :data:`UNREADABLE_STATUS` (flattening both
+    to ``""`` served a ``["quarantined"]`` block once a stale index sent it here).
     """
-    from .block_parser import parse_file
 
     statuses: dict[str, str] = {}
     for path in paths:
         try:
-            blocks = parse_file(path)
+            blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError):  # pragma: no cover
             continue
         for block in blocks:
@@ -577,7 +571,9 @@ def _parse_statuses(paths: Sequence[str]) -> dict[str, str]:
             if not bid:
                 continue
             raw = block.get("Status")
-            if isinstance(raw, str):
+            if is_tombstoned(raw):  # the tombstone dominates every form, so the map cannot lose it
+                statuses[bid] = TOMBSTONE_STATUS
+            elif isinstance(raw, str):
                 statuses[bid] = raw
             else:
                 statuses[bid] = "" if is_admissible_status(raw) else UNREADABLE_STATUS
@@ -644,10 +640,10 @@ def workspace_release_ids(workspace: str) -> frozenset[str]:
     if cached is not None:
         return cached
 
-    from .block_parser import parse_file
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
 
     try:
-        blocks = parse_file(path)
+        blocks = read(path)
     except (OSError, UnicodeDecodeError, ValueError):
         return frozenset()
     result = release_ids(blocks)

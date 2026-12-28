@@ -1,0 +1,187 @@
+{
+ "src/mind_mem/durable.py::flush_file::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens a copy that the caller made to flush it to the disk; no byte is written"
+ },
+ "src/mind_mem/durable.py::flush_folder::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens a folder for reading to flush its names; no file is opened"
+ },
+ "src/mind_mem/file_share.py::_discard::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared temporary file and replace; each caller is listed as atomic_write or stage_file with its own class"
+ },
+ "src/mind_mem/file_share.py::atomic_write::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared temporary file and replace; each caller is listed as atomic_write or stage_file with its own class"
+ },
+ "src/mind_mem/file_share.py::atomic_write::stage_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared temporary file and replace; each caller is listed as atomic_write or stage_file with its own class"
+ },
+ "src/mind_mem/file_share.py::create_beside::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared temporary file and replace; each caller is listed as atomic_write or stage_file with its own class"
+ },
+ "src/mind_mem/file_share.py::open_bytes::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the opener of a read: the flags of the read and the ones that the caller adds; no byte is written"
+ },
+ "src/mind_mem/file_share.py::stage_file::create_beside": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared temporary file and replace; each caller is listed as atomic_write or stage_file with its own class"
+ },
+ "src/mind_mem/file_share.py::stage_file::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared temporary file and replace; each caller is listed as atomic_write or stage_file with its own class"
+ },
+ "src/mind_mem/key_pending.py::put_aside::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "passphrase rotation: a pending salt that no file of the workspace waits for gets another name in the key folder"
+ },
+ "src/mind_mem/key_rotation.py::_clean_up::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "passphrase rotation: the second salts of the key folder, after the new salt is on the disk"
+ },
+ "src/mind_mem/key_rotation.py::_drop::os.remove": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "passphrase rotation: a temporary copy of a file that is there, or the pending salt of a rotation that changed nothing"
+ },
+ "src/mind_mem/key_rotation.py::_replace_all::replace_file": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "passphrase rotation of whole files: each new seal is written beside its file and takes its place under the lock of the file"
+ },
+ "src/mind_mem/key_rotation.py::_stage::os.fdopen": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "passphrase rotation of whole files: each new seal is written beside its file and takes its place under the lock of the file"
+ },
+ "src/mind_mem/key_rotation.py::_stage::os.open": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "passphrase rotation of whole files: each new seal is written beside its file and takes its place under the lock of the file"
+ },
+ "src/mind_mem/private_files.py::connect_private::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "creates an empty database file with mode 0600 when there is none; no record is written"
+ },
+ "src/mind_mem/private_files.py::owner_only::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the opener that gives a new file mode 0600; each open that takes it is listed with its own class"
+ },
+ "src/mind_mem/private_files.py::owner_only::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "removes a link that leads out of the workspace before a whole new text takes its place; the file behind it stays"
+ },
+ "src/mind_mem/recall_cache_mac.py::_create::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the key file of the recall cache in the home folder of the user"
+ },
+ "src/mind_mem/recall_cache_mac.py::_create::os.link": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the key file of the recall cache in the home folder of the user"
+ },
+ "src/mind_mem/recall_cache_mac.py::_create::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the key file of the recall cache in the home folder of the user"
+ },
+ "src/mind_mem/sealed_mark.py::keep::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "what this user account knows of the list of a workspace: a small file in the home of the user"
+ },
+ "src/mind_mem/sealed_mark.py::keep::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the temporary file of the same call, when the write did not end"
+ },
+ "src/mind_mem/sealed_mark.py::keep::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "what this user account knows of the list of a workspace: a small file in the home of the user"
+ },
+ "src/mind_mem/sealed_text.py::write_text::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "a compiled page (its caller holds the admission) or a dream-cycle report, over a file that is plain; a sealed one is sealed again"
+ },
+ "src/mind_mem/shared_store.py::follow_folder::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens a new entry for reading to set its mode and group; no byte is written"
+ },
+ "src/mind_mem/snapshot_rewind.py::carry_unlisted::shutil.copy2": {
+  "class": "OPERATOR_REWIND",
+  "count": 1,
+  "reason": "explicit whole-snapshot rewind under a RESTORE admission: a live file goes into the staged folder unchanged"
+ },
+ "src/mind_mem/snapshot_rewind.py::mark_finished::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "marker inside the snapshot folder"
+ },
+ "src/mind_mem/snapshot_rewind.py::mark_started::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "marker inside the snapshot folder"
+ },
+ "src/mind_mem/store_modes.py::_close::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens an entry for reading only, to change its mode by the handle; no byte is written"
+ },
+ "src/mind_mem/workspace_registry.py::forget::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "takes a folder off the user's list of workspaces, a file in the home of the user"
+ },
+ "src/mind_mem/workspace_registry.py::register::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "puts a folder on the user's list of workspaces, a file in the home of the user"
+ },
+ "src/mind_mem/restore_plan.py::_move::os.link": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "restore with --force: the list of the sealed files goes aside with the files and their keys"
+ },
+ "src/mind_mem/restore_plan.py::_move::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "restore with --force: the list of the sealed files goes aside with the files and their keys"
+ },
+ "src/mind_mem/restore_plan.py::_move::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "restore with --force: the list of the sealed files goes aside with the files and their keys"
+ },
+ "src/mind_mem/store_modes.py::drop_opened_copies::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "removes the plain copies that a stopped read of 5.0.6 or older left in the folder for temporary files; no file of a workspace"
+ },
+ "src/mind_mem/private_files.py::named_output::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the opener of an export that the user names: a new file gets mode 0600; each open that takes it is listed with its own class"
+ }
+}

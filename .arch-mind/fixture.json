@@ -1,41 +1,41 @@
 {
   "_aggregated_for_phase_a": {
     "cyclic_edges": 0,
-    "intra_package_edges": 132,
+    "intra_package_edges": 201,
     "longest_path": 5,
-    "max_mcp_tool_overlap": 2,
-    "module_count": 521,
-    "pure_modules": 368,
-    "redundancy_body_tokens": 515493,
+    "max_mcp_tool_overlap": 3,
+    "module_count": 621,
+    "pure_modules": 442,
+    "redundancy_body_tokens": 579432,
     "redundancy_duplicate_functions": 59,
     "redundancy_duplicate_groups": 24,
-    "redundancy_excess": 32,
-    "redundancy_functions_analysed": 3862,
-    "redundancy_redundant_tokens": 1696,
-    "sum_abs_symbol_diffs": 2149388,
-    "sum_decision_points": 29943,
-    "sum_evidence_calls": 301,
+    "redundancy_excess": 28,
+    "redundancy_functions_analysed": 4637,
+    "redundancy_redundant_tokens": 1653,
+    "sum_abs_symbol_diffs": 2995280,
+    "sum_decision_points": 34080,
+    "sum_evidence_calls": 309,
     "sum_protected_decls": 9,
-    "sum_symbols": 4262,
-    "total_edges": 132,
-    "total_mcp_tools": 41
+    "sum_symbols": 5104,
+    "total_edges": 201,
+    "total_mcp_tools": 45
   },
   "_comment": "Produced by `.arch-mind/rescan.py` from a `git archive` extraction of this commit's tracked content, scanned with `arch-mind sidecar-scan`. The extraction is why the numbers are a function of the commit and not of scan-time filesystem state: it contains tracked files only, so a nested working tree (a `git worktree` checkout under `.wt/`, `.claude/worktrees/`, or any other name) cannot be in scope whatever the scanner does. `_repo_root` is normalised to '.' because the scan runs in a scratch directory.",
   "_languages": "python,typescript,go,rust,mind",
   "_redundancy": {
-    "body_tokens_total": 515493,
-    "functions_analysed": 3862,
+    "body_tokens_total": 579432,
+    "functions_analysed": 4637,
     "groups": [
       {
         "copies": 5,
         "functions": [
           {
-            "line": 37,
+            "line": 38,
             "name": "_connect",
             "path": "src/mind_mem/auto_resolver.py"
           },
           {
-            "line": 77,
+            "line": 78,
             "name": "_connect",
             "path": "src/mind_mem/causal_graph.py"
           },
@@ -45,70 +45,70 @@
             "path": "src/mind_mem/drift_detector.py"
           },
           {
-            "line": 42,
+            "line": 43,
             "name": "_connect",
             "path": "src/mind_mem/field_audit.py"
           },
           {
-            "line": 104,
+            "line": 106,
             "name": "_connect",
             "path": "src/mind_mem/retrieval_graph.py"
           }
         ],
-        "hash": "a5dd3ae230e9dedb",
-        "redundant_tokens": 272,
-        "tokens": 68
+        "hash": "f12cbe8019e27d70",
+        "redundant_tokens": 240,
+        "tokens": 60
       },
       {
         "copies": 10,
         "functions": [
           {
-            "line": 422,
+            "line": 423,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/block_kinds.py"
           },
           {
-            "line": 417,
+            "line": 418,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/block_metadata.py"
           },
           {
-            "line": 193,
+            "line": 194,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/block_versioning.py"
           },
           {
-            "line": 258,
+            "line": 259,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/embedding_pipeline.py"
           },
           {
-            "line": 690,
+            "line": 691,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/federation.py"
           },
           {
-            "line": 345,
+            "line": 346,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/hnsw_kind_index.py"
           },
           {
-            "line": 78,
+            "line": 79,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/kernels.py"
           },
           {
-            "line": 510,
+            "line": 511,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/kind_summaries.py"
           },
           {
-            "line": 556,
+            "line": 557,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/pq.py"
           },
           {
-            "line": 392,
+            "line": 402,
             "name": "_table_exists",
             "path": "src/mind_mem/v4/self_editing.py"
           }
@@ -126,7 +126,7 @@
             "path": "src/mind_mem/mcp/tools/frames.py"
           },
           {
-            "line": 50,
+            "line": 51,
             "name": "_build_context",
             "path": "src/mind_mem/mcp/tools/guardrails.py"
           }
@@ -157,7 +157,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 140,
+            "line": 141,
             "name": "_extract_date",
             "path": "src/mind_mem/conflict_resolver.py"
           },
@@ -211,30 +211,12 @@
         "copies": 2,
         "functions": [
           {
-            "line": 151,
-            "name": "ensure_hnsw_schema",
-            "path": "src/mind_mem/v4/hnsw_kind_index.py"
-          },
-          {
-            "line": 403,
-            "name": "ensure_pq_schema",
-            "path": "src/mind_mem/v4/pq.py"
-          }
-        ],
-        "hash": "890d364c37f470fa",
-        "redundant_tokens": 69,
-        "tokens": 69
-      },
-      {
-        "copies": 2,
-        "functions": [
-          {
-            "line": 220,
+            "line": 221,
             "name": "load_committed_spec",
             "path": "src/mind_mem/spec/export_asyncapi.py"
           },
           {
-            "line": 97,
+            "line": 98,
             "name": "load_committed_spec",
             "path": "src/mind_mem/spec/export_openapi.py"
           }
@@ -242,6 +224,24 @@
         "hash": "8db72e2f8ebba1f2",
         "redundant_tokens": 61,
         "tokens": 61
+      },
+      {
+        "copies": 2,
+        "functions": [
+          {
+            "line": 152,
+            "name": "ensure_hnsw_schema",
+            "path": "src/mind_mem/v4/hnsw_kind_index.py"
+          },
+          {
+            "line": 404,
+            "name": "ensure_pq_schema",
+            "path": "src/mind_mem/v4/pq.py"
+          }
+        ],
+        "hash": "7a492e3c06944edc",
+        "redundant_tokens": 59,
+        "tokens": 59
       },
       {
         "copies": 2,
@@ -288,7 +288,7 @@
             "path": "src/mind_mem/importers/quarantine.py"
           },
           {
-            "line": 85,
+            "line": 87,
             "name": "_one_line",
             "path": "src/mind_mem/lint_autofix.py"
           }
@@ -306,7 +306,7 @@
             "path": "src/mind_mem/personas.py"
           },
           {
-            "line": 71,
+            "line": 73,
             "name": "_block_id",
             "path": "src/mind_mem/walkthrough.py"
           }
@@ -319,7 +319,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 242,
+            "line": 243,
             "name": "_term_vector",
             "path": "src/mind_mem/dedup.py"
           },
@@ -373,7 +373,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 181,
+            "line": 182,
             "name": "_text_tokens",
             "path": "src/mind_mem/dedup.py"
           },
@@ -391,12 +391,12 @@
         "copies": 2,
         "functions": [
           {
-            "line": 232,
+            "line": 233,
             "name": "_close_all_conn_managers",
             "path": "src/mind_mem/calibration.py"
           },
           {
-            "line": 303,
+            "line": 293,
             "name": "close_all_conn_managers",
             "path": "src/mind_mem/sqlite_index.py"
           }
@@ -409,7 +409,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 1137,
+            "line": 1256,
             "name": "_hit_score",
             "path": "src/mind_mem/_recall_core.py"
           },
@@ -427,12 +427,12 @@
         "copies": 2,
         "functions": [
           {
-            "line": 116,
+            "line": 117,
             "name": "_db_path",
             "path": "src/mind_mem/maturity_breadth_scan.py"
           },
           {
-            "line": 88,
+            "line": 90,
             "name": "_db_path",
             "path": "src/mind_mem/retrieval_graph.py"
           }
@@ -445,19 +445,19 @@
         "copies": 2,
         "functions": [
           {
-            "line": 55,
-            "name": "_passphrase",
-            "path": "src/mind_mem/block_store_encrypted.py"
+            "line": 176,
+            "name": "_name",
+            "path": "src/mind_mem/sealed_walk.py"
           },
           {
-            "line": 103,
-            "name": "_encryption_passphrase",
-            "path": "src/mind_mem/mcp/tools/encryption.py"
+            "line": 62,
+            "name": "relative",
+            "path": "src/mind_mem/tree_files.py"
           }
         ],
-        "hash": "689baf241133590f",
-        "redundant_tokens": 23,
-        "tokens": 23
+        "hash": "3d45a578b18f0757",
+        "redundant_tokens": 22,
+        "tokens": 22
       },
       {
         "copies": 2,
@@ -468,7 +468,7 @@
             "path": "src/mind_mem/record_restore.py"
           },
           {
-            "line": 184,
+            "line": 188,
             "name": "_read",
             "path": "src/mind_mem/record_undo.py"
           }
@@ -481,7 +481,7 @@
         "copies": 2,
         "functions": [
           {
-            "line": 370,
+            "line": 369,
             "name": "_norm_marker",
             "path": "src/mind_mem/guardrails.py"
           },
@@ -518,8 +518,8 @@
     "groups_truncated": false,
     "method": "normalised-function-hash/1",
     "min_body_tokens": 20,
-    "redundancy_score": 9968,
-    "redundant_tokens": 1696
+    "redundancy_score": 9972,
+    "redundant_tokens": 1653
   },
   "_repo_root": ".",
   "_scanner": {
@@ -549,9 +549,9 @@
     "files_in_scope": {
       "go": 8,
       "mind": 27,
-      "python": 1529,
+      "python": 1989,
       "rust": 0,
-      "typescript": 17
+      "typescript": 20
     },
     "files_out_of_scope": {},
     "nested_checkouts_skipped": [],

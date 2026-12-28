@@ -29,6 +29,8 @@ import os
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Optional
 
+from .file_share import read_text
+
 # ---------------------------------------------------------------------------
 # IMAGE + AUDIO blocks
 # ---------------------------------------------------------------------------
@@ -328,8 +330,7 @@ def flag_enabled(workspace: str) -> bool:
     config_path = os.path.join(workspace, "mind-mem.json") if workspace else ""
     if config_path:
         try:
-            with open(config_path, encoding="utf-8") as handle:
-                data = json.load(handle)
+            data = json.loads(read_text(config_path))
         except (OSError, ValueError):
             data = None
         if isinstance(data, dict):

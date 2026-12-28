@@ -73,10 +73,8 @@ class PreviewResult:
 def preview_diff(workspace: str, item: ReviewItem, *, max_lines: int = MAX_DIFF_LINES) -> PreviewResult:
     """Unified diff of what *item* would change, computed in a sandbox.
 
-    Returns an unavailable :class:`PreviewResult` — never raises — when
-    the proposal does not validate, names no files, or names a file that
-    is not on disk. A refusal with a reason is reviewable; a traceback
-    in the middle of a queue listing is not.
+    Returns an unavailable :class:`PreviewResult` when the proposal does not validate, names no files, or names a
+    file that is not on disk. It raises only a store refusal (a failed encrypted start), before a file is copied.
     """
     if item.validation_errors:
         return PreviewResult(item.proposal_id, False, reason=f"proposal is not valid: {item.validation_errors[0]}")
@@ -109,8 +107,12 @@ def preview_diff(workspace: str, item: ReviewItem, *, max_lines: int = MAX_DIFF_
 
     sandbox = tempfile.mkdtemp(prefix="mind-mem-review-")
     try:
+        from .storage import corpus_store
+        from .storage.corpus_files import is_refusal
+
+        store = corpus_store(sandbox, root=root)
         _seed(root, sandbox, seedable)
-        failure = _replay(sandbox, item)
+        failure = _replay(sandbox, item, store)
         if failure:
             result = PreviewResult(item.proposal_id, False, reason=failure)
         else:
@@ -120,6 +122,8 @@ def preview_diff(workspace: str, item: ReviewItem, *, max_lines: int = MAX_DIFF_
             else:
                 result = PreviewResult(item.proposal_id, True, diff_text=text, files=targets, truncated_lines=elided)
     except Exception as exc:  # noqa: BLE001 — see below; one preview may not end the review
+        if is_refusal(exc):
+            raise
         # Containment is by *kind of failure*, not by a list of exception
         # types. ``execute_op`` catches OSError/ValueError and friends, but
         # the governance gate raises ``GovernanceBypassError`` — a bare
@@ -332,7 +336,7 @@ def _seed(root: str, sandbox: str, targets: Sequence[str]) -> None:
         shutil.copy2(os.path.join(root, rel), destination)
 
 
-def _replay(sandbox: str, item: ReviewItem) -> str:
+def _replay(sandbox: str, item: ReviewItem, store: Any) -> str:
     """Run the proposal's ops inside *sandbox*. Returns "" or a reason.
 
     The ops run under a real admission opened on the **sandbox** gate,
@@ -343,10 +347,8 @@ def _replay(sandbox: str, item: ReviewItem) -> str:
     deleted with the sandbox.
     """
     from .apply_engine import execute_op
-    from .block_store import MarkdownBlockStore
     from .governance_gate import get_gate
 
-    store = MarkdownBlockStore(sandbox)
     gate = get_gate(sandbox)
     if gate is None:  # pragma: no cover - gate is always present in a real install
         return "governance gate unavailable; refusing to preview ungated"

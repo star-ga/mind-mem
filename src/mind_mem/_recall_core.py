@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import math
 import os
@@ -10,8 +11,9 @@ import re
 import sys
 from abc import ABC, abstractmethod
 from collections import Counter
+from dataclasses import replace
 from datetime import date
-from typing import TYPE_CHECKING, Any, Mapping, cast
+from typing import TYPE_CHECKING, Any, Callable, Mapping, cast
 
 from . import stage_trace
 from ._recall_constants import (
@@ -53,6 +55,7 @@ from ._recall_detection import (
     get_block_type,
     get_excerpt,
     is_skeptical_query,
+    mark_textless,
     normalise_tags,
     resolve_expand_mode,
 )
@@ -63,16 +66,19 @@ from ._recall_temporal import apply_temporal_filter, resolve_time_reference
 from ._recall_tokenization import tokenize
 from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_statuses, with_live_statuses, workspace_release_ids
 from .block_maturity import apply_min_maturity_filter as _apply_min_maturity_filter
-from .block_parser import canonical_day, chunk_block, deduplicate_chunks, get_active, parse_file
+from .block_parser import canonical_day, chunk_block, deduplicate_chunks, get_active
 from .block_provenance import PROVENANCE_FIELD_NAMES
 from .corpus_registry import discover_corpus_files
 from .enums import TaskStatus
 from .error_codes import DailyTokenCapExceeded
+from .file_share import read_watched
 from .guardrail_surface import apply_guardrail_surfacing
 from .guardrails import GuardrailContext, GuardrailPolicy
 from .namespace_retrieval import declared_custom_namespaces, filter_search_hits, namespace_search_allowed
 from .observability import get_logger, metrics
+from .path_redact import config_number
 from .recall_call_stores import closes_call_stores, open_block_meta
+from .recall_conditions import RecallConditions, read_on
 from .recall_smart_chunk import chunk_statement, resolve_smart_chunking_config
 from .recall_supersede import edges_from_blocks, order_by_supersession, reapply_supersession, resolve_heads
 from .retrieval_graph import (
@@ -84,6 +90,7 @@ from .retrieval_graph import (
     record_hard_negatives,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .storage.corpus_files import start_reader
 from .telemetry import traced as _traced
 from .validity_gate import apply_validity_gate
 
@@ -168,8 +175,7 @@ def _indexed_hit_is_readable(
         if not isinstance(value, str) or not value.strip():
             return False
         # Backends use both slash spellings. Compare the canonical separator
-        # form, while refusing explicit empty/dot/traversal components rather
-        # than normalising a potentially ambiguous source claim.
+        # form, while refusing explicit empty/dot/traversal components rather than normalising a potentially ambiguous source claim.
         source = value.replace("\\", "/")
         if "\x00" in source or any(part in {"", ".", ".."} for part in source.split("/")):
             return False
@@ -184,8 +190,7 @@ def _indexed_hit_is_readable(
 
     # PostgreSQL file_path values are logical store identities. A local
     # Markdown tree may be absent or contain an unrelated symlink at the same
-    # name; consulting it would turn a valid DB row into a false denial (or
-    # make local bytes part of the DB ACL decision).
+    # name; consulting it would turn a valid DB row into a false denial (or make local bytes part of the DB ACL decision).
     if not check_realpath:
         return True
 
@@ -254,9 +259,10 @@ def _get_config(workspace: str) -> dict[str, Any]:
         return {}
     if mtime != _config_mtime.get(workspace):
         try:
-            with open(cfg_path, encoding="utf-8") as f:
-                _config_cache[workspace] = json.load(f)
-        except (OSError, json.JSONDecodeError):
+            _config_cache[workspace] = json.loads(read_watched(cfg_path))
+        except OSError:  # a refused open is no answer: the next call reads again
+            return _config_cache.get(workspace, {})
+        except json.JSONDecodeError:
             _config_cache[workspace] = {}
         _config_mtime[workspace] = mtime
     return _config_cache[workspace]
@@ -267,9 +273,7 @@ def _get_config(workspace: str) -> dict[str, Any]:
 #
 # Both the scan leg (below) and the FTS leg (``sqlite_index.query_index``) used
 # to resolve the calibration weight ONE BLOCK AT A TIME, inside the scoring
-# loop, while the batch query that answers the whole list in one statement had
-# been sitting in ``CalibrationManager`` unused. Measured on a 5,000-block
-# workspace: 58.3 ms of per-candidate lookups against 1.9 ms batched.
+# loop. Measured on a 5,000-block workspace: 58.3 ms, against 1.9 ms batched.
 # ---------------------------------------------------------------------------
 
 #: Ids per ``IN (...)`` batch. SQLite's compiled ``SQLITE_MAX_VARIABLE_NUMBER``
@@ -433,7 +437,8 @@ def _pg_block_to_hit(block: dict[str, Any], score: float) -> dict[str, Any]:
     }
     # Pass through the fields the recall post-filters operate on so the
     # date / lifecycle / event_id / min_maturity contract works on PG too.
-    for key in ("Date", "Lifecycle", "EventId", "Maturity", "DiaID"):
+    # The source fields too: a database block often has no file, and then they alone tell where it came from.
+    for key in ("Date", "Lifecycle", "EventId", "Maturity", "DiaID", "Source", "Sources"):
         val = block.get(key)
         if val:
             hit[key] = val
@@ -446,6 +451,15 @@ def _pg_block_to_hit(block: dict[str, Any], score: float) -> dict[str, Any]:
     if src:
         hit["_retrieval_source"] = src
     return hit
+
+
+def _marked_more(hits: list[dict]) -> list[dict]:
+    """*hits* with the note that the leg holds more rows than it gave."""
+    from .hybrid_recall import RecallResults
+
+    noted = RecallResults(hits)
+    noted.more = True
+    return noted
 
 
 class PostgresRecallBackend(RecallBackend):
@@ -471,30 +485,37 @@ class PostgresRecallBackend(RecallBackend):
     # carrier is stamped at the dispatch seam only when a concrete leg can be
     # established.
     execution_backend: str | None = None
+    accepts_conditions = True
 
     def __init__(self, workspace: str, config: dict[str, Any] | None = None) -> None:
         self._workspace = workspace
         self._config = config
 
-    def search(self, workspace, query, limit=10, active_only=False):
+    def search(self, workspace, query, limit=10, active_only=False, *, conditions: RecallConditions | None = None):
         """Return recall hits sourced from the Postgres block store.
 
+        ``conditions`` go into the SQL of each leg, so the store cuts to ``limit``
+        among the rows that meet them. The result says in ``more`` whether the
+        store holds further rows.
+
         Delegates to ``PostgresBlockStore.hybrid_search`` (BM25 + optional
-        pgvector). ``active_only`` is implicit: ``hybrid_search`` filters
-        on ``WHERE active`` server-side, so every hit is already active.
-        Returns ``[]`` for an empty query (mirrors the BM25/vector paths).
+        pgvector). ``active_only`` goes with the conditions, so each leg applies
+        it in its SQL. Returns ``[]`` for an empty query (mirrors the BM25/vector paths).
         """
         if not query or not query.strip():
             return []
         from .storage import get_block_store
 
         store = get_block_store(workspace, config=self._config)
+        if active_only:
+            conditions = replace(conditions or RecallConditions(), active_only=True)
         # PostgresBlockStore (and its replicated variant) expose
         # hybrid_search; fall back to plain full-text search() if not.
         if hasattr(store, "hybrid_search"):
-            blocks = self._hybrid_blocks(store, query, limit)
+            blocks = self._hybrid_blocks(store, query, limit, conditions)
         else:  # pragma: no cover — defensive; PG stores always have it
-            blocks = store.search(query, limit=limit)
+            pushed = {} if conditions is None else {"conditions": conditions}
+            blocks = store.search(query, limit=limit, **pushed)
         hits: list[dict[str, Any]] = []
         for block in blocks:
             # hybrid_search annotates each block with ``_score`` (RRF);
@@ -503,9 +524,21 @@ class PostgresRecallBackend(RecallBackend):
             if score is None:
                 score = 1.0 / (len(hits) + 1)
             hits.append(_pg_block_to_hit(block, score))
-        return hits
+        more = len(hits) >= limit
+        marker = getattr(blocks, "degraded", None)
+        if marker is None:
+            return _marked_more(hits) if more else hits
+        from .hybrid_recall import RecallResults
 
-    def _hybrid_blocks(self, store: Any, query: str, limit: int) -> list[dict[str, Any]]:
+        carrier = RecallResults(hits)
+        carrier.more = more
+        carrier.degraded = marker
+        return carrier
+
+    #: The candidates that ``hybrid_search`` reads per leg by default.
+    _POOL = 100
+
+    def _hybrid_blocks(self, store: Any, query: str, limit: int, conditions: RecallConditions | None = None) -> list[dict[str, Any]]:
         """Run ``store.hybrid_search``, threading a query embedding when
         vector recall is enabled and serviceable.
 
@@ -520,15 +553,24 @@ class PostgresRecallBackend(RecallBackend):
         recall_cfg = (self._config or {}).get("recall", {})
         if not isinstance(recall_cfg, dict):
             recall_cfg = {}
+        pushed: dict[str, Any] = {}
+        if conditions is not None:
+            pushed = {"conditions": conditions, "candidate_pool": max(self._POOL, limit)}
         if recall_cfg.get("vector_enabled"):
-            emb = self._embed_query(query, recall_cfg)
+            from .vector_provenance import VectorIndexStale
+
+            stale = ""
+            try:
+                emb = self._embed_query(query, recall_cfg, store)
+            except VectorIndexStale as exc:
+                emb, stale = None, exc.leg_reason
             if emb:
                 try:
-                    rrf_k = int(recall_cfg.get("rrf_k", 60) or 60)
+                    rrf_k = config_number(recall_cfg, "rrf_k", 60, int) or 60
                 except (TypeError, ValueError):
                     rrf_k = 60
                 try:
-                    fused: list[dict[str, Any]] = store.hybrid_search(query, query_embedding=emb, limit=limit, rrf_k=rrf_k)
+                    fused: list[dict[str, Any]] = store.hybrid_search(query, query_embedding=emb, limit=limit, rrf_k=rrf_k, **pushed)
                     return fused
                 except Exception as exc:
                     _log.warning("pg_hybrid_vector_failed_fallback_bm25", error=str(exc))
@@ -541,21 +583,28 @@ class PostgresRecallBackend(RecallBackend):
                 # silently masquerading as a healthy ``bm25_only``. Audit
                 # findings 1b / 7 / 13 — "vector leg down" must be LOUD.
                 _log.warning("pg_query_embed_unavailable_bm25_fallback", query=query)
-                degraded: list[dict[str, Any]] = store.hybrid_search(query, limit=limit)
+                degraded: list[dict[str, Any]] = store.hybrid_search(query, limit=limit, **pushed)
                 for h in degraded:
                     h["_retrieval_source"] = "bm25_fallback"
+                if stale:
+                    from .hybrid_recall import RecallResults
+
+                    named = RecallResults(degraded)
+                    named.degraded = {"leg": "vector", "reason": stale}
+                    degraded = named
                 return degraded
-        bm25_hits: list[dict[str, Any]] = store.hybrid_search(query, limit=limit)
+        bm25_hits: list[dict[str, Any]] = store.hybrid_search(query, limit=limit, **pushed)
         return bm25_hits
 
     @staticmethod
-    def _embed_query(query: str, recall_cfg: dict[str, Any]) -> list[float] | None:
+    def _embed_query(query: str, recall_cfg: dict[str, Any], store: Any) -> list[float] | None:
         """Embed one query string for the pgvector leg (bounded, fail-fast).
 
         Returns ``None`` (→ BM25-only) on any error or if the embedder is
-        unavailable. Never raises; each underlying embedder HTTP call is
-        bounded (``recall.embed_timeout_seconds`` for ollama) so this
-        cannot hang recall.
+        unavailable. It raises only ``VectorIndexStale``: the stored vectors
+        are of another model, and the answer must name that. Each underlying
+        embedder HTTP call is bounded (``recall.embed_timeout_seconds`` for
+        ollama) so this cannot hang recall.
 
         Routes through ``VectorBackend._embed_for_provider`` (not the old
         hardcoded ``embed_ollama``) so the configured embedder — ollama /
@@ -565,12 +614,15 @@ class PostgresRecallBackend(RecallBackend):
         provider is circuit-broken) could never engage the pgvector leg at all,
         so it was permanently, silently BM25-only (audit finding 13).
         """
+        from .vector_provenance import VectorIndexStale
+
         try:
             from .recall_vector import VectorBackend
+            from .vector_postgres_generation import embed_store_query
 
-            vecs = VectorBackend(recall_cfg)._embed_for_provider([query])
-            if vecs and vecs[0]:
-                return list(vecs[0])
+            return embed_store_query(VectorBackend(recall_cfg), store, query)  # the model of the stored vectors
+        except VectorIndexStale:
+            raise
         except Exception as exc:
             _log.warning("pg_query_embed_failed_fallback_bm25", error=str(exc))
         return None
@@ -713,6 +765,53 @@ def _refresh_stale_index_sources(
         if queue:
             refreshed.append(queue.pop(0))
     return refreshed
+
+
+def _readable_sources(
+    workspace: str,
+    config: Mapping[str, Any],
+    agent_id: str | None,
+    namespace_manager: NamespaceManager | None,
+    *,
+    check_realpath: bool = True,
+) -> Callable[[str], bool] | None:
+    """Whether this caller's search may enter a source file; None when nothing limits it.
+
+    The two tests are those that the hits meet later (:func:`_indexed_hit_is_readable`, then the search
+    declaration of the namespace), so a leg that asks first gives no row that they would let through less.
+    """
+    from .namespace_retrieval import _properties
+
+    declared = bool(_properties(config))
+    if not agent_id and not declared:
+        return None
+
+    @functools.cache
+    def readable(source: str) -> bool:
+        if agent_id:
+            if namespace_manager is None:
+                return False
+            if not _indexed_hit_is_readable(workspace, {"file": source}, namespace_manager, check_realpath=check_realpath):
+                return False
+        return namespace_search_allowed(source, config)
+
+    return readable
+
+
+def _enter_search_hits(hits: list[dict], config: Mapping[str, Any]) -> tuple[list[dict], bool]:
+    """``filter_search_hits``, and whether a score floor dropped a hit: rows behind a floored one rank lower still."""
+    kept = filter_search_hits(hits, config)
+    if len(kept) == len(hits):
+        return kept, False
+    ids = {id(hit) for hit in kept}
+    return kept, any(id(h) not in ids and namespace_search_allowed(h.get("_source_file") or h.get("file"), config) for h in hits)
+
+
+def _counted(answer: list[dict], guardrail_context: GuardrailContext | None) -> int:
+    """How many hits of *answer* the ranking gave; a guardrail comes without it."""
+    if guardrail_context is None:
+        return len(answer)
+    return sum(1 for hit in answer if not str(hit.get("_id", "")).startswith("GR-"))
 
 
 def _withhold_inadmissible(
@@ -970,6 +1069,27 @@ def _apply_as_of_projection(hits: list[dict], workspace: str, as_of: str) -> lis
         else:
             projected.append({**hit, "content": historical, "valid_as_of": as_of})
     return projected
+
+
+def _apply_recall_filters(
+    hits: list[dict],
+    *,
+    since: str | None,
+    until: str | None,
+    lifecycle: str | None,
+    event_id: str | None,
+    min_maturity: float | None,
+) -> list[dict]:
+    """The hits that meet all five recall filters, in their order. The one chain of every leg and of the funnel."""
+    if since is not None or until is not None:
+        hits = _apply_date_filter(hits, since, until)
+    if lifecycle is not None:
+        hits = _apply_lifecycle_filter(hits, lifecycle)
+    if event_id is not None:
+        hits = _apply_event_id_filter(hits, event_id)
+    if min_maturity is not None:
+        hits = _apply_min_maturity_filter(hits, min_maturity)
+    return hits
 
 
 def _any_filter_set(
@@ -1331,14 +1451,7 @@ def _apply_post_filters(
     # Admissibility first: a block recall may not serve must never occupy
     # a result slot, whatever the other filters decide.
     hits = _withhold_inadmissible(hits, workspace, status_key="status", leg="funnel", allow=admission_allow)
-    if since is not None or until is not None:
-        hits = _apply_date_filter(hits, since, until)
-    if lifecycle is not None:
-        hits = _apply_lifecycle_filter(hits, lifecycle)
-    if event_id is not None:
-        hits = _apply_event_id_filter(hits, event_id)
-    if min_maturity is not None:
-        hits = _apply_min_maturity_filter(hits, min_maturity)
+    hits = _apply_recall_filters(hits, since=since, until=until, lifecycle=lifecycle, event_id=event_id, min_maturity=min_maturity)
     hits = _rank_replaced_below_live(hits)
     # A stage after the leg may have re-sorted by score (validity, fusion,
     # a score-only sort). Restore supersession order from the chain each
@@ -1359,7 +1472,7 @@ def _apply_post_filters(
             context=guardrail_context,
             policy=guardrail_policy,
         )
-    return _project_recall_carrier(carrier, hits)
+    return _project_recall_carrier(carrier, mark_textless(hits))
 
 
 @_traced("recall")
@@ -1470,6 +1583,7 @@ def recall(
             fixed number of ranked hits.  ``None`` (default) skips the
             whole path — output is unchanged, byte for byte.
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read or index open
     _validate_recall_agent_id(agent_id)
 
     # THE clock boundary. Resolved once, before any ranking work, and threaded
@@ -1547,121 +1661,128 @@ def recall(
     _wide_pool_k = max(retrieve_wide_k, limit) if _filters_on or _validity_on or _namespace_on else None
 
     if _cfg_backend == "sqlite":
+        from .search_exits import current_rows
         from .sqlite_index import query_index
 
-        hits = query_index(
-            workspace,
-            query,
-            limit=limit,
-            active_only=active_only,
-            graph_boost=graph_boost,
-            retrieve_wide_k=retrieve_wide_k,
-            rerank=rerank,
-            rerank_debug=rerank_debug,
-            scoring_instant=_scoring_instant,
-            # ``blocks.date`` is a real column, so the date bounds ride the
-            # SQL. Lifecycle / EventId / Maturity live inside ``json_blob``
-            # and have no column to filter on — those are why the pool has
-            # to come back wide.
-            since=since,
-            until=until,
-            return_k=_wide_pool_k,
-            agent_id=agent_id,
-        )
-        indexed_source = hits
-        indexed_marker = getattr(hits, "degraded", None)
-        hits = _filter_indexed_hits_for_agent(
-            workspace,
-            hits,
-            agent_id=agent_id,
-            namespace_manager=ns_manager,
-        )
-        hits = filter_search_hits(hits, _get_config(workspace))
-        hits = _apply_validity_and_resort(
-            hits,
-            workspace,
-            _indexed_recall_cfg,
-            _scoring_instant,
-            skip_validity=_skip_validity,
-        )
-        filtered = _apply_post_filters(
-            hits,
-            since=since,
-            until=until,
-            lifecycle=lifecycle,
-            event_id=event_id,
-            min_maturity=min_maturity,
-            limit=limit,
-            workspace=workspace,
-            as_of=as_of,
-            guardrail_context=_guardrail_ctx,
-            guardrail_policy=_guardrail_policy,
-            admission_allow=_admission_allow,
-        )
-        return _project_recall_carrier(indexed_source, filtered, degraded=indexed_marker, execution_backend="bm25")
-    if isinstance(_cfg_backend, RecallBackend):
-        try:
-            # No pushable surface on an arbitrary backend, so the only lever
-            # is over-fetch: ask for the wide pool and let the funnel below cut
-            # it to ``limit`` after validity scoring and filtering. With no
-            # filters and validity disabled, the request remains ``limit``.
-            backend_hits: list[dict] = _cfg_backend.search(workspace, query, limit=_wide_pool_k or limit, active_only=active_only)
-            # Capture before filtering or empty-result fallback. Either can
-            # turn the carrier into a plain list or replace the provider's
-            # result with the lexical scan below.
-            backend_source = backend_hits
-            _backend_marker = getattr(backend_hits, "degraded", None)
-            # Only built-in backends get a runtime label.  A third-party
-            # RecallBackend cannot self-declare an attestation leg; it stays
-            # unbound and a serving surface must report that proof is missing.
-            _execution_backend = getattr(_cfg_backend, "execution_backend", None)
-            if _execution_backend != "vector":
-                _execution_backend = None
-            backend_hits = _filter_indexed_hits_for_agent(
+        def _index_step(width: int, again: bool) -> tuple[list[dict], int, bool]:
+            hits = query_index(
                 workspace,
-                backend_hits,
+                query,
+                limit=limit,
+                active_only=active_only,
+                graph_boost=graph_boost,
+                retrieve_wide_k=retrieve_wide_k,
+                rerank=rerank,
+                rerank_debug=rerank_debug,
+                scoring_instant=_scoring_instant,
+                # All five filters ride the SQL of the index.
+                since=since,
+                until=until,
+                return_k=width if again else _wide_pool_k,
+                lifecycle=lifecycle,
+                event_id=event_id,
+                min_maturity=min_maturity,
+                agent_id=agent_id,
+            )
+            indexed_source = hits
+            indexed_marker = getattr(hits, "degraded", None)
+            hits = _filter_indexed_hits_for_agent(
+                workspace,
+                hits,
                 agent_id=agent_id,
                 namespace_manager=ns_manager,
-                check_realpath=not isinstance(_cfg_backend, PostgresRecallBackend),
             )
-            if _backend_marker is not None:
-                from .hybrid_recall import _merge_leg_markers
+            hits = current_rows(hits, workspace, allow=_admission_allow, active_only=active_only)
+            hits, floored = _enter_search_hits(hits, _get_config(workspace))
+            hits = _apply_validity_and_resort(
+                hits,
+                workspace,
+                _indexed_recall_cfg,
+                _scoring_instant,
+                skip_validity=_skip_validity,
+            )
+            filtered = _apply_post_filters(
+                hits,
+                since=since,
+                until=until,
+                lifecycle=lifecycle,
+                event_id=event_id,
+                min_maturity=min_maturity,
+                limit=limit,
+                workspace=workspace,
+                as_of=as_of,
+                guardrail_context=_guardrail_ctx,
+                guardrail_policy=_guardrail_policy,
+                admission_allow=_admission_allow,
+            )
+            answer = _project_recall_carrier(indexed_source, filtered, degraded=indexed_marker, execution_backend="bm25")
+            return answer, _counted(filtered, _guardrail_ctx), getattr(indexed_source, "more", False) and not floored
 
-                _degraded_marker = _merge_leg_markers(_degraded_marker, dict(_backend_marker))
-            # A PostgreSQL workspace has a database as its source of record.
-            # An empty result is a valid database answer, and a database
-            # outage is an error; neither may fall through to the local
-            # Markdown/custom-namespace walk below.  The generic fallback is
-            # retained for the historical optional recall backends.
-            if isinstance(_cfg_backend, PostgresRecallBackend) and not backend_hits:
-                return _project_recall_carrier(
-                    backend_source,
-                    _apply_post_filters(
-                        backend_hits,
-                        since=since,
-                        until=until,
-                        lifecycle=lifecycle,
-                        event_id=event_id,
-                        min_maturity=min_maturity,
-                        limit=limit,
-                        workspace=workspace,
-                        as_of=as_of,
-                        guardrail_context=_guardrail_ctx,
-                        guardrail_policy=_guardrail_policy,
-                        admission_allow=_admission_allow,
-                    ),
-                    degraded=_degraded_marker,
-                    execution_backend=_execution_backend,
-                )
-            if backend_hits:
-                backend_hits = filter_search_hits(backend_hits, _get_config(workspace))
-                backend_hits = _apply_validity_and_resort(
-                    backend_hits,
+        return read_on(_index_step, _wide_pool_k or limit, limit, "bm25")
+    if isinstance(_cfg_backend, RecallBackend):
+        try:
+            # A backend of ours takes the conditions with the query. An arbitrary
+            # one has no such surface: it gives the wide pool, the funnel cuts it
+            # to ``limit``, and a short answer asks it for more. With no filters
+            # and validity disabled, the first request remains ``limit``.
+            _database = isinstance(_cfg_backend, PostgresRecallBackend)
+            _takes_conditions = getattr(_cfg_backend, "accepts_conditions", False)
+            _backend_config = _get_config(workspace)
+            _entry = _readable_sources(workspace, _backend_config, agent_id, ns_manager, check_realpath=not _database)
+            _filters = {"since": since, "until": until, "lifecycle": lifecycle, "event_id": event_id, "min_maturity": min_maturity}
+            _conditions = RecallConditions.of(_filters, readable=_entry, allow=_admission_allow)
+            _backend_answered = False
+
+            def _backend_step(width: int, again: bool) -> tuple[list[dict], int, bool]:
+                nonlocal _degraded_marker, _backend_answered
+                asked = _conditions or (RecallConditions(allow=_admission_allow) if again else None)
+                pushed: dict[str, Any] = {"conditions": asked} if asked is not None and _takes_conditions else {}
+                backend_hits: list[dict] = _cfg_backend.search(workspace, query, limit=width, active_only=active_only, **pushed)
+                # Capture before filtering or empty-result fallback. Either can
+                # turn the carrier into a plain list or replace the provider's
+                # result with the lexical scan below.
+                backend_source = backend_hits
+                _backend_marker = getattr(backend_hits, "degraded", None)
+                more = bool(getattr(backend_hits, "more", False)) if _takes_conditions else len(backend_hits) >= width
+                # Only built-in backends get a runtime label.  A third-party
+                # RecallBackend cannot self-declare an attestation leg; it stays
+                # unbound and a serving surface must report that proof is missing.
+                _execution_backend = getattr(_cfg_backend, "execution_backend", None)
+                if _execution_backend != "vector":
+                    _execution_backend = None
+                backend_hits = _filter_indexed_hits_for_agent(
                     workspace,
-                    _indexed_recall_cfg,
-                    _scoring_instant,
-                    skip_validity=_skip_validity,
+                    backend_hits,
+                    agent_id=agent_id,
+                    namespace_manager=ns_manager,
+                    check_realpath=not _database,
                 )
+                if _backend_marker is not None and not again:
+                    from .hybrid_recall import _merge_leg_markers
+
+                    _degraded_marker = _merge_leg_markers(_degraded_marker, dict(_backend_marker))
+                # A PostgreSQL workspace has a database as its source of record.
+                # An empty result is a valid database answer, and a database
+                # outage is an error; neither may fall through to the local
+                # Markdown/custom-namespace walk below.  The generic fallback is
+                # retained for the historical optional recall backends.
+                if not backend_hits and not _database:
+                    return backend_hits, 0, more
+                _backend_answered = True
+                floored = False
+                if backend_hits:
+                    if _execution_backend == "vector":
+                        from .search_exits import current_rows
+
+                        backend_hits = current_rows(backend_hits, workspace, allow=_admission_allow, active_only=active_only)
+                    backend_hits, floored = _enter_search_hits(backend_hits, _backend_config)
+                    backend_hits = _apply_validity_and_resort(
+                        backend_hits,
+                        workspace,
+                        _indexed_recall_cfg,
+                        _scoring_instant,
+                        skip_validity=_skip_validity,
+                    )
                 filtered = _apply_post_filters(
                     backend_hits,
                     since=since,
@@ -1676,12 +1797,18 @@ def recall(
                     guardrail_policy=_guardrail_policy,
                     admission_allow=_admission_allow,
                 )
-                return _project_recall_carrier(
+                answer = _project_recall_carrier(
                     backend_source,
                     filtered,
                     degraded=_degraded_marker,
                     execution_backend=_execution_backend,
                 )
+                return answer, _counted(filtered, _guardrail_ctx), more and not floored
+
+            _backend_leg = "vector" if getattr(_cfg_backend, "execution_backend", None) == "vector" else "backend"
+            _backend_answer = read_on(_backend_step, _wide_pool_k or limit, limit, _backend_leg)
+            if _backend_answered:
+                return _backend_answer
         except Exception as exc:
             if isinstance(_cfg_backend, PostgresRecallBackend):
                 # A configured source-of-record failure must remain visible;
@@ -1694,7 +1821,7 @@ def recall(
             # record the degradation instead of certifying a full request.
             _degraded_marker = {
                 "leg": "vector" if getattr(_cfg_backend, "execution_backend", None) == "vector" else "backend",
-                "reason": "backend_error_fallback_to_scan",
+                "reason": getattr(exc, "leg_reason", "backend_error_fallback_to_scan"),
             }
             _log.warning("recall_backend_error_fallback_to_scan", error=str(exc))
 
@@ -1918,7 +2045,7 @@ def recall(
         if not os.path.isfile(path):
             continue
         try:
-            blocks = parse_file(path)
+            blocks = read(path)
         except (OSError, UnicodeDecodeError, ValueError) as e:
             _log.debug("corpus_parse_failed", file=rel_path, error=str(e))
             continue
@@ -1960,7 +2087,7 @@ def recall(
             if not os.path.isfile(candidate_real):
                 continue
             try:
-                blocks = parse_file(candidate_real)
+                blocks = read(candidate_real)
             except (OSError, UnicodeDecodeError, ValueError) as e:
                 _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
                 continue
@@ -2003,7 +2130,7 @@ def recall(
             if not ns_manager.can_read(ns_path):
                 continue
             try:
-                blocks = parse_file(safe_path)
+                blocks = read(safe_path)
             except (OSError, UnicodeDecodeError, ValueError) as e:
                 _log.debug("corpus_parse_failed", file=ns_path, error=str(e))
                 continue
@@ -2118,8 +2245,9 @@ def recall(
         _stage_counts["filter_excluded"] = _pre_filter - len(all_blocks)
 
     if not all_blocks:
-        # Empty corpus is not a reason to withhold a constraint.
-        return apply_guardrail_surfacing([], workspace=workspace, context=_guardrail_ctx, policy=_guardrail_policy)
+        # Empty corpus is not a reason to withhold a constraint, or the note that the configured index did not answer.
+        surfaced = apply_guardrail_surfacing([], workspace=workspace, context=_guardrail_ctx, policy=_guardrail_policy)
+        return _project_recall_carrier(surfaced, surfaced, degraded=_degraded_marker) if _degraded_marker else surfaced
 
     _stage_counts["corpus_loaded"] = len(all_blocks)
 
@@ -2135,8 +2263,8 @@ def recall(
     _chunk_overlap = 0
     _chunk_max_tokens = 400
     try:
-        _chunk_overlap = int(_chunk_recall_cfg.get("chunk_overlap", 0))
-        _chunk_max_tokens = int(_chunk_recall_cfg.get("max_chunk_tokens", 400))
+        _chunk_overlap = config_number(_chunk_recall_cfg, "chunk_overlap", 0, int)
+        _chunk_max_tokens = config_number(_chunk_recall_cfg, "max_chunk_tokens", 400, int)
     except (ValueError, AttributeError):
         pass
     if _chunk_overlap > 0:
@@ -2745,6 +2873,7 @@ def recall(
 
     # Deduplicate by (file, line) stable key — prevents near-duplicate slots
     seen_keys = set()
+    seen_dia: list = []  # (DiaID, prefix) keys of a DiaID that is not text: a list does not hash, so compare by ==
     deduped = []
     for r in wide_candidates:
         # Primary dedup: file+line
@@ -2754,16 +2883,15 @@ def recall(
         if stable_key != ("", 0):
             seen_keys.add(stable_key)
 
-        # Secondary dedup: DiaID — compound key (DiaID, id_prefix) so one FACT
-        # and one DIA can coexist for the same dialog turn.
+        # Secondary dedup: (DiaID, id_prefix), so one FACT and one DIA can coexist for a dialog turn.
         dia = r.get("DiaID", "")
         if dia:
             rid = r.get("_id", "")
             prefix = "FACT" if rid.startswith("FACT-") else "DIA" if rid.startswith("DIA-") else rid[:4]
             dia_key = (dia, prefix)
-            if dia_key in seen_keys:
+            if dia_key in (seen_keys if isinstance(dia, str) else seen_dia):
                 continue
-            seen_keys.add(dia_key)
+            (seen_keys.add if isinstance(dia, str) else seen_dia.append)(dia_key)
 
         deduped.append(r)
 
@@ -2853,7 +2981,7 @@ def recall(
 
         llm_url = recall_cfg.get("llm_rerank_url") or (ollama_base_url(recall_cfg) + "/api/generate")
         llm_model = recall_cfg.get("llm_rerank_model", "qwen3-coder:30b")
-        llm_weight = float(recall_cfg.get("llm_rerank_weight", 0.3))
+        llm_weight = config_number(recall_cfg, "llm_rerank_weight", 0.3)
         llm_cap = min(len(deduped), limit * 2)
         try:
             deduped[:llm_cap] = llm_rerank(
@@ -2888,7 +3016,7 @@ def recall(
 
     # Stage 2.9: Knee score cutoff — adaptive truncation before context packing
     if recall_cfg.get("knee_cutoff", True) and deduped:
-        min_sc = float(recall_cfg.get("min_score", 0.0))
+        min_sc = config_number(recall_cfg, "min_score", 0.0)
         deduped = _knee_cutoff_live_aware(deduped, min_results=min(3, limit), min_score=min_sc)
 
     # Superseded/revoked hits are re-scored below every live hit BEFORE the
@@ -2913,7 +3041,8 @@ def recall(
 
             dc = DedupConfig(dedup_cfg)
             pre_dedup = len(deduped)
-            deduped = deduplicate_results(deduped, config=dc)
+            unfiltered = not RecallConditions(since, until, lifecycle, event_id, min_maturity).filtered
+            deduped = deduplicate_results(deduped, config=dc, capped=unfiltered)
             _stage_counts["dedup_filter"] = pre_dedup - len(deduped)
         except Exception as e:
             _log.warning("dedup_filter_failed", error=str(e))
@@ -3309,140 +3438,128 @@ def main():
     # recall CLI was the one component that never honoured the env var or
     # discovered the workspace, unlike mm_cli / mcp / api.)
     from ._recall_workspace import resolve_workspace
+    from .storage.corpus_files import cli_door
 
-    workspace = resolve_workspace(args.workspace)
+    with cli_door(lambda: resolve_workspace(args.workspace)):  # a refused start: ERROR, the cause and the workspace on stderr, exit 1
+        workspace = resolve_workspace(args.workspace)
+        # The CLI is a door: what it prints is served to whoever ran it, so it owes the same proof every other door owes.
+        # The scope is claimed for the whole retrieval below because the sqlite
+        # branch can fall back into the serving entry from underneath (a missing
+        # FTS database sends ``query_index`` there), and a fallback leg is not a
+        # serve — recording it would put a candidate set nobody was handed into the
+        # ledger the outcome join reads.
+        #
+        # The record is then derived ONCE, after the branch, over whichever
+        # backend actually answered. Deriving it inside a branch would leave the
+        # other two backends serving unrecorded, which is precisely the shape of
+        # the defect this closes. Imported here rather than at module scope: the
+        # serving entry re-exports this module, and the write-side ledger it
+        # reaches must stay out of the scoring path's import closure
+        # (``tests/test_recall_attestation_v2.py`` fails the build on that edge).
+        from .recall import attest_and_record, capture_policy_snapshot, serving_scope
+        from .request_context import RequestContext, bind_request_context
 
-    # The CLI is a door: what it prints is served to whoever ran it, so it owes
-    # the same proof every other door owes. Two things follow.
-    #
-    # The scope is claimed for the whole retrieval below because the sqlite
-    # branch can fall back into the serving entry from underneath (a missing
-    # FTS database sends ``query_index`` there), and a fallback leg is not a
-    # serve — recording it would put a candidate set nobody was handed into the
-    # ledger the outcome join reads.
-    #
-    # The record is then derived ONCE, after the branch, over whichever
-    # backend actually answered. Deriving it inside a branch would leave the
-    # other two backends serving unrecorded, which is precisely the shape of
-    # the defect this closes. Imported here rather than at module scope: the
-    # serving entry re-exports this module, and the write-side ledger it
-    # reaches must stay out of the scoring path's import closure
-    # (``tests/test_recall_attestation_v2.py`` fails the build on that edge).
-    from .recall import attest_and_record, capture_policy_snapshot, serving_scope
-    from .request_context import RequestContext, bind_request_context
+        _snap_config, _snap_hash, _snap_anchor = capture_policy_snapshot(workspace)
+        _request_context = RequestContext(
+            workspace=workspace,
+            config=_snap_config if isinstance(_snap_config, dict) else {},
+            config_hash=_snap_hash,
+            index_anchor=_snap_anchor,
+        )
 
-    _snap_config, _snap_hash, _snap_anchor = capture_policy_snapshot(workspace)
-    _request_context = RequestContext(
-        workspace=workspace,
-        config=_snap_config if isinstance(_snap_config, dict) else {},
-        config_hash=_snap_hash,
-        index_anchor=_snap_anchor,
-    )
-
-    with bind_request_context(_request_context), serving_scope():
-        # Resolve backend: CLI flag > config > default scan
-        backend = args.backend
-        if backend == "auto":
-            cfg_backend = _load_backend(workspace)
-            if cfg_backend == "sqlite":
-                backend = "sqlite"
-            elif cfg_backend is not None and isinstance(cfg_backend, RecallBackend):
-                # Vector or other custom backend
-                try:
-                    results = cfg_backend.search(workspace, args.query, args.limit, args.active_only)
-                except (OSError, ValueError, TypeError) as e:
-                    print(f"recall: backend error ({e}), falling back to scan", file=sys.stderr)
-                    backend = "scan"
+        with bind_request_context(_request_context), serving_scope():
+            # Resolve backend: CLI flag > config > default scan
+            backend = args.backend
+            if backend == "auto":
+                cfg_backend = _load_backend(workspace)
+                if cfg_backend == "sqlite":
+                    backend = "sqlite"
+                elif cfg_backend is not None and isinstance(cfg_backend, RecallBackend):
+                    # Vector or other custom backend
+                    try:
+                        results = cfg_backend.search(workspace, args.query, args.limit, args.active_only)
+                    except (OSError, ValueError, TypeError) as e:
+                        print(f"recall: backend error ({e}), falling back to scan", file=sys.stderr)
+                        backend = "scan"
+                    else:
+                        backend = None  # already have results
                 else:
-                    backend = None  # already have results
-            else:
-                backend = "scan"
+                    backend = "scan"
 
-        if backend == "sqlite":
-            from .sqlite_index import query_index
+            ranking = {"retrieve_wide_k": args.retrieve_wide_k, "rerank": not args.no_rerank, "rerank_debug": args.rerank_debug}
+            if backend == "sqlite":
+                from .sqlite_index import query_index
 
-            results = query_index(
-                workspace,
-                args.query,
-                limit=args.limit,
-                active_only=args.active_only,
-                graph_boost=args.graph,
-                retrieve_wide_k=args.retrieve_wide_k,
-                rerank=not args.no_rerank,
-                rerank_debug=args.rerank_debug,
-            )
-        elif backend == "scan":
-            results = recall(
-                workspace,
-                args.query,
-                args.limit,
-                args.active_only,
-                args.graph,
-                retrieve_wide_k=args.retrieve_wide_k,
-                rerank=not args.no_rerank,
-                rerank_debug=args.rerank_debug,
-            )
-
-    # Reuse the pre-retrieval coordinates; no post-ranking workspace reread can create a mixed row.
-    from .mcp.infra.constants import MCP_SCHEMA_VERSION
-    from .prefetch import anticipation_generation_identity
-
-    _snap_generation = anticipation_generation_identity(_snap_config, str(MCP_SCHEMA_VERSION)) if _snap_config is not None else None
-    attest_and_record(
-        workspace,
-        args.query,
-        results,
-        # ``scan`` and ``sqlite`` are the lexical engines — neither runs a dense
-        # leg — so reporting the config's vector flags for them would mark a leg
-        # degraded that this run never requested. A configured custom backend
-        # (the vector one) is the case where those flags ARE the run's own.
-        backend="bm25" if backend in ("scan", "sqlite") else "auto",
-        config=_snap_config,
-        config_hash=_snap_hash,
-        index_anchor=_snap_anchor,
-        # Derived from the captured config, like every other door that holds a snapshot. This site
-        # used to pass the NOT_BOUND literal while ALSO passing config_hash above, which is the
-        # incoherence an independent control caught on the axis door: a recorded row carrying a
-        # bound hash beside an unbound generation. NOT_BOUND stays correct only for a door that
-        # captures nothing. ``None`` means "not derivable for this config" and the recorder turns it
-        # into an explicit unproven reference rather than a silent v1 downgrade.
-        generation=_snap_generation,
-    )
-
-    if args.json:
-        print(json.dumps(results, indent=2))
-    else:
-        if not results:
-            # Distinguish "0 because wrong/empty/missing store" from a genuine
-            # "0 of N matched" by probing the RESOLVED workspace's block count.
-            # A populated store with a real miss keeps the quiet stdout line;
-            # an empty/unconfigured store warns LOUDLY to stderr (path + fix).
-            from ._recall_workspace import empty_workspace_warning, probe_block_count
-
-            health = probe_block_count(workspace)
-            if health.probe_error is not None:
-                print(
-                    f"recall: note — could not verify workspace block count ({health.probe_error})",
-                    file=sys.stderr,
+                results = query_index(
+                    workspace, args.query, limit=args.limit, active_only=args.active_only, graph_boost=args.graph, **ranking
                 )
-            elif health.is_empty_or_unbuilt:
-                print(empty_workspace_warning(health), file=sys.stderr)
-            print("No results found.")
+            elif backend == "scan":
+                results = recall(workspace, args.query, args.limit, args.active_only, args.graph, **ranking)
+            if backend != "scan":  # rows of an index or a custom backend: ``recall()`` did not check them
+                from .search_exits import current_rows
+
+                results = current_rows(results, workspace, active_only=args.active_only)
+
+        # Reuse the pre-retrieval coordinates; no post-ranking workspace reread can create a mixed row.
+        from .mcp.infra.constants import MCP_SCHEMA_VERSION
+        from .prefetch import anticipation_generation_identity
+
+        _snap_generation = anticipation_generation_identity(_snap_config, str(MCP_SCHEMA_VERSION)) if _snap_config is not None else None
+        attest_and_record(
+            workspace,
+            args.query,
+            results,
+            # ``scan`` and ``sqlite`` are the lexical engines — neither runs a dense
+            # leg — so reporting the config's vector flags for them would mark a leg
+            # degraded that this run never requested. A configured custom backend
+            # (the vector one) is the case where those flags ARE the run's own.
+            backend="bm25" if backend in ("scan", "sqlite") else "auto",
+            config=_snap_config,
+            config_hash=_snap_hash,
+            index_anchor=_snap_anchor,
+            # Derived from the captured config, like every other door that holds a snapshot. This site
+            # used to pass the NOT_BOUND literal while ALSO passing config_hash above, which is the
+            # incoherence an independent control caught on the axis door: a recorded row carrying a
+            # bound hash beside an unbound generation. NOT_BOUND stays correct only for a door that
+            # captures nothing. ``None`` means "not derivable for this config" and the recorder turns it
+            # into an explicit unproven reference rather than a silent v1 downgrade.
+            generation=_snap_generation,
+        )
+
+        if args.json:
+            print(json.dumps(results, indent=2))
         else:
-            for r in results:
-                graph_tag = " [graph]" if r.get("via_graph") else ""
-                rerank_tag = ""
-                if args.rerank_debug and "_rerank_features" in r:
-                    feats = r["_rerank_features"]
-                    rerank_tag = (
-                        f" [rerank: ent={feats['entity_overlap']:.2f}"
-                        f" time={feats['time_overlap']:.2f}"
-                        f" bi={feats['bigram_bonus']:.2f}"
-                        f" rec={feats['recency_bonus']:.2f}"
-                        f" spk={feats['speaker_bonus']:.2f}]"
+            if not results:
+                # Distinguish "0 because wrong/empty/missing store" from a genuine
+                # "0 of N matched" by probing the RESOLVED workspace's block count.
+                # A populated store with a real miss keeps the quiet stdout line;
+                # an empty/unconfigured store warns LOUDLY to stderr (path + fix).
+                from ._recall_workspace import empty_workspace_warning, probe_block_count
+
+                health = probe_block_count(workspace)
+                if health.probe_error is not None:
+                    print(
+                        f"recall: note — could not verify workspace block count ({health.probe_error})",
+                        file=sys.stderr,
                     )
-                print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}{graph_tag}) — {r['excerpt'][:80]}{rerank_tag}")
-                print(f"        {r['file']}:{r['line']}")
+                elif health.is_empty_or_unbuilt:
+                    print(empty_workspace_warning(health), file=sys.stderr)
+                print("No results found.")
+            else:
+                for r in results:
+                    graph_tag = " [graph]" if r.get("via_graph") else ""
+                    rerank_tag = ""
+                    if args.rerank_debug and "_rerank_features" in r:
+                        feats = r["_rerank_features"]
+                        rerank_tag = (
+                            f" [rerank: ent={feats['entity_overlap']:.2f}"
+                            f" time={feats['time_overlap']:.2f}"
+                            f" bi={feats['bigram_bonus']:.2f}"
+                            f" rec={feats['recency_bonus']:.2f}"
+                            f" spk={feats['speaker_bonus']:.2f}]"
+                        )
+                    print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}{graph_tag}) — {r['excerpt'][:80]}{rerank_tag}")
+                    print(f"        {r['file']}:{r['line']}")
 
 
 if __name__ == "__main__":

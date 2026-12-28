@@ -196,10 +196,9 @@ class Graph:
         """Cheap structural checks. The parser also runs these."""
         if len(self.values) > MAX_VALUE_COUNT:
             raise ValueError(f"value count {len(self.values)} exceeds {MAX_VALUE_COUNT}")
-        for i, t in enumerate(self.types):
-            if i != self.types.index(t) and t in self.types[:i]:
-                # Equal-by-fields is fine; we only ban None entries.
-                pass
+        if len(self.types) > MAX_VALUE_COUNT:
+            # One limit for both wire forms: the binary reader applies it to its type table.
+            raise ValueError(f"type count {len(self.types)} exceeds {MAX_VALUE_COUNT}")
         for vid, v in enumerate(self.values):
             if isinstance(v, (Arg, Param)):
                 if v.type_idx < 0 or v.type_idx >= len(self.types):

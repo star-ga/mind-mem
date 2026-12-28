@@ -16,11 +16,17 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sys
 from collections.abc import Callable
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
+from .file_share import atomic_write, read_text  # noqa: E402
 from .observability import get_logger  # noqa: E402
+from .private_files import make_dirs  # noqa: E402
+from .storage.corpus_files import refusal_line  # noqa: E402
+from .terminal_text import plain_output  # noqa: E402
+from .workspace_registry import WorkspaceNotRegistered, require_argument  # noqa: E402
 
 _log = get_logger("schema_version")
 
@@ -52,8 +58,7 @@ def get_workspace_version(workspace: str) -> str:
     if not os.path.isfile(config_path):
         return "1.0.0"
     try:
-        with open(config_path, "r", encoding="utf-8") as f:
-            config = json.load(f)
+        config = json.loads(read_text(config_path))
         return str(config.get("schema_version", config.get("version", "1.0.0")))
     except (json.JSONDecodeError, OSError):
         return "1.0.0"
@@ -153,26 +158,23 @@ def _migrate_v1_to_v2(workspace: str) -> None:
     """v1.0 -> v2.0: add intelligence/proposed/, shared/, and schema_version field."""
     # Ensure intelligence/proposed/ exists
     proposed_dir = os.path.join(workspace, "intelligence", "proposed")
-    os.makedirs(proposed_dir, exist_ok=True)
+    make_dirs(proposed_dir)
 
     # Ensure shared/ directory exists
     shared_dir = os.path.join(workspace, "shared")
-    os.makedirs(shared_dir, exist_ok=True)
+    make_dirs(shared_dir)
 
     # Add schema_version to mind-mem.json
     config_path = os.path.join(workspace, "mind-mem.json")
     config: dict = {}
     if os.path.isfile(config_path):
         try:
-            with open(config_path, "r", encoding="utf-8") as f:
-                config = json.load(f)
-        except (json.JSONDecodeError, OSError):
-            config = {}
+            config = json.loads(read_text(config_path))
+        except (json.JSONDecodeError, OSError) as exc:  # never written over: it can hold the settings of the user
+            raise MigrationError(f"{config_path}: {exc}") from exc
 
     config["schema_version"] = "2.0.0"
-    with open(config_path, "w", encoding="utf-8") as f:
-        json.dump(config, f, indent=2)
-        f.write("\n")
+    atomic_write(config_path, json.dumps(config, indent=2) + "\n")
 
 
 def _migrate_v2_to_v21(workspace: str) -> None:
@@ -194,9 +196,7 @@ def _migrate_v2_to_v21(workspace: str) -> None:
                 state = json.load(f)
             if "self_correcting_mode" in state and "governance_mode" not in state:
                 state["governance_mode"] = state.pop("self_correcting_mode")
-                with open(state_path, "w", encoding="utf-8") as f:
-                    json.dump(state, f, indent=2)
-                    f.write("\n")
+                atomic_write(state_path, json.dumps(state, indent=2) + "\n")
         except (json.JSONDecodeError, OSError) as exc:
             raise MigrationError(f"{state_path}: {exc}") from exc
 
@@ -204,8 +204,7 @@ def _migrate_v2_to_v21(workspace: str) -> None:
     config_path = os.path.join(workspace, "mind-mem.json")
     if os.path.isfile(config_path):
         try:
-            with open(config_path, "r", encoding="utf-8") as f:
-                config = json.load(f)
+            config = json.loads(read_text(config_path))
             changed = False
             if "self_correcting_mode" in config and "governance_mode" not in config:
                 config["governance_mode"] = config.pop("self_correcting_mode")
@@ -214,9 +213,7 @@ def _migrate_v2_to_v21(workspace: str) -> None:
                 config["schema_version"] = "2.1.0"
                 changed = True
             if changed:
-                with open(config_path, "w", encoding="utf-8") as f:
-                    json.dump(config, f, indent=2)
-                    f.write("\n")
+                atomic_write(config_path, json.dumps(config, indent=2) + "\n")
         except (json.JSONDecodeError, OSError) as exc:
             raise MigrationError(f"{config_path}: {exc}") from exc
 
@@ -231,13 +228,20 @@ _MIGRATIONS.append(("2.0.0", "2.1.0", "Rename self_correcting_mode to governance
 # ---------------------------------------------------------------------------
 
 
+@plain_output()
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="mind-mem-migrate",
         description="Report the workspace schema version and apply any pending migrations.",
     )
     parser.add_argument("workspace", nargs="?", default=".", help="workspace directory (default: .)")
-    ws = os.path.abspath(parser.parse_args(argv).workspace)
+    named = parser.parse_args(argv).workspace
+    try:
+        require_argument(named)
+    except WorkspaceNotRegistered as exc:
+        print(refusal_line(exc, named), file=sys.stderr)
+        return 1
+    ws = os.path.abspath(named)
 
     version = get_workspace_version(ws)
     print(f"Workspace: {ws}")

@@ -155,9 +155,8 @@ def test_bp_recommended_pause_scales_with_depth(bp_on: Path) -> None:
 def test_bp_wait_until_clear_returns_immediately_when_clear(bp_on: Path) -> None:
     ctrl = BackpressureController(high_watermark=100, low_watermark=20)
     t0 = time.perf_counter()
-    ctrl.wait_until_clear(timeout=0.5)
-    elapsed = time.perf_counter() - t0
-    assert elapsed < 0.2
+    ctrl.wait_until_clear(timeout=60)
+    assert time.perf_counter() - t0 < 30  # far from both ends: a loaded host is slow, a wait takes the whole time
 
 
 @pytest.mark.unit

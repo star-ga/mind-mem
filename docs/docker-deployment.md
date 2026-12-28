@@ -20,7 +20,7 @@ This starts three services on `mindmem-net`:
 |---------|-----------|------|
 | MIND-Mem MCP | `mind-mem` | 8765 |
 | Postgres 16 + pgvector | `mind-mem-postgres` | (internal) |
-| Ollama | `mind-mem-ollama` | 11434 |
+| Ollama | `mind-mem-ollama` | (internal) |
 
 Check status: `make status`  
 Tail logs: `make logs`  
@@ -48,14 +48,18 @@ Set these in your shell or in a `.env` file in the `deploy/` directory:
 | `MIND_MEM_WORKSPACE` | `/workspace` | Workspace path inside the container |
 | `MIND_MEM_TRANSPORT` | `http` | `http` or `stdio` |
 | `MIND_MEM_TOKEN` | _(none — required for HTTP)_ | Bearer token for MCP HTTP auth. **As of v3.7.0, HTTP transport refuses to start when this is unset** unless `MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST=1` is also set (loopback opt-in). The bundled `docker-compose.yml` already enforces this via `${MIND_MEM_TOKEN:?must be set}`. |
+| `MIND_MEM_TOKENS` | _(unset)_ | Comma-separated user tokens for a rotation; while set, `MIND_MEM_TOKEN` is not read. |
 | `MIND_MEM_ADMIN_TOKEN` | _(none — required for HTTP)_ | Admin-scope bearer token. Same fail-closed contract as `MIND_MEM_TOKEN`. |
 | `MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST` | _(unset)_ | Opt-in escape hatch for loopback-only dev / test. Never set in containers exposed beyond `127.0.0.1`. Under a namespace ACL the anonymous MCP server refuses every tool call and resource read. |
-| `OLLAMA_BASE_URL` | `http://ollama:11434` | Ollama endpoint |
+| `OLLAMA_HOST` | `http://ollama:11434` | Ollama endpoint, reached over `mindmem-net`. The service has no authentication, so the stack publishes no port for it. To reach it from the host, add `127.0.0.1:11434:11434` in `docker-compose.override.yml`, never a mapping without the loopback address. |
 
 ## Pulling a model into Ollama
 
 ```bash
-docker compose -f deploy/docker-compose.yml exec ollama ollama pull mind-mem:4b
+# On the host: download the pinned file and check it. Take the two lines and the Modelfile from the README ("Ollama").
+docker compose -f deploy/docker-compose.yml cp mind-mem-4b-Q4_K_M.gguf ollama:/tmp/
+docker compose -f deploy/docker-compose.yml cp Modelfile ollama:/tmp/
+docker compose -f deploy/docker-compose.yml exec -w /tmp ollama ollama create mind-mem:4b -f Modelfile
 ```
 
 ## GPU passthrough (Ollama)

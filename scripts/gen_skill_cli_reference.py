@@ -35,12 +35,14 @@ EXAMPLES: dict[str, str] = {
     "resume-on-start": "mm resume-on-start",
     "dead-ends": 'mm dead-ends --tool Bash --command "pip install foo"',
     "review": "mm review --json",
+    "seal": "mm seal check",
     "record-integrity": "mm record-integrity . --json",
     "wal-replay": "mm wal-replay .",
     "wal-status": "mm wal-status .",
     "wal-resolve": "mm wal-resolve . <entry-id> --keep-live",
     "apply-undo": "mm apply-undo . <snapshot-id>",
     "status": "mm status",
+    "trust": "mm trust ./shared-workspace",
     "index": "mm index",
     "usage": "mm usage --json",
     "tool-run": "mm tool-run -- pytest -q",
@@ -129,6 +131,8 @@ Conventions that hold for every command:
 * The workspace is `$MIND_MEM_WORKSPACE`, or the current directory when it is
   unset. Commands that take a `workspace` positional (`anchor`, `chain ...`)
   default to the current directory, so pass `"$MIND_MEM_WORKSPACE"` explicitly.
+* A workspace in the current directory is served only when you took it as yours:
+  `mind-mem-init` does that for the folder it creates, `mm trust` for one that is there.
 * Results go to **stdout** (usually JSON); structured logs go to **stderr**.
   Use `2>/dev/null` when piping stdout into a JSON parser.
 * `mm <command> --help` prints the same information from the installed version.

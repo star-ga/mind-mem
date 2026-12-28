@@ -25,6 +25,8 @@ from typing import Annotated, Any, cast
 
 try:
     from fastapi import Depends, FastAPI, HTTPException, Request, status
+    from fastapi.encoders import jsonable_encoder
+    from fastapi.exceptions import RequestValidationError
     from fastapi.responses import JSONResponse, PlainTextResponse
     from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
     from pydantic import BaseModel, Field, field_validator
@@ -33,12 +35,20 @@ except ImportError as _err:  # pragma: no cover
 
 from mind_mem import __version__ as _PACKAGE_VERSION
 from mind_mem import audit_context as _audit_ctx
+from mind_mem.api.api_keys import KeyRevokedError, ReservedKeyNameError
+from mind_mem.api.principals import checked_key_name, oidc_principal
 from mind_mem.approval_identity import ADMIN_PRINCIPAL, USER_PRINCIPAL
+from mind_mem.asgi_connections import uvicorn_options
+from mind_mem.credentials import matches, read_credentials, say_ignored_token
+from mind_mem.door_guard import OwnNameOnly
+from mind_mem.door_limits import BodyLimit
 from mind_mem.mcp.infra.constants import MCP_SCHEMA_VERSION
 from mind_mem.mcp.infra.http_auth import _check_token, auth_is_configured, verify_token
 from mind_mem.mcp.infra.rate_limit import SlidingWindowRateLimiter, _get_client_rate_limiter
 from mind_mem.mcp.infra.workspace import use_workspace
+from mind_mem.request_text import MAX_QUERY_CHARS
 from mind_mem.schema_version import CURRENT_SCHEMA_VERSION
+from mind_mem.storage.refusal import REFUSAL_CODE, StoreRefused
 
 # ---------------------------------------------------------------------------
 # Agent-ID context variable (set by auth dependencies, read by audit chain)
@@ -140,8 +150,7 @@ def _verify_oidc_token(token: str) -> tuple[str, tuple[str, ...]] | None:
     if not issuer or not audience:
         return None
     if token.count(".") != 2:
-        # Fast reject: JWTs have exactly two dots. Avoids the cost of
-        # importing the optional JWT stack for every bearer token.
+        # Fast reject: JWTs have exactly two dots. Avoids the cost of importing the optional JWT stack for every bearer token.
         return None
     try:
         from mind_mem.api.auth import AuthError  # noqa: PLC0415
@@ -158,12 +167,11 @@ def _verify_oidc_token(token: str) -> tuple[str, tuple[str, ...]] | None:
     except Exception:
         return None
     scopes = tuple(provider.extract_scopes(claims))
-    agent_id = str(claims.get("sub") or claims.get("email") or "oidc-user")
-    return agent_id, scopes
+    agent_id = oidc_principal(claims)
+    return None if agent_id is None else (agent_id, scopes)
 
 
-# ---------------------------------------------------------------------------
-# Auth helpers
+# --------------------------------------------------------------------------- Auth helpers
 # ---------------------------------------------------------------------------
 
 _bearer_scheme = HTTPBearer(auto_error=False)
@@ -204,29 +212,28 @@ def _verify_bearer(
     JWT. Callers hand the scopes to :func:`_has_admin_scope` and/or
     stash them on ``request.state`` for cross-dependency reads.
 
-    Priority (a static token is the same principal as on MCP HTTP):
+    Priority (a static token is the same principal as on MCP HTTP, and the
+    active set is :func:`~mind_mem.credentials.read_credentials`):
     1. MIND_MEM_ADMIN_TOKEN match → agent_id ``ADMIN_PRINCIPAL`` (mind-mem-admin)
     2. ``mmk_live_*`` or ``mmk_test_*`` → look up in APIKeyStore
     3. OIDC JWT (when OIDC_ISSUER + OIDC_AUDIENCE configured) →
-       agent_id from ``sub``/``email`` claim, scopes extracted from
+       agent_id from the ``sub`` claim, scopes extracted from
        ``scope``/``scopes``/``roles`` claims.
-    4. MIND_MEM_TOKEN match → agent_id ``USER_PRINCIPAL`` (mind-mem-user)
+    4. User token match (``MIND_MEM_TOKENS``, else ``MIND_MEM_TOKEN``) →
+       agent_id ``USER_PRINCIPAL`` (mind-mem-user)
     5. No auth configured → fail CLOSED (v3.7.0 H4); operator must opt
        in via ``MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST=1`` for tests
        or loopback-only deployments. Pre-v3.7.0 anonymous access is
-       no longer the default.
+       no longer the default. In that mode a bearer that was sent is
+       compared with nothing, so it names nobody.
     """
     if token is None:
         headers: dict[str, str] = {}
         return verify_token(headers, allow_unauthenticated=allow_unauthenticated), "anonymous", ()
 
     # 1. Admin token — fast path (checks env directly, not ContextVar)
-    admin = os.environ.get("MIND_MEM_ADMIN_TOKEN") or None
-    if admin is not None:
-        import hmac
-
-        if hmac.compare_digest(token, admin):
-            return True, ADMIN_PRINCIPAL, ()
+    if matches(token, read_credentials().admin_tokens):
+        return True, ADMIN_PRINCIPAL, ()
 
     # 2. API key (mmk_live_* / mmk_test_*)
     if token.startswith("mmk_live_") or token.startswith("mmk_test_"):
@@ -242,16 +249,14 @@ def _verify_bearer(
         agent_id, scopes = oidc
         return True, agent_id, scopes
     if oidc_configured and token.count(".") == 2:
-        # OIDC is configured and the token looks like a JWT (two dots)
-        # but validation failed. Reject — don't silently fall through
-        # to the static-token path which would accept any token when
-        # MIND_MEM_TOKEN is unset.
+        # OIDC is configured and the token looks like a JWT (two dots) but validation failed. Reject — don't silently fall through
+        # to the static-token path which would accept any token when MIND_MEM_TOKEN is unset.
         return False, "anonymous", ()
 
     # 4. User bearer token
     headers = {"Authorization": f"Bearer {token}"}
     if verify_token(headers, allow_unauthenticated=allow_unauthenticated):
-        return True, USER_PRINCIPAL, ()
+        return True, USER_PRINCIPAL if _check_token() is not None else _UNIDENTIFIED, ()
     return False, "anonymous", ()
 
 
@@ -356,7 +361,7 @@ def _has_admin_scope(token: str | None, oidc_scopes: tuple[str, ...] = ()) -> bo
     """Return True when the token grants admin access.
 
     Admin is granted by either:
-    * Static ``MIND_MEM_ADMIN_TOKEN`` env var match (constant-time compare).
+    * An active ``MIND_MEM_ADMIN_TOKEN`` entry (constant-time compare).
     * An OIDC JWT that carries one of the configured admin scopes
       (see :func:`_oidc_admin_scope_names`). Scopes must be passed in
       by the caller (read off ``request.state.oidc_scopes`` which
@@ -366,12 +371,8 @@ def _has_admin_scope(token: str | None, oidc_scopes: tuple[str, ...] = ()) -> bo
         return False
 
     # Static admin token match
-    admin = os.environ.get("MIND_MEM_ADMIN_TOKEN") or None
-    if admin is not None:
-        import hmac
-
-        if hmac.compare_digest(token, admin):
-            return True
+    if matches(token, read_credentials().admin_tokens):
+        return True
 
     # OIDC scope match — empty tuple is a cheap no-op for non-JWT tokens.
     if oidc_scopes:
@@ -390,15 +391,13 @@ def _api_key_has_admin_scope(token: str | None) -> bool:
         return False
     scopes: list[str] = record.get("scopes", [])
     # One definition, no fallback: mind_mem.scopes has no dependencies, so a
-    # REST-only install resolves it without the MCP extra. A duplicated literal
-    # here would silently diverge the day either copy changes.
+    # REST-only install resolves it without the MCP extra. A duplicated literal here would silently diverge the day either copy changes.
     from ..scopes import ADMIN_SCOPES
 
     return bool(set(scopes) & ADMIN_SCOPES)
 
 
-# ---------------------------------------------------------------------------
-# FastAPI dependencies
+# --------------------------------------------------------------------------- FastAPI dependencies
 # ---------------------------------------------------------------------------
 
 
@@ -421,14 +420,15 @@ def _require_auth(
             allow_unauthenticated=_request_allows_local_anonymous(request),
         )
     except APIKeyStoreUnavailable as exc:
-        # The credential may well be valid; we cannot tell. 401 would
-        # blame the caller for an operator-side failure (and send them
+        # The credential may well be valid; we cannot tell. 401 would blame the caller for an operator-side failure (and send them
         # off rotating a working key).
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="API key store unavailable",
         ) from exc
     if not valid:
+        # Counted by the peer address only, apart from the budget of any credential: the holder of a good one is not locked out.
+        _enforce_rate_limit(f"refused:{_rate_limit_bucket(request, None)}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid or missing bearer token",
@@ -440,21 +440,16 @@ def _require_auth(
     # A valid bearer must never inherit an ambient process-wide admin scope;
     # the admin dependency upgrades this state only after its own decision.
     request.state.mindmem_authenticated_scope = "user"
-    # The ``.set`` above does not reach the endpoint: FastAPI runs this
-    # sync dependency in a threadpool worker under a *copy* of the
-    # request context, so the assignment dies with the worker frame.
-    # That is why every REST-driven governed write recorded its actor as
-    # "system" no matter who called. Record it on the two objects both
-    # frames genuinely share instead — the Request, and the audit
-    # context the middleware bound — and let ``_acting_as`` re-establish
-    # the ContextVar inside the endpoint's own frame, where the write
+    # The ``.set`` above does not reach the endpoint: FastAPI runs this sync dependency in a threadpool worker under a *copy* of the
+    # request context, so the assignment dies with the worker frame. That is why every REST-driven governed write recorded its actor as
+    # "system" no matter who called. Record it on the two objects both frames genuinely share instead — the Request, and the audit
+    # context the middleware bound — and let ``_acting_as`` re-establish the ContextVar inside the endpoint's own frame, where the write
     # actually happens.
     request.state.mindmem_authenticated_agent = agent_id
-    # No bearer was presented and the deployment explicitly allowed that
-    # (loopback opt-in). Recorded as a flag, never inferred from the agent
-    # NAME, so an API key whose agent_id happens to be "anonymous" is still a
-    # bound principal.
-    request.state.mindmem_unauthenticated = token is None
+    # No credential is configured, so none was compared, and the deployment
+    # explicitly allowed that (loopback opt-in). Whether the caller sent a
+    # bearer says nothing here, and the flag is never inferred from the agent NAME.
+    request.state.mindmem_unauthenticated = not auth_is_configured()
     _audit_ctx.record_authenticated_agent(agent_id)
     return token
 
@@ -495,7 +490,7 @@ def _require_admin(
     """Dependency: require admin-scope token (bearer, mmk_*, or OIDC JWT).
 
     The gate is enforced whenever *any* auth mechanism is configured —
-    ``MIND_MEM_TOKEN`` (user-tier), ``MIND_MEM_ADMIN_TOKEN`` (static
+    ``MIND_MEM_TOKENS``/``MIND_MEM_TOKEN`` (user-tier), ``MIND_MEM_ADMIN_TOKEN`` (static
     admin), ``MIND_MEM_API_KEY_DB`` (per-agent ``mmk_*`` keys), or OIDC
     (``OIDC_ISSUER`` + ``OIDC_AUDIENCE``) — see
     :func:`_admin_gate_is_configured`. Using ``_check_token()`` alone
@@ -554,15 +549,13 @@ def _acting_as(request: Request):  # type: ignore[no-untyped-def]
         agent = ctx.agent_authenticated if ctx is not None else None
     if not agent or agent == _UNIDENTIFIED:
         # Nothing identified the caller, so leave the ContextVar exactly as
-        # it was: an unauthenticated deployment keeps attributing writes the
-        # way it did before this existed.
+        # it was: an unauthenticated deployment keeps attributing writes the way it did before this existed.
         yield None
         return
     # The middleware's log bindings were snapshotted before auth ran, so the
     # resolved identity is pushed here rather than backfilled into a frame
     # that has already been copied.  Carry the authenticated REST decision
-    # alongside it so an ambient MIND_MEM_SCOPE cannot elevate or deny this
-    # request inside the observed MCP callable.
+    # alongside it so an ambient MIND_MEM_SCOPE cannot elevate or deny this request inside the observed MCP callable.
     scope = getattr(request.state, "mindmem_authenticated_scope", None)
     from mind_mem.mcp.infra.acl import bind_transport_auth
 
@@ -600,7 +593,7 @@ def _reading_as(request: Request):  # type: ignore[no-untyped-def]
     Fail closed: if the request carries no usable authentication decision (a
     route missing its auth dependency, a principal that is not a valid
     namespace id) the read is refused with 403; it is never run unbound. The
-    one unbound case is the explicit loopback opt-in with no bearer at all.
+    one unbound case is the explicit loopback opt-in, where no credential exists.
     """
     if getattr(request.state, "mindmem_unauthenticated", None) is True:
         # The loopback opt-in authenticates nobody, so every request would read
@@ -608,8 +601,7 @@ def _reading_as(request: Request):  # type: ignore[no-untyped-def]
         # per-agent namespace ACL exists; once one does, serving the read would
         # return what the namespace ACL denies. Refuse, as the stdlib HTTP and
         # gRPC transports do. This is deliberately NOT an operator override:
-        # configure authentication (a token or API key maps to a principal) to
-        # read under an ACL.
+        # configure authentication (a token or API key maps to a principal) to read under an ACL.
         from mind_mem.mcp.infra.workspace import _workspace
         from mind_mem.read_authz import WORKSPACE_LEVEL_TRANSPORT_REFUSAL, namespace_acl_configured
 
@@ -651,8 +643,7 @@ def _request_provenance(request: Request) -> dict[str, str]:
     if not authenticated and ctx is not None:
         authenticated = ctx.agent_authenticated
     if authenticated == _UNIDENTIFIED:
-        # ``_verify_bearer`` answers "anonymous" for the loopback opt-in
-        # deployment, where nobody was identified. Stamping that string on
+        # ``_verify_bearer`` answers "anonymous" for the loopback opt-in deployment, where nobody was identified. Stamping that string on
         # a block would read like an identity; it is the absence of one, so
         # an unauthenticated server keeps writing the block it always wrote.
         authenticated = None
@@ -700,27 +691,24 @@ def _enforce_rate_limit(bucket: str) -> None:
 
 def _rate_limit(request: Request, token: Annotated[str | None, Depends(_require_auth)]) -> None:
     """Dependency: enforce per-client sliding-window rate limit (auth required)."""
-    _enforce_rate_limit(_rate_limit_bucket(request, token))
+    unproven = getattr(request.state, "mindmem_unauthenticated", False)
+    _enforce_rate_limit(_rate_limit_bucket(request, None if unproven else token))
 
 
-def _public_rate_limit(
-    request: Request,
-    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
-) -> None:
+def _public_rate_limit(request: Request) -> None:
     """Rate limit for routes that must stay reachable without a token.
 
-    Same sliding window and same bucket rule as :func:`_rate_limit`, but
-    it does not depend on :func:`_require_auth`, so an unauthenticated
+    Same sliding window as :func:`_rate_limit`, but the bucket is always the
+    peer address: no bearer was checked here, so a bearer is free text and
+    would give each request a bucket of its own. It does not depend on :func:`_require_auth`, so an unauthenticated
     caller gets a 429 rather than a 401. Used by the liveness endpoint
     and by the OIDC callback, which is how a caller *becomes*
     authenticated and therefore cannot require a validated token.
     """
-    token = str(credentials.credentials) if credentials is not None else None
-    _enforce_rate_limit(_rate_limit_bucket(request, token))
+    _enforce_rate_limit(_rate_limit_bucket(request, None))
 
 
-# ---------------------------------------------------------------------------
-# Request models
+# --------------------------------------------------------------------------- Request models
 # ---------------------------------------------------------------------------
 
 _BACKEND_CHOICES = ("auto", "bm25", "hybrid")
@@ -733,9 +721,14 @@ class CreateAPIKeyRequest(BaseModel):
     scopes: list[str] = Field(default_factory=list, description="Access scopes")
     expires_in_days: int = Field(90, ge=1, le=3650, description="Key validity in days")
 
+    @field_validator("agent_id")
+    @classmethod
+    def _validate_agent_name(cls, v: str) -> str:
+        return checked_key_name(v)
+
 
 class RecallRequest(BaseModel):
-    query: str = Field(..., min_length=1, max_length=8192, description="Search query")
+    query: str = Field(..., min_length=1, max_length=MAX_QUERY_CHARS, description="Search query")
     limit: int = Field(10, ge=1, le=200, description="Maximum number of results")
     active_only: bool = Field(False, description="Only return active (non-superseded) blocks")
     backend: str = Field("auto", description="Retrieval backend: auto | bm25 | hybrid")
@@ -809,6 +802,11 @@ class ApproveApplyRequest(BaseModel):
         description="Proposal ID in format P-YYYYMMDD-NNN",
     )
     dry_run: bool = Field(True, description="Dry-run (True) or commit (False)")
+    proposal_digest: str | None = Field(
+        None,
+        pattern=r"^[0-9a-f]{32}$",
+        description="Digest line of `mm review --show`: another stored proposal is refused",
+    )
 
 
 class RollbackProposalRequest(BaseModel):
@@ -827,15 +825,16 @@ class RollbackProposalRequest(BaseModel):
     )
 
 
-# ---------------------------------------------------------------------------
-# Workspace helper
+# --------------------------------------------------------------------------- Workspace helper
 # ---------------------------------------------------------------------------
 
 
 def _active_workspace(workspace: str | None) -> str:
     if workspace:
         return os.path.abspath(workspace)
-    return os.environ.get("MIND_MEM_WORKSPACE", os.getcwd())
+    from mind_mem.workspace_registry import selected_workspace
+
+    return selected_workspace()  # the current folder only by the rule of the registry
 
 
 def _set_workspace_env(workspace: str) -> None:
@@ -882,18 +881,17 @@ def _parse_tool_json(raw: str) -> Any:
 
         _get_logger("rest").warning("tool_output_not_json", output=str(raw)[:2000])
         return {"error": "tool returned an unreadable response; see the server log"}
+    if isinstance(parsed, dict) and parsed.get("code") == REFUSAL_CODE:  # the tool's refusal body: answered as a 500
+        raise StoreRefused.of_body(parsed)
     return _strip_sensitive_fields(parsed)
 
 
-# ---------------------------------------------------------------------------
-# App factory
+# --------------------------------------------------------------------------- App factory
 # ---------------------------------------------------------------------------
 
 
 # These four live above ``create_app`` rather than beside the launcher
-# they otherwise belong to: the module ends with a module-level
-# ``app = create_app()``, so anything the constructor consults must
-# already be bound by the time that line executes.
+# they otherwise belong to: the constructor consults them.
 _LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
@@ -902,8 +900,8 @@ def _auth_is_configured() -> bool:
 
     The dependency-light :func:`auth_is_configured` owns the mechanism list
     and applies truthiness, matching the code that turns these variables into
-    credentials. ``verify_token`` treats an empty ``MIND_MEM_TOKEN`` as no
-    token at all.
+    credentials. ``verify_token`` treats a blank ``MIND_MEM_TOKEN`` or
+    ``MIND_MEM_TOKENS`` as no token at all.
 
     This gate used to test *presence* (``is not None``) for the two
     static tokens, so ``MIND_MEM_ADMIN_TOKEN=""`` — exported but empty —
@@ -971,7 +969,8 @@ def create_app(
     ----------
     workspace:
         Absolute path to the mind-mem workspace.  When *None* the
-        ``MIND_MEM_WORKSPACE`` environment variable (or cwd) is used.
+        ``MIND_MEM_WORKSPACE`` environment variable is used, or the cwd by
+        the rule of :mod:`mind_mem.workspace_registry`.
 
     A directly constructed application is fail-closed when no authentication
     is configured. The private capability is supplied only by :func:`run`
@@ -1062,17 +1061,44 @@ def create_app(
             response.headers["X-MindMem-Purpose"] = purpose
         return response
 
+    # Outermost, so a refused request reaches neither the parser nor a route.
+    application.add_middleware(BodyLimit)
+    if application.state.mindmem_local_anonymous_capability is not None:
+        application.add_middleware(OwnNameOnly)
+
     # ------------------------------------------------------------------
-    # Global exception handler — prevent stack-trace-exposure
-    # (CodeQL py/stack-trace-exposure): unhandled exceptions must never
-    # leak server-side tracebacks to REST callers.  FastAPI's default
-    # 500 handler already omits stack traces in non-debug mode, but we
-    # add an explicit handler here so CodeQL's taint analysis sees a
-    # sanitisation point that breaks the data-flow from tool calls to
-    # the HTTP response body.
+    # Global exception handler — prevent stack-trace-exposure (CodeQL py/stack-trace-exposure): unhandled
+    # exceptions must never leak server-side tracebacks to REST callers. FastAPI's default 500 handler already
+    # omits stack traces in non-debug mode, but we add an explicit handler here so CodeQL's taint analysis sees
+    # a sanitisation point that breaks the data-flow from tool calls to the HTTP response body.
     # ------------------------------------------------------------------
 
     from fastapi.responses import JSONResponse as _JSONResponse
+
+    from mind_mem.block_store import BlockStoreError as _BlockStoreError
+
+    @application.exception_handler(_BlockStoreError)
+    async def _answer_refusal(request: Request, exc: Exception) -> _JSONResponse:  # type: ignore[misc]
+        """A refusal of the store: the code and the cause (never the path or the error text); any other store error: generic."""
+        from mind_mem.storage.corpus_files import is_refusal
+        from mind_mem.storage.refusal import refusal_body
+
+        if not is_refusal(exc):
+            return await _sanitise_unhandled(request, exc)
+        from mind_mem.observability import get_logger as _get_logger
+
+        _get_logger("rest").error("store_refused", path=str(request.url.path), error=str(exc))
+        return _JSONResponse(status_code=500, content=refusal_body(exc))
+
+    @application.exception_handler(RequestValidationError)
+    async def _answer_invalid(request: Request, exc: Exception) -> _JSONResponse:  # type: ignore[misc]
+        """The usual 422. The refused value is left out when JSON cannot write it: a lone surrogate, a number out of range."""
+        errors = jsonable_encoder(exc.errors()) if isinstance(exc, RequestValidationError) else []
+        try:
+            return _JSONResponse(status_code=422, content={"detail": errors})
+        except ValueError:  # UnicodeEncodeError is one
+            named = [{key: error[key] for key in ("type", "loc", "msg") if key in error} for error in errors]
+            return _JSONResponse(status_code=422, content={"detail": named})
 
     @application.exception_handler(Exception)
     async def _sanitise_unhandled(request: Request, exc: Exception) -> _JSONResponse:  # type: ignore[misc]
@@ -1170,9 +1196,12 @@ def create_app(
         dependencies=[Depends(_rate_limit)],
     )
     def recall(request: Request, body: RecallRequest, _token: Annotated[str | None, Depends(_require_auth)]) -> Any:
+        from mind_mem.mcp.infra.workspace import _door_refusal
         from mind_mem.mcp.tools.recall import _recall_impl
 
         with _reading_as(request):
+            if (refused := _door_refusal("recall")) is not None:  # the door start: before the index is opened
+                return _parse_tool_json(refused)
             raw = _recall_impl(
                 query=body.query,
                 limit=body.limit,
@@ -1256,7 +1285,7 @@ def create_app(
         from mind_mem.mcp.tools.governance import approve_apply as _approve_apply
 
         with _acting_as(request):
-            raw = _approve_apply(proposal_id=body.proposal_id, dry_run=body.dry_run)
+            raw = _approve_apply(proposal_id=body.proposal_id, dry_run=body.dry_run, proposal_digest=body.proposal_digest)
         return _parse_tool_json(raw)
 
     @application.post(
@@ -1350,12 +1379,18 @@ def create_app(
             provider = _oidc_provider(oidc_issuer, oidc_client_id, oidc_client_secret, oidc_audience)
             claims = provider.verify(credentials.credentials)
             scopes = provider.extract_scopes(claims)
-            agent_id = claims.get("sub", "oidc-user")
+            agent_id = oidc_principal(claims)
+            if agent_id is None:
+                raise AuthError("the token has no subject of its own", code="invalid_token")
             current_agent_id.set(agent_id)
         except AuthError as exc:
+            from mind_mem.observability import get_logger as _get_logger
+
+            # The cause names the provider and the audience, so it goes to the operator's log only.
+            _get_logger("rest").warning("oidc_token_refused", code=exc.code, error=str(exc))
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail=str(exc),
+                detail="The bearer token was not accepted",
                 headers={"WWW-Authenticate": "Bearer"},
             ) from exc
 
@@ -1371,6 +1406,7 @@ def create_app(
         summary="Create a new per-agent API key (admin scope required)",
     )
     def create_api_key(
+        request: Request,
         body: CreateAPIKeyRequest,
         _token: Annotated[str | None, Depends(_require_admin)],
     ) -> JSONResponse:
@@ -1379,6 +1415,7 @@ def create_app(
             agent_id=body.agent_id,
             scopes=body.scopes,
             expires_in_days=body.expires_in_days,
+            issued_by=getattr(request.state, "mindmem_authenticated_agent", ""),
         )
         return JSONResponse(
             {"key": raw_key, "agent_id": body.agent_id, "scopes": body.scopes},
@@ -1422,12 +1459,17 @@ def create_app(
         summary="Rotate an API key — revoke old, issue new (admin scope required)",
     )
     def rotate_api_key(
+        request: Request,
         key_id: str,
         _token: Annotated[str | None, Depends(_require_admin)],
     ) -> JSONResponse:
         store = _require_api_key_store()
         try:
-            new_key = store.rotate(key_id)
+            new_key = store.rotate(key_id, issued_by=getattr(request.state, "mindmem_authenticated_agent", ""))
+        except KeyRevokedError:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"API key is revoked: {key_id}")
+        except ReservedKeyNameError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
         except KeyError:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
@@ -1442,7 +1484,17 @@ def create_app(
 # Default application instance (used by `mm serve` and in tests)
 # ---------------------------------------------------------------------------
 
-app = create_app()
+app: FastAPI
+
+
+def __getattr__(name: str) -> Any:
+    """Build ``app`` at its first use: an import of this module chooses no workspace and changes no variable."""
+    if name != "app":
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    global app
+    app = create_app()
+    return app
+
 
 # ---------------------------------------------------------------------------
 # Convenience launcher
@@ -1467,7 +1519,7 @@ def _enforce_fail_closed(host: str, allow_unauthenticated_localhost: bool) -> ob
     if not allow_unauthenticated_localhost:
         raise SystemExit(
             "mind-mem REST: refusing to start without authentication.\n"
-            "  Set MIND_MEM_TOKEN, MIND_MEM_ADMIN_TOKEN, MIND_MEM_API_KEY_DB,\n"
+            "  Set MIND_MEM_TOKEN, MIND_MEM_TOKENS, MIND_MEM_ADMIN_TOKEN, MIND_MEM_API_KEY_DB,\n"
             "  or OIDC_ISSUER+OIDC_AUDIENCE — or pass\n"
             "  --allow-unauthenticated-localhost to bind 127.0.0.1 only."
         )
@@ -1520,6 +1572,7 @@ def _floored_uvicorn_config(
         server_app,
         host=host,
         port=port,
+        **uvicorn_options(host),
         ssl_certfile=tls_certfile,
         ssl_keyfile=tls_keyfile,
         ssl_keyfile_password=tls_keyfile_password,
@@ -1586,9 +1639,12 @@ def run(
 
     local_anonymous_capability = _enforce_fail_closed(host, allow_unauthenticated_localhost)
     from mind_mem.acl_file import log_start_acl_events
+    from mind_mem.apply_settle import settle_at_start
     from mind_mem.observability import get_logger as _get_logger
 
+    settle_at_start(_active_workspace(workspace))  # a killed apply is undone before the first answer
     log_start_acl_events(_active_workspace(workspace), _get_logger("rest"), anonymous=local_anonymous_capability is not None)
+    say_ignored_token()
     # N-13: create_app() has no view of the bind, so publish it here.
     os.environ[BIND_HOST_ENV] = host
 
@@ -1597,7 +1653,7 @@ def run(
         _local_anonymous_capability=local_anonymous_capability,
     )
     if tls_certfile is None:
-        uvicorn.run(server_app, host=host, port=port)
+        uvicorn.run(server_app, host=host, port=port, **uvicorn_options(host))
         return
     config = _floored_uvicorn_config(
         server_app,

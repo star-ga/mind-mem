@@ -42,6 +42,7 @@ from dataclasses import dataclass, replace
 from typing import Any, Iterable, Mapping, Optional, Sequence
 
 from .feature_gate import FieldSpec, strict_number
+from .storage.corpus_files import start_reader
 
 
 @dataclass(frozen=True)
@@ -120,8 +121,7 @@ def cost_sli(cost_per_query: float, threshold: float = 0.10) -> SLI:
 
 
 def throughput_sli(tokens_per_second: float, min_acceptable: float = 10.0) -> SLI:
-    # Represent as deficit against a floor so the same "greater = violation"
-    # rule applies consistently across SLIs.
+    # Represent as deficit against a floor so the same "greater = violation" rule applies consistently across SLIs.
     return SLI(
         name="throughput_deficit",
         value=max(0.0, min_acceptable - tokens_per_second),
@@ -342,10 +342,10 @@ def collect_corpus_counts(workspace: str) -> CorpusCounts:
     above stays importable without dragging in the block parser, the
     corpus registry or sqlite.
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     import os
 
     from .admissibility import admit_corpus
-    from .block_parser import parse_file
     from .corpus_registry import CORPUS_DIRS
 
     root = os.path.abspath(workspace)
@@ -362,7 +362,7 @@ def collect_corpus_counts(workspace: str) -> CorpusCounts:
             if not filename.endswith(".md") or filename.endswith("_ARCHIVE.md"):
                 continue
             try:
-                blocks = parse_file(os.path.join(dir_path, filename))
+                blocks = read(os.path.join(dir_path, filename))
             except (OSError, ValueError):
                 continue
             source = f"{subdir}/{filename}"

@@ -21,7 +21,8 @@
 #
 # Env:
 #   GPU=a100|h200   (default: auto-detected)
-#   HF_TOKEN=<your HF token>   — required for pulling star-ga/mind-mem-4b
+#   No Hugging Face token: star-ga/mind-mem-4b is public, and nothing is published from the pod.
+#   Fetch the result to your own machine and publish it there (train/upload_to_hf.py).
 #   WANDB_API_KEY=<optional>   — set to enable W&B logging
 #   VOLUME=/runpod-volume      — override if your mount is elsewhere
 set -euo pipefail
@@ -80,13 +81,8 @@ pip install -e ".[train]"
 pip install "huggingface_hub[cli]" "datasets" "accelerate" "trl" "peft"
 
 # ---------------------------------------------------------------------------
-# 3. Auth — HuggingFace (required)
+# 3. Optional logging. A token that can publish has no place on a rented machine.
 # ---------------------------------------------------------------------------
-if [[ -z "${HF_TOKEN:-}" ]]; then
-  echo "ERROR: set HF_TOKEN env var (HuggingFace token with read access to star-ga/mind-mem-4b)"
-  exit 1
-fi
-huggingface-cli login --token "${HF_TOKEN}" --add-to-git-credential
 
 # Optional: wandb
 if [[ -n "${WANDB_API_KEY:-}" ]]; then
@@ -165,7 +161,7 @@ echo "[done] log:            ${LOG_FILE}"
 echo ""
 echo "Next steps (operator, locally):"
 echo "  1. Download: runpodctl receive ${VOLUME}/${OUTPUT_TAR}"
-echo "  2. huggingface-cli upload star-ga/mind-mem-4b ./mind-mem-4b-v2 . --commit-message 'v2 full fine-tune'"
-echo "  3. ollama create mind-mem:4b -f Modelfile && ollama push mind-mem:4b"
+echo "  2. On your own machine, not on the pod: python3 train/upload_to_hf.py --commit-message 'v2 full fine-tune'"
+echo "  3. On your own machine: ollama create mind-mem:4b -f Modelfile"
 echo ""
 echo "SAFE TO TERMINATE POD — checkpoint is on the volume, survives terminate/restart."

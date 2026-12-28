@@ -46,7 +46,9 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from typing import Any
 
+from . import outbound_http
 from .alert_urls import AlertUrlError, assert_destination_allowed, validate_alert_url
+from .file_share import read_text
 from .observability import get_logger, metrics
 
 _log = get_logger("alerting")
@@ -164,7 +166,7 @@ class WebhookSink(AlertSink):
             headers={"Content-Type": "application/json"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as resp:  # nosec B310 — scheme validated in __init__ to http/https only
+            with outbound_http.open_url(req, timeout=self._timeout) as resp:  # nosec B310 — scheme validated in __init__ to http/https only
                 return bool(200 <= resp.status < 300)
         except (urllib.error.URLError, OSError) as exc:  # pragma: no cover
             _log.warning("webhook_send_failed", url=self._url, error=str(exc))
@@ -224,7 +226,7 @@ class SlackSink(AlertSink):
             headers={"Content-Type": "application/json"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=self._timeout) as resp:  # nosec B310 — scheme validated in __init__ to http/https only
+            with outbound_http.open_url(req, timeout=self._timeout) as resp:  # nosec B310 — scheme validated in __init__ to http/https only
                 return bool(200 <= resp.status < 300)
         except (urllib.error.URLError, OSError) as exc:  # pragma: no cover
             _log.warning("slack_send_failed", error=str(exc))
@@ -288,8 +290,7 @@ def _load_alerts_config(workspace: str) -> dict:
     if not os.path.isfile(path):
         return {}
     try:
-        with open(path, "r", encoding="utf-8") as fh:
-            return (json.load(fh) or {}).get("alerts", {}) or {}
+        return (json.loads(read_text(path)) or {}).get("alerts", {}) or {}
     except (OSError, json.JSONDecodeError):
         return {}
 

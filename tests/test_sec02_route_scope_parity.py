@@ -150,6 +150,10 @@ def test_admin_scope_fails_closed_when_admin_identity_is_unavailable():
 # MIND_MEM_ADMIN_TOKEN, and hands out the user-tier token, finds this transport
 # IGNORING the separation they set up. So enforcement follows the operator's
 # own configuration.
+#
+# Since then the rule is stricter: with no admin credential the admin routes are
+# closed too, as on the MCP and REST doors, and a deployment that wants one token
+# with full access says so (MIND_MEM_HTTP_SINGLE_TIER).
 # ---------------------------------------------------------------------------
 
 
@@ -180,6 +184,7 @@ def test_enforcement_follows_the_operator_configuration():
         "admin enforcement must be conditional on an admin credential existing, "
         "or every single-token deployment loses its admin routes on upgrade"
     )
+    assert "not _single_tier_chosen()" in ast.unparse(guard.test), "with no admin credential, only the written choice opens an admin route"
 
 
 def test_the_admin_reader_is_separate_from_the_authentication_path():

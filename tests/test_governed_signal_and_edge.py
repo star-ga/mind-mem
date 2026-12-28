@@ -503,7 +503,7 @@ class TestTheEdgeDoors:
         monkeypatch.setattr("mind_mem.governance_gate.GovernanceGate.admit_edge", _refuse)
         out = json.loads(graph_add_edge(SUBJECT, "depends_on", OBJECT, SOURCE_BLOCK))
 
-        assert out["error"] == "Edge refused by governance."
+        assert out["error"] == "governance_refused" and "drifted" not in out["message"]
         assert _edges(mcp_ws) == []
 
     @pytest.mark.unit

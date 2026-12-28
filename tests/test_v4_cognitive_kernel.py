@@ -276,11 +276,8 @@ def test_default_kernel_returns_kernelresult(cfg_on: Path, monkeypatch: pytest.M
     # Monkeypatch the lazy import inside _default_kernel.
     import sys
 
-    sys.modules["mind_mem._recall_core"] = _FakeRecallMod  # type: ignore[assignment]
-    try:
-        out = ck._default_kernel("/tmp/ws", "anything")
-    finally:
-        sys.modules.pop("mind_mem._recall_core", None)
+    monkeypatch.setitem(sys.modules, "mind_mem._recall_core", _FakeRecallMod)
+    out = ck._default_kernel("/tmp/ws", "anything")
 
     assert out.kernel is KernelKind.DEFAULT
     assert [(h.block_id, h.score) for h in out.hits] == [("B-1", 0.95), ("B-2", 0.42)]
@@ -300,12 +297,9 @@ def test_default_kernel_degrades_when_v3_missing(cfg_on: Path, monkeypatch: pyte
         def __getattr__(self, name: str) -> Any:
             raise ImportError(f"forced {name}")
 
-    sys.modules["mind_mem._recall_core"] = _Broken()  # type: ignore[assignment]
-    try:
-        # Reach _default_kernel via mind_recall path.
-        out = ck.mind_recall("/tmp/ws", "q", kernel=KernelKind.DEFAULT)
-    finally:
-        sys.modules.pop("mind_mem._recall_core", None)
+    monkeypatch.setitem(sys.modules, "mind_mem._recall_core", _Broken())
+    # Reach _default_kernel via mind_recall path.
+    out = ck.mind_recall("/tmp/ws", "q", kernel=KernelKind.DEFAULT)
 
     # Either degraded path or successful real-recall path is acceptable
     # since we can't fully control the import in every test env. What

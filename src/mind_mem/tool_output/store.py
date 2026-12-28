@@ -17,11 +17,18 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import stat
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 
+from ..file_share import OWNER_ONLY
+from ..observability import get_logger
+from ..private_files import connect_private, make_dirs
+from ..secret_text import privacy_filter
 from .summarize import make_handle, summarize
+
+_log = get_logger("tool_output")
 
 _SQLITE_DDL = """
 CREATE TABLE IF NOT EXISTS tool_outputs (
@@ -58,7 +65,7 @@ class StoreResult:
 
 def _default_sqlite_path() -> str:
     root = os.environ.get("MIND_MEM_WORKSPACE") or os.path.expanduser("~/.mind-mem")
-    os.makedirs(root, exist_ok=True)
+    make_dirs(root)
     return os.path.join(root, "tool_outputs.db")
 
 
@@ -126,7 +133,7 @@ class ToolOutputStore:
         psycopg3 connection's ``__exit__`` closes as well as commits, so
         ``with self._pg() as con`` is already leak-free.
         """
-        con = sqlite3.connect(self._sqlite_path)
+        con = connect_private(self._sqlite_path)
         try:
             if row_factory is not None:
                 con.row_factory = row_factory
@@ -136,6 +143,11 @@ class ToolOutputStore:
             con.close()
 
     def _init_sqlite(self) -> None:
+        if os.name != "nt" and os.path.isfile(self._sqlite_path) and os.stat(self._sqlite_path).st_mode & stat.S_IRWXO:
+            try:
+                os.chmod(self._sqlite_path, OWNER_ONLY)  # an earlier version made it for everybody
+            except OSError as exc:  # another account owns it, or the disk is read-only: it can be read all the same
+                _log.warning("tool_outputs_stay_open_to_others", error_type=type(exc).__name__)
         with self._sqlite() as con:
             con.execute(_SQLITE_DDL)
 
@@ -161,6 +173,9 @@ class ToolOutputStore:
     def store_and_summarize(self, text: str, source: str = "", exit_code: int | None = None, *, ts: str = "") -> StoreResult:
         """Store the FULL text out-of-context; return only {handle, summary, …}.
 
+        Known shapes of keys, tokens and passwords are masked first, in the text and
+        in the command line (:func:`mind_mem.secret_text.privacy_filter`).
+
         Idempotent: the handle is content-addressed, so re-storing identical output
         overwrites the same row (no duplicates). ``ts`` is passed in (never a clock
         here) so the summary/handle stay deterministic; storage stamps it only as
@@ -170,9 +185,19 @@ class ToolOutputStore:
         column is ``TIMESTAMPTZ``, so a supplied ``ts`` must be a timestamp
         literal the database can parse — an unparsable one fails loudly rather
         than being dropped for a wall clock.
+
+        Raises :class:`~mind_mem.compliance.text_screen.TextRefused` when the
+        redaction policy refuses the text; nothing is stored then.
         """
+        from ..compliance.text_screen import TextScreen
+
+        # The policy of the workspace that holds the store decides before the handle, the summary and the row are made.
+        screen = TextScreen(os.path.dirname(os.path.abspath(self._sqlite_path)))
+        text, source = screen.texts({"output": text, "source": source}, target="tool_output").values()
+
         # Summarize the FULL text FIRST (failures surfaced regardless of store cap),
         # then cap what we persist so a runaway log can't fill the disk.
+        text, source = privacy_filter(text), privacy_filter(source)  # a tool can print a key: it is masked before it is kept or shown
         s = summarize(text, source=source, exit_code=exit_code)
         handle = make_handle(text, source)
         stored, truncated = self._cap_store(text, self.max_store_bytes)

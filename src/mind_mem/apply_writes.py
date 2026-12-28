@@ -23,10 +23,11 @@ from collections.abc import Iterable
 from typing import Any
 
 from ._fault_points import fire
-from .block_parser import BLOCK_HEADER_RE
+from .landed_text import records_of
+from .path_redact import public_cause
 from .record_diff import write_parts
-from .record_gaps import boundary_lines, is_gap
 from .record_gaps import digest as gap_digest
+from .record_gaps import is_gap
 
 #: Ids named in a reply; the RESTORE record holds them all.
 _MAX_NAMED = 20
@@ -39,20 +40,10 @@ def _state() -> dict[str, Any] | None:
 
 
 def record_segments(text: str) -> dict[str, str]:
-    """Each record's text in *text*, by id, in one pass (the boundary rules of ``_locate_block_in_text``)."""
-    lines, indices = boundary_lines(text)  # only lines starting with "[" or "---" move a boundary
+    """Each record's text in *text*, by id, in one pass (the boundary rules of ``_locate_block_in_text``); the first one of an id."""
     out: dict[str, str] = {}
-    bid, start = None, 0
-    for i in [*indices, len(lines)]:
-        line = lines[i] if i < len(lines) else "[END-OF-TEXT]"
-        ends = line.startswith("[") and bool(BLOCK_HEADER_RE.match(line))  # the parser's header rule, raw line
-        separator = bid is not None and line.startswith("---") and (i == 0 or lines[i - 1].strip() == "")
-        if bid is not None and (ends or separator):
-            out.setdefault(bid, "\n".join(lines[start : i + 1 if separator else i]))
-            bid = None
-        match = BLOCK_HEADER_RE.match(line) if line.startswith("[") else None
-        if match and i < len(lines):
-            bid, start = match.group(1), i
+    for bid, segment in records_of(text):
+        out.setdefault(bid, segment)
     return out
 
 
@@ -75,29 +66,32 @@ def _digest(segment: str | None) -> str:
     return hashlib.sha256("\n".join(line.rstrip() for line in lines).encode("utf-8")).hexdigest()[:32]
 
 
-def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> None:
-    """Before *text* replaces the ``.md`` file *path* (whose lock the caller holds): journal the changed records, then stamp ids."""
+def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> dict[str, tuple[str, str]]:
+    """Before *text* replaces the ``.md`` file *path* (whose lock the caller holds): journal the changed records, then stamp ids.
+
+    Returns ``{id: (digest, write id)}`` of the records it changes, for :func:`mind_mem.landed_text.note_texts` after the replace.
+    """
     if not path.endswith(".md"):
-        return
+        return {}
     from . import undo_journal, write_ids
 
     real = os.path.realpath(path)
     try:
         with open(real, encoding="utf-8") as handle:
-            before_text, existed = handle.read(), True
+            before_text, existed, unread = handle.read(), True, False
     except FileNotFoundError:
-        before_text, existed = "", False
+        before_text, existed, unread = "", False, False
     except (OSError, ValueError) as exc:
         if undo_journal.in_op_span():  # an apply write never runs on a before-image it could not read
             raise UnreadableBeforeImage(f"the apply cannot read {real} before it writes it ({exc}); nothing was written") from exc
-        before_text, existed = "", os.path.exists(real)  # outside an apply: the write ids become unknown (conservative)
+        before_text, existed, unread = "", os.path.exists(real), True  # outside an apply: the write ids become unknown (conservative)
     stamp = tuple(stamp)
     # Only the tails from the last header both texts share are scanned (record_diff): seeding a file stays linear.
     before, after, gaps_before, gaps_after = write_parts(before_text, text, stamp)  # gaps: the text between records too
     changed = {bid for bid in before.keys() | after.keys() if before.get(bid) != after.get(bid)} | (set(stamp) & after.keys())
     moved = {key for key in gaps_before.keys() | gaps_after.keys() if gaps_before.get(key) != gaps_after.get(key)}
     if not changed and not moved and existed:
-        return
+        return {}
     new_wids = {bid: write_ids.new_id() for bid in sorted(changed & after.keys())}
     trail = len(before_text) - len(before_text.rstrip("\n"))
     journaled = {**new_wids, **{key: "" for key in moved}}
@@ -106,6 +100,8 @@ def note_file_write(path: str, text: str, stamp: Iterable[str] = ()) -> None:
     fire("after_journal")
     write_ids.stamp(real, new_wids, changed - after.keys())  # (2) write ids; (3) the caller replaces the file
     fire("after_stamp")
+    noted = set(stamp) if unread else changed  # with no text before it, only the named records are known to be of this write
+    return {bid: (digest_of(bid, after.get(bid)), new_wids.get(bid, "")) for bid in noted}
 
 
 def note_kept(ids: Iterable[str]) -> list[str]:
@@ -129,7 +125,7 @@ def with_pending_note(ws: str, message: str) -> str:
     try:
         rows = _pending_writes(ws)
     except (OSError, ValueError) as exc:  # the reply says the check could not run; it never claims nothing is pending
-        return f"{message}; pending write-ahead entries could not be read ({exc})"
+        return f"{message}; pending write-ahead entries could not be read ({public_cause(exc)})"
     if not rows:
         return message
     named = ", ".join(str(row.get("entry")) for row in rows[:_MAX_NAMED])

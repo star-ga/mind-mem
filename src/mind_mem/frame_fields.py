@@ -28,9 +28,9 @@ import stat
 from dataclasses import dataclass
 from typing import Any, Sequence
 
-from .block_parser import parse_file
 from .guardrail_patterns import GuardrailSpecError
 from .observability import get_logger
+from .storage.corpus_files import start_reader
 
 __all__ = [
     "MAX_PROSE_ENTRIES",
@@ -191,7 +191,14 @@ def load_blocks(workspace: str, sources: Sequence[str], prefix: str) -> tuple[di
     unreadable one (no permission on the file or its parent) is a
     different fact and is warned about — ``os.path.isfile`` answers False
     to both, which is why the stat is spelled out.
+
+    A current folder that nobody named and nobody took gives no block: a clone can bring these files.
     """
+    from .workspace_registry import is_nobodys
+
+    if is_nobodys(workspace):
+        return ()
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     workspace_real = os.path.realpath(workspace)
     root = workspace_real + os.sep
     out: list[dict[str, Any]] = []
@@ -210,7 +217,7 @@ def load_blocks(workspace: str, sources: Sequence[str], prefix: str) -> tuple[di
         if not stat.S_ISREG(st.st_mode):
             continue
         try:
-            blocks = parse_file(candidate)
+            blocks = read(candidate)
         except (OSError, UnicodeDecodeError, ValueError) as exc:
             _log.warning("frame_source_parse_failed", source=rel_path, error=str(exc))
             continue

@@ -68,6 +68,14 @@ SEED_ID = "D-20260904-001"
 # ---------------------------------------------------------------------------
 
 
+@pytest.fixture(autouse=True, scope="module")
+def _one_tier() -> Iterator[None]:
+    """These tests drive the admin handlers with one credential, or none: the operator's written choice of one tier."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("MIND_MEM_HTTP_SINGLE_TIER", "1")
+        yield
+
+
 def _free_port() -> int:
     with socket.socket() as probe:
         probe.bind(("127.0.0.1", 0))
@@ -141,7 +149,7 @@ def _get(
     method: str = "GET",
 ) -> tuple[int, dict[str, str], bytes]:
     """One request; returns (status, response headers lowercased, body)."""
-    lines = [f"{method} {path} HTTP/1.1", "Host: 127.0.0.1", "Connection: close"]
+    lines = [f"{method} {path} HTTP/1.1", f"Host: 127.0.0.1:{port}", "Connection: close"]
     if token is not None:
         lines.append(f"{AUTH_HEADER}: {token}")
     for name, value in (audit or {}).items():

@@ -28,21 +28,23 @@ import sys
 from typing import Any
 
 from . import __version__ as _pkg_version
+from .file_share import OWNER_ONLY, read_text
 from .observability import get_logger
+from .operator_text import command_hint
+from .private_files import OWNER_FOLDER, make_dirs, owner_only
 from .spec_binding import SpecBindingManager, record_arming
+from .workspace_registry import is_registered, register
 
 _log = get_logger("init_workspace")
 
 # Backends init_workspace can scaffold. ``markdown`` is the zero-config
-# default (SQLite recall cache + local Markdown corpus); ``postgres`` and
-# ``encrypted`` are opt-in and write an extra ``block_store`` config
+# default (SQLite recall cache + local Markdown corpus); ``postgres`` and ``encrypted`` are opt-in and write an extra ``block_store`` config
 # section. Kept in sync with ``storage._SUPPORTED_BACKENDS``.
 SUPPORTED_BACKENDS = ("markdown", "postgres", "encrypted")
 
 # When a non-markdown block_store backend is chosen, recall must read from
 # the local SQLite FTS cache (which the store-driven reindexer mirrors from
-# the backend) rather than the empty Markdown corpus. ``markdown`` keeps the
-# zero-config BM25 scan over the on-disk corpus.
+# the backend) rather than the empty Markdown corpus. ``markdown`` keeps the zero-config BM25 scan over the on-disk corpus.
 _BACKEND_RECALL = {
     "markdown": "bm25",
     "postgres": "sqlite",
@@ -58,8 +60,7 @@ PLUGIN_ROOT = os.path.dirname(os.path.dirname(SCRIPT_DIR))
 # nothing exists. The copy loop skipped every missing source in silence, so a
 # pip-installed `mind-mem-init` produced a workspace with no DECISIONS.md,
 # TASKS.md, MEMORY.md, entity files or maint-state.json and still reported
-# success. Measured 2026-08-29: source tree validated 69 checks / 0 issues, the
-# installed package 10 checks / 8 issues, all 8 MISSING.
+# success. Measured 2026-08-29: source tree validated 69 checks / 0 issues, the installed package 10 checks / 8 issues, all 8 MISSING.
 TEMPLATE_DIR = os.path.join(SCRIPT_DIR, "templates")
 
 # Prefix stamped on a `created` entry that records package data the install
@@ -80,8 +81,7 @@ DIRS = [
     "intelligence/state/snapshots",
     "maintenance",
     "maintenance/weeklog",
-    # Runtime state owned by block_metadata.BlockMetadataManager (access
-    # counts, evolved keywords, importance). It was in no DIRS list and
+    # Runtime state owned by block_metadata.BlockMetadataManager (access counts, evolved keywords, importance). It was in no DIRS list and
     # nothing created it, so on every workspace this tool has ever produced
     # the recall telemetry writer was skipped entirely. New workspaces get it
     # here; existing ones get it from the manager's own create-on-first-use.
@@ -343,12 +343,19 @@ def load_config(ws: str) -> dict:
     config_path = os.path.join(os.path.abspath(ws), "mind-mem.json")
     if os.path.isfile(config_path):
         try:
-            with open(config_path, encoding="utf-8") as f:
-                cfg = json.load(f)
+            cfg = json.loads(read_text(config_path))
             return _validate_config(cfg)
         except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
             _log.warning(f"config_load_failed: {config_path}", path=config_path, error=str(exc))
     return dict(DEFAULT_CONFIG)
+
+
+def _refuse_dead_links(ws: str) -> None:
+    """Refuse when a file that init makes is a link to nothing: it would be made in the place that the link names."""
+    for rel in ("mind-mem.json", *TEMPLATE_MAP, *(f"maintenance/{script}" for script in MAINTENANCE_SCRIPTS)):
+        path = os.path.join(ws, rel)
+        if os.path.islink(path) and not os.path.exists(path):
+            raise ValueError(f"{rel} is a link to a file that does not exist: remove the link, then run mind-mem-init again")
 
 
 def init(
@@ -394,10 +401,11 @@ def init(
     skipped = []
 
     # Create directories
+    _refuse_dead_links(ws)
     for d in DIRS:
         path = os.path.join(ws, d)
         if not os.path.isdir(path):
-            os.makedirs(path, mode=0o700, exist_ok=True)
+            make_dirs(path)
             created.append(f"dir:  {d}/")
 
     # Copy templates (never overwrite)
@@ -413,8 +421,9 @@ def init(
             # reported a successful init.
             created.append(f"{MISSING_MARKER}{target_rel}")
             continue
-        os.makedirs(os.path.dirname(target), mode=0o700, exist_ok=True)
+        make_dirs(os.path.dirname(target))
         shutil.copy2(src, target)
+        os.chmod(target, OWNER_ONLY)  # the copy has the mode of the installed template, which everybody can read
         created.append(f"file: {target_rel}")
 
     # Copy maintenance scripts (never overwrite)
@@ -432,6 +441,7 @@ def init(
             created.append(f"{MISSING_MARKER}maintenance/{script}")
             continue
         shutil.copy2(src, dst)
+        os.chmod(dst, OWNER_FOLDER if script.endswith(".sh") else OWNER_ONLY)
         if script == "validate.sh":
             # Bake THIS interpreter into the workspace's forwarder. The workspace
             # was created by an interpreter that can import mind_mem; the `python3`
@@ -447,7 +457,7 @@ def init(
                 # which silently disables the baked interpreter entirely.
                 _marker = 'PY_BAKED="@MIND_MEM_PYTHON@"'
                 if _marker in _shim:
-                    with open(dst, "w", encoding="utf-8") as fh:
+                    with open(dst, "w", encoding="utf-8", opener=owner_only) as fh:
                         fh.write(_shim.replace(_marker, f'PY_BAKED="{sys.executable}"', 1))
             except OSError:
                 # Never fail an init over the convenience substitution -- the
@@ -461,7 +471,7 @@ def init(
     config_path = os.path.join(ws, "mind-mem.json")
     wrote_config = not os.path.exists(config_path)
     if wrote_config:
-        with open(config_path, "w", encoding="utf-8") as f:
+        with open(config_path, "w", encoding="utf-8", opener=owner_only) as f:
             json.dump(config, f, indent=2)
             f.write("\n")
         os.chmod(config_path, 0o600)
@@ -507,11 +517,17 @@ def init(
     # Recorded for an existing binding too: that workspace is armed as well.
     if os.path.isfile(binding_path) and not os.path.islink(binding_path):
         record_arming(config_path, ws)
+    # The user made this folder a workspace. One that came with its config is not taken here: ``mm trust`` does it.
+    if wrote_config:
+        try:
+            register(ws)
+        except OSError as exc:
+            _log.warning("workspace_not_registered", workspace=ws, error=str(exc))
 
     # Create empty weekly summary placeholder
     placeholder = os.path.join(ws, "summaries/weekly/.gitkeep")
-    if not os.path.exists(placeholder):
-        with open(placeholder, "w", encoding="utf-8") as f:
+    if not os.path.lexists(placeholder):
+        with open(placeholder, "w", encoding="utf-8", opener=owner_only) as f:
             pass
 
     return created, skipped
@@ -543,7 +559,10 @@ def _build_arg_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--dsn",
         default=os.environ.get("MIND_MEM_DSN"),
-        help="Postgres connection string (required for --backend postgres). Override via MIND_MEM_DSN.",
+        help=(
+            "Postgres connection string (required for --backend postgres). Other users of the machine can read a command line: "
+            "set MIND_MEM_DSN instead when it holds a password."
+        ),
     )
     parser.add_argument(
         "--schema",
@@ -563,56 +582,61 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     ws = args.workspace
+    from .storage.corpus_files import cli_door
 
-    print(f"mind-mem init: {os.path.abspath(ws)} (backend={args.backend})")
-    print()
+    exists = os.path.isfile(os.path.join(ws, "mind-mem.json"))  # an existing workspace: its store starts first
+    with cli_door(os.path.abspath(ws) if exists else None):
+        print(f"mind-mem init: {os.path.abspath(ws)} (backend={args.backend})")
+        print()
 
-    try:
-        created, skipped = init(ws, backend=args.backend, dsn=args.dsn, schema=args.schema)
-    except ValueError as exc:
-        parser.error(str(exc))  # exits 2 with a usage message
+        try:
+            created, skipped = init(ws, backend=args.backend, dsn=args.dsn, schema=args.schema)
+        except ValueError as exc:
+            parser.error(str(exc))  # exits 2 with a usage message
 
-    # A MISSING entry rides in `created` so it can never be dropped, but it
-    # is the opposite of a creation: counting it as one told an automated
-    # caller that a workspace with no corpus scaffold -- possibly no
-    # validator either -- was fully built. Split them here.
-    missing = [item for item in created if item.startswith(MISSING_MARKER)]
-    actually_created = [item for item in created if not item.startswith(MISSING_MARKER)]
+        # A MISSING entry rides in `created` so it can never be dropped, but it
+        # is the opposite of a creation: counting it as one told an automated
+        # caller that a workspace with no corpus scaffold -- possibly no
+        # validator either -- was fully built. Split them here.
+        missing = [item for item in created if item.startswith(MISSING_MARKER)]
+        actually_created = [item for item in created if not item.startswith(MISSING_MARKER)]
 
-    if actually_created:
-        print(f"Created ({len(actually_created)}):")
-        for item in actually_created:
-            print(f"  + {item}")
+        if actually_created:
+            print(f"Created ({len(actually_created)}):")
+            for item in actually_created:
+                print(f"  + {item}")
 
-    if skipped:
-        print(f"\nSkipped (already exist) ({len(skipped)}):")
-        for item in skipped:
-            print(f"  = {item}")
+        if skipped:
+            print(f"\nSkipped (already exist) ({len(skipped)}):")
+            for item in skipped:
+                print(f"  = {item}")
 
-    # Opt-in Postgres schema provisioning. Best-effort: a failure here
-    # never aborts init — the config is already written and the user can
-    # provision later (or fix the DSN). The SQLite/markdown default never
-    # reaches this branch.
-    if args.backend == "postgres" and args.ensure_schema:
-        schema = args.schema or "mind_mem"
-        ok, err = _ensure_postgres_schema(args.dsn or "", schema)
-        if ok:
-            print(f"\nPostgres schema ensured: {schema}")
-        else:
-            print(f"\nWARNING: could not ensure Postgres schema ({schema}): {err}", file=sys.stderr)
-            print("The config was still written; provision the DB and re-run with --ensure-schema, ", file=sys.stderr)
-            print("or run 'mm doctor --rebuild-cache' once the backend is reachable.", file=sys.stderr)
+        # Opt-in Postgres schema provisioning. Best-effort: a failure here
+        # never aborts init — the config is already written and the user can
+        # provision later (or fix the DSN). The SQLite/markdown default never
+        # reaches this branch.
+        if args.backend == "postgres" and args.ensure_schema:
+            schema = args.schema or "mind_mem"
+            ok, err = _ensure_postgres_schema(args.dsn or "", schema)
+            if ok:
+                print(f"\nPostgres schema ensured: {schema}")
+            else:
+                print(f"\nWARNING: could not ensure Postgres schema ({schema}): {err}", file=sys.stderr)
+                print("The config was still written; provision the DB and re-run with --ensure-schema, ", file=sys.stderr)
+                print("or run 'mm doctor --rebuild-cache' once the backend is reachable.", file=sys.stderr)
 
-    if missing:
-        print(f"\nNOT created ({len(missing)}) -- this install does not ship them:", file=sys.stderr)
-        for item in missing:
-            print(f"  ! {item[len(MISSING_MARKER) :]}", file=sys.stderr)
-        print("\nThe workspace is INCOMPLETE. Reinstall mind-mem from a build that ships its", file=sys.stderr)
-        print("package data, then re-run this command; existing files are never overwritten.", file=sys.stderr)
-        return 1
+        if missing:
+            print(f"\nNOT created ({len(missing)}) -- this install does not ship them:", file=sys.stderr)
+            for item in missing:
+                print(f"  ! {item[len(MISSING_MARKER) :]}", file=sys.stderr)
+            print("\nThe workspace is INCOMPLETE. Reinstall mind-mem from a build that ships its", file=sys.stderr)
+            print("package data, then re-run this command; existing files are never overwritten.", file=sys.stderr)
+            return 1
 
-    print(f"\nDone. Run 'bash maintenance/validate.sh {ws}' to verify.")
-    return 0
+        print(f"\nDone. Run 'bash maintenance/validate.sh {ws}' to verify.")
+        if not is_registered(ws):
+            print("To use it as the current folder, when you know who wrote it: " + command_hint("mm", "trust", os.path.abspath(ws)))
+        return 0
 
 
 if __name__ == "__main__":

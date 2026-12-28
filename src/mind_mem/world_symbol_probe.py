@@ -150,7 +150,7 @@ def probe_symbol(
     try:
         size = os.path.getsize(file_path)
     except OSError as exc:
-        return SymbolProbeResult(False, probe_strength_for(file_path), False, f"stat failed: {exc.strerror or exc}")
+        return SymbolProbeResult(False, probe_strength_for(file_path), False, f"stat failed: {exc.strerror or type(exc).__name__}")
     if size > max_bytes:
         return SymbolProbeResult(
             False,
@@ -163,7 +163,7 @@ def probe_symbol(
         with open(file_path, "r", encoding="utf-8", errors="replace") as handle:
             text = handle.read()
     except OSError as exc:
-        return SymbolProbeResult(False, probe_strength_for(file_path), False, f"read failed: {exc.strerror or exc}")
+        return SymbolProbeResult(False, probe_strength_for(file_path), False, f"read failed: {exc.strerror or type(exc).__name__}")
 
     strength, patterns = _patterns_for(file_path, name)
     for pattern in patterns:

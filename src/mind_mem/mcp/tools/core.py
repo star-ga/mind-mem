@@ -26,7 +26,9 @@ import os
 import re
 from typing import Any
 
+from ...private_files import make_dirs, owner_only
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import caller_text, failed
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _core_dir, _core_registry, _kg_path, _read_scope_or_denied
 
@@ -158,10 +160,10 @@ def load_core(filename: str, verify: bool = True) -> str:
     path = os.path.join(_core_dir(ws), filename.strip())
     try:
         loaded = _core_registry().load(path, verify=verify)
-    except CoreLoadError as exc:
-        return json.dumps({"error": str(exc)})
-    except RuntimeError as exc:
-        return json.dumps({"error": str(exc)})
+    except (CoreLoadError, RuntimeError) as exc:
+        return json.dumps({"error": caller_text("load_core_refused", exc)})
+    except OSError as exc:
+        return json.dumps({"error": failed("load_core_failed", f"cannot read core {filename.strip()!r}", exc)})
     return json.dumps(
         {
             "loaded": True,
@@ -290,9 +292,9 @@ def export_core(name: str, format: str = "okf") -> str:  # noqa: A002 - MCP-faci
     try:
         core = _load_core(path, verify=True)
     except CoreLoadError as exc:
-        return json.dumps({"error": str(exc)})
+        return json.dumps({"error": caller_text("export_core_refused", exc)})
     except OSError as exc:
-        return json.dumps({"error": f"cannot read core {name.strip()!r}: {exc}"})
+        return json.dumps({"error": failed("export_core_read_failed", f"cannot read core {name.strip()!r}", exc)})
 
     manifest = core.manifest.as_dict()
     stem = _UNSAFE_STEM_RE.sub("-", name.strip().removesuffix(".mmcore")).strip("-") or "core"
@@ -302,13 +304,14 @@ def export_core(name: str, format: str = "okf") -> str:  # noqa: A002 - MCP-faci
         if fmt == "okf":
             write_okf_bundle(core, out_dir)
         else:
-            os.makedirs(out_dir, exist_ok=True)
+            make_dirs(out_dir)
             filename = "core.jsonld" if fmt == "jsonld" else "core.md"
             body = json.dumps(export_to_jsonld(core), indent=2) if fmt == "jsonld" else export_to_markdown(core)
-            with open(os.path.join(out_dir, filename), "w", encoding="utf-8") as handle:
+            with open(os.path.join(out_dir, filename), "w", encoding="utf-8", opener=owner_only) as handle:
                 handle.write(body)
     except OSError as exc:
-        return json.dumps({"error": f"cannot write export to {out_dir}: {exc}"})
+        where = f"{EXPORT_SUBDIR}/{os.path.basename(out_dir)}"
+        return json.dumps({"error": failed("export_core_write_failed", f"cannot write export to {where}", exc)})
 
     return json.dumps(
         {

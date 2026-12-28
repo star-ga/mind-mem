@@ -3,7 +3,7 @@
 The `Compressor` contract (`mind_mem.recompaction.Compressor`) is
 `(current_text, blocks) -> new_text` and must be pure w.r.t. its inputs for
 the recompaction fixed point to mean anything. These tests never touch the
-network: the ollama HTTP layer is mocked at `urllib.request.urlopen`.
+network: the ollama HTTP layer is mocked at `mind_mem.outbound_http.open_url`.
 """
 
 from __future__ import annotations
@@ -58,7 +58,7 @@ def test_ollama_compressor_sets_temperature_zero_and_fixed_seed():
         captured["body"] = json.loads(req.data.decode("utf-8"))
         return _fake_response({"response": "tight summary"})
 
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="mind-mem:4b", seed=42)
         result = compressor("current summary", [{"_id": "D-001", "body": "alpha"}])
 
@@ -76,7 +76,7 @@ def test_ollama_compressor_prompt_includes_current_summary_and_sibling_blocks():
         captured["body"] = json.loads(req.data.decode("utf-8"))
         return _fake_response({"response": "ok"})
 
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="mind-mem:4b")
         compressor("the current summary text", [{"_id": "D-001", "body": "sibling fact one"}])
 
@@ -94,7 +94,7 @@ def test_ollama_compressor_renders_blocks_without_a_body_field():
         return _fake_response({"response": "ok"})
 
     structured = [{"_id": "D-001", "_source_file": "x.md", "summary": "chose Q16.16", "count": 3}]
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="m")
         compressor("current", structured)
 
@@ -110,7 +110,7 @@ def test_ollama_compressor_posts_to_configured_host():
         captured["url"] = req.full_url
         return _fake_response({"response": "ok"})
 
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="m", host="http://example.internal:11434")
         compressor("x", [{"_id": "D-001", "body": "y"}])
 
@@ -138,7 +138,7 @@ def test_ollama_compressor_strips_preamble_and_fences_deterministically(raw, exp
     def _fake_urlopen(req, timeout=None):
         return _fake_response({"response": raw})
 
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="m")
         result = compressor("current", [{"_id": "D-001", "body": "b"}])
 
@@ -151,7 +151,7 @@ def test_ollama_compressor_cleaning_is_idempotent():
     def _fake_urlopen(req, timeout=None):
         return _fake_response({"response": "already minimal and complete"})
 
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="m")
         first = compressor("already minimal and complete", [{"_id": "D-001", "body": "b"}])
         second = compressor(first, [{"_id": "D-001", "body": "b"}])
@@ -166,7 +166,7 @@ def test_ollama_compressor_raises_on_non_200_status():
     def _fake_urlopen(req, timeout=None):
         return _fake_response({"response": "x"}, status=500)
 
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="m")
         with pytest.raises(CompressorError, match="500"):
             compressor("x", [{"_id": "D-001", "body": "y"}])
@@ -176,7 +176,7 @@ def test_ollama_compressor_raises_on_connection_error():
     def _fake_urlopen(req, timeout=None):
         raise urllib.error.URLError("connection refused")
 
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="m")
         with pytest.raises(CompressorError, match="connection refused"):
             compressor("x", [{"_id": "D-001", "body": "y"}])
@@ -186,7 +186,7 @@ def test_ollama_compressor_raises_on_timeout():
     def _fake_urlopen(req, timeout=None):
         raise TimeoutError("timed out")
 
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="m", timeout=1.0)
         with pytest.raises(CompressorError, match="tim"):
             compressor("x", [{"_id": "D-001", "body": "y"}])
@@ -201,7 +201,7 @@ def test_ollama_compressor_raises_on_malformed_json():
         resp.__exit__.return_value = False
         return resp
 
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="m")
         with pytest.raises(CompressorError, match="malformed|json|decode"):
             compressor("x", [{"_id": "D-001", "body": "y"}])
@@ -211,7 +211,7 @@ def test_ollama_compressor_raises_on_missing_response_field():
     def _fake_urlopen(req, timeout=None):
         return _fake_response({"unexpected": "shape"})
 
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="m")
         with pytest.raises(CompressorError, match="response"):
             compressor("x", [{"_id": "D-001", "body": "y"}])
@@ -223,7 +223,7 @@ def test_ollama_compressor_never_silently_returns_input_on_error():
     def _fake_urlopen(req, timeout=None):
         raise urllib.error.URLError("boom")
 
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="m")
         with pytest.raises(CompressorError):
             compressor("the exact input text", [{"_id": "D-001", "body": "y"}])
@@ -233,7 +233,7 @@ def test_ollama_compressor_raises_on_non_string_response_field():
     def _fake_urlopen(req, timeout=None):
         return _fake_response({"response": 12345})
 
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="m")
         with pytest.raises(CompressorError, match="not a string"):
             compressor("x", [{"_id": "D-001", "body": "y"}])
@@ -263,7 +263,7 @@ def test_ollama_compressor_does_not_mutate_blocks():
     def _fake_urlopen(req, timeout=None):
         return _fake_response({"response": "ok"})
 
-    with patch("mind_mem.compressors.urllib.request.urlopen", side_effect=_fake_urlopen):
+    with patch("mind_mem.outbound_http.open_url", side_effect=_fake_urlopen):
         compressor = OllamaCompressor(model="m")
         compressor("x", blocks)
 

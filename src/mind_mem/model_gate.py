@@ -59,6 +59,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from .file_share import read_text, replace_file
+from .observability import get_logger
+from .private_files import make_dirs
+
+_log = get_logger("model_gate")
+
 # Reasons returned in ``GateDecision.reason``. Strings (not enums) so
 # they round-trip through JSON cleanly.
 REASON_TRUSTED_FRESH = "trusted_fresh"
@@ -110,7 +116,7 @@ def _load_registry() -> dict[str, dict[str, Any]]:
     if not p.is_file():
         return {}
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
+        data = json.loads(read_text(p))
     except (json.JSONDecodeError, OSError):
         return {}
     if not isinstance(data, dict):
@@ -126,16 +132,14 @@ def _atomic_write_json(path: Path, payload: Any) -> None:
     Extracted from ``_save_registry`` so the promotion ledger added in
     5.0.1 gets the same crash-safety the gate registry has always had,
     rather than a second, weaker writer. Serialisation is unchanged
-    (``indent=2, sort_keys=True`` + trailing newline), so the registry
-    file is byte-for-byte what it was before the extraction.
+    (``indent=2, sort_keys=True`` + trailing newline): the same bytes.
     """
-    path.parent.mkdir(parents=True, exist_ok=True)
+    make_dirs(path.parent)
     fd, tmp = tempfile.mkstemp(prefix=".gate.", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(payload, f, indent=2, sort_keys=True)
-            f.write("\n")
-        os.replace(tmp, path)
+            f.write(json.dumps(payload, indent=2, sort_keys=True) + "\n")
+        replace_file(tmp, path)
     except Exception:
         # Clean up the temp file on any error so we don't leak it.
         try:
@@ -159,10 +163,10 @@ def _now_iso() -> str:
 def _compute_manifest_sha256(root: Path) -> str:
     """SHA-256 of the deterministic manifest_text — uniquely identifies a
     checkpoint's file set so any drift shows up as a different digest.
-    Uses :func:`mind_mem.model_signing.compute_manifest_text` so the
+    Uses :func:`mind_mem.model_manifest.compute_manifest_text` so the
     digest is consistent with the signing path.
     """
-    from mind_mem.model_signing import compute_manifest_text
+    from mind_mem.model_manifest import compute_manifest_text
 
     text, _ = compute_manifest_text(root)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
@@ -226,10 +230,7 @@ def gate_check(
 
     root = Path(path).expanduser().resolve()
     if not root.is_dir():
-        # A checkpoint is a DIRECTORY. Reporting "path_not_found" for a path
-        # that plainly exists sent a reader hunting for a missing file; say
-        # which of the two it actually is. The reason CODE is unchanged so
-        # nothing branching on it breaks -- only the detail is sharper.
+        # A checkpoint is a DIRECTORY: say which of the two a path that exists is; the reason CODE is unchanged.
         return GateDecision(
             passed=False,
             reason=REASON_PATH_NOT_FOUND,
@@ -237,8 +238,10 @@ def gate_check(
             manifest_sha256="",
             detail=("exists but is not a directory" if root.exists() else "no such path"),
         )
-
-    current_sha = _compute_manifest_sha256(root)
+    try:
+        current_sha = _compute_manifest_sha256(root)
+    except ValueError as e:  # an entry a manifest cannot hold (a link to a folder, a pipe, a control character)
+        return GateDecision(passed=False, reason=getattr(e, "kind", "unsupported_entry"), path=str(root), manifest_sha256="", detail=str(e))
     reg = _load_registry()
     entry = reg.get(str(root))
 
@@ -281,7 +284,10 @@ def gate_check(
             "trust_without_audit": False,
         }
         reg[str(root)] = new_entry
-        _save_registry(reg)
+        try:
+            _save_registry(reg)
+        except OSError as exc:  # the audit stands; with no entry the next load audits again
+            _log.warning("gate_registry_not_written", error=type(exc).__name__)
         if passed:
             reason = REASON_DRIFT_RE_AUDITED if drift else REASON_AUDITED_NOW
         else:
@@ -367,19 +373,14 @@ def gate_remove(path: str | Path) -> bool:
 # regressed recall would be un-reconstructible the moment the daemon
 # restarted, which is exactly when an operator goes looking.
 #
-# Rather than wire that second registry, its semantics are merged HERE, into
-# the module that already owns "which model bytes may mind-mem consume" and
-# already has an atomic, path-overridable, tested on-disk ledger.
-# ``online_trainer.WeightRegistry`` survives as a thin facade over these
-# functions so the historical API keeps resolving, but there is exactly ONE
-# implementation of the promotion rule and exactly one place it is written
-# down.
+# Rather than wire that second registry, its semantics are merged HERE, into the module that already owns "which
+# model bytes may mind-mem consume" and already has an atomic, path-overridable, tested on-disk ledger.
+# ``online_trainer.WeightRegistry`` survives as a thin facade over these functions so the historical API keeps
+# resolving, but there is exactly ONE implementation of the promotion rule and exactly one place it is written down.
 #
-# The merge also buys a coupling neither half had alone: promotion runs the
-# LOAD GATE on the candidate's own bytes (``verify_load_gate``, default on).
-# The old registry would happily promote a path that had never been audited,
-# which made the gate above bypassable by a single write to the weight
-# registry. Fail-closed: no audit, no promotion.
+# The merge also buys a coupling neither half had alone: promotion runs the LOAD GATE on the candidate's own bytes
+# (``verify_load_gate``, default on). The old registry would happily promote a path that had never been audited,
+# which made the gate above bypassable by a single write to the weight registry. Fail-closed: no audit, no promotion.
 
 #: Ledger filename, written beside the gate registry.
 DEFAULT_PROMOTION_FILENAME = "model_promotions.json"
@@ -510,10 +511,9 @@ def evaluate_promotion(
 def _promotion_ledger_path(ledger_path: str | Path | None = None) -> Path:
     """Resolve the promotion ledger.
 
-    Explicit argument wins; then ``MIND_MEM_PROMOTION_LEDGER``; otherwise it
-    sits beside whatever ``_registry_path`` resolved to, so a test that
-    isolates the gate registry isolates the ledger with it and no test can
-    write the operator's real one by forgetting a second env var.
+    Explicit argument wins; then ``MIND_MEM_PROMOTION_LEDGER``; otherwise it sits beside whatever ``_registry_path``
+    resolved to (``~/.mind-mem/model_promotions.json``), so a test that isolates the gate registry isolates the ledger
+    with it and no test can write the operator's real one by forgetting a second env var.
     """
     if ledger_path is not None:
         return Path(ledger_path).expanduser().resolve()
@@ -538,7 +538,7 @@ def load_promotion_ledger(ledger_path: str | Path | None = None) -> dict[str, An
     if not p.is_file():
         return _empty_ledger()
     try:
-        data = json.loads(p.read_text(encoding="utf-8"))
+        data = json.loads(read_text(p))
     except (json.JSONDecodeError, OSError, UnicodeDecodeError):
         return _empty_ledger()
     if not isinstance(data, dict):
@@ -612,17 +612,14 @@ def promote_weights(
 ) -> PromotionDecision:
     """Promote the registered candidate to active, or refuse and say why.
 
-    Order of checks is deliberate: the MRR rule is pure and free, the load
-    gate hashes a checkpoint directory. A candidate that cannot clear the
-    cheap bar never pays for the expensive one.
+    Order of checks is deliberate: the MRR rule is pure and free, the load gate hashes a checkpoint directory. A
+    candidate that cannot clear the cheap bar never pays for the expensive one.
 
-    Every outcome — promotion, MRR refusal, gate refusal — is appended to
-    the persisted event log before returning. A refusal that is not written
-    down is a refusal nobody can review.
+    Every outcome — promotion, MRR refusal, gate refusal — is appended to the persisted event log before returning. A
+    refusal that is not written down is a refusal nobody can review.
 
-    ``now`` is injected. The ledger is an operator surface, not the scored
-    recall path, but a caller that wants a reproducible ledger (a test, a
-    replay) must be able to get one without patching the clock.
+    ``now`` is injected. The ledger is an operator surface, not the scored recall path, but a caller that wants a
+    reproducible ledger (a test, a replay) must be able to get one without patching the clock.
     """
     stamp = now or _now_iso()
     ledger = load_promotion_ledger(ledger_path)
@@ -704,33 +701,37 @@ def revert_weights(
 ) -> PromotionDecision:
     """Restore the rollback slot to active. The revert log is PERSISTED.
 
-    The in-memory predecessor kept reverts in a ``deque`` that died with the
-    process; an auto-revert fired by an MRR regression at 03:00 left no
-    trace by morning. Here both the state change and the event survive.
-    """
-    stamp = now or _now_iso()
-    ledger = load_promotion_ledger(ledger_path)
-    slot = _slot(ledger, model_id)
-    rb = WeightRef.from_dict(slot.get("rollback"))
+    The in-memory predecessor kept reverts in a ``deque`` that died with the process; an auto-revert fired by an MRR
+    regression at 03:00 left no trace by morning. Here both the state change and the event survive.
 
-    if rb is None:
-        decision = PromotionDecision(ok=False, reason=REASON_NO_ROLLBACK, model_id=model_id, detail=reason)
-        _append_event(ledger, {"event": EVENT_REVERT_REFUSED, "at": stamp, **decision.as_dict()})
+    The ledger is no workspace file, so the ``v4.redaction`` policy of the folder that holds it (by default the
+    user-level ``~/.mind-mem/mind-mem.json``, else the ambient config) screens *reason* before any write: ``off`` and
+    ``flag`` store it as written, ``redact`` stores ``[REDACTED:<detector>]``, and ``reject``, a malformed policy or a
+    failing detector refuse with the ledger as it was and the refusal key as ``reason``.
+    """
+    from .compliance.reason_screen import LateRefusal, screen_reason
+
+    with LateRefusal() as late:
+        screened = screen_reason(str(_promotion_ledger_path(ledger_path).parent), reason, target="model_revert.reason", late=late)
+        if screened.refusal is not None:
+            return PromotionDecision(ok=False, reason=screened.refusal.key, model_id=model_id, detail=screened.refusal.message)
+        stamp = now or _now_iso()
+        ledger = load_promotion_ledger(ledger_path)
+        slot = _slot(ledger, model_id)
+        rb = WeightRef.from_dict(slot.get("rollback"))
+
+        if rb is None:
+            decision = PromotionDecision(ok=False, reason=REASON_NO_ROLLBACK, model_id=model_id, detail=screened.text)
+            _append_event(ledger, {"event": EVENT_REVERT_REFUSED, "at": stamp, **decision.as_dict()})
+            _save_promotion_ledger(ledger, ledger_path)
+            return decision
+
+        slot["active"] = rb.as_dict()
+        slot["rollback"] = None
+        decision = PromotionDecision(ok=True, reason=REASON_REVERTED, model_id=model_id, baseline_mrr=rb.base_mrr, detail=screened.text)
+        _append_event(ledger, {"event": EVENT_REVERTED, "at": stamp, **decision.as_dict()})
         _save_promotion_ledger(ledger, ledger_path)
         return decision
-
-    slot["active"] = rb.as_dict()
-    slot["rollback"] = None
-    decision = PromotionDecision(
-        ok=True,
-        reason=REASON_REVERTED,
-        model_id=model_id,
-        baseline_mrr=rb.base_mrr,
-        detail=reason,
-    )
-    _append_event(ledger, {"event": EVENT_REVERTED, "at": stamp, **decision.as_dict()})
-    _save_promotion_ledger(ledger, ledger_path)
-    return decision
 
 
 def promotion_events(

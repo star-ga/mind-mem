@@ -15,7 +15,11 @@ on:
       - 'src/mind_mem/audit_pinned.py'
       - 'src/mind_mem/model_audit.py'
       - 'src/mind_mem/model_provenance.py'
+      - 'src/mind_mem/model_manifest.py'
       - 'src/mind_mem/model_signing.py'
+      - 'src/mind_mem/model_signing_doors.py'
+      - 'src/mind_mem/model_signature_files.py'
+      - 'src/mind_mem/slh_dsa/**'
       - '.github/workflows/audit-pinned.yml'
   pull_request:
     paths:
@@ -23,7 +27,11 @@ on:
       - 'src/mind_mem/audit_pinned.py'
       - 'src/mind_mem/model_audit.py'
       - 'src/mind_mem/model_provenance.py'
+      - 'src/mind_mem/model_manifest.py'
       - 'src/mind_mem/model_signing.py'
+      - 'src/mind_mem/model_signing_doors.py'
+      - 'src/mind_mem/model_signature_files.py'
+      - 'src/mind_mem/slh_dsa/**'
       - '.github/workflows/audit-pinned.yml'
   workflow_dispatch:
 
@@ -44,7 +52,7 @@ jobs:
       - name: Install mind-mem
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e .
+          python -m pip install -e '.[mcp]'
 
       - name: Run mm audit-pinned
         run: |

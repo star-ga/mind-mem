@@ -12,11 +12,11 @@ import json
 import os
 import re as _re
 import shutil
-import tempfile
 import warnings
 from datetime import datetime, timezone
 from typing import Any, Optional, Protocol, runtime_checkable
 
+from . import snapshot_rewind
 from ._fault_points import fire
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .apply_writes import note_file_write
@@ -30,7 +30,7 @@ from .block_create import (  # noqa: F401  (the mixins are re-exported for the b
     ShardedCreateMixin,
     undo_landing_on_error,
 )
-from .block_line_probe import LINE_BREAK_RE, escape_line
+from .block_line_probe import LINE_BREAK_RE, escape_line, raw_lines
 from .block_lookup import _locate_block_in_text, get_by_id_in_file
 from .block_parser import get_active, parse_file
 from .block_provenance import extract_provenance
@@ -40,11 +40,18 @@ from .corpus_registry import (
     SNAPSHOT_DIRS,
     SNAPSHOT_EXCLUDE_DIRS,
     assert_ledger_free,
+    discover_corpus_files,
     is_ledger_path,
     is_ledger_target,
 )
+from .durable import flush_folder
+from .file_share import create_beside, open_text, replace_file
+from .landed_text import note_texts, note_whole_file
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .private_files import line_break, make_dirs, owner_only
+from .sealed_window import note_write
+from .value_lines import VALUE_LINE
 
 
 def _safe_child_path(root: str, relative: str) -> str:
@@ -180,7 +187,8 @@ _log = get_logger("block_store")
 # ─── Snapshot constants (v3.2.0 §1.4 PR-3) ───────────────────────────────────
 
 # Config / root files always included in every snapshot for rollback integrity.
-SNAPSHOT_FILES: list[str] = ["AGENTS.md", "MEMORY.md", "IDENTITY.md", "mind-mem.json"]
+_CONFIG = "mind-mem.json"
+SNAPSHOT_FILES: list[str] = ["AGENTS.md", "MEMORY.md", "IDENTITY.md", _CONFIG]
 
 
 # ─── Snapshot helper functions ────────────────────────────────────────────────
@@ -207,7 +215,7 @@ def _safe_copy(src: str, dst: str) -> None:
     open("w") truncates the inode in-place, corrupting both the workspace
     file and its hardlinked snapshot copy.
     """
-    os.makedirs(os.path.dirname(dst), exist_ok=True)
+    make_dirs(os.path.dirname(dst))
     shutil.copy2(src, dst)
 
 
@@ -291,7 +299,7 @@ def _build_manifest(snap_dir: str, files: list[str], cleanup_inventory: dict[str
     payload: dict[str, Any] = {"files": normalized, "version": 2}
     if cleanup_inventory:
         payload["cleanup_inventory"] = cleanup_inventory
-    with open(manifest_path, "w", encoding="utf-8") as fh:
+    with open(manifest_path, "w", encoding="utf-8", opener=owner_only) as fh:
         json.dump(payload, fh)
 
 
@@ -414,7 +422,7 @@ def _carry_ledgers_into(ws: str, live_dir: str, staged_dir: str) -> None:
             continue
         seen.add(identity)
         staged_path = os.path.join(staged_dir, os.path.relpath(live_path, live_dir))
-        os.makedirs(os.path.dirname(staged_path), exist_ok=True)
+        make_dirs(os.path.dirname(staged_path))
         shutil.copy2(live_path, staged_path)
 
 
@@ -499,6 +507,9 @@ _VALUE_SEPARATOR_RE = _re.compile(r"\n(-{3,})")
 def _neutralise_value(value: str, *, list_item: bool = False) -> str:
     """Stop a field value from adding a field, a block or an end of block. An escape, never a refusal.
 
+    For a key that the parser does not read as a field (``type``): the later
+    lines are raw text of the block. Any other value: :func:`_stored_value`.
+
     Step 1: each line break form that a read path splits on becomes ``\n``
     (:data:`~mind_mem.block_line_probe.LINE_BREAK_RE`): a bare CR was a real
     line on the way back in. Then a line that starts with ``[`` or ``---``
@@ -520,6 +531,26 @@ def _neutralise_value(value: str, *, list_item: bool = False) -> str:
     return "\n".join([first or " " * list_item, *(escape_line(line, list_item, not list_item and first == "") for line in rest)])
 
 
+#: A key that the parser reads as a scalar or list field. Under any other key a line is raw text, or a section of its own.
+_FIELD_KEY_RE = _re.compile(r"(?!(?:Ops|ConstraintSignatures?)$)[A-Z][A-Za-z]+")
+
+
+def _stored_value(value: str, *, list_item: bool = False) -> str:
+    """*value* as the parser reads it back whole: each later line carries :data:`~mind_mem.value_lines.VALUE_LINE`.
+
+    The parser takes a marked line as text before it looks for structure, so
+    no line of a value can be a field, a list item, a header or a block end.
+    It strips the text of a field line, so a first line that is empty or has
+    outer spaces is stored as a marked line too. One line stays as it is.
+    """
+    first, *rest = LINE_BREAK_RE.sub("\n", value).split("\n")
+    if not rest:
+        return first or " " * list_item
+    if not first or first != first.strip():
+        first, rest = " " * list_item, [first, *rest]
+    return "\n".join([first, *(VALUE_LINE + line for line in rest)])
+
+
 def _render_block(block: dict[str, Any]) -> str:
     """Serialize a parsed block dict back to its Markdown form.
 
@@ -533,9 +564,9 @@ def _render_block(block: dict[str, Any]) -> str:
         ---
 
     Lists are rendered as ``"- item"`` bullets on lines following the
-    field. Multi-line field values are emitted verbatim except that a
-    value can never break out of its own block: see
-    :func:`_neutralise_value`.
+    field. A multi-line value keeps every line and can never break out of
+    its own block: see :func:`_stored_value`. Raw lines that the parser kept
+    outside of a field (``_unparsed``) follow the last field, as raw lines.
     """
     block_id = block.get("_id")
     if not block_id:
@@ -551,12 +582,13 @@ def _render_block(block: dict[str, Any]) -> str:
         if key in seen or key.startswith("_") or key in _FORBIDDEN_WRITE_FIELDS:
             return
         seen.add(key)
+        stored = _stored_value if _FIELD_KEY_RE.fullmatch(key) else _neutralise_value
         if isinstance(value, list):
             out.append(f"{key}:")
             for item in value:
-                out.append(f"- {_neutralise_value(str(item), list_item=True)}")
+                out.append(f"- {stored(str(item), list_item=True)}")
         else:
-            out.append(f"{key}: {_neutralise_value(str(value))}")
+            out.append(f"{key}: {stored(str(value))}")
 
     for key in _CANONICAL_FIELD_ORDER:
         if key in block:
@@ -565,24 +597,28 @@ def _render_block(block: dict[str, Any]) -> str:
     for key in sorted(block.keys()):
         _emit(key, block[key])
 
+    out.extend(raw_lines(block.get("_unparsed")))
     out.append("")  # trailing blank line before the separator
     out.append("---")
     return "\n".join(out) + "\n"
 
 
 def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
-    """Write ``text`` to ``path`` via a same-directory temp file + ``os.replace`` (atomic on POSIX and NTFS).
-
-    Inside an apply the records this write changes are noted first (:mod:`mind_mem.apply_writes`).
-    """
-    note_file_write(path, text, stamp)  # every caller holds the file's lock: apply journal line (fsynced), then write ids
+    """Write ``text`` to ``path`` via a same-directory temp file + :func:`replace_file` (atomic on POSIX and NTFS).
+    Inside an apply the records this write changes are noted first (:mod:`mind_mem.apply_writes`)."""
+    changes = note_file_write(path, text, stamp)  # every caller holds the file's lock: apply journal line (fsynced), then write ids
     dir_name = os.path.dirname(path) or "."
-    os.makedirs(dir_name, exist_ok=True)
-    fd, tmp_path = tempfile.mkstemp(dir=dir_name, suffix=".tmp")
+    make_dirs(dir_name)
+    fd, tmp_path = create_beside(path, closes=True)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(text)
-        os.replace(tmp_path, path)
+            f.flush()
+            os.fsync(f.fileno())  # else a power loss after the rename can leave an empty file
+        note_write(path, tmp_path)
+        replace_file(tmp_path, path)
+        note_texts(path, changes)  # the open admission names the text it left
+        flush_folder(dir_name)
         fire("after_replace")
     except Exception:
         try:
@@ -590,6 +626,62 @@ def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
         except OSError:
             pass
         raise
+
+
+def _clear(path: str) -> None:
+    """Remove a folder of an earlier swap, or the link in its place (never what the link leads to)."""
+    if os.path.islink(path):
+        os.unlink(path)
+    elif os.path.isdir(path):
+        shutil.rmtree(path)
+
+
+def _take_back(dst: str) -> None:
+    """Put back the folder *dst* that a swap left in one of its two other places.
+
+    Raises:
+        BlockStoreError: the swap did not end, and somebody made a new *dst* since: both hold files, and none is removed."""
+    new, old = dst + ".rollback_tmp", dst + ".rollback_old"
+    if all(os.path.isdir(path) and not os.path.islink(path) for path in (dst, new, old)):
+        raise BlockStoreError(
+            f"a restore of {os.path.basename(dst)}/ was stopped, and a new folder was made since. The files of before lie in "
+            f"{os.path.basename(old)}/: move the ones that you need back, remove {os.path.basename(new)}/, and run the step again"
+        )
+    for held in (old, new):
+        if not os.path.lexists(dst) and os.path.isdir(held) and not os.path.islink(held):
+            os.rename(held, dst)
+
+
+def take_back_swaps(ws: str) -> None:
+    """:func:`_take_back` for each folder that a restore swaps."""
+    root = os.path.realpath(ws)
+    for top in SNAPSHOT_DIRS:
+        _take_back(os.path.join(root, *top.split("/")))
+    intelligence = os.path.join(root, "intelligence")
+    names = os.listdir(intelligence) if os.path.isdir(intelligence) else []
+    for name in {n.rsplit(".rollback_", 1)[0] for n in names if n.endswith((".rollback_tmp", ".rollback_old"))}:
+        _take_back(os.path.join(intelligence, name))
+
+
+def _beside_for_swap(dst: str) -> str:
+    """The free path beside *dst* for its new content. A swap that a kill ended with no *dst* is taken back first: the only
+    copy of the live files lies in one of the two folders then."""
+    new, old = dst + ".rollback_tmp", dst + ".rollback_old"
+    _take_back(dst)
+    _clear(old)
+    _clear(new)
+    return new
+
+
+def _swap_folder(new: str, dst: str) -> None:
+    """Put the folder *new* in the place of *dst*; the old one goes last, so a kill at any point leaves a whole copy."""
+    old = dst + ".rollback_old"
+    if os.path.islink(dst):
+        os.unlink(dst)
+    elif os.path.isdir(dst):
+        os.rename(dst, old)
+    os.rename(new, dst)
+    _clear(old)
 
 
 def _record_deletion(workspace: str, block_id: str, content: str) -> None:
@@ -600,14 +692,16 @@ def _record_deletion(workspace: str, block_id: str, content: str) -> None:
     converge on the same recovery journal.
     """
     log_path = os.path.join(workspace, "memory", "deleted_blocks.jsonl")
-    os.makedirs(os.path.dirname(log_path), exist_ok=True)
+    make_dirs(os.path.dirname(log_path))
     entry = {
         "block_id": block_id,
         "deleted_at": datetime.now(timezone.utc).isoformat(),
         "content": content,
     }
-    with FileLock(log_path), open(log_path, "a", encoding="utf-8") as f:  # the lock memory_ops.delete_memory_item takes
-        f.write(json.dumps(entry, default=str) + "\n")
+    with FileLock(log_path), open(log_path, "a", encoding="utf-8", opener=owner_only) as f:  # the lock memory_ops.delete_memory_item takes
+        f.write(line_break(log_path) + json.dumps(entry, default=str) + "\n")
+        f.flush()
+        os.fsync(f.fileno())  # on the disk before the block goes
 
 
 class CorpusEncodingError(BlockStoreError, ValueError):
@@ -658,7 +752,7 @@ def _read_corpus_for_edit(path: str) -> str:
             arrives as the single byte 0x97 under cp1252).
     """
     try:
-        with open(path, "r", encoding="utf-8") as fh:
+        with open_text(path) as fh:
             return fh.read()
     except UnicodeDecodeError as exc:
         raise CorpusEncodingError(
@@ -996,7 +1090,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         # Ensure the workspace directory exists so FileLock can create
         # its .lock sidecar — first-run on a fresh workspace would
         # otherwise fail when the parent directory is absent.
-        os.makedirs(self._workspace, exist_ok=True)
+        make_dirs(self._workspace)
         effective_timeout = 0.0 if not blocking else timeout
         return FileLock(self._lock_target, timeout=effective_timeout)
 
@@ -1036,7 +1130,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
             )
 
         rendered = _render_block(block)
-        os.makedirs(os.path.dirname(target), exist_ok=True)
+        make_dirs(os.path.dirname(target))
 
         with FileLock(target):
             existing_text = _read_corpus_for_edit(target) if os.path.isfile(target) else ""
@@ -1188,7 +1282,8 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         """
         ws = self._workspace
         snap_dir = self._snapshot_dir(snap_dir, snap_id)
-        os.makedirs(snap_dir, exist_ok=True)
+        make_dirs(snap_dir)
+        snapshot_rewind.mark_started(snap_dir)
 
         manifest_files: list[str] = []
         cleanup_inventory: dict[str, list[str]] | None = None
@@ -1251,6 +1346,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         manifest_data = _read_manifest(snap_dir)
         if manifest_data is None:
             raise RuntimeError(f"invariant violated: snapshot manifest was not written to {snap_dir}")
+        snapshot_rewind.mark_finished(snap_dir)
         _log.info("block_store_snapshot", snap_dir=snap_dir, file_count=len(manifest_files))
         return manifest_data
 
@@ -1275,6 +1371,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
             UngatedRestoreError: No RESTORE admission is open. Checked
                 before the manifest is read, so an ungated caller and a
                 caller naming a damaged snapshot fail differently.
+            SnapshotUnproven: the snapshot never finished, or Postgres exported it.
         """
         # Admission first, before snap_dir/snap_id are resolved: an ungated
         # caller and a caller naming an unusable snapshot must fail
@@ -1282,6 +1379,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
         receipt = require_restore_admission(snap_dir if snap_dir is not None else str(snap_id))
         ws = self._workspace
         snap_dir = self._snapshot_dir(snap_dir, snap_id)
+        snapshot_rewind.refuse_unproven(snap_dir)
         manifest_data = _read_manifest(snap_dir)
         if manifest_data is not None:
             manifest = manifest_data.get("files", [])
@@ -1317,10 +1415,13 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                     refused_ledgers.append(rel_posix)
                     continue
                 safe_manifest.append(rel_posix)
+                if rel_posix == _CONFIG and os.path.lexists(dst):
+                    continue  # a restore puts back memory, never the settings: they do not leave the disk, not even for a moment
                 if os.path.exists(src):  # nosec — src is the resolved absolute path returned by _safe_child_path; path traversal already rejected above
-                    os.makedirs(os.path.dirname(dst), exist_ok=True)  # nosec — dst validated by _safe_child_path
+                    make_dirs(os.path.dirname(dst))  # nosec — dst validated by _safe_child_path
                     with FileLock(dst):  # an explicit rewind (OPERATOR_REWIND): no door write lands in it unnamed
                         shutil.copy2(src, dst)  # nosec — both src and dst validated by _safe_child_path
+                    note_whole_file(dst)
                     restored += 1
                 else:
                     # The snapshot no longer holds this file: what the ops left
@@ -1329,7 +1430,8 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                     # not delete the live file on the strength of a damaged snapshot.
                     missing.append(rel_posix)
                     _log.warning("restore_missing_snapshot_source", snap_dir=snap_dir, entry=rel_posix)
-            _cleanup_orphans_from_manifest(ws, safe_manifest, cleanup_inventory)
+            if snapshot_rewind.proves_absence(snap_dir):
+                _cleanup_orphans_from_manifest(ws, safe_manifest, cleanup_inventory)
             _log.info(
                 "block_store_restore",
                 snap_dir=snap_dir,
@@ -1343,6 +1445,7 @@ class MarkdownBlockStore(MarkdownCreateMixin):
             return
 
         # Legacy fallback: copytree-based restore for pre-manifest snapshots.
+        self._note_every_corpus_file(ws)  # before and after: a file that the restore removes is named too
         # SNAPSHOT_DIRS is a module constant (no user input) but we still
         # route via _safe_child_path so audits see one uniform guard.
         for d in SNAPSHOT_DIRS:
@@ -1352,20 +1455,13 @@ class MarkdownBlockStore(MarkdownCreateMixin):
             except ValueError:
                 continue
             if os.path.isdir(src):
-                tmp_dst = dst + ".rollback_tmp"
-                if os.path.islink(tmp_dst):
-                    os.unlink(tmp_dst)
-                elif os.path.isdir(tmp_dst):
-                    shutil.rmtree(tmp_dst)
+                tmp_dst = _beside_for_swap(dst)
                 shutil.copytree(src, tmp_dst, ignore=_drop_symlinks)
                 # ``memory/`` is swapped wholesale here; carry the live
                 # ledgers across so the rmtree below cannot destroy them.
                 _carry_ledgers_into(ws, dst, tmp_dst)
-                if os.path.islink(dst):
-                    os.unlink(dst)
-                elif os.path.isdir(dst):
-                    shutil.rmtree(dst)
-                os.rename(tmp_dst, dst)
+                snapshot_rewind.carry_unlisted(dst, tmp_dst)
+                _swap_folder(tmp_dst, dst)
 
         intel_snap = _safe_intel_root(snap_dir)
         intel_ws = os.path.join(ws, "intelligence")
@@ -1385,17 +1481,10 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                 if os.path.isfile(src):
                     shutil.copy2(src, dst)
                 elif os.path.isdir(src):
-                    tmp_dst = dst + ".rollback_tmp"
-                    if os.path.islink(tmp_dst):
-                        os.unlink(tmp_dst)
-                    elif os.path.isdir(tmp_dst):
-                        shutil.rmtree(tmp_dst)
+                    tmp_dst = _beside_for_swap(dst)
                     shutil.copytree(src, tmp_dst, ignore=_drop_symlinks)
-                    if os.path.islink(dst):
-                        os.unlink(dst)
-                    elif os.path.isdir(dst):
-                        shutil.rmtree(dst)
-                    os.rename(tmp_dst, dst)
+                    snapshot_rewind.carry_unlisted(dst, tmp_dst)
+                    _swap_folder(tmp_dst, dst)
 
         for f in SNAPSHOT_FILES:
             try:
@@ -1403,10 +1492,16 @@ class MarkdownBlockStore(MarkdownCreateMixin):
                 dst = _safe_child_path(ws, f)
             except ValueError:
                 continue
-            if os.path.isfile(src):
+            if os.path.isfile(src) and not (f == _CONFIG and os.path.lexists(dst)):
                 shutil.copy2(src, dst)
 
+        self._note_every_corpus_file(ws)
         _log.info("block_store_restore_legacy", snap_dir=snap_dir, admission=receipt.entry_id)
+
+    @staticmethod
+    def _note_every_corpus_file(ws: str) -> None:
+        for _label, rel in discover_corpus_files(ws):
+            note_whole_file(os.path.join(ws, *rel.split("/")))
 
     def diff(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> list[str]:
         """Return sorted list of relative POSIX paths that differ vs. snapshot.

@@ -39,6 +39,7 @@ import sys
 import tempfile
 from typing import Any
 
+from ..terminal_text import plain_output
 from .ab_agent import AgentRequest, get_agent, make_reference_fix_agent
 from .ab_arms import Budget
 from .ab_grade import grade, snapshot_tree
@@ -263,6 +264,7 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+@plain_output()
 def main(argv: list[str] | None = None) -> int:
     args = _parse_args(argv)
     exit_code: int = args.func(args)

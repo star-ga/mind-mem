@@ -22,35 +22,31 @@ import re
 import sys
 from typing import Any, cast
 
+from .file_share import open_text
 from .observability import get_logger
+from .terminal_text import plain_output
+from .value_lines import VALUE_LINE, end_of_value_lines, with_value_lines
 
 _log = get_logger("block_parser")
 
-# DoS guard only — NOT a normal operating limit. A persistent-memory
-# corpus legitimately grows to many MB; the cap must be far above real
-# workspace sizes so it never silently drops accumulated memory. Over
-# this bound parse_file() emits a LOUD warning and truncates only at a
-# block boundary (it never silently discards blocks within the cap).
+# DoS guard only — NOT a normal operating limit. A persistent-memory corpus legitimately grows to many MB; the cap
+# must be far above real workspace sizes so it never silently drops accumulated memory. Over this bound parse_file()
+# emits a LOUD warning and truncates only at a block boundary (it never silently discards blocks within the cap).
 MAX_PARSE_SIZE = 64_000_000  # 64 MB
+
+
+class BlockTextError(RuntimeError):
+    """What :func:`parse_blocks` raises on a text that is no block text; any other error of it is a fault of the parser."""
 
 
 class BlockCorruptedError(ValueError):
     """Raised when a block fails to parse due to malformed content.
 
-    Attributes:
-        block_line_number: 1-based line where the block header was found.
-        file_path: Path of the file being parsed (if available).
-        context: Surrounding lines for debugging.
+    Attributes: ``block_line_number`` (1-based line of the block header), ``file_path`` (of the file being
+    parsed, if available), ``context`` (surrounding lines for debugging).
     """
 
-    def __init__(
-        self,
-        message: str,
-        *,
-        block_line_number: int = 0,
-        file_path: str = "",
-        context: str = "",
-    ):
+    def __init__(self, message: str, *, block_line_number: int = 0, file_path: str = "", context: str = ""):
         super().__init__(message)
         self.block_line_number = block_line_number
         self.file_path = file_path
@@ -68,6 +64,13 @@ _ENTITY_ID_RE = re.compile(
 BLOCK_HEADER_RE = re.compile(r"^\[([A-Z]+-[^\]]+)\]\s*$")
 # Date pattern YYYY-MM-DD, both separators: a slash-dated corpus otherwise records no ``_dates`` at all.
 _DATE_RE = re.compile(r"\b(\d{4}[-/]\d{2}[-/]\d{2})\b")
+
+
+#: What may follow a day in a ``Date`` field with no word boundary between them: a time of day, or the sign of UTC.
+_TIME_AHEAD = r"(?=[Tt][0-9]{2}(?:[^A-Za-z_]|$)|[Zz](?:[^A-Za-z0-9_]|$))"
+_DAY_RE = re.compile(r"\b(\d{4}[-/]\d{2}[-/]\d{2})(?:\b|" + _TIME_AHEAD + ")")
+#: The same rule as :data:`_DAY_RE` in the pattern syntax of PostgreSQL.
+DAY_SQL_PATTERN = r"\m([0-9]{4}[-/][0-9]{2}[-/][0-9]{2})(?:\M|" + _TIME_AHEAD + ")"
 
 
 def canonical_day(raw: object) -> str:
@@ -92,7 +95,7 @@ def canonical_day(raw: object) -> str:
     """
     if not isinstance(raw, str):
         return ""
-    m = _DATE_RE.search(raw)
+    m = _DAY_RE.search(raw)
     if not m:
         return ""
     return m.group(1).replace("/", "-")
@@ -111,6 +114,16 @@ _NEGATION_RE = re.compile(
 _DICT_FIELDS = {"scope", "axis", "lifecycle"}
 
 
+def continues_field(line: str) -> bool:
+    """True when the reader appends *line* to the scalar field above it: a 2+ space indent, not a list item."""
+    return line.startswith("  ") and not line.lstrip().startswith("-")
+
+
+def without_mark(text: str) -> str:
+    """*text* without a byte order mark at its start, which would hide a block header in the first line."""
+    return text.removeprefix("\ufeff")
+
+
 def parse_blocks(text: str) -> list[dict]:
     """Parse all [ID] blocks from text. Returns list of dicts.
 
@@ -120,11 +133,12 @@ def parse_blocks(text: str) -> list[dict]:
       - Key: Value fields as strings
       - List fields (Sources, History, etc.) as lists of strings
       - ConstraintSignatures as list of dicts (v2.0)
+
+    Raises :class:`BlockTextError` for a value that is no string, or a list field that the text also gives a scalar.
     """
-    # Strip UTF-8 BOM if present so the first block header is not masked.
-    if text.startswith("﻿"):
-        text = text[1:]
-    lines = text.split("\n")
+    if not isinstance(text, str):
+        raise BlockTextError(f"block text must be a string, got {type(text).__name__}")
+    lines = without_mark(text).split("\n")
     blocks: list[dict[str, Any]] = []
     current: dict[str, Any] | None = None
     current_field: str | None = None
@@ -136,8 +150,11 @@ def parse_blocks(text: str) -> list[dict]:
     current_op_field: str | None = None
     in_patch = False
     pending_hash: list[str] = []
+    value_end, value_empty = -1, False  # last line of the open value, and whether that value has no text yet
 
     for i, line in enumerate(lines):
+        if i <= value_end:  # a marked line that its run took already
+            continue
         lineno = i + 1
 
         id_match = BLOCK_HEADER_RE.match(line)  # new block header: [ID]
@@ -160,6 +177,13 @@ def parse_blocks(text: str) -> list[dict]:
             continue
 
         if current is None:
+            continue
+
+        # A marked line is text of the value that ends on the line above it, whatever it looks like.
+        if current_field and value_end == i - 1 and line.startswith(VALUE_LINE):
+            end = end_of_value_lines(lines, i)
+            current[current_field] = with_value_lines(current[current_field], lines[i:end], value_empty)
+            value_end, value_empty = end - 1, False
             continue
 
         # A held '#' line belongs to this block once any further block content follows it.
@@ -186,7 +210,7 @@ def parse_blocks(text: str) -> list[dict]:
                     _finalize_sig(current_sig)
                     sigs = current["ConstraintSignatures"]
                     if not isinstance(sigs, list):
-                        raise RuntimeError("invariant violated: ConstraintSignatures is not a list")
+                        raise BlockTextError("invariant violated: ConstraintSignatures is not a list")
                     sigs.append(current_sig)
                 current_sig = {"id": sig_start.group(1).strip()}
                 current_sig_field = None
@@ -222,7 +246,7 @@ def parse_blocks(text: str) -> list[dict]:
                 if nested_kv and current_sig_field in _DICT_FIELDS:
                     parent = current_sig_field
                     if parent is None:
-                        raise RuntimeError("invariant violated: current_sig_field is None inside nested_kv branch")
+                        raise BlockTextError("invariant violated: current_sig_field is None inside nested_kv branch")
                     if not isinstance(current_sig.get(parent), dict):
                         current_sig[parent] = {}
                     parent_dict = cast(dict[str, Any], current_sig[parent])
@@ -240,7 +264,7 @@ def parse_blocks(text: str) -> list[dict]:
                 if time_kv and current_sig_field in _DICT_FIELDS:
                     parent = current_sig_field
                     if parent is None:
-                        raise RuntimeError("invariant violated: current_sig_field is None inside time_kv branch")
+                        raise BlockTextError("invariant violated: current_sig_field is None inside time_kv branch")
                     if not isinstance(current_sig.get(parent), dict):
                         current_sig[parent] = {}
                     parent_dict = cast(dict[str, Any], current_sig[parent])
@@ -275,7 +299,7 @@ def parse_blocks(text: str) -> list[dict]:
                         _finalize_sig(current_sig)
                         sigs2 = current["ConstraintSignatures"]
                         if not isinstance(sigs2, list):
-                            raise RuntimeError("invariant violated: ConstraintSignatures is not a list (end-of-block)")
+                            raise BlockTextError("invariant violated: ConstraintSignatures is not a list (end-of-block)")
                         sigs2.append(current_sig)
                     in_constraint_sigs = False
                     current_sig = None
@@ -305,13 +329,13 @@ def parse_blocks(text: str) -> list[dict]:
             # Multiline patch content (4+ space indent while in_patch)
             if in_patch:
                 if current_op is None:
-                    raise RuntimeError("invariant violated: in_patch is True but current_op is None")
+                    raise BlockTextError("invariant violated: in_patch is True but current_op is None")
                 patch_line = re.match(r"^    (.*)$", line)
                 if patch_line:
                     current_op.setdefault("patch", [])
                     patch_val = current_op["patch"]
                     if not isinstance(patch_val, list):
-                        raise RuntimeError("invariant violated: patch value is not a list")
+                        raise BlockTextError("invariant violated: patch value is not a list")
                     patch_val.append(patch_line.group(1))
                     continue
                 else:
@@ -328,7 +352,7 @@ def parse_blocks(text: str) -> list[dict]:
                 if current_op is not None:
                     ops_list = current["Ops"]
                     if not isinstance(ops_list, list):
-                        raise RuntimeError("invariant violated: Ops is not a list")
+                        raise BlockTextError("invariant violated: Ops is not a list")
                     ops_list.append(current_op)
                 current_op = {"op": op_start.group(1)}
                 current_op_field = None
@@ -372,7 +396,7 @@ def parse_blocks(text: str) -> list[dict]:
                 if current_op is not None:
                     ops_list2 = current["Ops"]
                     if not isinstance(ops_list2, list):
-                        raise RuntimeError("invariant violated: Ops is not a list (end-of-block)")
+                        raise BlockTextError("invariant violated: Ops is not a list (end-of-block)")
                     ops_list2.append(current_op)
                 in_ops = False
                 current_op = None
@@ -392,6 +416,7 @@ def parse_blocks(text: str) -> list[dict]:
                 _keep_unparsed(current, f"{key}: {current[key]}")
             current[key] = val
             current_field = key
+            value_end, value_empty = i, not val
             continue
 
         # Field with no inline value (list follows)
@@ -406,6 +431,7 @@ def parse_blocks(text: str) -> list[dict]:
                     _keep_unparsed(current, f"{key}: {item}")
             current[key] = []
             current_field = key
+            value_end, value_empty = i, True
             continue
 
         # List item under current field
@@ -417,6 +443,7 @@ def parse_blocks(text: str) -> list[dict]:
             elif isinstance(field_val, str):
                 # Convert scalar to list
                 current[current_field] = [field_val, list_item.group(1).strip()]
+            value_end, value_empty = i, not list_item.group(1).strip()
             continue
 
         # Indented list item (History entries etc.)
@@ -425,12 +452,12 @@ def parse_blocks(text: str) -> list[dict]:
             field_val2 = current.get(current_field)
             if isinstance(field_val2, list):
                 field_val2.append(indented_item.group(1).strip())
+                value_end, value_empty = i, not indented_item.group(1).strip()
             else:
                 _keep_unparsed(current, line)  # an item under a single-value field
             continue
 
-        # Continuation line: indented text (2+ spaces, not a list item) appends to previous scalar field
-        if current_field and line.startswith("  ") and not line.lstrip().startswith("-"):
+        if current_field and continues_field(line):  # indented text appends to the previous scalar field
             continuation = line.strip()
             cont_val = current.get(current_field)
             if continuation and isinstance(cont_val, str):
@@ -518,7 +545,7 @@ def _finalize_ops(block: dict[str, Any], in_ops: bool, current_op: dict[str, Any
             current_op["patch"] = "\n".join(current_op["patch"])
         ops = block["Ops"]
         if not isinstance(ops, list):
-            raise RuntimeError("invariant violated: Ops is not a list in _finalize_ops")
+            raise BlockTextError("invariant violated: Ops is not a list in _finalize_ops")
         ops.append(current_op)
 
 
@@ -530,7 +557,7 @@ def _finalize_block(block: dict[str, Any], in_sigs: bool, current_sig: dict[str,
             block["ConstraintSignatures"] = []
         sigs = block["ConstraintSignatures"]
         if not isinstance(sigs, list):
-            raise RuntimeError("invariant violated: ConstraintSignatures is not a list in _finalize_block")
+            raise BlockTextError("invariant violated: ConstraintSignatures is not a list in _finalize_block")
         sigs.append(current_sig)
 
 
@@ -559,7 +586,6 @@ def _parse_inline_list(s: str) -> list[Any]:
     inner = s[1:-1].strip()
     if not inner:
         return []
-    # Quote-aware splitting: "value, with comma", other
     if '"' in inner:
         items: list[str] = []
         current: list[str] = []
@@ -579,11 +605,10 @@ def _parse_inline_list(s: str) -> list[Any]:
 
 
 def _parse_inline_dict(s: str) -> dict[str, Any]:
-    """Parse { key: val, key2: val2 } -> dict. Quote-aware comma splitting."""
+    """Parse { key: val, key2: val2 } -> dict. Quote-aware comma splitting (as :func:`_parse_inline_list`)."""
     inner = s[1:-1].strip()
     if not inner:
         return {}
-    # Quote-aware split on commas (same pattern as _parse_inline_list)
     if '"' in inner:
         pairs: list[str] = []
         current: list[str] = []
@@ -646,22 +671,20 @@ def parse_file(filepath: str, *, strict: bool = False) -> list[dict]:
     # errors="replace" tolerates non-UTF-8 bytes — on Windows, files written
     # through `open(p, "w")` without encoding= default to the locale codepage
     # (cp1252 on en-US). Production callers should always write UTF-8; the
-    # tolerant read is here so a malformed byte does not shadow the whole
-    # block from the index.
+    # tolerant read is here so a malformed byte does not shadow the whole block from the index.
     # Read the ENTIRE file. A persistent-memory corpus (DECISIONS.md,
     # TASKS.md, ingested haystacks) grows without bound; reading only the
     # first MAX_PARSE_SIZE bytes silently drops every block past the cap
     # — catastrophic, invisible recall loss for any mature workspace.
-    with open(filepath, "r", encoding="utf-8", errors="replace") as f:
+    with open_text(filepath, errors="replace") as f:
         content = f.read()
-    return _parse_content(content, filepath, strict=strict)
+    return parse_text(content, filepath, strict=strict)
 
 
-def _parse_content(content: str, filepath: str, *, strict: bool = False) -> list[dict]:
-    """The body of :func:`parse_file` for the text already read from *filepath*."""
+def parse_text(content: str, filepath: str, *, strict: bool = False) -> list[dict]:
+    """The blocks of *content*, the text that a caller read or opened from *filepath*: the body of :func:`parse_file`."""
     if len(content) > MAX_PARSE_SIZE:
-        # Over the (generous) DoS guard. Truncate ONLY at a real block
-        # boundary and make it LOUD — never silently lose memory.
+        # Over the (generous) DoS guard: truncate ONLY at a real block boundary, LOUD — never silently lose memory.
         original_len = len(content)
         cut = content[:MAX_PARSE_SIZE]
         last_boundary = cut.rfind("\n[")
@@ -829,7 +852,8 @@ def get_by_id(blocks: list[dict], block_id: str) -> dict | None:
 
 
 # CLI interface
-if __name__ == "__main__":
+@plain_output()
+def _main() -> None:
     import argparse
 
     parser = argparse.ArgumentParser(description="Mind Mem Block Parser v1.0")
@@ -876,3 +900,7 @@ if __name__ == "__main__":
                             print(f"    - {item}")
                 else:
                     print(f"  {k}: {v}")
+
+
+if __name__ == "__main__":
+    _main()

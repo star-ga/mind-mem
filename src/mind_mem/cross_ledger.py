@@ -78,6 +78,7 @@ from .evidence_recovery import (
     TRUST_RESTORED_KEY,
 )
 from .hash_chain_v2 import GENESIS_HASH, HashChainV2
+from .path_redact import public_cause
 
 __all__ = ["LedgerReconciliation", "reconcile"]
 
@@ -403,7 +404,7 @@ def verify_companion_prefix(workspace: str, entries: int, tail: str) -> tuple[bo
             return False, "the companion chain returned no rows for the attested prefix"
         actual = rows[0].entry_hash
     except Exception as exc:  # noqa: BLE001 -- any read failure is a refusal, never a pass
-        return False, f"the companion hash chain could not be read: {exc}"
+        return False, f"the companion hash chain could not be read: {public_cause(exc)}"
     if actual != tail:
         return False, "the companion prefix does not end in the attested tail"
     return True, ""
@@ -465,7 +466,7 @@ def verify_recovery_boundary(workspace: str, entries: int, anchor_timestamp: str
         # Read from the attested row to the end: row[entries] is first.
         window = chain.get_latest(length - entries + 1) if entries >= 1 else chain.get_latest(length)
     except Exception as exc:  # noqa: BLE001 -- any read failure is a refusal
-        return False, f"the companion hash chain could not be read: {exc}"
+        return False, f"the companion hash chain could not be read: {public_cause(exc)}"
 
     if entries >= 1:
         if not window:
@@ -523,10 +524,9 @@ def resolve_supplemental_baseline(
             continue
         if att.get(ATTESTS_ANCHOR_HASH_KEY) != anchor_hash:
             return None, "an attestation names this anchor with the wrong evidence hash"
-        # The denial is a REQUIREMENT, not decoration. An attestation binds an
-        # anchor to an archive; it must not be readable as rehabilitating the
-        # sealed history. Enforced as exact identities -- a truthy string or a
-        # missing key is malformed, and malformed fails closed.
+        # The denial is a REQUIREMENT, not decoration. An attestation binds an anchor to an archive; it must not be
+        # readable as rehabilitating the sealed history. Enforced as exact identities -- a truthy string or a missing
+        # key is malformed, and malformed fails closed.
         if att.get(DENIES_PREDECESSOR_KEY) is not True:
             return None, "a baseline attestation does not deny predecessor continuity"
         if att.get(TRUST_RESTORED_KEY) is not False:

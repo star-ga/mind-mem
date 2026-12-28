@@ -255,6 +255,27 @@ def test_recovery_requires_explicit_confirmation(tmp_path):
     assert not [n for n in os.listdir(os.path.dirname(store)) if ".damaged-" in n]
 
 
+def test_a_store_whose_first_line_was_cut_is_sealed_and_takes_writes_again(tmp_path):
+    """No record can be read in it, and it stopped each write. An empty store has nothing to seal."""
+    store = _clean_store(tmp_path)
+    with open(store, "rb") as handle:
+        half = handle.readline()[:281]
+    with open(store, "wb") as handle:
+        handle.write(half)
+    with pytest.raises(Exception, match="refuses to append"):
+        _seed(store, 1)
+    result = recover_chain(store, actor="operator", confirm=True)
+    assert result.archived_records == 0 and result.breaks == 1
+    with open(result.archive_path, "rb") as handle:
+        assert handle.read() == half
+    _seed(store, 1)
+    assert all(check.ok for check in verify_archives(store)) and not survey_chain_file(store).is_damaged
+    with open(store, "wb"):
+        pass
+    with pytest.raises(ChainRecoveryRefused, match="no evidence record"):
+        recover_chain(store, actor="operator", confirm=True)
+
+
 def test_recovery_refuses_a_store_that_does_not_exist(tmp_path):
     store = str(tmp_path / "memory" / "evidence_chain.jsonl")
     os.makedirs(os.path.dirname(store))

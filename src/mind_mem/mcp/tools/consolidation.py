@@ -21,8 +21,10 @@ import json
 import os
 from typing import Any
 
+from ...file_share import read_text
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import failed
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _workspace_view_denied, get_logger, metrics
 
@@ -355,8 +357,7 @@ def _granularity_settings(ws: str) -> dict[str, Any]:
     truthy shape — still cannot switch the surface on.
     """
     try:
-        with open(os.path.join(ws, "mind-mem.json"), encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = json.loads(read_text(os.path.join(ws, "mind-mem.json")))
     except (OSError, ValueError):
         data = None
     if isinstance(data, dict):
@@ -786,13 +787,8 @@ def dream_cycle(
             stale_days=stale_days,
         )
     except Exception as exc:
-        _log.warning("dream_cycle_failed", error=str(exc))
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Dream cycle failed: {exc}",
-            }
-        )
+        error = failed("dream_cycle_failed", "Dream cycle failed", exc)
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
 
     result: dict[str, Any] = {
         "_schema_version": MCP_SCHEMA_VERSION,

@@ -21,6 +21,7 @@ from mind_mem.mind_ffi import get_mind_dir, load_all_kernel_configs, load_kernel
 
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import failed
 from ..infra.workspace import _workspace
 from ._helpers import get_logger, metrics
 
@@ -113,6 +114,14 @@ def _page_unreadable(ws: str, entity_id: str) -> bool:
     return not source_readable(ws, os.path.relpath(path, os.path.realpath(ws)), principal)
 
 
+def _page_failure(event: str, what: str, exc: Exception) -> str:
+    """The reply of a truth-page tool that raised: a refused argument is named, any other error goes to the log only."""
+    from mind_mem.compiled_truth import TruthPagePathError
+
+    error = f"{what}: {exc}" if isinstance(exc, TruthPagePathError) else failed(event, what, exc)
+    return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
+
+
 @mcp_tool_observe
 def compiled_truth_load(entity_id: str) -> str:
     """Load a compiled truth page for an entity."""
@@ -123,12 +132,7 @@ def compiled_truth_load(entity_id: str) -> str:
 
         page = None if _page_unreadable(ws, entity_id) else load_truth_page(ws, entity_id)
     except Exception as exc:
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Failed to load truth page: {exc}",
-            }
-        )
+        return _page_failure("compiled_truth_load_failed", "Failed to load truth page", exc)
 
     if page is None:
         return json.dumps(
@@ -172,12 +176,14 @@ def compiled_truth_add_evidence(
     entity_type: str = "topic",
 ) -> str:
     """Add evidence to a compiled truth page and auto-recompile."""
-    ws = _workspace()
+    from mind_mem.compliance.text_screen import TextRefused, TextScreen
 
+    ws = _workspace()
     try:
         from datetime import datetime, timezone
 
         from mind_mem.compiled_truth import (
+            VALID_CONFIDENCE_LEVELS,
             CompiledTruthPage,
             EvidenceEntry,
             add_evidence,
@@ -186,6 +192,16 @@ def compiled_truth_add_evidence(
             save_truth_page,
         )
 
+        if confidence not in VALID_CONFIDENCE_LEVELS:
+            error = f"Failed to add evidence: Invalid confidence '{confidence}'; must be one of {sorted(VALID_CONFIDENCE_LEVELS)}"
+            return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
+
+        for name, value in (("source", source), ("entity_type", entity_type)):
+            if not value.strip() or len(value.splitlines()) > 1 or any(ord(char) < 32 or ord(char) == 127 for char in value):
+                error = f"Failed to add evidence: {name} must be one line of text with no control character"
+                return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
+
+        texts = TextScreen(ws).texts({"observation": observation, "source": source}, target="truth_page.evidence", fixed=("source",))
         page = load_truth_page(ws, entity_id)
         now_iso = datetime.now(timezone.utc).isoformat()
 
@@ -202,7 +218,7 @@ def compiled_truth_add_evidence(
         entry = EvidenceEntry(
             timestamp=now_iso,
             source=source,
-            observation=observation,
+            observation=texts["observation"],
             confidence=confidence,
             superseded=False,
         )
@@ -211,13 +227,10 @@ def compiled_truth_add_evidence(
         page = recompile_truth(page)
         path = save_truth_page(ws, page)
 
+    except TextRefused as exc:
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": str(exc)})
     except Exception as exc:
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Failed to add evidence: {exc}",
-            }
-        )
+        return _page_failure("compiled_truth_add_evidence_failed", "Failed to add evidence", exc)
 
     result = {
         "_schema_version": MCP_SCHEMA_VERSION,
@@ -251,12 +264,7 @@ def compiled_truth_contradictions(entity_id: str) -> str:
 
         conflicts = detect_contradictions(page)
     except Exception as exc:
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Failed to detect contradictions: {exc}",
-            }
-        )
+        return _page_failure("compiled_truth_contradictions_failed", "Failed to detect contradictions", exc)
 
     result = {
         "_schema_version": MCP_SCHEMA_VERSION,

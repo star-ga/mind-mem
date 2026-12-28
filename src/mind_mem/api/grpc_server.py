@@ -14,12 +14,16 @@ Design notes:
 * No grpcio dependency at import time. The handler functions are
   plain Python and take dicts; a thin gRPC servicer adapts them in
   :func:`serve` when grpcio is available.
-* **No authentication and no tenant routing.** Unlike the REST layer,
-  this transport runs no API-key check and never enters
-  ``mcp.infra.workspace.use_workspace`` — every call resolves the
-  process-wide workspace. ``tenant_id`` is consequently *rejected*
-  rather than accepted and silently served from the wrong corpus (see
-  :func:`handle_recall` and :func:`handle_governance`), and
+* **Static tokens only, and no tenant routing.** When a static token is
+  configured (:mod:`mind_mem.credentials`, the set of every door) the
+  servicer asks for it in the ``authorization`` (``Bearer <token>``) or
+  ``x-mindmem-token`` metadata of ``Recall`` and ``Governance``, and the
+  call runs with that token's principal and scope. With none configured no
+  credential is asked. API keys and OIDC tokens are not read here. The
+  transport never enters ``mcp.infra.workspace.use_workspace`` — every call
+  resolves the process-wide workspace. ``tenant_id`` is consequently
+  *rejected* rather than accepted and silently served from the wrong corpus
+  (see :func:`handle_recall` and :func:`handle_governance`), and
   :func:`serve` binds loopback only — and now *enforces* it:
   a non-loopback ``MIND_MEM_GRPC_HOST`` is refused unless the operator
   sets ``MIND_MEM_GRPC_ALLOW_INSECURE_BIND=true``, mirroring the REST
@@ -43,7 +47,10 @@ from dataclasses import dataclass, field
 from typing import Any, Callable, Iterator, Optional, Sequence, Tuple
 
 from mind_mem import audit_context as _audit_ctx
+from mind_mem.approval_identity import ADMIN_PRINCIPAL
+from mind_mem.credentials import read_credentials, static_token_variable_set
 from mind_mem.observability import get_logger
+from mind_mem.path_redact import public_cause
 
 _log = get_logger("grpc_server")
 
@@ -65,9 +72,46 @@ def _reject_unsupported_tenant(tenant_id: str | None) -> None:
         raise ValueError(TENANT_UNSUPPORTED)
 
 
+# --------------------------------------------------------------------------- Audit-header propagation (roadmap v4.0.0 Group D)
 # ---------------------------------------------------------------------------
-# Audit-header propagation (roadmap v4.0.0 Group D)
-# ---------------------------------------------------------------------------
+
+
+#: The answer to an RPC that does not present an active token while one is configured.
+UNAUTHENTICATED = "missing or invalid token"
+
+
+def _presented_token(context: Any) -> str:
+    """The token in the metadata of an RPC: ``x-mindmem-token``, else an ``authorization`` bearer."""
+    getter = getattr(context, "invocation_metadata", None)
+    metadata = {str(k).lower(): v for k, v in (getter() or ()) if isinstance(v, str)} if getter else {}
+    scheme, _, bearer = metadata.get("authorization", "").partition(" ")
+    return metadata.get("x-mindmem-token") or (bearer if scheme.lower() == "bearer" else "")
+
+
+@contextmanager
+def authenticated_call(context: Any) -> Iterator[None]:
+    """Admit one RPC by the shared credential check, and run it as that principal.
+
+    With no static token variable set this is a no-op, as before. Otherwise
+    the call needs an active token: an ``abort`` of the servicer context when
+    it has one, else :class:`PermissionError`.
+    """
+    if not static_token_variable_set():
+        yield
+        return
+    principal = read_credentials().principal(_presented_token(context))
+    if not principal:
+        abort = getattr(context, "abort", None)
+        if abort is not None:
+            import grpc  # type: ignore
+
+            abort(grpc.StatusCode.UNAUTHENTICATED, UNAUTHENTICATED)
+        raise PermissionError(UNAUTHENTICATED)
+    from mind_mem.mcp.infra.acl import bind_transport_auth
+
+    with bind_transport_auth(principal=principal, scope="admin" if principal == ADMIN_PRINCIPAL else "user"):
+        _audit_ctx.record_authenticated_agent(principal)
+        yield
 
 
 def audit_context_from_metadata(metadata: Optional[Sequence[Tuple[str, Any]]]) -> "_audit_ctx.AuditContext":
@@ -201,9 +245,10 @@ def handle_recall(request: RecallRequest) -> RecallResponse:
     _reject_unsupported_tenant(request.tenant_id)
     _refuse_if_namespace_acl_configured()
     t0 = time.perf_counter()
+    from mind_mem.mcp.infra.workspace import _door_refusal
     from mind_mem.mcp.tools.recall import _recall_impl
 
-    payload = _recall_impl(
+    payload = _door_refusal("recall") or _recall_impl(
         query=request.query,
         limit=request.limit,
         active_only=request.active_only,
@@ -249,7 +294,7 @@ def handle_governance(request: GovernanceRequest) -> GovernanceResponse:
         fn: Callable[..., str] = getattr(mod, fn_name)
         payload = fn(**request.args)
     except Exception as exc:
-        return GovernanceResponse(ok=False, payload="", error=str(exc))
+        return GovernanceResponse(ok=False, payload="", error=public_cause(exc))
     # Unwrap JSON-string responses so the caller gets typed access.
     try:
         parsed = json.loads(payload)
@@ -292,11 +337,11 @@ def _build_servicer() -> Any:
     # wraps our handler funcs into a dispatcher that package can call.
     class _Servicer:
         def Recall(self, request_dict: dict, context: Any) -> dict:
-            with bind_call_context(context):
+            with bind_call_context(context), authenticated_call(context):
                 return handle_recall(RecallRequest(**request_dict)).__dict__
 
         def Governance(self, request_dict: dict, context: Any) -> dict:
-            with bind_call_context(context):
+            with bind_call_context(context), authenticated_call(context):
                 return handle_governance(GovernanceRequest(**request_dict)).__dict__
 
         def Health(self, request_dict: dict, context: Any) -> dict:
@@ -337,12 +382,12 @@ _GRPC_LOOPBACK_HOSTS = frozenset({"127.0.0.1", "localhost", "::1"})
 
 
 def _enforce_grpc_bind(host: str) -> None:
-    """Refuse a routable bind on this unauthenticated transport.
+    """Refuse a routable bind on this transport, which has no TLS.
 
     The REST layer refuses to open a network port without authentication
     (``rest._enforce_fail_closed``). This surface is strictly more
-    exposed -- no auth to configure, no TLS, and ``approve``/``rollback``
-    reachable through ``**kwargs`` -- and yet the only thing standing
+    exposed -- no TLS, no credential asked unless a static token is set, and
+    ``approve``/``rollback`` reachable through ``**kwargs`` -- and yet the only thing standing
     against ``MIND_MEM_GRPC_HOST=0.0.0.0`` was a comment saying an
     operator "should" front it with TLS. Same mistake as REST, failing
     the opposite way.
@@ -361,9 +406,9 @@ def _enforce_grpc_bind(host: str) -> None:
         return
     raise RuntimeError(
         f"mind-mem gRPC: refusing to bind {host!r}.\n"
-        "  This transport has no authentication and no TLS, and it drives\n"
-        "  governance mutations (approve/rollback), so a routable bind lets\n"
-        "  any reachable party defeat the HITL gate.\n"
+        "  This transport has no TLS, and without a static token it asks for no\n"
+        "  credential. It drives governance mutations (approve/rollback), so a\n"
+        "  routable bind lets any reachable party defeat the HITL gate.\n"
         "  Use MIND_MEM_GRPC_HOST=127.0.0.1, or set\n"
         "  MIND_MEM_GRPC_ALLOW_INSECURE_BIND=true to accept that risk."
     )
@@ -390,8 +435,15 @@ def serve(port: int = 50051) -> None:
     # add_insecure_port would leave the socket listening.
     _enforce_grpc_bind(_os.environ.get("MIND_MEM_GRPC_HOST", "127.0.0.1"))
 
+    from mind_mem.workspace_registry import exit_unless_selected
+
+    exit_unless_selected("mind-mem-grpc")  # with no MIND_MEM_WORKSPACE the current folder is nobody's choice
+
     import grpc  # type: ignore
 
+    from mind_mem.credentials import say_ignored_token
+
+    say_ignored_token()
     server = grpc.server(futures.ThreadPoolExecutor(max_workers=16))
     # Real gRPC needs generated servicer classes. Since those are
     # operator-provided, a missing package is logged (not swallowed) and
@@ -399,11 +451,11 @@ def serve(port: int = 50051) -> None:
     # against this process is unaffected.
     _register_generated_services(server, servicer)
     # Bind loopback by default, NOT [::] (all interfaces). This gRPC surface
-    # has no TLS and no auth interceptor and drives governance mutations
+    # has no TLS and drives governance mutations
     # (approve/rollback) via **kwargs, so exposing it network-wide lets any
     # reachable party defeat the HITL gate. Operators who genuinely need a
     # non-loopback bind must opt in explicitly via MIND_MEM_GRPC_HOST (and
-    # should front it with TLS + token auth).
+    # should front it with TLS and set a token).
     host = _os.environ.get("MIND_MEM_GRPC_HOST", "127.0.0.1")
     server.add_insecure_port(f"{host}:{port}")
     server.start()

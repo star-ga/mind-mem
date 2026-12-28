@@ -151,6 +151,8 @@ def _appends_to_a_proposal_file(func: ast.AST) -> bool:
         ]
         if callee == "open" and any(isinstance(m, str) and "a" in m for m in modes) and names_a_proposal:
             return True
+        if callee == "append_text" and names_a_proposal:  # the sealed-file-aware append (sealed_text.append_text)
+            return True
     return False
 
 
@@ -161,8 +163,8 @@ def _proposal_appenders(source: str) -> set[str]:
 
 #: The only modules that may write a stamp field.
 STAMP_WRITERS = frozenset({"proposal_sink.py", "approval_identity.py"})
-_STAMP_KEYS = frozenset({"ProposedBy", "proposer"})
-_STAMP_NAMES = frozenset({"PROPOSER_FIELD", "GRAPH_PROPOSER_KEY"})
+_STAMP_KEYS = frozenset({"ProposedBy", "proposer", "ProposerParty", "proposer_party"})
+_STAMP_NAMES = frozenset({"PROPOSER_FIELD", "GRAPH_PROPOSER_KEY", "PARTY_FIELD", "GRAPH_PARTY_KEY"})
 
 
 def _docstrings(tree: ast.AST) -> set[int]:
@@ -210,6 +212,7 @@ class TestStampFieldWriters:
             "dict(ProposedBy=who)",
             "line = f'ProposedBy: {who}'",
             "m['proposer'] = 1",
+            "m['ProposerParty'] = party",
         ],
     )
     def test_positive_control_the_guard_sees_each_write_form(self, snippet: str) -> None:
@@ -247,6 +250,8 @@ class TestOneWriter:
         )
         assert _proposal_appenders(door) == {"stage"}
         assert _proposal_appenders(door.replace("'a'", "'r'")) == set()
+        through = "def stage(ws):\n    proposal_path = os.path.join(ws, PROPOSAL_FILE)\n    append_text(proposal_path, render(p))\n"
+        assert _proposal_appenders(through) == {"stage"}  # an append through the sealed-file-aware helper counts too
 
 
 DECISIONS = "".join(

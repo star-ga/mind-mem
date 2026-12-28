@@ -22,9 +22,10 @@ from __future__ import annotations
 import json
 import os
 import sys
+from importlib.metadata import PackageNotFoundError, distribution
 from typing import Any
 
-from mind_mem.client_config_io import UnsafeConfigError, atomic_write_text, read_json_object, read_text_file, write_config
+from mind_mem.client_config_io import UnsafeConfigError, atomic_write_text, read_json_object, read_text_file, write_result
 from mind_mem.client_paths import expand
 from mind_mem.client_registry import AGENT_REGISTRY, AgentSpec
 from mind_mem.client_restore import is_skeleton, matching_backup_path
@@ -55,8 +56,42 @@ def _mcp_server_path() -> str:
     return "mcp_server.py"  # fallback -- caller must ensure PATH
 
 
+def _installed_program() -> str:
+    """The ``mind-mem-mcp`` program of the installation that holds this module, or ``""`` (a source checkout)."""
+    try:
+        files = distribution("mind-mem").files or []
+    except PackageNotFoundError:
+        return ""
+    here = os.path.join(os.path.dirname(os.path.abspath(__file__)), "__init__.py")
+    if not any(f.as_posix() == "mind_mem/__init__.py" and _same_file(str(f.locate()), here) for f in files):
+        return ""
+    found = [os.path.abspath(str(f.locate())) for f in files if f.name in ("mind-mem-mcp", "mind-mem-mcp.exe")]
+    return next((path for path in found if os.path.isfile(path)), "")
+
+
+def _given_program() -> str:
+    """The program that ``MIND_MEM_MCP_COMMAND`` names, or ``""``. The bash of Git on Windows names it without ``.exe``."""
+    given = os.environ.get("MIND_MEM_MCP_COMMAND", "")
+    return next((path for path in (given, given + ".exe") if os.path.isabs(path) and os.path.isfile(path)), "")
+
+
+def _same_file(a: str, b: str) -> bool:
+    try:
+        return os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
 def mcp_server_spec(workspace: str) -> dict[str, Any]:
-    """Canonical MCP-server invocation record: ``{command, args, env}``."""
+    """Canonical MCP-server invocation record: ``{command, args, env}``.
+
+    ``MIND_MEM_MCP_COMMAND``, the absolute path of an installed ``mind-mem-mcp``, takes the place of this interpreter
+    and the launcher script; ``install.sh`` sets it to the program that it checked. Without it an installed package
+    names its own ``mind-mem-mcp``, and only a source checkout names the launcher script.
+    """
+    command = _given_program() or ("" if os.environ.get("MIND_MEM_MCP_SERVER") else _installed_program())
+    if command:
+        return {"command": command, "args": [], "env": {"MIND_MEM_WORKSPACE": workspace}}
     return {
         "command": sys.executable or "python3",
         "args": [_mcp_server_path()],
@@ -67,17 +102,8 @@ def mcp_server_spec(workspace: str) -> dict[str, Any]:
 def refused_result(agent: str, path: str, snippet: Any, reason: str) -> dict:
     """Nothing written; ``content`` is the stanza to paste, ``reason`` why."""
     text = json.dumps(snippet, indent=2) if isinstance(snippet, dict) else snippet
-    return {"agent": agent, "path": path, "written": False, "content": text, "merged": False, "skipped": True, "reason": reason}
-
-
-def write_result(agent: str, path: str, serialised: str, merged: bool) -> dict:
-    """Back up an existing file, write atomically, and describe the write."""
-    text = serialised if serialised.endswith("\n") else serialised + "\n"
-    backup = write_config(path, text)
-    result = {"agent": agent, "path": path, "written": True, "content": serialised, "merged": merged, "skipped": False}
-    if backup is not None:
-        result["backup"] = backup
-    return result
+    result = {"agent": agent, "path": path, "written": False, "content": text, "merged": False, "skipped": True, "reason": reason}
+    return {**result, "entry": text}
 
 
 def _snippet(spec: AgentSpec, workspace: str, srv: dict[str, Any]) -> str:
@@ -96,17 +122,24 @@ def _snippet(spec: AgentSpec, workspace: str, srv: dict[str, Any]) -> str:
 
 def _targets(spec: AgentSpec, workspace: str) -> list[tuple[str, bool]]:
     """``(path, required)`` pairs: the primary, then extra locations. An
-    extra (``required=False``) is written only when its directory exists."""
+    extra (``required=False``) is written only when its directory exists,
+    and one of an earlier version only when the file does."""
     primary = spec.expand_mcp_path(workspace)
     out = [(primary, True)]
     for tmpl in spec.mcp_extra_paths:
         path = expand(tmpl, workspace)
         if path != primary and all(path != p for p, _ in out):
             out.append((path, False))
-    return out
+    return out + [(path, False) for path in (expand(tmpl, workspace) for tmpl in spec.mcp_former_paths) if os.path.isfile(path)]
 
 
 def _install_one(spec: AgentSpec, path: str, workspace: str, srv: dict[str, Any], *, dry_run: bool, force: bool) -> dict:
+    """Write the entry into *path*; ``entry`` of the result is what a command may print of it."""
+    result = _merge_one(spec, path, workspace, srv, dry_run=dry_run, force=force)
+    return {**result, "entry": _snippet(spec, workspace, srv)}
+
+
+def _merge_one(spec: AgentSpec, path: str, workspace: str, srv: dict[str, Any], *, dry_run: bool, force: bool) -> dict:
     agent, fmt = spec.name, spec.mcp_fmt
     if fmt == "mcp-json-opencode":
         from mind_mem.opencode_config import install_opencode_mcp  # noqa: PLC0415
@@ -168,6 +201,7 @@ def install_mcp_config(agent: str, workspace: str, *, dry_run: bool = False, for
                 "skipped": True,
                 "reason": "manual setup required",
                 "content": steps,
+                "entry": steps,
             }
         return {"agent": agent, "skipped": True, "reason": NO_MCP_REASON, "written": False}
     if not spec.supported_here():
@@ -229,7 +263,7 @@ def _uninstall_one(spec: AgentSpec, path: str, *, dry_run: bool) -> dict:
     if is_skeleton(fmt, serialised):
         os.unlink(os.path.realpath(path))
         return {**base, "removed": True, "deleted": True, "content": ""}
-    return {**write_result(agent, path, serialised, merged=True), "removed": True}
+    return {**write_result(agent, path, serialised, merged=True, step="uninstall"), "removed": True}
 
 
 def uninstall_mcp_config(agent: str, workspace: str, *, dry_run: bool = False) -> dict:

@@ -44,9 +44,134 @@
   "count": 1,
   "reason": "stage trace: moves the written temp file onto the --out path"
  },
- "src/mind_mem/write_ids.py::stamp::os.replace": {
+ "src/mind_mem/backup_private.py::open_owner_only::os.open": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "write-id sidecar map under .mind-mem-wal/wid (temp file and replace)"
+  "reason": "the opener of the backup archive and the JSONL export that the operator asked for: it sets mode 0600"
+ },
+ "src/mind_mem/client_hooks.py::uninstall_config::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 3,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/file_share.py::replace_file::os.replace": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the shared replace of a file other processes read; each caller is listed as replace_file with its own class"
+ },
+ "src/mind_mem/model_signature_files.py::open_regular::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens a checkpoint or key file for reading only, not a corpus record file"
+ },
+ "src/mind_mem/model_signature_files.py::write_private_key::.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the signer's own private key file (created 0600 with O_EXCL; a half-written one is removed), not a corpus record file"
+ },
+ "src/mind_mem/model_signature_files.py::write_private_key::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the signer's own private key file (created 0600 with O_EXCL; a half-written one is removed), not a corpus record file"
+ },
+ "src/mind_mem/model_signature_files.py::write_private_key::os.write": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the signer's own private key file (created 0600 with O_EXCL; a half-written one is removed), not a corpus record file"
+ },
+ "src/mind_mem/model_signing.py::_remove_leftovers::.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "removes the temporary files that a killed signer left beside a model checkpoint, not a corpus record file"
+ },
+ "src/mind_mem/model_signing.py::_write::.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "removes the half-written temporary file of a signature file, not a corpus record file"
+ },
+ "src/mind_mem/model_signing.py::_write::os.fdopen": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the signature, public key and manifest files beside a model checkpoint, never through a link, not a corpus record file"
+ },
+ "src/mind_mem/model_signing.py::_write::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the signature, public key and manifest files beside a model checkpoint, never through a link, not a corpus record file"
+ },
+ "src/mind_mem/model_signing.py::_write::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the signature, public key and manifest files beside a model checkpoint, never through a link, not a corpus record file"
+ },
+ "src/mind_mem/model_signing_doors.py::generate_key::.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the signer's public key file, written beside the private key, not a corpus record file"
+ },
+ "src/mind_mem/model_signing_doors.py::generate_key::.unlink": {
+  "class": "NON_CORPUS",
+  "count": 2,
+  "reason": "removes a private key file that the file system left readable by others or that got no public file, not a corpus record file"
+ },
+ "src/mind_mem/model_signing_doors.py::sign_with_new_key::.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "removes the key pair that this call made when the signing was refused, not a corpus record file"
+ },
+ "src/mind_mem/recall_vector.py::save_local_index::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/recall_vector.py::save_local_index::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/salt_file.py::load_or_make::os.rmdir": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the empty key folder that the same call made, when the start refused"
+ },
+ "src/mind_mem/sealed_presence.py::_read_header::os.open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "opens read-only (O_RDONLY, no link followed) to read a 6-byte ciphertext header; writes nothing"
+ },
+ "src/mind_mem/sealed_text.py::append_text::open": {
+  "class": "STAGE_APPEND",
+  "count": 1,
+  "reason": "appends to a plain proposals file (the resolver's advisory batch) or a plain yearly log archive (compaction); a sealed file is written back whole by rewrite_text"
+ },
+ "src/mind_mem/vault_target_guard.py::write_note::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "creates the short random temporary file of a vault note exclusively (mode x), never through a link, and writes it; vault_target_guard refuses every store target first"
+ },
+ "src/mind_mem/vault_target_guard.py::write_note::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "writes a vault note through a random temporary file in an external vault folder; vault_target_guard refuses every store target first"
+ },
+ "src/mind_mem/vault_target_guard.py::write_note::replace_file": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "writes a vault note through a random temporary file in an external vault folder; vault_target_guard refuses every store target first"
+ },
+ "src/mind_mem/vector_sqlite_generation.py::_drop_old_meta_files::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/vector_sqlite_generation.py::_switch::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
+ },
+ "src/mind_mem/vector_sqlite_generation.py::_write_meta::atomic_write": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  }
 }

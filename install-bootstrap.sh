@@ -2,13 +2,13 @@
 # mind-mem one-command bootstrap installer
 #
 # Usage (local):   bash install-bootstrap.sh
-# Usage (remote):  curl -sSL https://install.mind-mem.sh | bash
-#                  curl -sSL https://install.mind-mem.sh | bash -s -- --venv
+# Usage (remote):  git clone https://github.com/star-ga/mind-mem && bash mind-mem/install-bootstrap.sh
+#                  git clone https://github.com/star-ga/mind-mem && bash mind-mem/install-bootstrap.sh --venv
 #
 # Flow:
 #   1. Detect Python 3.11+
 #   2. Optionally create a venv (--venv / MIND_MEM_VENV=1)
-#   3. pip install mind-mem from PyPI (or TestPyPI with --test)
+#   3. pip install mind-mem from PyPI
 #   4. Bootstrap a workspace at ~/.mind-mem/workspace
 #   5. Print next-steps for wiring up MCP clients
 #
@@ -36,7 +36,6 @@ err()   { printf '%s[mind-mem]%s %s\n' "$RED" "$NC" "$*" >&2; }
 # ───────────────────────── argument parsing ─────────────────────────
 
 USE_VENV="${MIND_MEM_VENV:-0}"
-USE_TESTPYPI=0
 WORKSPACE="${MIND_MEM_WORKSPACE:-$HOME/.mind-mem/workspace}"
 PYTHON="${MIND_MEM_PYTHON:-python3}"
 SKIP_CLIENT_HOOKS=0
@@ -48,7 +47,6 @@ mind-mem one-command installer
 
 Options:
   --venv                Create a dedicated venv at ~/.mind-mem/venv
-  --test                Install from TestPyPI instead of PyPI
   --workspace PATH      Override workspace path (default: ~/.mind-mem/workspace)
   --python PYEXE        Use a specific Python interpreter
   --extras LIST         pip-install extras (e.g. "mcp,encryption,vector")
@@ -65,7 +63,6 @@ EOF
 while [ "$#" -gt 0 ]; do
     case "$1" in
         --venv)               USE_VENV=1 ;;
-        --test|--testpypi)    USE_TESTPYPI=1 ;;
         --workspace)          WORKSPACE="$2"; shift ;;
         --python)             PYTHON="$2"; shift ;;
         --extras)             PIP_EXTRAS="$2"; shift ;;
@@ -121,13 +118,7 @@ fi
 info "Upgrading pip (quiet)"
 $PIP_CMD install --quiet --upgrade pip setuptools wheel >/dev/null
 
-PIP_INDEX_ARGS=""
-if [ "$USE_TESTPYPI" = "1" ]; then
-    PIP_INDEX_ARGS="--index-url https://test.pypi.org/simple/ --extra-index-url https://pypi.org/simple/"
-    info "Installing $PACKAGE from TestPyPI"
-else
-    info "Installing $PACKAGE from PyPI"
-fi
+info "Installing $PACKAGE from PyPI"
 
 EXTRA_FLAGS=""
 if [ "$USE_VENV" = "0" ] && "$PYTHON" -c 'import sys; sys.exit(0 if sys.prefix == sys.base_prefix else 1)' 2>/dev/null; then
@@ -135,14 +126,14 @@ if [ "$USE_VENV" = "0" ] && "$PYTHON" -c 'import sys; sys.exit(0 if sys.prefix =
 fi
 
 # shellcheck disable=SC2086
-$PIP_CMD install $PIP_INDEX_ARGS $EXTRA_FLAGS "$PACKAGE"
+$PIP_CMD install $EXTRA_FLAGS "$PACKAGE"
 
 INSTALLED_VERSION="$($PYTHON -P -c 'import mind_mem, sys; print(getattr(mind_mem, "__version__", "unknown"))' 2>/dev/null || echo unknown)"
 ok "Installed mind-mem $INSTALLED_VERSION"
 
 # ───────────────────────── workspace bootstrap ──────────────────────
 
-mkdir -p "$WORKSPACE"
+[ -d "$WORKSPACE" ] || (umask 077; mkdir -p "$WORKSPACE")  # a new workspace is for its owner only
 if [ ! -f "$WORKSPACE/mind-mem.json" ]; then
     info "Bootstrapping workspace at $WORKSPACE"
     if command -v mind-mem-init >/dev/null 2>&1; then
@@ -159,10 +150,10 @@ fi
 
 if [ "$SKIP_CLIENT_HOOKS" = "0" ] && command -v mm >/dev/null 2>&1; then
     info "Wiring MCP clients (Claude Code, Claude Desktop, Cursor, ...)"
-    if mm install-all --force >/dev/null 2>&1; then
+    if mm install-all >/dev/null 2>&1; then
         ok "MCP client hooks installed"
     else
-        warn "Some client hooks could not be installed. Run 'mm install-all --force' manually."
+        warn "Some client hooks could not be installed. Run 'mm install-all' manually."
     fi
 fi
 
@@ -179,7 +170,7 @@ ${VENV_DIR:+Venv:       $VENV_DIR
 Next steps:
   • Verify:   mm status
   • Search:   mm recall "example query"
-  • Docs:     https://mind-mem.readthedocs.io/
+  • Docs:     https://github.com/star-ga/mind-mem/tree/main/docs
   • PyPI:     https://pypi.org/project/mind-mem/
 
 If ${BOLD}mm${NC} is not on your PATH, prepend one of:

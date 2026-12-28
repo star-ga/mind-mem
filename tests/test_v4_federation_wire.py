@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import socket
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
@@ -28,6 +29,14 @@ from mind_mem.v4.federation_client import (
     FederationFlagDisabled,
     FederationTransportError,
 )
+
+
+@pytest.fixture(autouse=True, scope="module")
+def _one_tier() -> Iterator[None]:
+    """These tests drive the admin handlers with one credential, or none: the operator's written choice of one tier."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("MIND_MEM_HTTP_SINGLE_TIER", "1")
+        yield
 
 
 def _free_port() -> int:

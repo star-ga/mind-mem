@@ -18,10 +18,12 @@ from __future__ import annotations
 import os
 import time
 from collections.abc import Iterable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from typing import Any
 
 from .mind_filelock import LockTimeout
+from .private_files import make_dirs, owner_only
+from .sealed_window import writes_to
 
 
 @contextmanager
@@ -86,15 +88,19 @@ def unsealed(ws: str, paths: Iterable[str]) -> Iterator[None]:
     em = _encryption_of(ws)
     marks = {p: _mark(ws, p) for p in paths} if em is not None else {}
     sealed = [p for p, mark in marks.items() if os.path.isfile(p) and (em.is_encrypted(p) or os.path.exists(mark))]
+    for path in marks if em is not None else ():
+        if os.path.isfile(path):
+            em.decrypt_file(path)  # refuses a sealed file that somebody replaced, before the first change
     try:
         for path in sealed:
-            os.makedirs(os.path.dirname(marks[path]), exist_ok=True)
-            open(marks[path], "w", encoding="utf-8").close()
-            em.decrypt_file_in_place(path)  # its lock is the window's: encryption takes it through the held-aware file_lock
-        yield
+            make_dirs(os.path.dirname(marks[path]))
+            open(marks[path], "w", encoding="utf-8", opener=owner_only).close()
+            em.decrypt_file_in_place(path, window=True)  # its lock is the window's: encryption takes it through the held-aware file_lock
+        with writes_to(em._files, sealed) if sealed else nullcontext():
+            yield
     finally:
         for path in sealed:
-            if os.path.isfile(path):
-                em.encrypt_file(path)
+            if not os.path.isfile(path) or em.encrypt_file(path) == "empty":
+                em._files.forget(path)  # the undo removed it, or left nothing to seal
             if os.path.exists(marks[path]):
                 os.remove(marks[path])

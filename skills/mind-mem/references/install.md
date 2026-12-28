@@ -53,11 +53,12 @@ mm install-all                  # configure every detected client
 mm install claude-code          # configure one client
 ```
 
-* Install is a non-destructive merge; `--force` overwrites instead.
+* Install is a non-destructive merge; `--force` replaces the mind-mem block or entry of an earlier install.
 * `mm install-all --no-mcp` writes only the text/hook integration and skips
   native MCP server registration.
-* `mm uninstall-all` removes only the mind-mem MCP entry from each detected
-  (or `--agent`-named) client; `--dry-run` previews.
+* `mm uninstall-all` removes what the install wrote from each detected (or
+  `--agent`-named) client: the MCP entry, the `mm` command hooks, the system
+  note and the instruction block. Everything else stays; `--dry-run` previews.
 * Clients that keep MCP servers in their UI (Trae, Cherry Studio, Raycast, ...)
   get printed manual steps instead of a file write.
 * `mm install-all --agent codex --agent gemini` restricts the run to named
@@ -126,6 +127,14 @@ Automatic update checks are off unless the workspace `mind-mem.json` has
 `"auto_update": {"enabled": true}` (`mode` is `notify` or `auto`, `channel`
 is `stable` or `pre`, `interval_hours` defaults to 24). Setting
 `MIND_MEM_NO_AUTO_UPDATE=1` disables the check for a process.
+
+5.0.6: a command without `MIND_MEM_WORKSPACE` serves the current folder only after `mm trust` was run in it.
+The other steps are in `docs/setup.md`, section Upgrading.
+
+Stop all programs of 5.0.4 and older that use a workspace before the first start with 5.0.5:
+when a 5.0.5 program is killed while it holds a lock, an older program cannot write there, or cannot
+start, for up to 300 seconds, and a passphrase rotation beside an older program that writes can leave a
+sealed file that does not open.
 
 After an upgrade that changes the workspace layout, run
 `mind-mem-migrate "$MIND_MEM_WORKSPACE"`, then `mm doctor`.

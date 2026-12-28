@@ -39,6 +39,7 @@ All proposals are logged with timestamps, reasons, and outcomes.
 
 - All data stored as plain text markdown (auditable)
 - Optional at-rest encryption (opt-in `encrypted` backend: HMAC-SHA256 keystream + encrypt-then-MAC over block files; the FTS5/sqlite-vec recall index is not encrypted). The zero-config default stores plain-text markdown and relies on filesystem permissions
+  - Known limit of 5.0.7: no command seals an existing workspace, and the `encrypted` backend leaves a plaintext file in plaintext when it writes it. On files sealed by the library call or by `encrypt_file`, recall finds nothing and `propose_update` refuses with an error ([details](configuration.md#known-limits-of-the-encrypted-backend))
 - No network connections (zero external dependencies)
 - No credential storage
 
@@ -49,7 +50,9 @@ Be precise about these, because only one of them is authenticated encryption.
 **Default (`encrypted` backend).** An HMAC-SHA256 keystream with
 encrypt-then-MAC over block files. It is *not* an AEAD, and it is not AES.
 It is honest confidentiality plus integrity for a local file, and the name in
-the code says exactly that. The FTS5 / sqlite-vec recall index is not
+the code says exactly that. A list with a MAC says which sealed bytes belong to
+which path, so an exchanged or older sealed file refuses
+([what it covers and what not](configuration.md#a-sealed-file-that-somebody-else-changed)). The FTS5 / sqlite-vec recall index is not
 encrypted in either mode.
 
 **Opt-in envelope mode (AES-256-GCM).** Real AEAD, provided by `tenant_kms`.
@@ -70,7 +73,16 @@ default path — it never crashes, and mind-mem's default install stays
 zero-dependency. Reads route on the record magic, so a workspace containing
 both formats opens both; there is no migration step and no flag day.
 
-Two behaviours fail closed on purpose: a wrapped key blob that will not unwrap
-is never overwritten (the same discipline as a corrupt salt), and `rotate_key`
-refuses outright in envelope mode rather than silently rewriting AES-GCM
-records with the keystream.
+These cases fail closed on purpose:
+
+- A wrapped key blob that will not unwrap is never overwritten (the same
+  discipline as a corrupt salt). One that is gone while a file sealed with it is
+  there is not replaced: the start refuses with the cause `data_key_missing`.
+- A master key that is set and is not a usable key (not base64, under 32 bytes)
+  refuses the start with the cause `data_key_unusable`.
+- A workspace with a data key is never sealed with the passphrase in its place.
+  Without the master key or without `cryptography`, a read of a file of the
+  default form still works, and a seal refuses with `data_key_unusable`. To leave
+  the mode, turn `v4.tenant_kms` off.
+- `rotate_key` refuses outright in envelope mode rather than silently rewriting
+  AES-GCM records with the keystream.

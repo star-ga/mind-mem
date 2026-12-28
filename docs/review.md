@@ -49,6 +49,9 @@ mm review --reject P-…-003 --reason "superseded upstream"
 | `c` | commit the staged decisions |
 | `q` | quit, applying nothing |
 
+`mm review --approve ID@DIGEST`, with the `Digest` line of `--show`, approves
+that text only. An id alone approves what the proposal file holds then.
+
 **One operator keystroke, one decision.** There is no select-all and no
 "approve the rest" — thirty keystrokes clears thirty proposals, which costs
 seconds, and it keeps "a human approved this" true for every applied block.

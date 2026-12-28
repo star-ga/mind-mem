@@ -56,7 +56,7 @@ from typing import Any, Iterator
 
 import pytest
 
-from mind_mem import backup_restore
+from mind_mem import archive_members
 from mind_mem import block_store as block_store_mod
 from mind_mem.apply_engine import (
     RESTORE_VERB,
@@ -66,6 +66,7 @@ from mind_mem.apply_engine import (
     rollback,
     write_receipt,
 )
+from mind_mem.approval_identity import approving_as, local_operator
 from mind_mem.backup_restore import LEDGER_ARCHIVE_PREFIX, backup_workspace, restore_workspace
 from mind_mem.block_store import _build_manifest
 from mind_mem.corpus_registry import (
@@ -553,7 +554,8 @@ class TestTheRestoreIsRecorded:
 
         assert restore_rows(workspace, ROLLBACK_VERB) == []
 
-        rollback(workspace, receipt_ts, reason="operator undo of a bad apply")
+        with approving_as(local_operator()):  # the caller is the one that approved
+            rollback(workspace, receipt_ts, reason="operator undo of a bad apply")
 
         rows = restore_rows(workspace, ROLLBACK_VERB)
         assert len(rows) == 1, f"expected exactly one ROLLBACK row, got {len(rows)}"
@@ -834,8 +836,8 @@ class TestMutationTwin:
         with tarfile.open(archive, "w:gz") as tar:
             tar.add(stale, arcname=EVIDENCE_REL)
 
-        monkeypatch.setattr(backup_restore, "is_ledger_path", lambda rel: False)
-        monkeypatch.setattr(backup_restore, "is_ledger_target", lambda *args, **kwargs: False)
+        monkeypatch.setattr(archive_members, "is_ledger_path", lambda rel: False)
+        monkeypatch.setattr(archive_members, "is_ledger_target", lambda *args, **kwargs: False)
         with pytest.raises(EvidenceChainCompromisedError):
             restore_workspace(workspace, str(archive), force=True)
 

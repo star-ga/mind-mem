@@ -37,6 +37,7 @@ line is a write that did not land, and is ignored. Postgres rows go to the
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import shutil
@@ -44,7 +45,11 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Any
 
+from .admission import current_admission
+from .file_share import atomic_write, read_text
 from .observability import get_logger
+from .path_redact import public_cause
+from .private_files import line_break, owner_only
 from .write_ids import ensure_wal_dir
 
 _log = get_logger("undo_journal")
@@ -96,8 +101,8 @@ def journal_path(ws: str, token: str) -> str:
 
 
 def _append(path: str, line: dict[str, Any]) -> None:
-    with open(path, "a", encoding="utf-8") as handle:
-        handle.write(json.dumps(line, sort_keys=True, default=str) + "\n")
+    with open(path, "a", encoding="utf-8", opener=owner_only) as handle:
+        handle.write(line_break(path) + json.dumps(line, sort_keys=True, default=str) + "\n")
         handle.flush()
         os.fsync(handle.fileno())
 
@@ -185,12 +190,20 @@ def set_status(path: str, status: str, **extra: Any) -> None:
 
 
 def load(path: str) -> Journal | None:
-    """Read a journal file (the Markdown part); ``None`` when it has no readable header. A torn last line is ignored."""
+    """Read a journal file (the Markdown part); ``None`` when it has no readable header, or is a link. A torn last line is ignored.
+
+    What it says is data from disk: a reader that writes asks :func:`mind_mem.journal_check.why_refused` first.
+    """
+    if os.path.islink(path):  # a status line would go into the file behind it
+        return None
     try:
         with open(path, encoding="utf-8") as handle:
-            lines = handle.read().split("\n")
-    except OSError:
+            return _parsed(path, handle.read().split("\n"))
+    except (OSError, ValueError, TypeError, KeyError):  # also a line with a field missing or of another type
         return None
+
+
+def _parsed(path: str, lines: list[str]) -> Journal | None:
     header: dict[str, Any] = {}
     records: dict[tuple[str, str], Record] = {}
     created: set[str] = set()
@@ -250,8 +263,18 @@ def pending(ws: str) -> list[str]:
     return sorted(os.path.join(folder, n) for n in os.listdir(folder) if n.endswith(SUFFIX))
 
 
+def state_digest(sealed: dict[str, Any]) -> str:
+    """The digest of a sealed apply state without its ``status``, the one field that a later rollback changes."""
+    body = json.dumps({k: v for k, v in sealed.items() if k != "status"}, sort_keys=True, ensure_ascii=True, default=str)
+    return hashlib.sha256(body.encode("ascii")).hexdigest()
+
+
 def seal(path: str, snap_dir: str) -> None:
-    """Move a finished journal into its snapshot folder as ``APPLIED_STATE.json`` (version 2): the record of the apply."""
+    """Write a finished journal into its snapshot folder as ``APPLIED_STATE.json`` (version 2): the record of the apply.
+
+    Its digest goes into the open admission, so the record that closes the apply names it. The journal itself stays in the
+    WAL folder until :func:`shelve`: a process that ends before that record is written leaves it for the settling step.
+    """
     journal = load(path)
     if journal is None:
         return
@@ -264,12 +287,14 @@ def seal(path: str, snap_dir: str) -> None:
         "trails": journal.trails,
         "records": [vars(rec) for rec in journal.records.values()],
     }
-    tmp = os.path.join(snap_dir, SEALED + ".tmp")
-    with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(sealed, handle, sort_keys=True, default=str)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(tmp, os.path.join(snap_dir, SEALED))
+    atomic_write(os.path.join(snap_dir, SEALED), json.dumps(sealed, sort_keys=True, default=str), fsync=True)
+    receipt = current_admission()
+    if receipt is not None:
+        receipt.landings.sealed_states[os.path.basename(os.path.normpath(snap_dir))] = state_digest(sealed)
+
+
+def shelve(path: str, snap_dir: str) -> None:
+    """Move a sealed journal out of the WAL folder: nothing is left to settle."""
     shutil.move(path, os.path.join(snap_dir, "UNDO_JOURNAL.jsonl"))  # kept, not deleted: the raw lines stay with the snapshot
 
 
@@ -279,42 +304,61 @@ def load_sealed(snap_dir: str) -> tuple[Journal | None, str]:
     if os.path.islink(path) or not os.path.isfile(path):
         return None, f"the snapshot has no {SEALED}, so it does not record what an apply wrote"
     try:
-        with open(path, encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = json.loads(read_text(path))
     except (OSError, ValueError) as exc:
-        return None, f"{SEALED} is unreadable: {exc}"
+        return None, f"{SEALED} is unreadable: {public_cause(exc)}"
     if not isinstance(data, dict) or data.get("version") != SEALED_VERSION or not isinstance(data.get("records"), list):
         return None, f"{SEALED} is not a version {SEALED_VERSION} apply journal"
-    records = {(str(r["where"]), str(r["block_id"])): Record(**r) for r in data["records"]}
-    header = dict(data.get("header") or {})
-    trails = {str(k): int(v) for k, v in (data.get("trails") or {}).items()}
-    return Journal(path, header, records, frozenset(data.get("created_files") or ()), str(data.get("status")), trails), ""
+    try:
+        records = {(str(r["where"]), str(r["block_id"])): Record(**r) for r in data["records"]}
+        header = dict(data.get("header") or {})
+        trails = {str(k): int(v) for k, v in (data.get("trails") or {}).items()}
+        created = frozenset(str(name) for name in data.get("created_files") or ())
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None, f"{SEALED} is damaged"
+    if header.get("snap_id") != os.path.basename(os.path.normpath(snap_dir)):  # it names the copies and the journal of a rollback
+        return None, f"{SEALED} names another snapshot than the folder it is in"
+    return Journal(path, header, records, created, str(data.get("status")), trails), ""
+
+
+def altered_state(snap_dir: str, recorded: str) -> str:
+    """Why the sealed state of *snap_dir* is not the one of the digest *recorded* by its apply, or an empty text."""
+    snap = os.path.basename(os.path.normpath(snap_dir))
+    try:
+        same = state_digest(json.loads(read_text(os.path.join(snap_dir, SEALED)))) == recorded
+    except (OSError, ValueError, AttributeError) as exc:
+        return f"{SEALED} of {snap} cannot be read ({public_cause(exc)})"
+    return "" if same else f"{SEALED} of {snap} is not the state that its apply recorded; it was changed after the apply"
 
 
 def mark_sealed(snap_dir: str, status: str) -> None:
     """Record a later status (``rolled_back``) in the sealed journal of *snap_dir*."""
     path = os.path.join(snap_dir, SEALED)
-    with open(path, encoding="utf-8") as handle:
-        data = json.load(handle)
+    data = json.loads(read_text(path))
     data["status"] = status
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, sort_keys=True, default=str)
-    os.replace(tmp, path)
+    atomic_write(path, json.dumps(data, sort_keys=True, default=str))
 
 
-def reopen(ws: str, journal: Journal, door: str) -> str:
+def _source_here(ws: str, header: dict[str, Any]) -> str:
+    """The proposal file of *header* in the folder *ws*, also when the workspace was moved or copied since; empty when it had none."""
+    old, source = str(header.get("ws") or ""), str(header.get("source_file") or "")
+    return os.path.join(os.path.realpath(ws), os.path.relpath(source, old)) if old and source.startswith(old + os.sep) else ""
+
+
+def reopen(ws: str, journal: Journal, door: str, reason: str = "") -> str:
     """Before an operator rollback's first write: its journal goes back into the WAL folder, ``undo_pending``, fsynced.
 
     A crash inside the rollback then leaves a pending journal that the next replay or
     ``mm apply-undo`` completes, and ``mm record-integrity`` names until it is settled.
     Only the Markdown records are written; the Postgres rows stay in ``apply_undo``.
+    *reason* is what the operator gave: the step that completes a crashed rollback writes it into the receipt.
     """
     folder = os.path.join(os.path.realpath(ws), _WAL_DIR)
     ensure_wal_dir(folder)
     token = f"{door}-{os.getpid()}-{journal.snap_id}"
     path = journal_path(ws, token)
-    lines: list[dict[str, Any]] = [{**journal.header, "k": "head", "token": token, "ws": os.path.realpath(ws), "door": door}]
+    head = {**journal.header, "k": "head", "token": token, "ws": os.path.realpath(ws), "door": door, "reason": reason}
+    lines: list[dict[str, Any]] = [{**head, "source_file": _source_here(ws, journal.header)}]
     for where in sorted(set(journal.trails) | set(journal.created_files)):
         lines.append({"k": "file", "where": where, "created": where in journal.created_files, "trail": journal.trails.get(where, 0)})
     for rec in journal.records.values():
@@ -322,12 +366,7 @@ def reopen(ws: str, journal: Journal, door: str) -> str:
             fields = {k: v for k, v in vars(rec).items() if k not in ("where", "block_id")}
             lines.append({"k": "cap", "where": rec.where, "id": rec.block_id, "first": True, **fields})
     lines.append({"k": "status", "status": UNDO_PENDING, "at": _now(), "door": door})
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as handle:
-        handle.write("".join(json.dumps(line, sort_keys=True, default=str) + "\n" for line in lines))
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(tmp, path)
+    atomic_write(path, "".join(json.dumps(line, sort_keys=True, default=str) + "\n" for line in lines), fsync=True)
     return path
 
 

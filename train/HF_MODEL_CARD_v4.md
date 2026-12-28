@@ -49,8 +49,8 @@ revision pointer, prior revisions pinned at `v4.1.0`, `v4.0.0-base`,
 
 ## What v4 knows
 
-> **Runtime and checkpoint scope (2026-09-15).**
-> Published package **mind-mem 5.0.3** exposes **107 registered MCP tools**.
+> **Runtime and checkpoint scope (2026-12-26).**
+> Published package **mind-mem 5.0.7** exposes **107 registered MCP tools**.
 > These weights were trained against **83 tools** at revision `v4.1.1`.
 > Runtime registration does not extend the model's training coverage.
 >
@@ -65,7 +65,7 @@ revision pointer, prior revisions pinned at `v4.1.0`, `v4.0.0-base`,
 > separately documented training run. Check model advice against current
 > runtime documentation and the live tool list.
 >
-> Package: https://pypi.org/project/mind-mem/5.0.3/
+> Package: https://pypi.org/project/mind-mem/5.0.7/
 > Source: `3226e4c7dcdfe2b9d0aaacc701b159bcc8c0fc78`.
 
 v4 knows all 83 MCP tools from v3.x, plus the following v4 surfaces:
@@ -227,7 +227,7 @@ print(tokenizer.decode(out[0][inputs.shape[1] :], skip_special_tokens=True))
 ### Ollama (Q4_K_M GGUF, ~2.7 GB)
 
 ```bash
-ollama pull mind-mem:4b
+mm install-model   # downloads the pinned file, checks its SHA-256 and imports it
 ollama run mind-mem:4b "What is KIND_DECAY['cites']?"
 # → 0.8
 ```

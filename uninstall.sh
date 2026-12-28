@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# mind-mem uninstaller — removes the mind-mem MCP server entry from client configs.
+# mind-mem uninstaller — removes what the installer wrote to client configs.
 # Run with --help for usage. Nothing is changed until the arguments parse.
 set -euo pipefail
 PYTHONPATH="$(printf '%s' "${PYTHONPATH:-}" | awk 'BEGIN { RS = ":" } /^\// { printf "%s%s", s, $0; s = ":" }')"; export PYTHONPATH  # only absolute entries: an empty or relative entry is read from the cwd (rule of mind_mem.module_spawn)
@@ -16,14 +16,15 @@ usage() {
   cat <<'EOF'
 Usage: ./uninstall.sh [options] [client flags]
 
-Removes the "mind-mem" MCP server entry from AI client configs. Other entries
-and settings are kept; a changed file is backed up first
+Removes what install.sh wrote to AI client configs: the "mind-mem" MCP server
+entry, the `mm` command hooks and the instructions. Other entries and settings
+are kept; a changed file is backed up first
 (<file>.bak-mind-mem-uninstall-YYYYmmdd-HHMMSS). A config that is not valid
 JSON (for example JSONC with comments) is left untouched with a warning.
 
 Client flags (default: all clients):
   --all             every client below
-  --claude-code     ~/.claude/mcp.json (and ~/.claude.json via mm)
+  --claude-code     ~/.claude.json, ~/.claude/mcp.json and the hooks in settings.json
   --claude-desktop  Claude Desktop config
   --codex           ~/.codex/config.toml
   --gemini          ~/.gemini/settings.json
@@ -34,9 +35,15 @@ Client flags (default: all clients):
   --client NAME     any other client in mind-mem's registry (repeatable);
                     runs `mm uninstall-all --agent NAME`. With --all (or no
                     client flags) every detected registry client is also
-                    cleaned this way when `mm` is available.
+                    cleaned this way.
+
+The command hooks and instructions are removed by the source beside this
+script, or by `mm` when the script stands alone. With neither, only the MCP
+entries go, the script says so and ends with status 1.
 
 Options:
+  --workspace PATH  the workspace that was given to install.sh --workspace
+                    (repeatable); some clients keep their instructions there
   --dry-run         show what would be changed, change nothing
   --purge           also delete workspace data in ~/.mind-mem
   -h, --help        show this help and exit
@@ -47,6 +54,7 @@ purge=false
 dry_run=false
 selected=()
 registry=()
+workspaces=()
 all_registry=false
 while [ $# -gt 0 ]; do
   arg="$1"
@@ -61,6 +69,10 @@ while [ $# -gt 0 ]; do
       if [ $# -lt 2 ]; then err "--client needs a NAME"; exit 2; fi
       registry+=("$2"); shift ;;
     --client=*) registry+=("${arg#--client=}") ;;
+    --workspace)
+      if [ $# -lt 2 ] || [ -z "$2" ]; then err "--workspace needs a PATH"; exit 2; fi
+      workspaces+=("$2"); shift ;;
+    --workspace=?*) workspaces+=("${arg#--workspace=}") ;;
     *)
       err "unknown argument: $arg"
       usage >&2
@@ -121,7 +133,17 @@ if dry:
     print(f"would remove the mind-mem entry from {path}")
     sys.exit(0)
 target = os.path.realpath(path)
-shutil.copy2(target, f"{target}.bak-mind-mem-uninstall-{time.strftime('%Y%m%d-%H%M%S')}")
+# The backup name can be guessed: create it exclusively, so a file or a link that has the name is never written to.
+stamp = f"{target}.bak-mind-mem-uninstall-{time.strftime('%Y%m%d-%H%M%S')}"
+backup, n = stamp, 1
+while True:
+    try:
+        with open(target, "rb") as source, open(backup, "xb", opener=lambda p, f: os.open(p, f, 0o600)) as copy:
+            shutil.copyfileobj(source, copy)
+        break
+    except FileExistsError:
+        backup, n = f"{stamp}-{n}", n + 1
+shutil.copystat(target, backup)
 fd, tmp = tempfile.mkstemp(prefix=".mind-mem-", dir=os.path.dirname(target) or ".")
 with os.fdopen(fd, "w", encoding="utf-8") as fh:
     fh.write(new)
@@ -151,6 +173,58 @@ run() {
 
 echo -e "\n${BLUE}  mind-mem${NC} uninstaller$($dry_run && echo ' (dry run)')\n"
 
+# `mm uninstall-all` removes what the installer wrote: the MCP entry, the command
+# hooks, the system note and the instruction block (backing a changed file up
+# first). It runs before the plain removal below. The source beside this script goes
+# first: it knows what this version wrote, also when the package is not installed any more.
+here="$(cd "$(dirname "$0")" && pwd)"
+incomplete=false
+mm_cli() {
+  if [ -f "$here/src/mind_mem/mm_cli.py" ]; then
+    PYTHONPATH="$here/src${PYTHONPATH:+:$PYTHONPATH}" python3 -P -m mind_mem.mm_cli "$@"
+  elif command -v mm &>/dev/null; then
+    mm "$@"
+  elif python3 -P -c 'import mind_mem.mm_cli' 2>/dev/null; then
+    python3 -P -m mind_mem.mm_cli "$@"
+  else
+    return 127
+  fi
+}
+mm_args=(uninstall-all)
+$dry_run && mm_args+=(--dry-run)
+if ! $all_registry; then
+  for name in ${selected[@]+"${selected[@]}"} ${registry[@]+"${registry[@]}"}; do mm_args+=(--agent "$name"); done
+fi
+# Some clients keep their instructions in the workspace: each one named, else the default of install.sh and the home folder.
+if [ "${#workspaces[@]}" -eq 0 ]; then
+  workspaces=("${MIND_MEM_WORKSPACE:-$HOME}")
+  [ -z "${MIND_MEM_WORKSPACE:-}" ] && [ -d "$HOME/.mind-mem/workspace" ] && workspaces+=("$HOME/.mind-mem/workspace")
+fi
+for workspace in "${workspaces[@]}"; do
+  rc=0
+  out=$(MIND_MEM_WORKSPACE="$workspace" mm_cli "${mm_args[@]}") || rc=$?
+  if [ "$rc" -eq 127 ]; then
+    warn "mm and the source of mind-mem not found: only the MCP entries of the clients below are removed; the command hooks,"
+    warn "the system notes and the instruction blocks stay. Install mind-mem again, or run this script from its checkout."
+    incomplete=true
+    break
+  else
+    MM_OUT="$out" python3 -P - <<'PYEOF' || { warn "mm uninstall-all: $out"; incomplete=true; }
+import json, os
+for r in json.loads(os.environ["MM_OUT"]).get("results", []):
+    if r.get("error"):
+        print(f"[mind-mem] {r['agent']}: failed ({r['error']})")
+    for x in [r, *r.get("also", []), r.get("hook", {})]:
+        if x.get("removed"):
+            verb = "removed" if x.get("written") or x.get("deleted") else "would remove"
+            print(f"[mind-mem] {x['agent']}: {verb} the mind-mem part of {x.get('path', '')}")
+        elif x.get("skipped"):
+            print(f"[mind-mem] {x['agent']}: left untouched ({x.get('reason', '')})")
+PYEOF
+    [ "$rc" -eq 0 ] || incomplete=true
+  fi
+done
+
 wants claude-code && run "Claude Code" "$HOME/.claude/mcp.json" json mcpServers mind-mem
 wants claude-code && run "Claude Code (user scope)" "$HOME/.claude.json" json mcpServers mind-mem
 if wants claude-desktop; then
@@ -172,39 +246,6 @@ if wants openclaw; then
   run "OpenClaw config" "$HOME/.openclaw/openclaw.json" json hooks internal entries mind-mem
 fi
 
-# Registry clients: `mm uninstall-all` removes only the mind-mem entry from
-# each client's MCP config (backing a changed file up first).
-mm_cli() {
-  if command -v mm &>/dev/null; then
-    mm "$@"
-  elif python3 -P -c 'import mind_mem.mm_cli' 2>/dev/null; then
-    python3 -P -m mind_mem.mm_cli "$@"
-  else
-    return 127
-  fi
-}
-if $all_registry || [ "${#registry[@]}" -gt 0 ]; then
-  mm_args=(uninstall-all)
-  $dry_run && mm_args+=(--dry-run)
-  for name in ${registry[@]+"${registry[@]}"}; do mm_args+=(--agent "$name"); done
-  rc=0
-  out=$(MIND_MEM_WORKSPACE="${MIND_MEM_WORKSPACE:-$HOME}" mm_cli "${mm_args[@]}" 2>&1) || rc=$?
-  if [ "$rc" -eq 127 ]; then
-    warn "mm not found; registry clients beyond the ones above were not checked"
-  else
-    MM_OUT="$out" python3 -P - <<'PYEOF' || warn "mm uninstall-all: $out"
-import json, os
-for r in json.loads(os.environ["MM_OUT"]).get("results", []):
-    for x in [r, *r.get("also", [])]:
-        if x.get("removed"):
-            verb = "removed" if x.get("written") else "would remove"
-            print(f"[mind-mem] {x['agent']}: {verb} the mind-mem entry from {x.get('path', '')}")
-        elif x.get("skipped"):
-            print(f"[mind-mem] {x['agent']}: left untouched ({x.get('reason', '')})")
-PYEOF
-  fi
-fi
-
 if $purge; then
   if $dry_run; then
     info "would delete workspace data in $HOME/.mind-mem"
@@ -216,9 +257,13 @@ if $purge; then
 fi
 
 echo ""
-if $dry_run; then
+if $incomplete; then
+  err "Uninstall is not complete: see the messages above."
+  exit 1
+elif $dry_run; then
   info "Dry run complete. Nothing was changed."
 else
-  ok "Uninstall complete. Restart your AI coding clients to apply changes."
+  ok "Uninstall complete for: ${workspaces[*]}. Restart your AI coding clients to apply changes."
+  info "A workspace that you gave to install.sh --workspace: run this script again with --workspace PATH."
 fi
 echo ""

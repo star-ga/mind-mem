@@ -8,3 +8,7 @@
 
 TASK_STATUS_RE="todo|doing|blocked|done|canceled"
 TASK_STATUS_VALUES=("todo" "doing" "blocked" "done" "canceled")
+
+# The status an erase writes on each derived block, in every corpus
+# (TOMBSTONE_STATUS in derivation_closure.py).
+TOMBSTONE_STATUS="tombstoned"

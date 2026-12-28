@@ -1,0 +1,2 @@
+# Direct root for requirements-sast.txt, the hash-pinned scanner of the security workflow (its job can write scan results).
+bandit[sarif]==1.9.4

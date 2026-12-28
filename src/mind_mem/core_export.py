@@ -23,6 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping
 
+from . import tree_files
 from .context_core import LoadedCore
 from .observability import get_logger
 
@@ -619,7 +620,11 @@ def _unquote(s: str) -> str:
     return "".join(out)
 
 
-def import_okf_bundle(bundle_dir: str | Path) -> list[dict[str, Any]]:
+#: The longest concept file that :func:`import_okf_bundle` reads.
+_MAX_CONCEPT_BYTES = 64 * 1024 * 1024
+
+
+def import_okf_bundle(bundle_dir: str | Path, *, skipped: list[tree_files.Skipped] | None = None) -> list[dict[str, Any]]:
     """Read an OKF bundle directory and return mind-mem block dicts.
 
     Inverse of :func:`write_okf_bundle`: each concept ``.md`` (except the
@@ -629,14 +634,25 @@ def import_okf_bundle(bundle_dir: str | Path) -> list[dict[str, Any]]:
     ``_id`` prefix when the source carried no id. Governance/evidence are
     *not* reconstructed — imported blocks enter through the normal
     HITL-gated path, never as trusted source-of-truth.
+
+    A link is followed only to a place inside of the bundle, and only a regular
+    file is read. *skipped* takes one entry for each file that was left out for
+    that reason.
     """
     root = Path(bundle_dir)
     blocks: list[dict[str, Any]] = []
-    skipped: list[str] = []
-    for md in sorted(root.rglob("*.md")):
+    dropped: list[str] = []
+    left_out: list[tree_files.Skipped] = [] if skipped is None else skipped
+    for md in sorted(Path(path) for path in tree_files.walk(str(root), ".md", left_out)):
         if md.name in ("index.md", "log.md"):
             continue
-        fm = _parse_okf_frontmatter(md.read_text(encoding="utf-8"))
+        try:
+            data, _state = tree_files.read_inside(str(root), str(md), _MAX_CONCEPT_BYTES)
+        except (tree_files.EntryRefused, FileNotFoundError) as exc:
+            reason = exc.reason if isinstance(exc, tree_files.EntryRefused) else tree_files.UNREADABLE
+            left_out.append(tree_files.Skipped(md.relative_to(root).as_posix(), reason))
+            continue
+        fm = _parse_okf_frontmatter(data.decode("utf-8").replace("\r\n", "\n").replace("\r", "\n"))
         if not fm.get("type"):
             # A dropped concept must be visible. `type` is OKF's only required
             # field, so its absence is either a genuinely non-conformant file
@@ -648,7 +664,7 @@ def import_okf_bundle(bundle_dir: str | Path) -> list[dict[str, Any]]:
                 path=str(md),
                 reason="no_frontmatter" if not fm else "missing_type",
             )
-            skipped.append(str(md.relative_to(root)))
+            dropped.append(str(md.relative_to(root)))
             continue
         # ``as_posix``: this path becomes the block id, and a bundle must
         # import to the SAME ids on every operating system.
@@ -674,10 +690,12 @@ def import_okf_bundle(bundle_dir: str | Path) -> list[dict[str, Any]]:
             bid = f"{prefix}{concept_id}"
         block["_id"] = bid
         blocks.append(block)
-    if skipped and not blocks:
+    for entry in left_out:
+        _log.warning("okf_entry_skipped", path=entry.path, reason=entry.reason)
+    if (dropped or left_out) and not blocks:
         # Every candidate concept was dropped: that is a failed import wearing
         # the shape of an empty-but-successful one.
-        _log.warning("okf_import_empty", bundle=str(root), skipped=len(skipped))
+        _log.warning("okf_import_empty", bundle=str(root), skipped=len(dropped) + len(left_out))
     return blocks
 
 

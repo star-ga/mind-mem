@@ -63,17 +63,21 @@ def lineage(block: dict[str, Any] | None) -> list[str] | None:
 def door(args: tuple[str, str, str, str]) -> dict[str, Any]:
     """A door process: ``(workspace, action, id, nonce)`` with action ``cas``, ``same`` or ``delete``; returns its event."""
     os.environ["MIND_MEM_SCOPE"] = "admin"
-    os.environ.setdefault("MIND_MEM_ENCRYPTION_PASSPHRASE", PASSPHRASE)
-    from mind_mem.storage import get_block_store
+    from mind_mem.storage import _backend_name, get_block_store
     from write_class.harness_ops import extra_door
 
     ws, action, bid, nonce = args
+    lent = _backend_name(ws) == "encrypted" and "MIND_MEM_ENCRYPTION_PASSPHRASE" not in os.environ
+    if lent:  # for this call only: a passphrase left set selects the encrypted store on every later workspace
+        os.environ["MIND_MEM_ENCRYPTION_PASSPHRASE"] = PASSPHRASE
     store = get_block_store(ws)
     try:
         extra = action in ("create", "reextract", "inbox")
         return extra_door(store, ws, action, bid, nonce) if extra else _door(store, ws, action, bid, nonce)
     finally:
         getattr(store, "close", lambda: None)()  # a Postgres pool per schema: closed, so many seeds fit max_connections
+        if lent:
+            del os.environ["MIND_MEM_ENCRYPTION_PASSPHRASE"]
 
 
 def _door(store: Any, ws: str, action: str, bid: str, nonce: str) -> dict[str, Any]:

@@ -84,7 +84,7 @@ print(tokenizer.decode(out[0][inputs.shape[1]:], skip_special_tokens=True))
 ### Ollama (Q4_K_M GGUF, ~2.7GB)
 
 ```bash
-ollama pull mind-mem:4b                    # v2 auto-replaces v1
+mm install-model                           # the pinned file, with its SHA-256 checked
 ollama run mind-mem:4b "What did Alice say about OAuth?"
 ```
 
@@ -171,7 +171,7 @@ surfaces, each with a real, published eval gate (not a projection):
 
 For the LoCoMo retrieval benchmark (BM25/hybrid recall, independent of which
 local-model checkpoint answers) see the canonical, current published number
-in [`docs/benchmarks.md`](benchmarks.md#locomo-benchmark--canonical-number)
+in [`docs/benchmarks.md`](benchmarks.md#historical-locomo-benchmark)
 (full 10-conversation set, Acc>=50 73.8% / Mean 70.5) — do not cite a
 different LoCoMo figure for `mind-mem-4b`.
 
@@ -202,8 +202,7 @@ cat "$MM_WEIGHTS_ROOT/mm-workspace/train-output/corpus.jsonl" \
 # 2. Spin up Runpod H200 NVL (141GB), 100GB container + 100GB volume
 
 # 3. On pod — one-shot kickoff
-curl -sSL https://raw.githubusercontent.com/star-ga/mind-mem/main/benchmarks/runpod_kickoff.sh \
-    | HF_TOKEN=<write-scope> bash
+curl -sSL https://raw.githubusercontent.com/star-ga/mind-mem/main/benchmarks/runpod_kickoff.sh | bash
 ```
 
 ## Citation

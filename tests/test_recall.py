@@ -83,9 +83,9 @@ class TestGetExcerpt(unittest.TestCase):
         block = {"Statement": "Use JWT for authentication"}
         self.assertEqual(get_excerpt(block), "Use JWT for authentication")
 
-    def test_fallback_to_id(self):
+    def test_no_text_is_not_the_id(self):
         block = {"_id": "D-001"}
-        self.assertEqual(get_excerpt(block), "D-001")
+        self.assertEqual(get_excerpt(block), "")
 
     def test_truncation(self):
         block = {"Statement": "x" * 400}

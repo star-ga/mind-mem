@@ -27,10 +27,18 @@ if TYPE_CHECKING:
 from .admissibility import is_admissible_status
 from .admission import require_admission, require_delete_admission, require_restore_admission
 from .block_create import undo_landing_on_error
+from .block_parser import DAY_SQL_PATTERN
 from .block_provenance import extract_provenance
 from .block_store import BlockStoreError, PostgresCreateMixin, resolve_snapshot_target  # noqa: F401  (BlockStoreError re-exported)
-from .deleted_journal_pg import JOURNAL_INSERT, deleted_blocks_ddl, migrate_deleted_journal
-from .rollback_rows import before_row_delete, restore_rows_in_tx, snapshot_manifest, write_row
+from .deleted_journal_pg import JOURNAL_INSERT, MIGRATION_JOURNAL_KEY, deleted_blocks_ddl, migrate_deleted_journal
+from .operator_text import redact_pool_log
+from .private_files import make_dirs, owner_only
+from .recall_conditions import ACTIVE_ONLY_STATUSES, VECTOR_CANDIDATE_CAP, RecallConditions
+from .rollback_rows import before_row_delete, write_row
+from .schema_state_pg import is_lock_failure, migration_key, read_schema_state, run_schema_step
+from .schema_step import schema_step_is_off
+from .snapshot_rewind import RewindPlan, checked_plan, restore_rows_in_tx, take_rows_in_tx
+from .undo_journal_pg import DDL_STEPS as UNDO_DDL_STEPS
 from .undo_journal_pg import ensure as ensure_undo_journal
 from .write_version import note_clock
 
@@ -263,7 +271,17 @@ DEFAULT_EMBEDDING_DIM = 1024  # mxbai-embed-large native dim; matches workspace 
 
 
 def _ddl(schema: str) -> Any:
-    """Return a psycopg Composable DDL batch with the schema safely quoted.
+    """Return the whole base DDL of :func:`_ddl_steps` as one batch."""
+    from psycopg import sql as pgsql
+
+    return pgsql.SQL(";\n").join(statement for _, statement in _ddl_steps(schema))
+
+
+def _ddl_steps(schema: str) -> list[tuple[str, Any]]:
+    """Return ``(what it creates, psycopg Composable)`` of each base DDL statement, the schema safely quoted.
+
+    What a statement creates is named as in :func:`~mind_mem.schema_state_pg.read_schema_state`,
+    so the schema step runs only the statements whose object is missing.
 
     All schema references use ``psycopg.sql.Identifier`` so the schema name
     can never act as an SQL injection vector.  ``_validate_schema_name`` is
@@ -277,90 +295,116 @@ def _ddl(schema: str) -> Any:
     from psycopg import sql as pgsql
 
     s = pgsql.Identifier(schema)
-    stmts: list[Any] = [
-        pgsql.SQL("CREATE SCHEMA IF NOT EXISTS {s}").format(s=s),
-        pgsql.SQL(
-            "CREATE TABLE IF NOT EXISTS {s}.blocks ("
-            "    id           TEXT PRIMARY KEY,"
-            "    file_path    TEXT NOT NULL,"
-            "    content      TEXT NOT NULL,"
-            # '{{}}' escapes psycopg's positional {} placeholder so
-            # the JSONB literal '{}' reaches the server unmangled.
-            "    metadata     JSONB NOT NULL DEFAULT '{{}}',"
-            "    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
-            "    updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
-            "    active       BOOLEAN NOT NULL DEFAULT TRUE"
-            ")"
-        ).format(s=s),
-        pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_file_path ON {s}.blocks(file_path)").format(s=s),
-        pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_active ON {s}.blocks(active) WHERE active").format(s=s),
+    return [
+        ("", pgsql.SQL("CREATE SCHEMA IF NOT EXISTS {s}").format(s=s)),
+        (
+            "blocks",
+            pgsql.SQL(
+                "CREATE TABLE IF NOT EXISTS {s}.blocks ("
+                "    id           TEXT PRIMARY KEY,"
+                "    file_path    TEXT NOT NULL,"
+                "    content      TEXT NOT NULL,"
+                # '{{}}' escapes psycopg's positional {} placeholder so
+                # the JSONB literal '{}' reaches the server unmangled.
+                "    metadata     JSONB NOT NULL DEFAULT '{{}}',"
+                "    created_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
+                "    updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
+                "    active       BOOLEAN NOT NULL DEFAULT TRUE"
+                ")"
+            ).format(s=s),
+        ),
+        ("blocks_file_path", pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_file_path ON {s}.blocks(file_path)").format(s=s)),
+        ("blocks_active", pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_active ON {s}.blocks(active) WHERE active").format(s=s)),
         # GIN index over the SAME tsvector expression that search() and
         # hybrid_search() use in their WHERE clauses — content + the
         # Statement field from JSONB metadata. Without character-for-
         # character match the planner falls back to a sequential scan
         # with per-row tsvector recomputation. v3.8.13 had a
         # ``to_tsvector('english', content)`` index that never matched.
-        pgsql.SQL(
-            "CREATE INDEX IF NOT EXISTS blocks_fts ON {s}.blocks USING GIN ("
-            "to_tsvector('english', content || ' ' || COALESCE(metadata->>'Statement', ''))"
-            ")"
-        ).format(s=s),
+        (
+            "blocks_fts",
+            pgsql.SQL(
+                "CREATE INDEX IF NOT EXISTS blocks_fts ON {s}.blocks USING GIN ("
+                "to_tsvector('english', content || ' ' || COALESCE(metadata->>'Statement', ''))"
+                ")"
+            ).format(s=s),
+        ),
         # updated_at DESC: supports time-range queries without a seq-scan.
-        pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_updated_at ON {s}.blocks(updated_at DESC)").format(s=s),
+        ("blocks_updated_at", pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_updated_at ON {s}.blocks(updated_at DESC)").format(s=s)),
         # Covering partial index: makes list_blocks() an index-only scan.
-        pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_active_file_path ON {s}.blocks(file_path) WHERE active").format(s=s),
-        pgsql.SQL(
-            "CREATE TABLE IF NOT EXISTS {s}.snapshots ("
-            "    snap_id    TEXT PRIMARY KEY,"
-            "    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
-            "    manifest   JSONB NOT NULL"
-            ")"
-        ).format(s=s),
-        pgsql.SQL(
-            "CREATE TABLE IF NOT EXISTS {s}.snapshot_blocks ("
-            "    snap_id   TEXT REFERENCES {s}.snapshots(snap_id) ON DELETE CASCADE,"
-            "    block_id  TEXT NOT NULL,"
-            "    content   TEXT NOT NULL,"
-            "    metadata  JSONB NOT NULL,"
-            # file_path is stored as a dedicated column: _source_file is an
-            # underscore-internal key stripped from snapshot metadata, so
-            # restore() cannot recover the path from metadata. Without this
-            # column every restored block gets file_path='' (silent routing-
-            # metadata corruption on the first restore).
-            "    file_path TEXT NOT NULL DEFAULT '',"
-            "    PRIMARY KEY (snap_id, block_id)"
-            ")"
-        ).format(s=s),
+        (
+            "blocks_active_file_path",
+            pgsql.SQL("CREATE INDEX IF NOT EXISTS blocks_active_file_path ON {s}.blocks(file_path) WHERE active").format(s=s),
+        ),
+        (
+            "snapshots",
+            pgsql.SQL(
+                "CREATE TABLE IF NOT EXISTS {s}.snapshots ("
+                "    snap_id    TEXT PRIMARY KEY,"
+                "    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
+                "    manifest   JSONB NOT NULL"
+                ")"
+            ).format(s=s),
+        ),
+        (
+            "snapshot_blocks",
+            pgsql.SQL(
+                "CREATE TABLE IF NOT EXISTS {s}.snapshot_blocks ("
+                "    snap_id   TEXT REFERENCES {s}.snapshots(snap_id) ON DELETE CASCADE,"
+                "    block_id  TEXT NOT NULL,"
+                "    content   TEXT NOT NULL,"
+                "    metadata  JSONB NOT NULL,"
+                # file_path is stored as a dedicated column: _source_file is an
+                # underscore-internal key stripped from snapshot metadata, so
+                # restore() cannot recover the path from metadata. Without this
+                # column every restored block gets file_path='' (silent routing-
+                # metadata corruption on the first restore).
+                "    file_path TEXT NOT NULL DEFAULT '',"
+                "    PRIMARY KEY (snap_id, block_id)"
+                ")"
+            ).format(s=s),
+        ),
         # Back-fill the column on schemas created before it existed.
-        pgsql.SQL("ALTER TABLE {s}.snapshot_blocks ADD COLUMN IF NOT EXISTS file_path TEXT NOT NULL DEFAULT ''").format(s=s),
+        (
+            "snapshot_blocks.file_path",
+            pgsql.SQL("ALTER TABLE {s}.snapshot_blocks ADD COLUMN IF NOT EXISTS file_path TEXT NOT NULL DEFAULT ''").format(s=s),
+        ),
         # expires_at: prevents indefinite lock hold when the holder is killed.
-        pgsql.SQL(
-            "CREATE TABLE IF NOT EXISTS {s}.workspace_lock ("
-            "    lock_id     TEXT PRIMARY KEY,"
-            "    holder      TEXT NOT NULL,"
-            "    acquired_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
-            "    expires_at  TIMESTAMPTZ NOT NULL"
-            "                    DEFAULT NOW() + INTERVAL '5 minutes'"
-            ")"
-        ).format(s=s),
-        pgsql.SQL("CREATE INDEX IF NOT EXISTS workspace_lock_expires_at ON {s}.workspace_lock(expires_at)").format(s=s),
+        (
+            "workspace_lock",
+            pgsql.SQL(
+                "CREATE TABLE IF NOT EXISTS {s}.workspace_lock ("
+                "    lock_id     TEXT PRIMARY KEY,"
+                "    holder      TEXT NOT NULL,"
+                "    acquired_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
+                "    expires_at  TIMESTAMPTZ NOT NULL"
+                "                    DEFAULT NOW() + INTERVAL '5 minutes'"
+                ")"
+            ).format(s=s),
+        ),
+        (
+            "workspace_lock_expires_at",
+            pgsql.SQL("CREATE INDEX IF NOT EXISTS workspace_lock_expires_at ON {s}.workspace_lock(expires_at)").format(s=s),
+        ),
         # Schema versioning table: enables safe future ALTER TABLE migrations.
-        pgsql.SQL(
-            "CREATE TABLE IF NOT EXISTS {s}.schema_migrations ("
-            "    version     INTEGER PRIMARY KEY,"
-            "    applied_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
-            "    description TEXT NOT NULL"
-            ")"
-        ).format(s=s),
+        (
+            "schema_migrations",
+            pgsql.SQL(
+                "CREATE TABLE IF NOT EXISTS {s}.schema_migrations ("
+                "    version     INTEGER PRIMARY KEY,"
+                "    applied_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),"
+                "    description TEXT NOT NULL"
+                ")"
+            ).format(s=s),
+        ),
         # Deletion journal: delete_block() records removed rows here for
         # audit/recovery. It MUST exist — when absent, the best-effort
         # INSERT in delete_block() aborts the surrounding transaction and
         # silently rolls back the DELETE (psycopg3 aborts a transaction on
         # any failed statement). delete_block() also guards the INSERT with
         # a SAVEPOINT for defence-in-depth on legacy schemas.
-        deleted_blocks_ddl(s),  # keyed by (block_id, deleted_at): every deletion of an id is kept
+        ("deleted_blocks", deleted_blocks_ddl(s)),  # keyed by (block_id, deleted_at): every deletion of an id is kept
     ]
-    return pgsql.SQL(";\n").join(stmts)
 
 
 def _sql(schema: str, template: str, **parts: Any) -> Any:
@@ -522,22 +566,26 @@ def _try_create_extension_vector(conn: Any) -> str | None:
     extension is unavailable / unusable. The failure path leaves the
     transaction in a clean state for the caller.
     """
-    from psycopg import sql as pgsql
-
     # CREATE EXTENSION is best-effort: it succeeds when we have privileges
     # and pgvector is available, and is a harmless no-op when the extension
     # already exists (possibly in another schema). We do NOT trust its
     # return value to mean "usable here" — the namespace probe + cast
     # roundtrip below is what actually decides has_vector.
     try:
-        conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
-    except Exception:
+        with conn.transaction():  # a savepoint inside the schema step: a refusal here does not end the step
+            conn.execute("CREATE EXTENSION IF NOT EXISTS vector")
+    except Exception as exc:
+        if is_lock_failure(exc):
+            raise
         # Insufficient privilege / not available. The extension may still
         # already exist (installed by an admin), so fall through to detect.
-        try:
-            conn.rollback()
-        except Exception:
-            _log.debug("rollback during error cleanup failed", exc_info=True)
+        _log.debug("pg_create_extension_vector_refused", exc_info=True)
+    return _usable_vector_schema(conn)
+
+
+def _usable_vector_schema(conn: Any) -> str | None:
+    """The schema of an installed and usable pgvector, or ``None``. Reads only."""
+    from psycopg import sql as pgsql
 
     ns = _detect_vector_schema(conn)
     if ns is None:
@@ -549,14 +597,16 @@ def _try_create_extension_vector(conn: Any) -> str | None:
     # still unreachable (defence-in-depth; normally a qualified reference
     # always resolves).
     try:
-        conn.execute(pgsql.SQL("SELECT '[1]'::{t}").format(t=pgsql.Identifier(ns, "vector")))
+        with conn.transaction():
+            conn.execute(pgsql.SQL("SELECT '[1]'::{t}").format(t=pgsql.Identifier(ns, "vector")))
     except Exception:
-        try:
-            conn.rollback()
-        except Exception:
-            _log.debug("rollback during error cleanup failed", exc_info=True)
+        _log.debug("pg_vector_type_not_usable", exc_info=True)
         return None
     return ns
+
+
+#: What :func:`_ddl_pgvector` creates. Without both, a store has no vector arm.
+_VECTOR_OBJECTS: Final = ("blocks.embedding", "blocks_embedding")
 
 
 def _ddl_pgvector(
@@ -564,13 +614,16 @@ def _ddl_pgvector(
     embedding_dim: int = DEFAULT_EMBEDDING_DIM,
     *,
     vector_schema: str = "public",
+    have: frozenset[str] = frozenset(),
 ) -> Any:
     """Return DDL that adds the embedding column + HNSW cosine index.
 
     Run this only after :func:`_try_create_extension_vector` confirmed
     pgvector is available on the server (and supplied the namespace it
     lives in via *vector_schema*). The ALTER TABLE is idempotent
-    (``ADD COLUMN IF NOT EXISTS``) so re-runs are safe.
+    (``ADD COLUMN IF NOT EXISTS``) so re-runs are safe, but it takes the
+    ACCESS EXCLUSIVE lock also when the column exists: a statement whose
+    object is in *have* is left out.
 
     The ``vector`` type and the ``vector_cosine_ops`` operator class are
     schema-qualified with *vector_schema* (e.g. ``public.vector``) so the
@@ -599,16 +652,20 @@ def _ddl_pgvector(
     vec_ns = _validate_schema_name(vector_schema)
     vector_type = pgsql.Identifier(vec_ns, "vector")
     cosine_ops = pgsql.Identifier(vec_ns, "vector_cosine_ops")
-    stmts: list[Any] = [
-        pgsql.SQL("ALTER TABLE {s}.blocks ADD COLUMN IF NOT EXISTS embedding {vt}({d})").format(s=s, vt=vector_type, d=dim_lit),
+    column, index = _VECTOR_OBJECTS
+    steps: list[tuple[str, Any]] = [
+        (column, pgsql.SQL("ALTER TABLE {s}.blocks ADD COLUMN IF NOT EXISTS embedding {vt}({d})").format(s=s, vt=vector_type, d=dim_lit)),
         # HNSW with cosine. lists/m tuning replaces the brittle
         # IVFFlat lists=100 default that mis-bucketed any corpus
         # smaller than ~100k rows.
-        pgsql.SQL(
-            "CREATE INDEX IF NOT EXISTS blocks_embedding ON {s}.blocks USING hnsw (embedding {ops}) WITH (m=16, ef_construction=64)"
-        ).format(s=s, ops=cosine_ops),
+        (
+            index,
+            pgsql.SQL(
+                "CREATE INDEX IF NOT EXISTS blocks_embedding ON {s}.blocks USING hnsw (embedding {ops}) WITH (m=16, ef_construction=64)"
+            ).format(s=s, ops=cosine_ops),
+        ),
     ]
-    return pgsql.SQL(";\n").join(stmts)
+    return pgsql.SQL(";\n").join(statement for name, statement in steps if name not in have)
 
 
 # ─── The ``active`` column: one derivation, two languages ────────────────────
@@ -637,12 +694,24 @@ def _ddl_pgvector(
 #: ASCII whitespace ``btrim`` strips, matching ``str.strip()``'s ASCII set.
 _STATUS_TRIM_CHARS: Final = " \t\n\r\v\f"
 
+#: A row's Status as ``block_parser.get_active`` compares it; the parameter is :data:`_STATUS_TRIM_CHARS`.
+_STATUS_SQL: Final = "lower(btrim(COALESCE(metadata->>'Status', ''), %s))"
+
 #: ``schema_migrations.version`` for the backfill that derives
 #: ``blocks.active`` from the block's Status. The table has existed since
 #: v3.2.0 for exactly this ("enables safe future ALTER TABLE migrations")
 #: and had no rows; this is its first user.
 _MIGRATION_ACTIVE_FROM_STATUS: Final = 1
 _MIGRATION_ACTIVE_FROM_STATUS_DESC: Final = "derive blocks.active from the block's governance Status"
+
+#: What a read of ``blocks`` needs. A store that has it is read as it stands; the next write brings its schema up.
+_READABLE: Final = frozenset({"blocks", migration_key(_MIGRATION_ACTIVE_FROM_STATUS)})
+
+
+def _current_objects(schema: str) -> frozenset[str]:
+    """Everything the schema step creates or records, without the vector objects."""
+    names = {name for name, _ in _ddl_steps(schema)} | {name for name, _ in UNDO_DDL_STEPS}
+    return frozenset(names | {migration_key(_MIGRATION_ACTIVE_FROM_STATUS), migration_key(MIGRATION_JOURNAL_KEY)})
 
 
 def _active_from_status_sql(*, table: str | None = None, column: str = "metadata") -> Any:
@@ -707,6 +776,31 @@ def _row_to_block(row: dict[str, Any]) -> dict[str, Any]:
     if "active" in row:
         block.setdefault("_active", row["active"])
     return block
+
+
+#: The most rows that one read of the vector index can be asked for (the server's bound of ``hnsw.ef_search``).
+_INDEX_ROWS: Final = 1000
+#: From this version of the extension on, an index read goes on until the limit is met.
+_READS_ON: Final = "{0,8}"
+
+
+def _nearest_sql(cur: Any, conditions: RecallConditions | None, asked: int) -> str:
+    """The order of a vector query for *asked* rows, after its transaction was told how many the index has to give.
+
+    By default the index hands on 40 rows, whatever the limit is. A query with
+    conditions, or for more rows than an index read can give, compares every
+    row: the index loses each match behind its own bound. The ``+ 0`` keeps the
+    query away from that index.
+    """
+    if conditions is not None or asked > _INDEX_ROWS:
+        return "(embedding <=> %s::vector) + 0"
+    cur.execute("SELECT set_config('hnsw.ef_search', %s, true)", (str(max(asked, 40)),))
+    cur.execute(  # rows that are not served do not use up the limit
+        "SELECT set_config('hnsw.iterative_scan', 'strict_order', true) FROM pg_extension"
+        " WHERE extname = 'vector' AND (string_to_array(split_part(extversion, '-', 1), '.')::int[])[1:2] >= %s::int[]",
+        (_READS_ON,),
+    )
+    return "embedding <=> %s::vector"
 
 
 def _embedding_to_pg(embedding: list[float]) -> str:
@@ -784,6 +878,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         self._workspace = workspace
         self._pool: Any = None
         self._schema_ready = False
+        self._read_ready = False  # ``blocks`` can be read, the rest of the schema was not checked
         # RLock so _ensure_schema() can call _get_pool() while still
         # holding this lock without self-deadlocking. Both methods
         # acquire it for the same purpose (one-time init), and the
@@ -834,16 +929,15 @@ class PostgresBlockStore(PostgresCreateMixin):
                     return self._pool
                 pool = _pool_registry.get(key)
                 if pool is None or pool.closed:
+                    redact_pool_log(self._dsn)
                     pool = ConnectionPool(
                         self._dsn,
                         min_size=1,
                         max_size=10,
                         open=True,
-                        # Fast-fail bounds (#140): a bounded libpq
-                        # ``connect_timeout`` on each pooled connection plus a
-                        # bounded checkout ``timeout`` (< psycopg_pool's 30s
-                        # default) so an unreachable Postgres surfaces in
-                        # seconds instead of stalling the MCP recall turn.
+                        # Fast-fail bounds (#140): a bounded libpq ``connect_timeout`` on each pooled
+                        # connection plus a bounded checkout ``timeout`` (< psycopg_pool's 30s default) so an
+                        # unreachable Postgres surfaces in seconds instead of stalling the MCP recall turn.
                         kwargs=_pool_connect_kwargs(self._dsn),
                         timeout=_pool_checkout_timeout(),
                         # Every check-in restores the session mode; see
@@ -922,60 +1016,109 @@ class PostgresBlockStore(PostgresCreateMixin):
         return status
 
     def _ensure_schema(self) -> None:
-        """Run CREATE TABLE / INDEX migrations idempotently on first call.
+        """Bring the schema up on the first call of this store; a current schema is only read.
 
-        v3.8.13: also probes for pgvector. Sets ``self._has_vector`` so
-        downstream paths (write_block, hybrid_search) can route on it.
+        Sets ``self._has_vector`` so downstream paths (write_block,
+        hybrid_search) can route on it.
         """
-        if self._schema_ready:
+        if self._schema_ready or schema_step_is_off():
             return
         with self._init_lock:
             if self._schema_ready:
                 return
-            psycopg, _ = _require_psycopg()
-            pool = self._get_pool()
+            _require_psycopg()
             try:
-                with pool.connection() as conn:
-                    # DDL wants autocommit, but this connection is POOLED and goes back into a process-wide registry.
-                    # Left set, the next checkout's bare statements self-commit, defeating any claim/lease not wrapped
-                    # in conn.transaction(). Restored in finally; the pool's reset callback is the second layer.
-                    _prior_autocommit = conn.autocommit
-                    conn.autocommit = True
-                    try:
-                        conn.execute(_ddl(self._schema))
-                        ensure_undo_journal(conn, self._schema)  # the apply undo journal table (undo_journal_pg)
-                        # Returns the namespace the vector extension lives in
-                        # (e.g. "public"), or None when pgvector is unusable.
-                        # We schema-qualify all vector references with it so
-                        # embeddings work even when the DSN's search_path
-                        # excludes that namespace (the schema-isolation case).
-                        vector_schema = _try_create_extension_vector(conn)
-                        self._has_vector = vector_schema is not None
-                        if self._has_vector and vector_schema is not None:
-                            self._vector_schema = vector_schema
-                            try:
-                                conn.execute(_ddl_pgvector(self._schema, self._embedding_dim, vector_schema=vector_schema))
-                            except Exception as vec_exc:
-                                # Vector ext present but DDL failed (e.g. dim
-                                # mismatch with an existing column). Don't
-                                # fail the whole migration; degrade to
-                                # BM25-only and surface in the log.
-                                self._has_vector = False
-                                _log.warning(
-                                    "postgres_pgvector_ddl_failed",
-                                    extra={"schema": self._schema, "error": str(vec_exc)[:200]},
-                                )
-                        self._backfill_active_from_status(conn)
-                        migrate_deleted_journal(conn, self._schema)
-                    finally:
-                        conn.autocommit = _prior_autocommit
-                self._schema_ready = True
-                _log.info(
-                    "postgres_block_store_schema_ready",
-                    extra={"schema": self._schema, "has_vector": self._has_vector},
-                )
+                self._with_autocommit(self._bring_schema_up)
             except Exception as exc:
                 raise BlockStoreError(f"Schema migration failed: {exc}") from exc
+            self._schema_ready = True
+            _log.info(
+                "postgres_block_store_schema_ready",
+                extra={"schema": self._schema, "has_vector": self._has_vector},
+            )
+
+    def _ensure_readable(self) -> None:
+        """Before a read of ``blocks``: never the schema step while the table can be read as it stands."""
+        if self._schema_ready or self._read_ready or schema_step_is_off():
+            return
+        with self._init_lock:
+            _require_psycopg()
+            try:
+                self._read_ready = self._with_autocommit(self._look_at_schema)
+            except Exception as exc:
+                raise BlockStoreError(f"Schema check failed: {exc}") from exc
+        if not self._read_ready:
+            self._ensure_schema()
+
+    def _with_autocommit(self, act: Any) -> Any:
+        """``act(conn)`` on a pooled connection in autocommit mode."""
+        with self._get_pool().connection() as conn:
+            # DDL wants autocommit, but this connection is POOLED and goes back into a process-wide registry.
+            # Left set, the next checkout's bare statements self-commit, defeating any claim/lease not wrapped
+            # in conn.transaction(). Restored in finally; the pool's reset callback is the second layer.
+            _prior_autocommit = conn.autocommit
+            conn.autocommit = True
+            try:
+                return act(conn)
+            finally:
+                conn.autocommit = _prior_autocommit
+
+    def _look_at_schema(self, conn: Any) -> bool:
+        """True when ``blocks`` can be read as it stands. Takes no lock that stops another session."""
+        have = read_schema_state(conn, self._schema)
+        if not _READABLE <= have:
+            return False
+        self._note_vector(have, _usable_vector_schema(conn))
+        return True
+
+    def _note_vector(self, have: frozenset[str], vector_schema: str | None) -> None:
+        # The namespace the extension lives in (e.g. "public") qualifies all vector references, so embeddings
+        # work even when the DSN's search_path excludes that namespace (the schema-isolation case).
+        if vector_schema is not None:
+            self._vector_schema = vector_schema
+        self._has_vector = vector_schema is not None and have.issuperset(_VECTOR_OBJECTS)
+
+    def _bring_schema_up(self, conn: Any) -> None:
+        wanted = _current_objects(self._schema)
+        have = read_schema_state(conn, self._schema)
+        # Before the schema exists the step itself asks for the extension: under an isolated search_path it goes there.
+        vector_schema = _try_create_extension_vector(conn) if "" in have else None
+
+        def is_current(state: frozenset[str]) -> bool:
+            return wanted <= state and (vector_schema is None or state.issuperset(_VECTOR_OBJECTS))
+
+        if not is_current(have):
+            if run_schema_step(conn, self._schema, is_current, lambda state: self._apply_schema(conn, state)):
+                _log.info("postgres_block_store_schema_step_applied", extra={"schema": self._schema})
+            have = read_schema_state(conn, self._schema)
+            vector_schema = _usable_vector_schema(conn)
+        self._note_vector(have, vector_schema)
+
+    def _apply_schema(self, conn: Any, have: frozenset[str]) -> None:
+        """Add what *have* lacks, in the transaction of the schema step. The locks on ``blocks`` come last and are held shortest."""
+        from psycopg import sql as pgsql
+
+        missing = [statement for name, statement in _ddl_steps(self._schema) if name not in have]
+        if missing:
+            conn.execute(pgsql.SQL(";\n").join(missing))
+        ensure_undo_journal(conn, self._schema, have)  # the apply undo journal table (undo_journal_pg)
+        self._backfill_active_from_status(conn)
+        migrate_deleted_journal(conn, self._schema)
+        vector_schema = _try_create_extension_vector(conn)
+        if vector_schema is None or have.issuperset(_VECTOR_OBJECTS):
+            return
+        try:
+            with conn.transaction():
+                conn.execute(_ddl_pgvector(self._schema, self._embedding_dim, vector_schema=vector_schema, have=have))
+        except Exception as vec_exc:
+            if is_lock_failure(vec_exc):
+                raise
+            # Vector ext present but DDL failed (e.g. dim mismatch with an existing column). Don't fail the
+            # whole migration; degrade to BM25-only and surface in the log.
+            _log.warning(
+                "postgres_pgvector_ddl_failed",
+                extra={"schema": self._schema, "error": str(vec_exc)[:200]},
+            )
 
     def _backfill_active_from_status(self, conn: Any) -> None:
         """One-time: derive ``blocks.active`` for rows written before it meant anything.
@@ -1026,31 +1169,27 @@ class PostgresBlockStore(PostgresCreateMixin):
     # ─── Read surface ─────────────────────────────────────────────────────────
 
     def get_all(self, *, active_only: bool = False) -> list[dict[str, Any]]:
-        """Return all blocks, optionally filtered to active rows."""
-        self._ensure_schema()
+        """Return all blocks; ``active_only`` keeps the admissible ones whose Status is ``active``."""
+        self._ensure_readable()
         pool = self._get_pool()
         psycopg, _ = _require_psycopg()
-        if active_only:
-            sql = _sql(
-                self._schema,
-                "SELECT id, file_path, content, metadata, created_at, updated_at, active FROM {s}.blocks WHERE active = TRUE ORDER BY id",
-            )
-        else:
-            sql = _sql(
-                self._schema,
-                "SELECT id, file_path, content, metadata, created_at, updated_at, active FROM {s}.blocks ORDER BY id",
-            )
+        where = f" WHERE active AND {_STATUS_SQL} = 'active'" if active_only else ""
+        params = (_STATUS_TRIM_CHARS,) if active_only else ()
+        sql = _sql(
+            self._schema,
+            "SELECT id, file_path, content, metadata, created_at, updated_at, active FROM {s}.blocks" + where + " ORDER BY id",
+        )
         try:
             with pool.connection() as conn:
                 with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
-                    cur.execute(sql)
+                    cur.execute(sql, params)
                     return [_row_to_block(dict(r)) for r in cur.fetchall()]
         except Exception as exc:
             raise BlockStoreError(f"get_all failed: {exc}") from exc
 
     def get_by_id(self, block_id: str) -> dict[str, Any] | None:
         """Return a single block by primary key, or None if absent."""
-        self._ensure_schema()
+        self._ensure_readable()
         pool = self._get_pool()
         psycopg, _ = _require_psycopg()
         sql = _sql(
@@ -1068,18 +1207,18 @@ class PostgresBlockStore(PostgresCreateMixin):
         except Exception as exc:
             raise BlockStoreError(f"get_by_id failed: {exc}") from exc
 
-    def search(self, query: str, *, limit: int = 10) -> list[dict[str, Any]]:
+    def search(self, query: str, *, limit: int = 10, conditions: RecallConditions | None = None) -> list[dict[str, Any]]:
         """Full-text search over content + Statement metadata field.
 
         Uses ``plainto_tsquery`` when the ``pg_trgm`` / text search
         index exists. Falls back to ``ILIKE`` when Postgres raises an
-        error (e.g., the text index is missing on a fresh schema).
+        error (e.g., the text index is missing on a fresh schema). Serves
+        active rows only, as :meth:`hybrid_search` does.
         """
-        self._ensure_schema()
+        self._ensure_readable()
         pool = self._get_pool()
         psycopg, _ = _require_psycopg()
-        fts_sql = _sql(
-            self._schema,
+        fts_sql = (
             "SELECT id, file_path, content, metadata, created_at, updated_at, active,"
             "       ts_rank("
             "           to_tsvector('english', content || ' '"
@@ -1087,29 +1226,29 @@ class PostgresBlockStore(PostgresCreateMixin):
             "           plainto_tsquery('english', %s)"
             "       ) AS rank"
             " FROM {s}.blocks"
-            " WHERE to_tsvector('english', content || ' '"
+            " WHERE active AND to_tsvector('english', content || ' '"
             "           || COALESCE(metadata->>'Statement', ''))"
-            "       @@ plainto_tsquery('english', %s)"
+            "       @@ plainto_tsquery('english', %s){where}"
             " ORDER BY rank DESC"
-            " LIMIT %s",
+            " LIMIT %s"
         )
-        ilike_sql = _sql(
-            self._schema,
+        ilike_sql = (
             "SELECT id, file_path, content, metadata, created_at, updated_at, active"
             " FROM {s}.blocks"
-            " WHERE content ILIKE %s OR metadata->>'Statement' ILIKE %s"
-            " LIMIT %s",
+            " WHERE active AND (content ILIKE %s OR metadata->>'Statement' ILIKE %s){where}"
+            " LIMIT %s"
         )
         try:
             with pool.connection() as conn:
                 with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
+                    where, bound = self._conditions_sql(conn.cursor(), conditions)
                     try:
-                        cur.execute(fts_sql, (query, query, limit))
+                        cur.execute(_sql(self._schema, fts_sql.replace("{where}", where)), (query, query, *bound, limit))
                     except Exception:
                         # Roll back the failed statement and fall back to ILIKE.
                         conn.rollback()
                         pattern = f"%{query}%"
-                        cur.execute(ilike_sql, (pattern, pattern, limit))
+                        cur.execute(_sql(self._schema, ilike_sql.replace("{where}", where)), (pattern, pattern, *bound, limit))
                     return [_row_to_block(dict(r)) for r in cur.fetchall()]
         except Exception as exc:
             raise BlockStoreError(f"search failed: {exc}") from exc
@@ -1122,6 +1261,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         limit: int = 10,
         rrf_k: int = 60,
         candidate_pool: int = 100,
+        conditions: RecallConditions | None = None,
     ) -> list[dict[str, Any]]:
         """Hybrid BM25 + cosine recall fused with reciprocal rank fusion.
 
@@ -1139,18 +1279,21 @@ class PostgresBlockStore(PostgresCreateMixin):
           * the column is empty (every row has NULL embedding — no
             backfill yet).
 
+        ``conditions`` go into the WHERE clause of both halves, so each half
+        takes its top rows among the blocks that meet them.
+
         Search semantics intentionally match the canonical mind-mem
         retrieval pipeline so callers can swap backends without
         re-tuning weights.
         """
-        self._ensure_schema()
+        self._ensure_readable()
         psycopg, _ = _require_psycopg()
 
         # Bound caller-controlled values so a runaway agent can't trigger
-        # an OOM via huge candidate_pool / limit values. The caps are
-        # generous (5x default) but finite. Enforced before SQL.
-        limit = min(int(limit), 200)
-        candidate_pool = min(int(candidate_pool), 500)
+        # an OOM via huge candidate_pool / limit values. Enforced before SQL.
+        # Each half reads at least as many candidates as the caller asks for.
+        limit = min(int(limit), VECTOR_CANDIDATE_CAP)
+        candidate_pool = min(max(int(candidate_pool), limit), VECTOR_CANDIDATE_CAP)
 
         # Treat None and empty list distinctly: empty-list is a caller bug
         # (likely an embedder regression) and should fail loudly rather
@@ -1171,8 +1314,7 @@ class PostgresBlockStore(PostgresCreateMixin):
         # OR form mirrors the sqlite FTS path and keeps the arm live so
         # fusion actually discriminates. ``None`` => no usable terms => skip.
         bm25_tsquery = _tsquery_or_terms(query)
-        bm25_sql = _sql(
-            self._schema,
+        bm25_sql = (
             "SELECT id, ts_rank("
             "    to_tsvector('english', content || ' ' || COALESCE(metadata->>'Statement', '')),"
             "    to_tsquery('english', %s)"
@@ -1180,17 +1322,16 @@ class PostgresBlockStore(PostgresCreateMixin):
             " FROM {s}.blocks"
             " WHERE active"
             "   AND to_tsvector('english', content || ' ' || COALESCE(metadata->>'Statement', ''))"
-            "       @@ to_tsquery('english', %s)"
+            "       @@ to_tsquery('english', %s){where}"
             " ORDER BY rank DESC"
-            " LIMIT %s",
+            " LIMIT %s"
         )
-        cos_sql = _sql(
-            self._schema,
+        cos_sql = (
             "SELECT id, (embedding <=> %s::vector) AS dist"
             " FROM {s}.blocks"
-            " WHERE active AND embedding IS NOT NULL"
-            " ORDER BY embedding <=> %s::vector"
-            " LIMIT %s",
+            " WHERE active AND embedding IS NOT NULL{where}"
+            " ORDER BY {nearest}"
+            " LIMIT %s"
         )
         fetch_sql = _sql(
             self._schema,
@@ -1200,15 +1341,22 @@ class PostgresBlockStore(PostgresCreateMixin):
         try:
             with pool.connection() as conn:
                 with conn.cursor() as cur:
+                    where, bound = self._conditions_sql(cur, conditions)
                     bm25_rows: list[tuple[str, float]] = []
                     if bm25_tsquery is not None:
-                        cur.execute(bm25_sql, (bm25_tsquery, bm25_tsquery, candidate_pool))
+                        cur.execute(
+                            _sql(self._schema, bm25_sql.replace("{where}", where)), (bm25_tsquery, bm25_tsquery, *bound, candidate_pool)
+                        )
                         bm25_rows = cur.fetchall()  # [(id, rank), ...]
                     cos_rows: list[tuple[str, float]] = []
                     if do_vector:
                         if emb_lit is None:
                             raise BlockStoreError("vector execution requires a validated embedding literal")
-                        cur.execute(cos_sql, (emb_lit, emb_lit, candidate_pool))
+                        nearest = _nearest_sql(cur, conditions, candidate_pool)
+                        cur.execute(
+                            _sql(self._schema, cos_sql.replace("{where}", where).replace("{nearest}", nearest)),
+                            (emb_lit, *bound, emb_lit, candidate_pool),
+                        )
                         cos_rows = cur.fetchall()
 
                     # RRF fusion. Both halves contribute 1/(k+rank); rank
@@ -1286,11 +1434,54 @@ class PostgresBlockStore(PostgresCreateMixin):
         except Exception as exc:
             raise BlockStoreError(f"hybrid_search failed: {exc}") from exc
 
+    def _conditions_sql(self, cur: Any, conditions: RecallConditions | None) -> tuple[str, list[Any]]:
+        """The *conditions* as a SQL fragment for a WHERE clause of ``blocks`` plus its parameters; empty for none.
+        The fragment is made of constants of this function only: each value of the caller is a parameter.
+
+        The date, the lifecycle, the event id and ``active_only`` are compared in SQL, as the filters of
+        ``recall()`` and the SQLite index compare them. The source file and the maturity are decisions of
+        Python code, so it decides on the distinct values first and the query gets the names that passed.
+        """
+        if conditions is None:
+            return "", []
+        parts: list[str] = []
+        bound: list[Any] = []
+        if conditions.since is not None or conditions.until is not None:
+            parts.append(" AND jsonb_typeof(metadata->'Date') = 'string' AND substring(metadata->>'Date' from %s) IS NOT NULL")
+            bound.append(DAY_SQL_PATTERN)
+            for bound_day, operator in ((conditions.since, ">="), (conditions.until, "<=")):
+                if bound_day:
+                    parts.append(" AND replace(substring(metadata->>'Date' from %s), '/', '-') COLLATE \"C\" " + operator + " %s")
+                    bound += [DAY_SQL_PATTERN, bound_day]
+        if conditions.lifecycle is not None:
+            parts.append(" AND lower(btrim(COALESCE(NULLIF(NULLIF(metadata->>'Lifecycle', ''), '[]'), 'durable'), %s)) = %s")
+            bound += [_STATUS_TRIM_CHARS, conditions.lifecycle.strip().lower()]
+        if conditions.event_id is not None:
+            parts.append(" AND lower(btrim(COALESCE(NULLIF(metadata->>'EventId', '[]'), ''), %s)) = %s")
+            bound += [_STATUS_TRIM_CHARS, conditions.event_id.strip().lower()]
+        if conditions.active_only:
+            parts.append(" AND " + _STATUS_SQL + " = ANY(%s)")  # a constant of this module
+            bound += [_STATUS_TRIM_CHARS, list(ACTIVE_ONLY_STATUSES)]
+        if conditions.readable is not None:
+            cur.execute(_sql(self._schema, "SELECT DISTINCT file_path FROM {s}.blocks WHERE active"))
+            parts.append(" AND file_path = ANY(%s)")
+            bound.append([row[0] for row in cur.fetchall() if conditions.readable(row[0])])
+        if conditions.min_maturity is not None:
+            select = "SELECT id, metadata->'Maturity', metadata->'Status', metadata->'Lifecycle' FROM {s}.blocks WHERE active"
+            query = select + "".join(parts)  # nosec B608 - only fixed predicates and operators vary. All values are bound.
+            cur.execute(_sql(self._schema, query), bound)
+            only = RecallConditions(min_maturity=conditions.min_maturity)
+            names = ("_id", "Maturity", "Status", "Lifecycle")
+            parts.append(" AND id = ANY(%s)")
+            bound.append([block["_id"] for block in only.keep_blocks([dict(zip(names, row)) for row in cur.fetchall()])])
+        return "".join(parts), bound
+
     def vector_search(
         self,
         query_embedding: list[float],
         *,
         limit: int = 10,
+        conditions: RecallConditions | None = None,
     ) -> list[dict[str, Any]]:
         """Vector-only cosine recall against the pgvector ``embedding`` column.
 
@@ -1306,28 +1497,33 @@ class PostgresBlockStore(PostgresCreateMixin):
         workspace instead of the old ``ValueError: Unknown provider:
         postgres`` that ``search_batch`` swallowed to ``[]`` (audit 1a).
         """
-        self._ensure_schema()
+        self._ensure_readable()
         psycopg, _ = _require_psycopg()
         if not self._has_vector or not query_embedding:
             return []
         if len(query_embedding) != self._embedding_dim:
             raise BlockStoreError(f"query_embedding dim mismatch: got {len(query_embedding)}, schema expects {self._embedding_dim}")
-        limit = min(int(limit), 200)
-        cos_sql = _sql(
-            self._schema,
+        limit = min(int(limit), VECTOR_CANDIDATE_CAP)
+        cos_sql = (
             "SELECT id, file_path, content, metadata, created_at, updated_at, active,"
             "       (embedding <=> %s::vector) AS dist"
             " FROM {s}.blocks"
-            " WHERE active AND embedding IS NOT NULL"
-            " ORDER BY embedding <=> %s::vector"
-            " LIMIT %s",
+            " WHERE active AND embedding IS NOT NULL{where}"
+            " ORDER BY {nearest}"
+            " LIMIT %s"
         )
         pool = self._get_pool()
         emb_lit = _embedding_to_pg(query_embedding)
         try:
             with pool.connection() as conn:
+                with conn.cursor() as plain:
+                    where, bound = self._conditions_sql(plain, conditions)
                 with conn.cursor(row_factory=psycopg.rows.dict_row) as cur:
-                    cur.execute(cos_sql, (emb_lit, emb_lit, limit))
+                    nearest = _nearest_sql(cur, conditions, limit)
+                    cur.execute(
+                        _sql(self._schema, cos_sql.replace("{where}", where).replace("{nearest}", nearest)),
+                        (emb_lit, *bound, emb_lit, limit),
+                    )
                     rows = [dict(r) for r in cur.fetchall()]
             out: list[dict[str, Any]] = []
             for row in rows:
@@ -1340,9 +1536,18 @@ class PostgresBlockStore(PostgresCreateMixin):
         except Exception as exc:
             raise BlockStoreError(f"vector_search failed: {exc}") from exc
 
+    def state_stamp(self) -> str:
+        """The number of rows and the newest change: it moves with each write and each delete."""
+        self._ensure_readable()
+        sql = _sql(self._schema, "SELECT count(*), max(updated_at) FROM {s}.blocks")
+        with self._get_pool().connection() as conn, conn.cursor() as cur:
+            cur.execute(sql)
+            row = cur.fetchone()
+        return f"{row[0]}:{row[1]}"
+
     def list_blocks(self) -> list[str]:
         """Return distinct ``file_path`` values for all active blocks."""
-        self._ensure_schema()
+        self._ensure_readable()
         pool = self._get_pool()
         sql = _sql(
             self._schema,
@@ -1517,84 +1722,33 @@ class PostgresBlockStore(PostgresCreateMixin):
         can be restored from any host that can reach the DSN.
 
         ``snap_dir``, when given, additionally *exports* the manifest to
-        ``snap_dir/MANIFEST.json`` — unchanged behaviour, kept because a
-        ``MarkdownBlockStore`` can restore from that file. The export is a
-        copy, never the record.
+        ``snap_dir/MANIFEST.json``. The export is a copy, never the record:
+        the folder holds no block, so only this store can restore it.
 
         Returns the manifest dict
-        (``{"files": [...], "version": 2, "snap_id": ...}``).
+        (``{"files": [...], "version": 2, "snap_id": ..., "scope": ..., "rows": n}``).
         """
         self._ensure_schema()
         pool = self._get_pool()
-        psycopg, _ = _require_psycopg()
         snap_dir, snap_id = resolve_snapshot_target(snap_dir, snap_id)
-
-        # Collect all live blocks.
-        all_blocks = self.get_all(active_only=False)
-
-        if files_touched:
-            fp_set = set(files_touched)
-            blocks_to_snap = [b for b in all_blocks if b.get("_source_file", "") in fp_set]
-        else:
-            blocks_to_snap = all_blocks
-
-        # Build the manifest file list.
-        files_in_snap: list[str] = sorted({b.get("_source_file", "") for b in blocks_to_snap if b.get("_source_file")})
-        # ``snap_id`` is carried in the manifest so a snapshot that exists
-        # only as rows still names itself: the manifest is the record, and a
-        # record that does not say which snapshot it describes is only
-        # identifiable by the row it happens to sit in.
-        manifest: dict[str, Any] = snapshot_manifest(files_in_snap, snap_id, files_touched)
-        manifest_json = json.dumps(manifest, default=str)
-
-        sql_snap = _sql(
-            self._schema,
-            "INSERT INTO {s}.snapshots (snap_id, manifest)"
-            " VALUES (%s, %s::jsonb)"
-            " ON CONFLICT (snap_id) DO UPDATE"
-            "     SET manifest   = EXCLUDED.manifest,"
-            "         created_at = NOW()",
-        )
-        sql_del_blocks = _sql(
-            self._schema,
-            "DELETE FROM {s}.snapshot_blocks WHERE snap_id = %s",
-        )
-        sql_blocks = _sql(
-            self._schema,
-            "INSERT INTO {s}.snapshot_blocks (snap_id, block_id, content, metadata, file_path)"
-            " VALUES (%s, %s, %s, %s::jsonb, %s)"
-            " ON CONFLICT (snap_id, block_id) DO UPDATE"
-            "     SET content   = EXCLUDED.content,"
-            "         metadata  = EXCLUDED.metadata,"
-            "         file_path = EXCLUDED.file_path",
-        )
         try:
             with pool.connection() as conn:
                 with conn.transaction():
-                    conn.execute(sql_snap, (snap_id, manifest_json))
-                    # Remove stale snapshot_blocks from a previous overwrite.
-                    conn.execute(sql_del_blocks, (snap_id,))
-                    with conn.cursor() as cur:
-                        for b in blocks_to_snap:
-                            bid = b.get("_id", "")
-                            content = b.get("Statement") or b.get("content") or ""
-                            meta = {k: v for k, v in b.items() if not k.startswith("_")}
-                            file_path = b.get("_source_file", "")
-                            cur.execute(sql_blocks, (snap_id, bid, content, json.dumps(meta, default=str), file_path))
+                    manifest = take_rows_in_tx(conn, self._schema, snap_id, files_touched)
         except Exception as exc:
             raise BlockStoreError(f"snapshot failed for snap_id={snap_id!r}: {exc}") from exc
 
-        # Export MANIFEST.json for cross-backend compatibility — only when the
+        # Export MANIFEST.json, a copy for a reader of the folder — only when the
         # caller named a directory. An id-addressed snapshot touches no
         # filesystem: that is the point, and creating a directory anyway
         # would put the cross-host deployment back where it started.
         if snap_dir is not None:
-            os.makedirs(snap_dir, exist_ok=True)
+            make_dirs(snap_dir)
             manifest_path = os.path.join(snap_dir, "MANIFEST.json")
-            with open(manifest_path, "w", encoding="utf-8") as fh:
+            with open(manifest_path, "w", encoding="utf-8", opener=owner_only) as fh:
                 json.dump(manifest, fh)
 
-        _log.info("postgres_block_store_snapshot", extra={"snap_id": snap_id, "block_count": len(blocks_to_snap)})
+        _log.info("postgres_block_store_snapshot", extra={"snap_id": snap_id, "block_count": manifest["rows"]})
         return manifest
 
     def restore(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> None:
@@ -1602,10 +1756,9 @@ class PostgresBlockStore(PostgresCreateMixin):
 
         Addressed exactly as :meth:`snapshot` — by directory, by
         ``snap_id``, or by both — so a snapshot taken without a
-        filesystem can be put back without one. During an apply only the
-        rows that apply wrote are put back; a scoped snapshot otherwise
-        clears only the rows of its files, and a whole-store snapshot all
-        rows (:func:`~mind_mem.rollback_rows.restore_rows_in_tx`). The
+        filesystem can be put back without one. A snapshot that does not
+        prove what it covers is refused, and only the later rows of that
+        scope go (:func:`~mind_mem.snapshot_rewind.restore_rows_in_tx`). The
         operation is fully atomic: if it fails the live table is unchanged.
 
         Nothing read out of the database is used as a path. The ids that
@@ -1628,17 +1781,9 @@ class PostgresBlockStore(PostgresCreateMixin):
         pool = self._get_pool()
         snap_dir, snap_id = resolve_snapshot_target(snap_dir, snap_id)
 
-        sql_check = _sql(
-            self._schema,
-            "SELECT snap_id FROM {s}.snapshots WHERE snap_id = %s",
-        )
         try:
             with pool.connection() as conn:
                 with conn.transaction():
-                    with conn.cursor() as cur:
-                        cur.execute(sql_check, (snap_id,))
-                        if cur.fetchone() is None:
-                            raise BlockStoreError(f"Snapshot {snap_id!r} not found in database")
                     restore_rows_in_tx(conn, self._schema, snap_id)
         except BlockStoreError:
             raise
@@ -1646,6 +1791,13 @@ class PostgresBlockStore(PostgresCreateMixin):
             raise BlockStoreError(f"restore failed for snap_id={snap_id!r}: {exc}") from exc
 
         _log.info("postgres_block_store_restore", extra={"snap_id": snap_id, "admission": receipt.entry_id})
+
+    def rewind_plan(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> RewindPlan:
+        """What :meth:`restore` would put back and remove, or the refusal it would raise. Reads only."""
+        self._ensure_schema()
+        _dir, snap_id = resolve_snapshot_target(snap_dir, snap_id)
+        with self._get_pool().connection() as conn:
+            return checked_plan(conn, self._schema, snap_id)
 
     def diff(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> list[str]:
         """Return paths of blocks that differ between current state and snapshot.

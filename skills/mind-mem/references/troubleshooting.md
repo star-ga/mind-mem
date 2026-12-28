@@ -12,8 +12,22 @@ mind-mem-verify "$MIND_MEM_WORKSPACE"      # ledgers, chains and spec binding
 `OK` or a failure summary. Add `--strict` in CI so a missing ledger fails
 instead of being skipped, and `--json` for a machine-readable report.
 
-`mm doctor` only reads unless you pass a repair flag:
-`--rebuild-cache` copies Postgres-only blocks into the SQLite recall cache;
+`mm doctor` repairs nothing unless you pass a repair flag. It sends no DDL and
+no write to Postgres (it never creates or migrates a schema there), and it
+changes no row of the SQLite cache. SQLite itself can still roll back the
+journal that a crashed writer left, or fold its `-wal` file into the database.
+When the store ping is not ok (`block_store_health`), nothing else is sent:
+`parity` starts with `skipped`, `in_sync` is false and the exit code is 1.
+`--rebuild-cache` rebuilds the SQLite recall cache of a Postgres workspace
+from the store with the index builder and also only reads Postgres (blocks
+that admission withholds are not written; a cache row with no admitted store
+row goes; a rebuild that fails, or is not started because the ping is not ok,
+keeps the cache it had; no rebuild on a Markdown workspace,
+where `python3 -P -m mind_mem.sqlite_index build --full -w <workspace>` rebuilds it).
+It exits 0 only when the rebuild completed and every check after it passes,
+else 1. `failed_checks` in the report, with or without the flag, names what
+failed: `rebuild_cache`, `in_sync`, `fts_index_empty`,
+`cache_rows_without_index_meta` or `vocabularies`.
 `--migrate-recall-log` adds the newer `retrieval_log` columns to an old
 SQLite index. On a plain Markdown workspace, `"parity": "not applicable"`
 is the normal answer.
@@ -105,7 +119,8 @@ edges for review; `mm graph-backfill --list-pending` and
 If the error mentions `psycopg`, install the extra:
 `pip install "mind-mem[postgres]"`. Otherwise check the DSN in
 `block_store.dsn` (or `MIND_MEM_DSN`) and that the server is reachable;
-`mm doctor` reports `block_store_health` when it can connect.
+`mm doctor` reports `block_store_health` for each Postgres store it can construct,
+with the driver error when it cannot connect.
 
 ### MCP tools do not appear after `mm install-all`
 

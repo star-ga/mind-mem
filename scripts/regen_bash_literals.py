@@ -24,6 +24,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 SRC = REPO_ROOT / "src"
 sys.path.insert(0, str(SRC))
 
+from mind_mem.derivation_closure import TOMBSTONE_STATUS  # noqa: E402
 from mind_mem.enums import TaskStatus  # noqa: E402
 
 
@@ -45,6 +46,10 @@ def main() -> None:
 
         TASK_STATUS_RE="{pipe_joined}"
         TASK_STATUS_VALUES=({" ".join(f'"{v}"' for v in values)})
+
+        # The status an erase writes on each derived block, in every corpus
+        # (TOMBSTONE_STATUS in derivation_closure.py).
+        TOMBSTONE_STATUS="{TOMBSTONE_STATUS}"
         """
     )
 
@@ -52,6 +57,7 @@ def main() -> None:
     print(f"Written {out_path.relative_to(REPO_ROOT)}")
     print(f'  TASK_STATUS_RE="{pipe_joined}"')
     print(f"  TASK_STATUS_VALUES=({len(values)} values)")
+    print(f'  TOMBSTONE_STATUS="{TOMBSTONE_STATUS}"')
 
 
 if __name__ == "__main__":

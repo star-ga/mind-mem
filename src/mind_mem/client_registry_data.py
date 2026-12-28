@@ -33,6 +33,7 @@ CORE_AGENTS: tuple[AgentSpec, ...] = (
         # mcpServers), not in ~/.claude/settings.json.
         mcp_fmt="mcp-json-claude",
         mcp_path_tmpl="{home}/.claude.json",
+        mcp_former_paths=("{home}/.claude/mcp.json",),
     ),
     AgentSpec(
         name="codex",

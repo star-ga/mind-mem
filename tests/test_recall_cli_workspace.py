@@ -31,6 +31,7 @@ from mind_mem._recall_workspace import (
     probe_block_count,
     resolve_workspace,
 )
+from mind_mem.workspace_registry import register
 
 
 def _write_decision_block(ws: str) -> None:
@@ -89,6 +90,7 @@ def test_resolve_upward_discovery_from_subdir(monkeypatch, tmp_path):
     deep = ws / "a" / "b" / "c"
     deep.mkdir(parents=True)
     (ws / "mind-mem.json").write_text("{}", encoding="utf-8")
+    register(str(ws))  # the user took it as a workspace
     monkeypatch.delenv("MIND_MEM_WORKSPACE", raising=False)
     monkeypatch.chdir(deep)
     assert resolve_workspace(None) == os.path.abspath(str(ws))

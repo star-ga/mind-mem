@@ -124,12 +124,9 @@ def test_mcp_delete_refuses_a_record_changed_after_its_read(ws, monkeypatch) -> 
     from mind_mem import block_cas
     from mind_mem.mcp.tools import memory_ops
 
-    if storage.get_block_store(ws).__class__.__name__ == "MarkdownBlockStore":
-        pytest.skip("the Markdown leg splices under the file lock it read under: no read-to-delete window")
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
     monkeypatch.setattr(block_cas, "door_read", lambda store, bid: "0" * 32)
-    receipt_ctx = get_gate(ws).admit_delete(BID, rationale="test", actor="tester")
-    with receipt_ctx as receipt:
-        reply = memory_ops._delete_from_store(ws, BID, "postgres", receipt)
+    reply = memory_ops.delete_memory_item(BID, "test")
     assert "changed after it was read" in reply and _stored(ws) is not None
 
 
@@ -144,7 +141,8 @@ def test_the_signal_sweep_keeps_a_signal_changed_after_its_read(tmp_path, monkey
     signals = os.path.join(path, "intelligence", "SIGNALS.md")
     with open(signals, "a", encoding="utf-8") as handle:
         handle.write(f"\n[{sig}]\nDate: 2024-01-01\nStatus: resolved\nStatement: old signal\n\n---\n")
-    real = compaction.parse_file
+    from mind_mem.block_parser import parse_file as real
+    from mind_mem.storage import corpus_files
 
     def parse_then_race(p):
         blocks = real(p)
@@ -154,7 +152,7 @@ def test_the_signal_sweep_keeps_a_signal_changed_after_its_read(tmp_path, monkey
             handle.write(text.replace("Statement: old signal", "Statement: reopened by the operator"))
         return blocks
 
-    monkeypatch.setattr(compaction, "parse_file", parse_then_race)
+    monkeypatch.setattr(corpus_files, "reader_of", lambda store: parse_then_race)  # the sweep reads through its store's reader
     actions = compaction.compact_signals(path, days=30)
     assert any(sig in a and "Kept" in a for a in actions), actions
     with open(signals, encoding="utf-8") as handle:
@@ -186,7 +184,9 @@ def test_the_archive_sweep_keeps_a_record_changed_after_its_read(tmp_path, monke
     with open(decisions, "a", encoding="utf-8") as handle:
         for bid in (old, moved):
             handle.write(f"\n[{bid}]\nDate: 2024-01-01\nStatus: superseded\nStatement: decision {bid}\n\n---\n")
-    real = compaction.parse_file
+    from mind_mem import block_parser
+
+    real = block_parser.parse_file
 
     def parse_then_race(p):
         blocks = real(p)
@@ -197,7 +197,7 @@ def test_the_archive_sweep_keeps_a_record_changed_after_its_read(tmp_path, monke
                 handle.write(text.replace(f"Statement: decision {old}", "Statement: reopened by the operator"))
         return blocks
 
-    monkeypatch.setattr(compaction, "parse_file", parse_then_race)
+    monkeypatch.setattr(block_parser, "parse_file", parse_then_race)  # the sweep reads through the seam
     actions = compaction.archive_completed_blocks(path, days=30)
     assert any(old in a and "Kept" in a for a in actions) and any(moved in a and "Archived" in a for a in actions), actions
     with open(decisions, encoding="utf-8") as handle:

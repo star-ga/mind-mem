@@ -18,6 +18,9 @@ COPY mcp_server.py ./
 # The CLI manual skill ships as package data (pyproject data-files); the
 # build fails without it.
 COPY skills/ skills/
+# The kernels and the gateway hook ship as package data too (pyproject data-files).
+COPY mind/ mind/
+COPY hooks/ hooks/
 
 # Patch the build toolchain + constrain msgpack to the fixed floors, mirroring
 # the root Dockerfile: setuptools CVE-2025-47273 (fixed 78.1.1) / CVE-2026-59890

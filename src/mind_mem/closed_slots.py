@@ -17,12 +17,18 @@ from datetime import datetime, timezone
 from typing import Any, Final, Mapping
 
 from .apply_engine import compute_fingerprint, validate_proposal
-from .block_parser import parse_blocks, parse_file
+from .apply_text_ops import op_text
+from .block_parser import parse_blocks
 from .block_store import _render_block
+from .file_share import read_text
 from .mind_filelock import FileLock
+from .path_redact import config_value
+from .proposal_fingerprint import staged_already
 from .proposal_sink import stage_proposal_block
+from .sealed_text import text_of
 from .slot_proposal import render_slot_proposal
 from .storage import get_block_store
+from .storage.corpus_files import start_reader
 
 SLOT_CONFIG_KEY: Final = "closed_slots"
 PROPOSAL_FILE: Final = "intelligence/proposed/EDITS_PROPOSED.md"
@@ -119,13 +125,11 @@ def _screen_slot_write(
     except (ProvenanceConfigError, RedactionConfigError) as exc:
         raise SlotConfigError(f"compliance_config_invalid: {exc}") from exc
     except ProvenanceRequired:
-        # Preserve the ordinary proposal door's typed refusal so the MCP
-        # facade can return its stable ``provenance_required`` envelope.
+        # Preserve the ordinary proposal door's typed refusal so the MCP facade can return its stable ``provenance_required`` envelope.
         raise
 
     # A redaction policy may rewrite the statement, but the slot digest must
-    # describe exactly what is stored.  Carry the screened text forward and
-    # retain the same field names as the ordinary proposal door.
+    # describe exactly what is stored.  Carry the screened text forward and retain the same field names as the ordinary proposal door.
     result_value = results["statement"].text
     result_rationale = results["rationale"].text
     for field, result in results.items():
@@ -185,9 +189,8 @@ def _v4_enabled_for_slots(workspace: str) -> bool:
     from .v4.block_metadata import FLAG
     from .v4.feature_flags import is_enabled_for_workspace
 
-    # An explicit workspace is the policy boundary for direct callers.  Do
-    # not fall back to the process ambient workspace here: a caller may be
-    # staging one workspace while another request owns the process context.
+    # An explicit workspace is the policy boundary for direct callers.  Do not fall back to the process ambient
+    # workspace here: a caller may be staging one workspace while another request owns the process context.
     return is_enabled_for_workspace(workspace, FLAG)
 
 
@@ -299,8 +302,7 @@ def load_slot_declarations(workspace: str) -> dict[str, SlotDeclaration]:
     if not os.path.isfile(path):
         return {}
     try:
-        with open(path, encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(path))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
         raise SlotConfigError(f"cannot read workspace config: {exc}") from exc
     if not isinstance(config, dict):
@@ -346,7 +348,8 @@ def require_slot(workspace: str, namespace: str, slot: str) -> SlotDeclaration:
     if declaration is None:
         raise UnknownSlotError(f"namespace {namespace!r} is not a declared closed slot set")
     if not declaration.contains(slot):
-        raise UnknownSlotError(f"slot {slot!r} is not a member of namespace {namespace!r}; allowed={list(declaration.slots)!r}")
+        allowed = [config_value(member) for member in declaration.slots]
+        raise UnknownSlotError(f"slot {slot!r} is not a member of namespace {namespace!r}; allowed={allowed!r}")
     return declaration
 
 
@@ -370,8 +373,9 @@ def find_active_slot_occupant(workspace: str, namespace: str, slot: str) -> dict
 
 
 def _proposal_blocks(workspace: str) -> list[dict[str, Any]]:
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     path = os.path.join(workspace, PROPOSAL_FILE)
-    return parse_file(path) if os.path.isfile(path) else []
+    return read(path) if os.path.isfile(path) else []
 
 
 def _pending_slot_proposal(workspace: str, namespace: str, slot: str) -> tuple[dict[str, Any], dict[str, Any]] | None:
@@ -387,7 +391,7 @@ def _pending_slot_proposal(workspace: str, namespace: str, slot: str) -> tuple[d
             raise SlotInvariantError(f"staged slot proposal {proposal.get('ProposalId')} has no operations")
         for op in ops:
             if isinstance(op, dict) and op.get("op") in {"append_block", "supersede_decision"}:
-                patch = op.get("patch") or op.get("new_block")
+                patch = op_text(op)
                 if isinstance(patch, str):
                     blocks = parse_blocks(patch)
                     if len(blocks) == 1:
@@ -471,8 +475,7 @@ def stage_slot_update(
         raise ClosedSlotError(f"missing proposal file: {PROPOSAL_FILE}")
 
     with FileLock(proposal_path):
-        with open(proposal_path, encoding="utf-8") as handle:
-            existing_text = handle.read()
+        existing_text = text_of(proposal_path)  # a sealed file is opened with its key
         pending = _pending_slot_proposal(workspace, namespace, slot)
         if pending is not None:
             pending_proposal, pending_block = pending
@@ -516,9 +519,8 @@ def stage_slot_update(
             "SlotValueDigest": hashlib.sha256(value.encode("utf-8")).hexdigest(),
         }
         block.update(provenance)
-        # Proposal block serialization is line based; omit the renderer's
-        # terminal newline so parsing the staged text preserves the exact
-        # fingerprinted operation payload.
+        # Proposal block serialization is line based; omit the renderer's terminal newline so parsing the staged text
+        # preserves the exact fingerprinted operation payload.
         patch = _render_block(block).rstrip("\n")
         if occupant is None:
             operation = {"op": "append_block", "file": DECISION_FILE, "target": new_id, "patch": patch}
@@ -561,7 +563,7 @@ def stage_slot_update(
         duplicate, duplicate_id = check_fingerprint_dedup(workspace, proposal)
         if duplicate:
             raise PendingSlotProposalError(f"proposal fingerprint already staged as {duplicate_id}")
-        if f"Fingerprint: {proposal['Fingerprint']}" in existing_text:
+        if staged_already(existing_text, proposal):
             raise PendingSlotProposalError(f"an identical proposal is already staged: {proposal_id}")
         stage_proposal_block(proposal_path, render_slot_proposal(proposal))
     return {

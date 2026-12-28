@@ -35,7 +35,7 @@ needs_modes = pytest.mark.skipif(not _POSIX_MODES, reason="the test user must be
 
 #: module -> functions on the three paths that read a file, themselves or through another reader.
 READERS: dict[Any, set[str]] = {
-    session_summarizer: {"file_hash", "_read_text", "write_summary", "main"},
+    session_summarizer: {"file_hash", "_read_text", "_link", "_link_again", "write_summary", "main"},
     transcript_capture: {"read_transcript", "parse_transcript", "scan_transcript", "find_recent_transcripts", "_walk_error", "main"},
     bootstrap_corpus: {
         "scan_markdown_file",
@@ -54,6 +54,7 @@ READERS: dict[Any, set[str]] = {
 }
 _PATH_MODULES = (session_summarizer, transcript_capture, bootstrap_corpus)
 _PRIMITIVES = {"open", "stat", "lstat", "listdir", "scandir", "walk", "getmtime", "getsize", "isfile", "isdir", "exists", "lexists"}
+_PRIMITIVES |= {"text_of"}  # the read of a file that may be sealed
 _SWALLOWING = {"isfile", "isdir", "exists", "lexists"}  # os.path forms that turn every OSError into False
 
 
@@ -114,6 +115,7 @@ def _env_paths(root: Any) -> dict[str, str]:
         "entities": os.path.join(ws, "entities"),
         "entity_file": os.path.join(ws, "entities", "projects.md"),
         "intelligence": os.path.join(ws, "intelligence"),
+        "signals": os.path.join(ws, "intelligence", "SIGNALS.md"),
     }
 
 
@@ -180,7 +182,9 @@ def _admitted(env: dict[str, str], _mp: Any) -> Any:
 
 
 def _verify(env: dict[str, str], _mp: Any) -> Any:
-    return block_create.verify_text_block(env["day"], env["block"])
+    from mind_mem.block_parser import parse_file
+
+    return block_create.verify_text_block(env["day"], env["block"], read=parse_file)
 
 
 _SIGNAL = [{"line": 1, "type": "decision", "text": "We decided to land one more signal here.", "confidence": "high", "priority": "P1"}]
@@ -226,6 +230,8 @@ CASES: dict[str, tuple[str, int, set[str], Callable[[dict[str, str], Any], Any]]
     "entities-phase": ("entities", 0o000, {"_phase_entities"}, _phase("entities", False)),
     "entity-file-load": ("entity_file", 0o000, {"load_existing_entities"}, lambda e, _m: entity_ingest.load_existing_entities(e["ws"])),
     "ws-dir-entities-load": ("ws", 0o600, {"load_existing_entities"}, lambda e, _m: entity_ingest.load_existing_entities(e["ws"])),
+    "signals-link": ("signals", 0o200, {"_link"}, lambda e, _m: _linked(e)),
+    "signals-link-again": ("signals", 0o200, {"_link_again", "write_summary"}, lambda e, _m: _summary(e, False)),
     "intelligence-append": (
         "intelligence",
         0o600,
@@ -239,6 +245,11 @@ CASES: dict[str, tuple[str, int, set[str], Callable[[dict[str, str], Any], Any]]
         lambda e, _m: capture.land_signals(e["ws"], [dict(_SIGNAL[0])], "2026-01-02"),
     ),
 }
+
+
+def _linked(env: dict[str, str]) -> None:
+    summary = session_summarizer.extract_summary(read_transcript(env["t"])[0])
+    session_summarizer._link(env["ws"], "SESS-20260102-001", env["t"], summary, "2026-01-02")
 
 
 def _summary_unread(env: dict[str, str]) -> Any:
@@ -338,14 +349,16 @@ def test_every_reader_on_the_three_paths_is_driven_by_a_case() -> None:
 
 
 def test_no_reader_turns_a_read_error_into_a_value() -> None:
-    """No reader uses an os.path check that hides an error or catches more than a missing file."""
+    """No reader uses an os.path check that hides an error or catches more than a missing file. The refusal of a text is none."""
     for module, funcs in READERS.items():
         for name in funcs:
             assert not _calls(getattr(module, name)) & _SWALLOWING, f"{name} uses an os.path check that hides errors"
             for node in ast.walk(_tree(getattr(module, name))):
                 if isinstance(node, ast.ExceptHandler):
                     caught = ast.unparse(node.type) if node.type is not None else "BaseException"
-                    assert caught in {"FileNotFoundError", "json.JSONDecodeError", "FileExistsError"}, f"{name} catches {caught}"
+                    assert caught in {"FileNotFoundError", "json.JSONDecodeError", "FileExistsError", "TextRefused"}, (
+                        f"{name} catches {caught}"
+                    )
 
 
 def test_an_empty_day_file_gets_the_header(env: dict[str, str]) -> None:

@@ -32,7 +32,9 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from typing import Optional
 
+from .file_share import atomic_write, read_text
 from .observability import get_logger
+from .private_files import make_dirs
 
 _log = get_logger("spec_binding")
 
@@ -89,13 +91,8 @@ def record_arming(config_path: str, workspace: Optional[str] = None, *, spec_has
     written: list[str] = []
     for path in arming_record_paths(config_path, workspace):
         try:
-            os.makedirs(os.path.dirname(path), exist_ok=True)
-            tmp_path = path + ".tmp"
-            with open(tmp_path, "w", encoding="utf-8") as f:
-                f.write(data)
-                f.flush()
-                os.fsync(f.fileno())
-            os.replace(tmp_path, path)
+            make_dirs(os.path.dirname(path))
+            atomic_write(path, data, fsync=True)
             written.append(path)
         except OSError as exc:
             _log.warning("spec_binding.arming_record_unwritable", path=path, error=str(exc))
@@ -139,8 +136,7 @@ def _normalize_config(config_path: str) -> str:
     """
     if not os.path.exists(config_path):
         raise FileNotFoundError(f"Config not found: {config_path}")
-    with open(config_path, encoding="utf-8") as f:
-        raw = f.read()
+    raw = read_text(config_path)
     try:
         parsed = json.loads(raw)
     except json.JSONDecodeError as exc:
@@ -371,18 +367,12 @@ class SpecBindingManager:
     # ------------------------------------------------------------------
 
     def _persist(self, binding: SpecBinding) -> None:
-        """Write *binding* to the binding file atomically via tmp + rename.
+        """Write *binding* to the binding file atomically, through a new temporary file.
 
-        Uses flush + fsync on the tmp file before os.replace so a power loss
-        between write and rename cannot leave the binding file empty.
+        The temporary file is fsynced before the replace, so a power loss between
+        write and rename cannot leave the binding file empty.
         """
-        data = json.dumps(binding.to_dict(), indent=2)
-        tmp_path = self._binding_path + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            f.write(data)
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp_path, self._binding_path)
+        atomic_write(self._binding_path, json.dumps(binding.to_dict(), indent=2), fsync=True)
 
     def _load(self) -> Optional[SpecBinding]:
         """Load binding from disk.
@@ -396,8 +386,7 @@ class SpecBindingManager:
         if not os.path.exists(self._binding_path):
             return None
         try:
-            with open(self._binding_path, encoding="utf-8") as f:
-                data = json.load(f)
+            data = json.loads(read_text(self._binding_path))
             binding = SpecBinding.from_dict(data)
             self._cached = binding
             self._cached_stamp = self._binding_stamp()

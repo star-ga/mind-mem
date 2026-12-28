@@ -253,17 +253,27 @@ python convert_hf_to_gguf.py ~/mm-models/mind-mem-4b \
 
 ## Option 5 — Ollama (one-command local service)
 
+MIND-Mem has no model on the Ollama registry. `mm install-model` takes the published file from Hugging Face, checks its size and
+SHA-256, and makes the local model `mind-mem:4b`:
+
 ```bash
-ollama pull star-ga/mind-mem-4b  # if STARGA ships a GGUF on the Ollama registry
-# or, from a local GGUF:
-cat > ~/mm-models/mind-mem-4b.Modelfile << 'EOF'
-FROM ~/mm-models/mind-mem-4b-Q4_K_M.gguf
+mm install-model
+ollama run mind-mem:4b "What MCP tool lists contradictions?"
+```
+
+The same by hand:
+
+```bash
+mkdir -p ~/mm-models && cd ~/mm-models
+curl -L -O https://huggingface.co/star-ga/mind-mem-4b/resolve/main/mind-mem-4b-Q4_K_M.gguf
+echo "952398875eeb613819eb6769fda0e368d71e985c3a8ff5f16ac79c512a5fb481  mind-mem-4b-Q4_K_M.gguf" | sha256sum -c   # macOS: shasum -a 256 -c
+cat > mind-mem-4b.Modelfile << 'EOF'
+FROM ./mind-mem-4b-Q4_K_M.gguf
 SYSTEM "You are mind-mem-4b."
 PARAMETER num_ctx 4096
 PARAMETER temperature 0.2
 EOF
-ollama create mind-mem-4b -f ~/mm-models/mind-mem-4b.Modelfile
-ollama run mind-mem-4b "What MCP tool lists contradictions?"
+ollama create mind-mem:4b -f mind-mem-4b.Modelfile
 ```
 
 ## Wiring the model into MIND-Mem's workflows

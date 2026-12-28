@@ -53,6 +53,7 @@ from collections.abc import Callable, Iterable, Mapping, Sequence
 from typing import Any
 
 from .recall_abstention import BAND_ACT, BAND_DO_NOT_ACT, AbstentionPolicy, assess, resolve_policy, validate_intended_use
+from .request_text import MAX_QUERY_CHARS
 
 __all__ = ["auc", "evaluate", "load_labelled"]
 
@@ -64,7 +65,7 @@ SEPARATES_AUC = 0.80
 NO_SIGNAL_AUC = 0.60
 
 _MAX_LABELLED = 100_000
-_MAX_QUERY_LEN = 8192
+_MAX_QUERY_LEN = MAX_QUERY_CHARS
 
 Serve = Callable[[str], Sequence[Mapping[str, Any]]]
 

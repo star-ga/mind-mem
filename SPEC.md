@@ -24,6 +24,7 @@ Field         ::= Key ":" Space Value
 Key           ::= Letter { Letter | Digit | "_" }
 Value         ::= { AnyChar }                       (* until NewLine *)
 Continuation  ::= Space Space { AnyChar }           (* appends to previous Value with \n *)
+ValueLine     ::= Space Space "\|" { AnyChar }      (* directly under its Value: appends the exact text with \n *)
 
 (* Typed ID examples *)
 (* D-20260213-001   = Decision                     *)
@@ -132,10 +133,9 @@ signals, not access control). Mind Mem is deliberately stronger:
 
 Mind Mem's differentiated layers (HITL governance, contradiction
 handling, BM25+vector+RRF retrieval, the evidence/Merkle chain) sit
-strictly **above** the format and are deliberately outside OKF's scope
-("notable absences"). All export surfaces emit only an allow-listed OKF
-field set (`_OKF_UNIT_FIELDS`), so the moat is lossy by construction and
-can never reach OKF output.
+strictly **above** the format and are deliberately outside OKF's scope ("notable absences"). All export
+surfaces emit only an allow-listed OKF field set (`_OKF_UNIT_FIELDS`), so the moat is lossy by construction
+and can never reach OKF output.
 
 ### Status Values
 
@@ -144,6 +144,7 @@ DecisionStatus ::= "active" | "superseded" | "revoked"
 TaskStatus     ::= "todo" | "doing" | "done" | "blocked" | "canceled"
 TaskOwner      ::= "user" | "bot"
 SignalStatus   ::= "pending" | "accepted" | "rejected"
+TombstoneStatus ::= "tombstoned"  (* valid on every block type; an erase writes it, see docs/GOVERNED_WRITES.md *)
 ProposalStatus ::= "staged" | "applied" | "rejected" | "deferred" | "expired" | "rolled_back"
 ```
 
@@ -239,7 +240,8 @@ ProposalRisk   ::= "Risk:" Space ("low" | "medium" | "high" | "critical")
 ProposalReason ::= "Evidence:" Space EvidenceList
 ProposalRollback ::= "Rollback:" Space ("restore_snapshot" | "manual")
 ProposalAction ::= "Ops:" Space OpsBlock
-ProposalFingerprint ::= "Fingerprint:" Space HexString16
+ProposalFingerprint ::= "Fingerprint:" Space ("v2-" HexString32 | HexString16)
+                  (* v2: every field of every op; 16 digits: staged by 5.0.6 or older *)
 ProposalStatus ::= "Status:" Space ("staged" | "applied" | "rejected"
                   | "deferred" | "expired" | "rolled_back")
 ProposalSources ::= "Sources:" Space SourceList
@@ -401,7 +403,7 @@ These invariants MUST hold at all times. Any operation that would violate them M
 | S6  | Supersedes field must reference a valid D-ID or be "none"                                                        | validate.sh                             |
 | S7  | Active tasks should have AlignsWith or Justification                                                             | validate.sh (warning)                   |
 | S8  | Daily logs are append-only — existing content must not be modified                                               | protocol                                |
-| S9  | Status values must be from the defined enum for each type                                                        | validate.sh                             |
+| S9  | Status values must be from the defined enum for each type, or `tombstoned`                                       | validate.sh                             |
 
 ### Semantic Invariants
 

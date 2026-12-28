@@ -141,6 +141,11 @@ proposal is written. A `redact` policy may rewrite content fields, including
 purpose, but refuses a proposal if rewriting would change an identity or
 provenance class. `off` and `flag` retain their non-rewriting behavior.
 
+The doors that store text without a proposal (messages, the inbox, `mm
+ingest-serve`, imports, truth page evidence, entity observations, tool output)
+apply the same policy before they store anything; see
+[Redaction Detectors](configuration.md#redaction-detectors-v4redaction).
+
 The signal still requires the ordinary governed approval process; retaining
 its rationale does not approve it.
 
@@ -163,18 +168,40 @@ unauthenticated caller over stdio MCP, unauthenticated gRPC, or the loopback
 opt-in of REST and MCP HTTP) is refused for every record, so these transports
 approve nothing; use `mm review` or a transport that authenticates the caller.
 One credential is one identity on every transport: `MIND_MEM_ADMIN_TOKEN` is
-`mind-mem-admin` and `MIND_MEM_TOKEN` is `mind-mem-user` on MCP HTTP, REST and
-the stdlib HTTP transport, and the older names `admin` and `user` are the same
-identity. A record with no stamp (legacy or hand-written) is approved only
+`mind-mem-admin`, and `MIND_MEM_TOKEN` and each token of `MIND_MEM_TOKENS` is
+`mind-mem-user`, on MCP HTTP, REST, gRPC and the stdlib HTTP transport, and the older names `admin` and `user` are the same
+identity. An API key is one party with the credential that created or rotated
+it over REST, with every issuer of that credential, and with the other keys that
+it issued: none of them approves what another proposed. A key from before the
+issuer was recorded counts as issued by the admin token. A key that the operator
+issues in a shell (`python3 -m mind_mem.api.issue_key`) has no issuer and is a
+party of its own. The staging step writes the credentials behind the key of the
+proposer beside the stamp: `ProposerParty`, `metadata.proposer_party` and
+`proposer_party`. Every server compares the approver with that record, so the
+rule holds on a server that does not set `MIND_MEM_API_KEY_DB`. A server that
+sets it adds the issuers of the approver from the key store. A proposal that a
+key staged before this version has no such record: approve it on the REST server
+that holds the key store, or with `mm review`. An OIDC principal is the `sub` claim; a token without one is
+refused. A record with no stamp (legacy or hand-written) is approved only
 through an operator door that the code grants by name: `mm review`, the apply
 CLI and `mm graph-backfill --approve`, which approve as the local operator. The
 rule separates each transport principal from every other principal and from the
 operator door; a person or agent with a shell in the workspace can write the
 corpus files directly and is outside the rule.
 
+Who may not approve a proposal may not roll it back. The rollback asks the same
+question with the same function at every door: MCP, REST, gRPC, `staged_change`
+and the command line. A caller with no name is refused, and so are the one that
+proposed it and another name of the same credential. A proposal with no
+`ProposedBy`, or one that is no longer on file, takes the operator door. The
+operator rolls back in the workspace folder with
+`python3 -m mind_mem.apply_engine --rollback <receipt>`. The audit record names
+the caller as `rolled_back_by`. The undo of an apply that failed or was killed
+has no caller and asks nobody.
+
 ## L5 — Continuous
 
-- **CI** on main pushes and pull requests — full pytest matrix (14,332 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
+- **CI** on main pushes and pull requests — full pytest matrix (16,634 test functions across the suite; counted from source, so the number is the tree's and not one machine's).
 - **Release preflight** requires matching versions, mainline ancestry, passing
   CI for the exact commit, an unused package version, tests, current public
   documentation and readable code-scanning results before publishing.
@@ -184,6 +211,16 @@ corpus files directly and is outside the rule.
   The release workflow does not establish a new model-quality result or a
   LoCoMo benchmark for every release. Planned long-running and cross-deployment
   studies remain separate roadmap items.
+
+### Release order for the public card
+
+1. Before the tag, update the scope date in `train/HF_MODEL_CARD_v4.md`.
+   Use the release version in both the package name and the package link.
+2. Run `python scripts/check_docs_alignment.py --check-live` for gate (f).
+   The public card can name an earlier release in both fields. Only its scope date can also differ.
+   The gate still checks the public counts. A failed fetch or any other content change blocks publication.
+3. Publish the package after all gates pass.
+4. Publish the repository card verbatim. Verify that the public copy matches it, including the date and both versions.
 
 ## Cross-repo discipline
 

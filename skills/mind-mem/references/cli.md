@@ -12,6 +12,8 @@ Conventions that hold for every command:
 * The workspace is `$MIND_MEM_WORKSPACE`, or the current directory when it is
   unset. Commands that take a `workspace` positional (`anchor`, `chain ...`)
   default to the current directory, so pass `"$MIND_MEM_WORKSPACE"` explicitly.
+* A workspace in the current directory is served only when you took it as yours:
+  `mind-mem-init` does that for the folder it creates, `mm trust` for one that is there.
 * Results go to **stdout** (usually JSON); structured logs go to **stderr**.
   Use `2>/dev/null` when piping stdout into a JSON parser.
 * `mm <command> --help` prints the same information from the installed version.
@@ -25,9 +27,10 @@ Conventions that hold for every command:
 | [`mm context`](#mm-context) | Recall + token-budget pack into a context snippet (JSON). |
 | [`mm inject`](#mm-inject) | Render a context snippet in the format a specific agent expects. |
 | [`mm resume`](#mm-resume) | Print the resume brief for the active task frame, with dead-end warnings. |
-| [`mm resume-on-start`](#mm-resume-on-start) | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no arguments and always exits 0. |
+| [`mm resume-on-start`](#mm-resume-on-start) | Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no query and exits 0, but for a store that cannot start. |
 | [`mm dead-ends`](#mm-dead-ends) | List recorded dead ends (JSON), optionally filtered by an about-to-happen action. |
 | [`mm review`](#mm-review) | Batch-review the HITL proposal queue: diff, evidence, approve/reject. |
+| [`mm seal`](#mm-seal) | Check the sealed files of a workspace against their list, or accept them as they are. |
 | [`mm record-integrity`](#mm-record-integrity) | Read-only survey of days and ids where a stored record shows signs of having been replaced. |
 | [`mm wal-replay`](#mm-wal-replay) | Settle pending WAL entries and undo journals (under the apply locks) |
 | [`mm wal-status`](#mm-wal-status) | Show pending entries |
@@ -36,9 +39,10 @@ Conventions that hold for every command:
 | [`mm trace-run`](#mm-trace-run) | Recall stage trace: run a query set through hybrid recall and write its trace. |
 | [`mm trace-diff`](#mm-trace-diff) | Recall stage trace: print the first differing stage of two traces (exit 0, 1 or 2). |
 | [`mm status`](#mm-status) | Print workspace status as JSON. |
+| [`mm trust`](#mm-trust) | Take a folder as a workspace of yours, so that mm serves it as the current folder. |
 | [`mm index`](#mm-index) | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
 | [`mm usage`](#mm-usage) | Model-call token counts per day (local ledger; no egress). |
-| [`mm tool-run`](#mm-tool-run) | Run a command; keep its large output out of context, print a summary+handle. |
+| [`mm tool-run`](#mm-tool-run) | Run a command; keep its large output out of context, print a summary+handle. Keys and passwords of a known shape are masked. |
 | [`mm tool-recall`](#mm-tool-recall) | Print the full stored output for a tool-run handle. |
 | [`mm migrate-store`](#mm-migrate-store) | Migrate the workspace block corpus between storage backends. |
 | [`mm migrate`](#mm-migrate) | Run a workspace layout migration. |
@@ -46,9 +50,9 @@ Conventions that hold for every command:
 | [`mm detect`](#mm-detect) | Auto-detect installed AI coding clients for this workspace. |
 | [`mm install`](#mm-install) | Configure mind-mem for one named AI coding client. |
 | [`mm install-all`](#mm-install-all) | Auto-detect + configure every installed AI coding client. |
-| [`mm uninstall-all`](#mm-uninstall-all) | Remove the mind-mem MCP entry from every detected (or named) AI client; other entries are kept. |
-| [`mm install-model`](#mm-install-model) | Download `mind-mem-4b` GGUF (~2.5GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent. |
-| [`mm doctor`](#mm-doctor) | Diagnose workspace state (block-store parity, recall-log schema drift). Add --rebuild-cache or --migrate-recall-log to actually repair. |
+| [`mm uninstall-all`](#mm-uninstall-all) | Remove the mind-mem MCP entry, hooks and instructions from every detected (or named) AI client; the rest is kept. |
+| [`mm install-model`](#mm-install-model) | Download `mind-mem-4b` GGUF (~2.7 GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent. |
+| [`mm doctor`](#mm-doctor) | Diagnose workspace state (block-store parity, recall-log schema drift) and close store files that other accounts can open. Add --rebuild-cache or --migrate-recall-log to repair the rest. |
 | [`mm token`](#mm-token) | Federation/HTTP transport token management (rotation primitive). |
 | [`mm import`](#mm-import) | Import memory from another system into the corpus (local dumps and note directories). |
 | [`mm kinds`](#mm-kinds) | v4 block-kind taxonomy (requires v4.block_kinds in mind-mem.json). |
@@ -70,14 +74,14 @@ Conventions that hold for every command:
 | [`mm dashboard`](#mm-dashboard) | RA.5 lifecycle-tier dashboard: the one MemoryTier ladder crossed with retention class, the served-set ledger's chain verdict, and RA.2's precision / waste / serve counts. Read-only; exits 1 on a broken chain. |
 | [`mm replay-check`](#mm-replay-check) | Check a recall attestation against the served-set ledger: same run id, and the recorded id count agrees with the attested result_count. Exits 1 unless the ledger corroborates it. |
 | [`mm audit-model`](#mm-audit-model) | Static security scan of a local model checkpoint. Flags remote-code hooks, unsafe pickle, tokenizer injection. Outputs SHA-256 manifest. |
-| [`mm sign-model`](#mm-sign-model) | Sign every file in a local model checkpoint with Ed25519. Writes MODEL_MANIFEST.txt + .sig + MODEL_PUBKEY.pub sidecars. |
-| [`mm verify-model`](#mm-verify-model) | Verify a previously-signed checkpoint. Returns nonzero if the manifest, signature, or public key fail. |
+| [`mm sign-model`](#mm-sign-model) | Sign every file in a local model checkpoint with ML-DSA-87 and SLH-DSA-SHAKE-256s. Writes MODEL_MANIFEST.txt, MODEL_SIGNATURE.json and MODEL_PUBKEY.json. |
+| [`mm verify-model`](#mm-verify-model) | Verify a signed checkpoint: the files, the manifest and both signatures (ML-DSA-87 and SLH-DSA-SHAKE-256s). Returns nonzero unless both are valid. An Ed25519 signature is retired, never a pass. |
 | [`mm gate`](#mm-gate) | Load-gate registry that tracks which local checkpoints have been audited. Three sub-commands: check, list, remove. |
 | [`mm bind`](#mm-bind) | Attest the current mind-mem.json by writing .spec_binding.json. Until this runs, GovernanceGate's spec-hash check is inert and config tampering is not detected. Exits 3 on drift unless --rebind. |
 | [`mm config`](#mm-config) | Read/write mind-mem.json. `config set` writes the key and re-attests .spec_binding.json in one step, so a setting change is not read back by GovernanceGate as config tampering. |
-| [`mm audit-pinned`](#mm-audit-pinned) | Run the seven-check audit (and optional Ed25519 verify) on every entry in audit_pinned_models of mind-mem.json. Designed for release CI — non-zero exit on any HIGH finding or verify failure. |
+| [`mm audit-pinned`](#mm-audit-pinned) | Run the seven-check audit (and optional two-signature verify) on every entry in audit_pinned_models of mind-mem.json. Designed for release CI — non-zero exit on any HIGH finding or verify failure. |
 | [`mm anchor`](#mm-anchor) | Report corpus blocks that no write scope ever landed, and (with --apply) admit them under a restamp batch. The repair for the unanchored_blocks row of `mind-mem-verify`; content is rewritten unchanged and no status is minted, so anchoring cannot escalate a block. |
-| [`mm chain`](#mm-chain) | Evidence-chain damage census and re-anchor recovery. A store whose links are broken loads zero records, so `mind-mem-verify` can only say 'compromised'; `survey` says how much and where, and `recover` seals the damaged history and starts a new segment anchored to its sha256. No stored hash is ever rewritten. Subcommands: survey, recover. |
+| [`mm chain`](#mm-chain) | Evidence-chain damage census and re-anchor recovery. A store whose links are broken loads zero records, so `mind-mem-verify` can only say 'compromised'; `survey` says how much and where, and `recover` seals the damaged history and starts a new segment anchored to its sha256. No stored hash is ever rewritten. Subcommands: survey, verify-archive, witness, recover. |
 | [`mm mic`](#mm-mic) | MIND IR graph serialization (mic@2 text + mic-b binary). Subcommands: convert, inspect. |
 | [`mm inspect`](#mm-inspect) | Print full block fields and provenance tree for a block ID. |
 | [`mm explain`](#mm-explain) | Show per-stage retrieval scores (BM25 → vector → RRF → rerank) for a query. |
@@ -197,11 +201,15 @@ mm resume --json
 
 ## mm resume-on-start
 
-Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no arguments and always exits 0.
+Print the active task frame's resume brief, data-framed, for a SessionStart hook. Takes no query and exits 0, but for a store that cannot start.
 
 ```text
-mm resume-on-start
+mm resume-on-start [--workspace WORKSPACE]
 ```
+
+| Argument | Meaning |
+| --- | --- |
+| `--workspace` | Workspace to read (default: $MIND_MEM_WORKSPACE or cwd). |
 
 Example:
 
@@ -243,7 +251,7 @@ mm review [--json] [--limit LIMIT] [--show PROPOSAL_ID] [--approve IDS] [--rejec
 | `--json` | Machine-readable output. |
 | `--limit` | Show at most N proposals. |
 | `--show` | Full detail for one proposal. |
-| `--approve` | Comma-separated proposal ids to approve. Each is named explicitly. |
+| `--approve` | Comma-separated proposal ids to approve. Each is named explicitly. ID@DIGEST, with the Digest line of --show, refuses a proposal that changed after it was shown. |
 | `--reject` | Comma-separated proposal ids to reject. |
 | `--reason` | Rationale for --reject (required, >= 8 characters). |
 | `--interactive, -i` | Keyboard session: one keystroke per proposal, then commit. |
@@ -252,6 +260,26 @@ Example:
 
 ```bash
 mm review --json
+```
+
+## mm seal
+
+Check the sealed files of a workspace against their list, or accept them as they are.
+
+```text
+mm seal <action> [--workspace WORKSPACE] [--json]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<action>` | check changes nothing; accept writes the list again. Choices: `check`, `accept`. |
+| `--workspace` | Workspace to read (default: $MIND_MEM_WORKSPACE or cwd). |
+| `--json` | Machine-readable output. |
+
+Example:
+
+```bash
+mm seal check
 ```
 
 ## mm record-integrity
@@ -393,13 +421,37 @@ mm trace-diff trace-x86.json trace-arm.json --expect-arch x86_64,aarch64
 Print workspace status as JSON.
 
 ```text
-mm status
+mm status [--workspace WORKSPACE]
 ```
+
+| Argument | Meaning |
+| --- | --- |
+| `--workspace` | Workspace to read (default: $MIND_MEM_WORKSPACE or cwd). |
 
 Example:
 
 ```bash
 mm status
+```
+
+## mm trust
+
+Take a folder as a workspace of yours, so that mm serves it as the current folder.
+
+```text
+mm trust [<workspace>] [--remove] [--check]
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `<workspace>` | Folder that holds a workspace (default: the current folder). |
+| `--remove` | Take the folder off the list again. |
+| `--check` | Change nothing; exit 1 when the folder holds memory and is not on the list. |
+
+Example:
+
+```bash
+mm trust ./shared-workspace
 ```
 
 ## mm index
@@ -442,7 +494,7 @@ mm usage --json
 
 ## mm tool-run
 
-Run a command; keep its large output out of context, print a summary+handle.
+Run a command; keep its large output out of context, print a summary+handle. Keys and passwords of a known shape are masked.
 
 ```text
 mm tool-run -- <command...>
@@ -488,7 +540,7 @@ mm migrate-store --from {markdown} --to {postgres} [--dsn DSN] [--schema SCHEMA]
 | --- | --- |
 | `--from` | (required) Choices: `markdown`. |
 | `--to` | (required) Choices: `postgres`. |
-| `--dsn` | Postgres DSN, e.g. "postgresql://mindmem:***@127.0.0.1:5432/mindmem". |
+| `--dsn` | Postgres DSN, e.g. "postgresql://mindmem:***@127.0.0.1:5432/mindmem". Other users of the machine can read a command line: set MIND_MEM_DSN instead when the DSN holds a password. |
 | `--schema` | Postgres schema name (default: "mind_mem"). |
 | `--dry-run` | - |
 | `--execute` | - |
@@ -563,7 +615,7 @@ mm install <agent> [--dry-run] [--force]
 | --- | --- |
 | `<agent>` | Agent key: claude-code, codex, opencode, gemini, cursor, windsurf, aider, openclaw, nanoclaw, nemoclaw, continue, cline, roo, zed, copilot, cody, qodo. |
 | `--dry-run` | - |
-| `--force` | Overwrite existing config instead of non-destructive merge. |
+| `--force` | Replace the mind-mem block or entry of an earlier install; your own text and settings stay. |
 
 Example:
 
@@ -583,7 +635,7 @@ mm install-all [--agent AGENT] [--dry-run] [--force] [--no-mcp]
 | --- | --- |
 | `--agent` | Restrict installation to these named agents. Repeat flag for multiple. Default = auto-detect every installed client. |
 | `--dry-run` | - |
-| `--force` | - |
+| `--force` | Replace the mind-mem block or entry of an earlier install; your own text and settings stay. |
 | `--no-mcp` | Skip native MCP server registration. Default: write both the text hook AND the MCP registration for every agent with an MCP config file (see `mm detect` and docs/client-integrations.md); clients without one get printed manual steps. |
 
 Example:
@@ -594,7 +646,7 @@ mm install-all --dry-run
 
 ## mm uninstall-all
 
-Remove the mind-mem MCP entry from every detected (or named) AI client; other entries are kept.
+Remove the mind-mem MCP entry, hooks and instructions from every detected (or named) AI client; the rest is kept.
 
 ```text
 mm uninstall-all [--agent AGENT] [--dry-run]
@@ -613,7 +665,7 @@ mm uninstall-all --dry-run --agent cursor
 
 ## mm install-model
 
-Download `mind-mem-4b` GGUF (~2.5GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent.
+Download `mind-mem-4b` GGUF (~2.7 GB) from HuggingFace and import into Ollama as `mind-mem:4b`. Idempotent.
 
 ```text
 mm install-model [--model MODEL] [--name NAME] [--dest DEST] [--keep-alive KEEP_ALIVE] [--dry-run]
@@ -621,7 +673,7 @@ mm install-model [--model MODEL] [--name NAME] [--dest DEST] [--keep-alive KEEP_
 
 | Argument | Meaning |
 | --- | --- |
-| `--model` | GGUF filename on HF. Default: mind-mem-4b-Q4_K_M.gguf |
+| `--model` | GGUF filename on HF, one whose SHA-256 ships in this version. Default: mind-mem-4b-Q4_K_M.gguf |
 | `--name` | Ollama tag to register. Default: mind-mem:4b |
 | `--dest` | Local path to download into. Default: ~/.cache/mind-mem/ |
 | `--keep-alive` | Ollama keep-alive value. -1 = forever (default), 30m, etc. |
@@ -635,16 +687,17 @@ mm install-model --dry-run
 
 ## mm doctor
 
-Diagnose workspace state (block-store parity, recall-log schema drift). Add --rebuild-cache or --migrate-recall-log to actually repair.
+Diagnose workspace state (block-store parity, recall-log schema drift) and close store files that other accounts can open. Add --rebuild-cache or --migrate-recall-log to repair the rest.
 
 ```text
-mm doctor [--rebuild-cache] [--migrate-recall-log]
+mm doctor [--rebuild-cache] [--migrate-recall-log] [--repair-served-ledger]
 ```
 
 | Argument | Meaning |
 | --- | --- |
-| `--rebuild-cache` | Copy Postgres-only blocks into the SQLite recall cache. |
+| `--rebuild-cache` | Rebuild the SQLite recall cache from the block store with the index builder (block-store workspaces; no rebuild on Markdown). Exits 0 only when the rebuild completed and every check after it passes. |
 | `--migrate-recall-log` | Add v2-schema columns (intent_type, stage_counts) to the SQLite retrieval_log. |
+| `--repair-served-ledger` | Move a last row that a power failure cut out of the served ledger into a folder beside it, so that recording goes on. |
 
 Example:
 
@@ -752,7 +805,7 @@ Vault sync subcommands.
 
 ### mm vault scan
 
-Walk a vault and print parsed blocks.
+Walk a vault and print parsed blocks. Links out of the vault, pipes, devices and notes over 1 MiB are left out and named on stderr.
 
 ```text
 mm vault scan <vault_root> [--sync-dirs SYNC_DIRS]
@@ -1262,7 +1315,7 @@ mm audit-model ./checkpoints/my-model --json
 
 ## mm sign-model
 
-Sign every file in a local model checkpoint with Ed25519. Writes MODEL_MANIFEST.txt + .sig + MODEL_PUBKEY.pub sidecars.
+Sign every file in a local model checkpoint with ML-DSA-87 and SLH-DSA-SHAKE-256s. Writes MODEL_MANIFEST.txt, MODEL_SIGNATURE.json and MODEL_PUBKEY.json.
 
 ```text
 mm sign-model <path> [--key-file KEY_FILE] [--generate-key PREFIX] [--no-sidecars] [--json]
@@ -1271,9 +1324,9 @@ mm sign-model <path> [--key-file KEY_FILE] [--generate-key PREFIX] [--no-sidecar
 | Argument | Meaning |
 | --- | --- |
 | `<path>` | Path to a local model directory. |
-| `--key-file` | Path to a raw 32-byte Ed25519 private key file. |
-| `--generate-key` | Generate a new keypair, write PREFIX.sk (0600) + PREFIX.pub, then sign. |
-| `--no-sidecars` | Do not write MANIFEST/.sig/.pub files; print result only. |
+| `--key-file` | Path to a private key file (PREFIX.key.json, mode 0600) from --generate-key. |
+| `--generate-key` | Generate a new key pair, write PREFIX.key.json (0600, never over a file) and PREFIX.pub.json, then sign. |
+| `--no-sidecars` | Do not write the manifest, signature or public key files; print the result only. |
 | `--json` | Emit machine-readable JSON instead of human-readable lines. |
 
 Example:
@@ -1284,7 +1337,7 @@ mm sign-model ./checkpoints/my-model --generate-key ./keys/release
 
 ## mm verify-model
 
-Verify a previously-signed checkpoint. Returns nonzero if the manifest, signature, or public key fail.
+Verify a signed checkpoint: the files, the manifest and both signatures (ML-DSA-87 and SLH-DSA-SHAKE-256s). Returns nonzero unless both are valid. An Ed25519 signature is retired, never a pass.
 
 ```text
 mm verify-model <path> [--pubkey PUBKEY] [--json]
@@ -1293,7 +1346,7 @@ mm verify-model <path> [--pubkey PUBKEY] [--json]
 | Argument | Meaning |
 | --- | --- |
 | `<path>` | Path to a signed model directory. |
-| `--pubkey` | Path to a raw 32-byte Ed25519 public key. If omitted, the MODEL_PUBKEY.pub sidecar in the directory is used. |
+| `--pubkey` | Path to the signer's public key file (PREFIX.pub.json or a MODEL_PUBKEY.json). If omitted, the checkpoint's own MODEL_PUBKEY.json is used, which proves the folder is consistent, not who signed it. |
 | `--json` | Emit machine-readable JSON instead of human-readable lines. |
 
 Example:
@@ -1414,7 +1467,7 @@ mm config set governance_mode propose
 
 ## mm audit-pinned
 
-Run the seven-check audit (and optional Ed25519 verify) on every entry in audit_pinned_models of mind-mem.json. Designed for release CI — non-zero exit on any HIGH finding or verify failure.
+Run the seven-check audit (and optional two-signature verify) on every entry in audit_pinned_models of mind-mem.json. Designed for release CI — non-zero exit on any HIGH finding or verify failure.
 
 ```text
 mm audit-pinned [--config CONFIG] [--fail-on-missing] [--json]
@@ -1437,13 +1490,14 @@ mm audit-pinned --config mind-mem.json
 Report corpus blocks that no write scope ever landed, and (with --apply) admit them under a restamp batch. The repair for the unanchored_blocks row of `mind-mem-verify`; content is rewritten unchanged and no status is minted, so anchoring cannot escalate a block.
 
 ```text
-mm anchor [<workspace>] [--apply] [--limit LIMIT] [--actor ACTOR] [--json]
+mm anchor [<workspace>] [--apply] [--accept-changed] [--limit LIMIT] [--actor ACTOR] [--json]
 ```
 
 | Argument | Meaning |
 | --- | --- |
 | `<workspace>` | Workspace path (default: current directory). |
 | `--apply` | Open the governed batch and admit the blocks. Without it, nothing is written. |
+| `--accept-changed` | Admit the text that the corpus holds now for each record that changed after its last admitted write. Look at them first. |
 | `--limit` | Anchor at most this many ids, so a large corpus can be admitted in reviewable passes. |
 | `--actor` | Identity to attribute the anchoring to. |
 | `--json` | Emit machine-readable JSON. |
@@ -1456,7 +1510,7 @@ mm anchor "$MIND_MEM_WORKSPACE" --json
 
 ## mm chain
 
-Evidence-chain damage census and re-anchor recovery. A store whose links are broken loads zero records, so `mind-mem-verify` can only say 'compromised'; `survey` says how much and where, and `recover` seals the damaged history and starts a new segment anchored to its sha256. No stored hash is ever rewritten. Subcommands: survey, recover.
+Evidence-chain damage census and re-anchor recovery. A store whose links are broken loads zero records, so `mind-mem-verify` can only say 'compromised'; `survey` says how much and where, and `recover` seals the damaged history and starts a new segment anchored to its sha256. No stored hash is ever rewritten. Subcommands: survey, verify-archive, witness, recover.
 
 ### mm chain survey
 
@@ -1535,11 +1589,11 @@ mm chain recover [<workspace>] [--store STORE] [--confirm] [--actor ACTOR] [--re
 
 | Argument | Meaning |
 | --- | --- |
-| `<workspace>` | Workspace path (default: current directory). |
+| `<workspace>` | Workspace (default: current directory, or that of --store). |
 | `--store` | Recover this JSONL file instead of <workspace>/memory/evidence_chain.jsonl. Rehearse on a copy first. |
 | `--confirm` | Actually seal and re-anchor. Without it nothing is archived, replaced or written. |
 | `--actor` | Identity recorded in the anchor record. |
-| `--reason` | Free text recorded in the anchor's metadata. |
+| `--reason` | Free text for the anchor's metadata; the v4.redaction policy screens it. |
 | `--expect-sha256` | Refuse unless the digest surveyed under the append lock matches this reviewed 64-hex SHA-256 pin. |
 | `--json` | Emit machine-readable JSON for the result. |
 

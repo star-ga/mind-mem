@@ -24,6 +24,7 @@ from pathlib import Path
 import pytest
 
 from mind_mem.block_parser import parse_file
+from mind_mem.block_store import BlockStoreError
 from mind_mem.block_store_encrypted import encrypt_workspace
 from mind_mem.encryption import _MAGIC
 from mind_mem.storage import iter_active_blocks, iter_blocks
@@ -132,22 +133,22 @@ def test_encrypted_corpus_without_passphrase_refuses_to_report_empty(tmp_path: P
     encrypt_workspace(str(ws))
 
     monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE", raising=False)
-    with pytest.raises(ValueError, match="MIND_MEM_ENCRYPTION_PASSPHRASE"):
+    with pytest.raises(BlockStoreError, match="MIND_MEM_ENCRYPTION_PASSPHRASE"):
         iter_active_blocks(str(ws))
 
 
-def test_encrypted_backend_before_migration_needs_no_passphrase(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A configured-but-not-yet-encrypted workspace keeps reading plainly.
+def test_encrypted_backend_before_migration_refuses_without_a_passphrase(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """The ``encrypted`` backend with no passphrase is a failed start, also on a plaintext corpus.
 
-    Guard against over-correcting into "backend=encrypted always demands
-    a key": the corpus here is plaintext, so the plain reader is right
-    and no PBKDF2 key derivation should be forced on a read.
+    Up to 5.0.3 this read the plaintext corpus. The store now starts before the
+    walk reads a file, so the answer does not depend on what is on disk yet.
+    No key material is minted by the refusal.
     """
     monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE", raising=False)
     ws = tmp_path / "ws"
     _encrypted_workspace(ws)
     (ws / "decisions" / "DECISIONS.md").write_text(_block("D-20260613-206", "not migrated yet"), encoding="utf-8")
 
-    assert {b["_id"] for b in iter_active_blocks(str(ws))} == {"D-20260613-206"}
-    # No key material was minted just to read plaintext.
+    with pytest.raises(BlockStoreError, match="MIND_MEM_ENCRYPTION_PASSPHRASE"):
+        iter_active_blocks(str(ws))
     assert not (ws / ".mind-mem-keys").exists()

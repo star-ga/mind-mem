@@ -30,6 +30,7 @@ from dataclasses import dataclass
 from typing import Any, Callable
 
 from .observability import get_logger
+from .private_files import make_dirs
 
 _log = get_logger("tenant_audit")
 
@@ -81,7 +82,7 @@ def _default_factory(tenant_id: str, base_path: str) -> Any:
     from .audit_chain import AuditChain
 
     tenant_db = os.path.join(base_path, "tenants", tenant_id, "audit.jsonl")
-    os.makedirs(os.path.dirname(tenant_db), exist_ok=True)
+    make_dirs(os.path.dirname(tenant_db))
     return AuditChain(tenant_db)
 
 

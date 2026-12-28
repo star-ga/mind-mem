@@ -11,6 +11,10 @@ updates:
     groups:
       python-deps:
         patterns: ["*"]
+    ignore:
+      # transformers 5.27 needs tokenizers below 0.24, so a lock with 1.0 has no solution. Remove this when transformers takes 1.0.
+      - dependency-name: "tokenizers"
+        versions: [">=0.24"]
     commit-message:
       prefix: "chore(deps)"
 

@@ -26,6 +26,9 @@ MEMORY_DIRS: tuple[str, ...] = CORPUS_DIRS
 # Directories included in backup snapshots
 BACKUP_DIRS: tuple[str, ...] = CORPUS_DIRS + ("memory", "summaries", "shared", "agents")
 
+# Files of the workspace root included in a backup archive. With BACKUP_DIRS this is all that a restore writes.
+BACKUP_FILES: tuple[str, ...] = ("mind-mem.json", "mind-mem-acl.json")
+
 # Directories included in apply-engine rollback snapshots.
 #
 # v3.2.0 §2.2 atomicity-scope fix: ``maintenance/tracked/`` joins the
@@ -51,6 +54,27 @@ SNAPSHOT_DIRS: tuple[str, ...] = (
 SNAPSHOT_EXCLUDE_DIRS: tuple[str, ...] = (
     "maintenance/append-only",
     "intelligence/applied",
+)
+SERVED_DIRS: tuple[str, ...] = ("categories", "frames", "guardrails", "mind")  # folders the product reads back into an agent
+
+#: The databases that the product opens in the folders of a workspace, by file name. Another ``.db`` file is the user's own.
+DATABASE_NAMES: frozenset[str] = frozenset(
+    {
+        "beliefs.db",
+        "block_meta.db",
+        "causal.db",
+        "drift.db",
+        "field_audit.db",
+        "graph.db",
+        "hash_chain_v2.db",
+        "index.db",
+        "knowledge_graph.db",
+        "recall.db",
+        "resolver.db",
+        "retrieval_graph.db",
+        "tiers.db",
+        "tool_outputs.db",
+    }
 )
 
 # Directories used for cross-reference validation
@@ -273,8 +297,6 @@ def discover_corpus_files(
     ``MarkdownBlockStore._discover_files()`` over the same workspace, and
     its mutation twin drops the walk half and watches that pin go red.
     """
-    import os  # noqa: PLC0415 — stdlib, and this module is otherwise import-free
-
     dirs = CORPUS_DIRS if corpus_dirs is None else corpus_dirs
     out: list[tuple[str, str]] = []
     seen: set[str] = set()
@@ -499,8 +521,6 @@ def iter_ledger_paths(workspace: str) -> list[str]:
     relocates them and the reader that refuses them are looking at the same
     table, not at two lists that can drift apart.
     """
-    import os  # noqa: PLC0415 — stdlib, and this module is otherwise import-free
-
     found: list[str] = []
     seen: set[str] = set()
     roots = {p.split("/", 1)[0] for p in LEDGER_FILES + LEDGER_PATTERNS}

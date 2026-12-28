@@ -1,6 +1,6 @@
 [project]
 name = "mind-mem"
-version = "5.0.4"
+version = "5.0.7"
 description = "Drop-in memory for Claude Code, OpenClaw, and any MCP-compatible agent."
 readme = "README.md"
 license = { text = "Apache-2.0" }
@@ -65,6 +65,7 @@ test = [
     "transformers>=5.10.0",  # security floor (transitive via sentence-transformers)
     "pytest>=7.4,<10.0",
     "pytest-cov>=6.0,<8.0",
+    "PyYAML>=6.0.2,<7.0",  # tests/test_workflow_rights.py reads the workflow files
     # v4.0.9: per-test timeout so a single hanging test gets killed +
     # named in the pytest output instead of silently consuming the
     # whole 6-hour GitHub Actions job slot.
@@ -131,6 +132,7 @@ postgres = [
     "pgvector>=0.3,<1.0",
 ]
 mcp = [
+    "cryptography>=49.0.0",  # ML-DSA-87 of the model signature; also the security floor
     "fastmcp>=3.2.0",
     "authlib>=1.6.12",  # security floor (transitive via fastmcp)
     "mcp>=1.28.1",  # security floor (transitive via fastmcp)
@@ -252,6 +254,9 @@ mind_mem = ["py.typed", "_integrity_manifest.json", "*.mind", "*.pyx", "*.sh", "
 # agent's skills directory. tests/test_skill_manual.py pins the contents.
 "share/mind-mem/skills/mind-mem" = ["skills/mind-mem/SKILL.md"]
 "share/mind-mem/skills/mind-mem/references" = ["skills/mind-mem/references/*.md"]
+# The gateway hook. `mm install-all` replaces an older copy in the folder of a
+# gateway with these files (mind_mem.gateway_hook).
+"share/mind-mem/hooks/openclaw/mind-mem" = ["hooks/openclaw/mind-mem/handler.js", "hooks/openclaw/mind-mem/HOOK.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

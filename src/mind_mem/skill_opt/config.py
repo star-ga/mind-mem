@@ -9,6 +9,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from ..file_share import read_text
+
 DEFAULT_FLEET_MODELS: dict[str, list[str]] = {
     # A STARTING DEFAULT, not a verified-live roster. Nothing in this package
     # probes whether a listed provider is reachable, correctly named or billed, so
@@ -124,8 +126,7 @@ def load_config(workspace: str) -> SkillOptConfig:
     cfg_path = os.path.join(workspace, "mind-mem.json")
     if not os.path.isfile(cfg_path):
         return SkillOptConfig()
-    with open(cfg_path, encoding="utf-8") as f:
-        data = json.load(f)
+    data = json.loads(read_text(cfg_path))
     raw = data.get("skill_opt", {})
     if not isinstance(raw, dict):
         return SkillOptConfig()

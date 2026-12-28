@@ -119,7 +119,8 @@ def test_clear_names_the_ids_it_removed_before_a_dropped_delete(ws, monkeypatch)
 
     monkeypatch.setattr(block_store.MarkdownBlockStore, "delete_block", first_real_then_lie)
     status, body = _handle_clear(ws, dict(_CLEAR), actor="alice")
-    assert status == 500 and body["removed"] == [calls[0]] and calls[0] in body["error"], (status, body)
+    assert status == 409 and body["removed"] == [calls[0]] and body["sources_left"] == [calls[1]], (status, body)
+    assert body["erase_incomplete"]["source_removed"] is False and "nothing was removed" not in str(body), body
     assert storage.get_block_store(ws).get_by_id(calls[1]) is not None and storage.get_block_store(ws).get_by_id(calls[0]) is None
 
 

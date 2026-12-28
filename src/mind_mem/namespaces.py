@@ -53,11 +53,13 @@ from .acl_file import create_acl_file, default_acl, first_report_of_invalid, loa
 from .approval_identity import acl_entry_name
 from .mind_filelock import FileLock
 from .observability import get_logger
+from .private_files import make_dirs, owner_only
+from .sealed_text import append_text, text_of
+from .storage.corpus_files import cli_door, start_reader
 
 _log = get_logger("namespaces")
 
-# v3.9.x security: agent_id flows directly into a filesystem path
-# (``agents/{agent_id}/...``). Reject anything that isn't a flat
+# v3.9.x security: agent_id flows directly into a filesystem path (``agents/{agent_id}/...``). Reject anything that isn't a flat
 # identifier so path-traversal sequences (``../``, leading ``/``,
 # NUL bytes) cannot be used to access blocks outside the workspace.
 # Permit the same vocabulary as legacy agent_id values
@@ -312,7 +314,7 @@ class NamespaceManager:
         for d in NAMESPACE_DIRS:
             path = os.path.join(ns_root, d)
             if not os.path.isdir(path):
-                os.makedirs(path, exist_ok=True)
+                make_dirs(path)
                 created.append(path)
         return created
 
@@ -371,39 +373,34 @@ class SharedLedger:
 
         # Dedup check
         if os.path.isfile(self.ledger_path):
-            with open(self.ledger_path, "r", encoding="utf-8") as f:
-                existing = f.read()
-            if fact.get("text", "")[:80] in existing:
+            if fact.get("text", "")[:80] in text_of(self.ledger_path):  # a sealed ledger is opened with its key
                 return False
 
         from datetime import datetime
 
         ts = datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
 
+        lines = [f"\n[FACT-{datetime.now().strftime('%Y%m%d-%H%M%S')}]", f"Date: {ts}", f"Source: {source_agent}"]
+        lines += [
+            f"Confidence: {fact.get('confidence', 'medium')}",
+            f"Type: {fact.get('type', 'observation')}",
+            f"Text: {fact.get('text', '')}",
+        ]
+        if fact.get("source_block"):
+            lines.append(f"SourceBlock: {fact['source_block']}")
         with FileLock(self.ledger_path):
-            with open(self.ledger_path, "a", encoding="utf-8") as f:
-                f.write(f"\n[FACT-{datetime.now().strftime('%Y%m%d-%H%M%S')}]\n")
-                f.write(f"Date: {ts}\n")
-                f.write(f"Source: {source_agent}\n")
-                f.write(f"Confidence: {fact.get('confidence', 'medium')}\n")
-                f.write(f"Type: {fact.get('type', 'observation')}\n")
-                f.write(f"Text: {fact.get('text', '')}\n")
-                if fact.get("source_block"):
-                    f.write(f"SourceBlock: {fact['source_block']}\n")
-                f.write("Status: pending-review\n")
-                f.write("\n---\n")
+            append_text(self.ledger_path, "\n".join([*lines, "Status: pending-review", "\n---"]) + "\n")
 
         _log.info("fact_appended", agent=source_agent, confidence=fact.get("confidence"))
         return True
 
     def get_facts(self, status: str | None = None) -> list[dict]:
         """Read facts from the ledger, optionally filtered by status."""
+        read = start_reader(self.workspace)  # the store starts first: a failed encrypted start refuses before any read
         if not os.path.isfile(self.ledger_path):
             return []
 
-        from .block_parser import parse_file
-
-        blocks = parse_file(self.ledger_path)
+        blocks = read(self.ledger_path)
         if status:
             blocks = [b for b in blocks if b.get("Status") == status]
         return blocks
@@ -427,10 +424,10 @@ def init_multi_agent_workspace(workspace: str, agents: list[str] | None = None) 
 
     # Init shared ledger
     ledger_dir = os.path.join(workspace, "shared", "intelligence")
-    os.makedirs(ledger_dir, exist_ok=True)
+    make_dirs(ledger_dir)
     ledger_path = os.path.join(ledger_dir, "LEDGER.md")
     if not os.path.isfile(ledger_path):
-        with open(ledger_path, "w", encoding="utf-8") as f:
+        with open(ledger_path, "w", encoding="utf-8", opener=owner_only) as f:
             f.write("# Shared Fact Ledger\n\nCross-agent facts pending review.\n\n")
         result["shared"].append(ledger_path)
 
@@ -458,35 +455,34 @@ if __name__ == "__main__":
     parser.add_argument("--init", nargs="*", metavar="AGENT_ID", help="Initialize multi-agent workspace with given agent IDs")
     parser.add_argument("--list-agents", action="store_true", help="List registered agents")
     parser.add_argument("--check", nargs=2, metavar=("AGENT_ID", "PATH"), help="Check if agent can access path")
-    args = parser.parse_args()
+    with cli_door((args := parser.parse_args()).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        ws = os.path.abspath(args.workspace)
 
-    ws = os.path.abspath(args.workspace)
+        if args.init is not None:
+            result = init_multi_agent_workspace(ws, args.init or None)
+            print(f"Initialized multi-agent workspace: {ws}")
+            if result.get("shared"):
+                print(f"  Shared: {len(result['shared'])} dir(s) created")
+            for agent_id, dirs in result.get("agents", {}).items():
+                print(f"  Agent '{agent_id}': {len(dirs)} dir(s) created")
+            if result.get("acl"):
+                print(f"  ACL: {result['acl']}")
 
-    if args.init is not None:
-        result = init_multi_agent_workspace(ws, args.init or None)
-        print(f"Initialized multi-agent workspace: {ws}")
-        if result.get("shared"):
-            print(f"  Shared: {len(result['shared'])} dir(s) created")
-        for agent_id, dirs in result.get("agents", {}).items():
-            print(f"  Agent '{agent_id}': {len(dirs)} dir(s) created")
-        if result.get("acl"):
-            print(f"  ACL: {result['acl']}")
+        elif args.list_agents:
+            ns = NamespaceManager(ws)
+            agents = ns.list_agents()
+            if agents:
+                print(f"Registered agents ({len(agents)}):")
+                for a in agents:
+                    print(f"  - {a}")
+            else:
+                print("No agents registered. Use --init to set up multi-agent workspace.")
 
-    elif args.list_agents:
-        ns = NamespaceManager(ws)
-        agents = ns.list_agents()
-        if agents:
-            print(f"Registered agents ({len(agents)}):")
-            for a in agents:
-                print(f"  - {a}")
-        else:
-            print("No agents registered. Use --init to set up multi-agent workspace.")
-
-    elif args.check:
-        agent_id, path = args.check
-        ns = NamespaceManager(ws, agent_id=agent_id)
-        can_r = ns.can_read(path)
-        can_w = ns.can_write(path)
-        print(f"Agent '{agent_id}' → {path}:")
-        print(f"  Read:  {'ALLOW' if can_r else 'DENY'}")
-        print(f"  Write: {'ALLOW' if can_w else 'DENY'}")
+        elif args.check:
+            agent_id, path = args.check
+            ns = NamespaceManager(ws, agent_id=agent_id)
+            can_r = ns.can_read(path)
+            can_w = ns.can_write(path)
+            print(f"Agent '{agent_id}' → {path}:")
+            print(f"  Read:  {'ALLOW' if can_r else 'DENY'}")
+            print(f"  Write: {'ALLOW' if can_w else 'DENY'}")

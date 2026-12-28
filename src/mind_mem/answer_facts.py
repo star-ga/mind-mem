@@ -22,6 +22,8 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any, Sequence
 
+from .data_marking import mark
+
 __all__ = ["bridge_facts", "Event", "event_date", "question_today", "timeline_facts", "choice_options", "computed_facts", "names_an_option"]
 
 _MONTHS = {
@@ -309,9 +311,10 @@ def computed_facts(question: str, evidence: Sequence[Any]) -> str:
     for it in evidence:
         raw = str(getattr(it, "date", "") or "")[:10]
         items.append((str(getattr(it, "block_id", "")), parse_date(raw), str(getattr(it, "excerpt", ""))))
-    lines = timeline_facts(question, items)
+    found = timeline_facts(question, items)
     if len(items) <= SMALL_EVIDENCE:  # in long evidence, shared capitalised words are mostly noise
-        lines += bridge_facts(question, items)
+        found += bridge_facts(question, items)
+    lines = [mark("\n".join(found))] if found else []  # made from stored text, so inside of the data frame
     opts = choice_options(question)
     if opts:
         lines.append("Options (answer with exactly one of these, verbatim): " + " | ".join(opts))

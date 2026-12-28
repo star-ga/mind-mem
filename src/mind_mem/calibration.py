@@ -66,6 +66,7 @@ from .outcome_attribution import (
     OUTCOME_SUCCESS,
     OutcomeSignal,
 )
+from .private_files import make_dirs
 
 _log = get_logger("calibration")
 
@@ -179,7 +180,7 @@ def query_fingerprint(query: str) -> str:
     feedback time, and the only one a caller on the deterministic recall
     path may compute at all (see :func:`make_query_id`, which reads a clock).
     """
-    return hashlib.sha256(query.encode("utf-8")).hexdigest()[:12]
+    return hashlib.sha256(query.encode("utf-8", "surrogatepass")).hexdigest()[:12]
 
 
 def fingerprint_of(query_id: str) -> str:
@@ -258,7 +259,7 @@ def _leased(fn: Any) -> Any:
 def _get_conn_manager(workspace: str) -> ConnectionManager:
     """Return a shared ConnectionManager for the workspace DB."""
     path = _db_path(workspace)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    make_dirs(os.path.dirname(path))
     victims: list[ConnectionManager] = []
     with _conn_managers_lock:
         mgr = _conn_managers.pop(path, None)

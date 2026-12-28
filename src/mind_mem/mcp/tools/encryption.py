@@ -22,8 +22,11 @@ import json
 import os
 
 from ...audit_context import current_agent
+from ...private_files import line_break, make_dirs, owner_only
+from ...sealed_set import check_in_set, check_to_open
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import caller_text
 from ..infra.workspace import _workspace
 
 #: Actor recorded on a decrypt audit record.
@@ -71,7 +74,7 @@ def _append_decrypt_audit(ws: str, path: str, *, mode: str) -> None:
     log_dir = os.path.join(ws, "memory")
     log_path = os.path.join(log_dir, "decrypted_files.jsonl")
     try:
-        os.makedirs(log_dir, exist_ok=True)
+        make_dirs(log_dir)
         actor = _current_actor()
         record = {
             "ts": _dt.datetime.now(_dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -82,8 +85,8 @@ def _append_decrypt_audit(ws: str, path: str, *, mode: str) -> None:
         # O_APPEND keeps the trail atomic with respect to concurrent
         # decrypt calls; ``chattr +a`` on the file then makes the
         # append-only property OS-enforced (T-007).
-        with open(log_path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(record, sort_keys=True) + "\n")
+        with open(log_path, "a", encoding="utf-8", opener=owner_only) as f:
+            f.write(line_break(log_path) + json.dumps(record, sort_keys=True) + "\n")
         # Owner-only: this trail records which sensitive files were
         # decrypted and by whom — a recon/repudiation leak if world-readable
         # on a shared host. chmod each append (idempotent, cheap).
@@ -101,9 +104,10 @@ def _append_decrypt_audit(ws: str, path: str, *, mode: str) -> None:
 
 
 def _encryption_passphrase() -> str | None:
-    """Fetch the at-rest encryption passphrase from env. None = disabled."""
-    raw = os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()
-    return raw or None
+    """The at-rest passphrase, through the one read every store reader uses. None = disabled."""
+    from mind_mem.block_store_encrypted import _passphrase
+
+    return _passphrase()
 
 
 def _safe_vault_path(ws: str, candidate: str) -> str:
@@ -119,9 +123,9 @@ def _safe_vault_path(ws: str, candidate: str) -> str:
     rejected (the link itself remains a TOCTOU primitive).
     """
     if not isinstance(candidate, str) or not candidate:
-        raise ValueError("path rejected: empty or non-string candidate")
+        raise ValueError("empty or non-string candidate")
     if "\x00" in candidate:
-        raise ValueError("path rejected: NUL byte in candidate")
+        raise ValueError("NUL byte in candidate")
 
     ws_abs = os.path.realpath(ws)
     # We do NOT realpath the candidate first — realpath silently
@@ -147,7 +151,7 @@ def _safe_vault_path(ws: str, candidate: str) -> str:
             # FileNotFoundError path can produce its specific error.
             break
         if os.path.islink(cursor):
-            raise ValueError(f"path rejected: symlink in path component {cursor!r} (audit S-10 — symlinks defeat TOCTOU guard)")
+            raise ValueError(f"symlink in a component of {candidate!r} (audit S-10 — symlinks defeat TOCTOU guard)")
 
     # Only now is it safe to resolve. abs_candidate has no symlink
     # components, so realpath collapses only "." / ".." which is fine.
@@ -159,16 +163,21 @@ def _safe_vault_path(ws: str, candidate: str) -> str:
     if common != ws_abs:
         raise ValueError(f"path escapes workspace: {candidate}")
     if not os.path.isfile(resolved):
-        raise FileNotFoundError(resolved)
+        raise FileNotFoundError(f"no such file: {candidate}")
     return resolved
 
 
 @mcp_tool_observe
 def encrypt_file(file_path: str) -> str:
-    """Encrypt a single workspace file at rest.
+    """Encrypt one Markdown file of the corpus at rest.
+
+    The files are those that ``encrypt_workspace`` seals: ``.md`` below the corpus folders. Key material, the config, a
+    database, a lock, a ledger or any other file is refused by name, and nothing is written.
 
     Requires ``MIND_MEM_ENCRYPTION_PASSPHRASE`` to be set in the
-    server environment. Files already encrypted are no-ops.
+    server environment. A file that is sealed and opens stays as it is; one
+    that only starts as a sealed file is an error, and an empty file answers
+    ``encrypted: false``.
     Admin-scope tool — never exposed to user tokens.
 
     Args:
@@ -190,19 +199,21 @@ def encrypt_file(file_path: str) -> str:
     ws = _workspace()
     try:
         safe_path = _safe_vault_path(ws, file_path)
-    except Exception as exc:
+        check_in_set(ws, safe_path, "encrypt_file")
+    except (FileNotFoundError, ValueError) as exc:  # the text names the caller's own spelling of the path only
         return json.dumps({"error": f"path rejected: {exc}"})
     try:
         from mind_mem.encryption import EncryptionManager
 
-        EncryptionManager(ws, passphrase).encrypt_file(safe_path)
+        state = EncryptionManager(ws, passphrase).encrypt_file(safe_path)
     except Exception as exc:
-        return json.dumps({"error": f"encrypt failed: {exc}"})
+        return json.dumps({"error": f"encrypt failed: {caller_text('encrypt_file_failed', exc)}"})
     return json.dumps(
         {
             "_schema_version": MCP_SCHEMA_VERSION,
-            "encrypted": True,
+            "encrypted": state != "empty",
             "path": safe_path,
+            **({"note": "the file is empty: there is nothing to seal, and it stays as it is"} if state == "empty" else {}),
         }
     )
 
@@ -211,6 +222,8 @@ def encrypt_file(file_path: str) -> str:
 def decrypt_file(file_path: str) -> str:
     """Return plaintext bytes (base64-encoded) for an encrypted file.
 
+    Opens each file of the workspace that is sealed, wherever it stands. A file that is not sealed comes back as it is when
+    it is one that ``encrypt_file`` takes, and is refused by name when it is not.
     Does not modify the on-disk ciphertext. Admin-scope tool.
 
     Args:
@@ -232,14 +245,15 @@ def decrypt_file(file_path: str) -> str:
     ws = _workspace()
     try:
         safe_path = _safe_vault_path(ws, file_path)
-    except Exception as exc:
+        check_to_open(ws, safe_path, "decrypt_file")
+    except (FileNotFoundError, ValueError) as exc:  # the text names the caller's own spelling of the path only
         return json.dumps({"error": f"path rejected: {exc}"})
     try:
         from mind_mem.encryption import EncryptionManager
 
         plaintext = EncryptionManager(ws, passphrase).decrypt_file(safe_path)
     except Exception as exc:
-        return json.dumps({"error": f"decrypt failed: {exc}"})
+        return json.dumps({"error": f"decrypt failed: {caller_text('decrypt_file_failed', exc)}"})
     # Append forensic audit record (N-08, roadmap v4.0.15). Mode is
     # ``read`` because ``decrypt_file`` returns plaintext without
     # mutating the on-disk ciphertext.

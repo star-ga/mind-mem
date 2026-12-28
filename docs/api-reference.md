@@ -10,8 +10,8 @@ Search blocks using BM25F scoring with graph boost, fact card aggregation, and k
 **Parameters:**
 - `workspace` — Path to the MIND-Mem workspace
 - `query` — Search query (supports stemming and domain-aware expansion)
-- `limit` — Maximum results (default: 10)
-- `active_only` — Only return blocks with `Status: active` (default: False)
+- `limit` — Maximum results (default: 10). A vector search reads as many candidates as `limit` asks for, at most 10,000
+- `active_only` — Only return active blocks (default: False). A list of a store holds `Status: active`; a search also serves `todo`, `doing` and `open`
 - `include_pending` — Include pending signals in results (default: False)
 
 **Returns:** List of dicts with `_id`, `score`, `Statement`, `Type`, and matched fields.
@@ -60,7 +60,8 @@ Remove only the `mind-mem` entry from `agent`'s MCP config file(s); other
 servers and settings are kept and a changed file is backed up first. Returns
 `{agent, path, written, removed, reason}`. `uninstall_all(workspace, *,
 agents=None, dry_run=False)` applies it to every detected or named client
-(CLI: `mm uninstall-all`).
+(CLI: `mm uninstall-all`) and returns under `hook` the same record for the
+command hooks, the system note or the instruction block (`uninstall_config`).
 
 #### `install_all(workspace: str, *, agents: list[str] | None = None, include_mcp: bool = True, force: bool = False, dry_run: bool = False) -> list[dict]`
 **(Updated in v3.1.0)** Install configs for every detected agent. When
@@ -123,7 +124,7 @@ refuses the requested answer before generation when that capability is missing.
 |------|-------------|----------------|
 | `propose_update` | Propose a decision or task; both require a caller-supplied rationale with at least eight non-whitespace characters (writes to SIGNALS.md) | `block_type`, `statement`, `rationale`, `tags`, `confidence` |
 | `propose_slot_update` | Stage a value for an explicitly declared closed slot; admin scope, separate approval required | `namespace`, `slot`, `value`, `rationale`, optional provenance fields |
-| `approve_apply` | Apply a staged proposal with contradiction check (dry_run default) | `proposal_id`, `dry_run` |
+| `approve_apply` | Apply a staged proposal with contradiction check (dry_run default); `proposal_digest` refuses any text but the one that was reviewed | `proposal_id`, `dry_run`, `proposal_digest` |
 | `rollback_proposal` | Rollback an applied proposal by receipt timestamp | `receipt_ts` |
 | `delete_memory_item` | Delete a block by ID from its source file | `block_id` |
 | `export_memory` | Export all blocks as JSONL | `format`, `include_metadata` |
@@ -254,7 +255,7 @@ All 107 registered tools, generated from the live registry. `[param]` is optiona
 | `agent_inject` | user | `agent` | `query`, `[agent]`, `[limit]`, `[scoring_instant]` | Render a context snippet in the target agent's expected format. |
 | `anchor_history` | user | `audit` | `[limit]` | List recorded external anchors, newest last, with integrity problems. |
 | `anchor_root` | admin | `audit` | `[chain]`, `[tx_hash]`, `[block_height]` | Record the CURRENT Merkle root in the local external-anchor trail. |
-| `approve_apply` | admin | `governance` | `proposal_id`, `[dry_run]` | Apply a staged proposal from intelligence/proposed/. |
+| `approve_apply` | admin | `governance` | `proposal_id`, `[dry_run]`, `[proposal_digest]` | Apply a staged proposal from intelligence/proposed/. |
 | `approve_edge` | admin | `graph` | `proposal_id` | Commit a staged typed-edge proposal to the graph (ADMIN-scope). |
 | `approve_entity_merge` | admin | `graph` | `proposal_id` | Approve a staged entity-equivalence proposal (admin-scope). |
 | `arch_baseline` | admin | `arch_mind` | `repo`, `fixture` | Initialise the arch-mind store at *repo* with a baseline event. |
@@ -283,7 +284,7 @@ All 107 registered tools, generated from the live registry. `[param]` is optiona
 | `decrypt_file` | admin | `encryption` | `file_path` | Return plaintext bytes (base64-encoded) for an encrypted file. |
 | `delete_memory_item` | admin | `memory_ops` | `block_id`, `[rationale]` | Delete a block by ID from the workspace's blocks of record (admin-scope). |
 | `dream_cycle` | user | `consolidation` | `[auto_repair]`, `[lookback_days]`, `[stale_days]` | Run the dream cycle — autonomous memory enrichment. |
-| `encrypt_file` | admin | `encryption` | `file_path` | Encrypt a single workspace file at rest. |
+| `encrypt_file` | admin | `encryption` | `file_path` | Encrypt one Markdown file of the corpus at rest. |
 | `entity_add_observation` | admin | `graph` | `entity`, `fact` | Append an accreted fact to an entity's observation list (ADMIN-scope). |
 | `entity_observations` | user | `graph` | `entity` | Return an entity's accreted observation facts (user-scope, read-only). |
 | `export_core` | admin | `core` | `name`, `[format]` | Render a .mmcore bundle into a static interchange format. |
@@ -336,17 +337,17 @@ All 107 registered tools, generated from the live registry. `[param]` is optiona
 | `reindex` | admin | `memory_ops` | `[include_vectors]` | Trigger FTS index rebuild, optionally with vector indexing. |
 | `reindex_dirty` | user | `pipeline` | `[limit]`, `[dry_run]` | Re-stamp blocks whose pipeline hash is stale. |
 | `reject_edge` | admin | `graph` | `proposal_id` | Reject a staged typed-edge proposal (ADMIN-scope). |
-| `reject_proposal` | admin | `governance` | `proposal_id`, `reason` | Reject a staged proposal explicitly, preserving the rationale. |
+| `reject_proposal` | admin | `governance` | `proposal_id`, `reason` | Reject a staged proposal with a written reason (>= 8 non-whitespace characters). |
 | `report_outcome` | admin | `calibration` | `[block_ids]`, `[outcome]`, `[query_id]`, `[run_id]`, `[task_id]`, `[actor_id]`, `[session_id]`, `[tool_id]`, `[evidence]`, `[project_to_calibration]` | Report whether recalled blocks actually *helped* — utility, not relevance. |
 | `resume_brief` | user | `frames` | `[frame_id]` | Return the resume brief for the active task frame. |
 | `retrieval_diagnostics` | user | `recall` | `[last_n]`, `[max_age_days]` | Pipeline diagnostics: per-stage rejection rates, intent distribution, and hard negative summary. |
 | `reverse_entity_merge` | admin | `graph` | `proposal_id` | Retract an approved entity-equivalence edge (admin-scope). |
-| `rollback_proposal` | admin | `governance` | `receipt_ts`, `[reason]` | Rollback an applied proposal using its receipt timestamp. |
+| `rollback_proposal` | admin | `governance` | `receipt_ts`, `[reason]` | Rollback an applied proposal by its receipt timestamp, with a written reason (>= 8 characters). |
 | `scan` | user | `governance` | - | Run integrity scan — contradictions, drift, dead decisions, impact graph. |
-| `sign_model_tool` | admin | `model` | `path`, `[key_file]`, `[generate_key_prefix]`, `[write_sidecars]` | Sign every file in a local model checkpoint with Ed25519. |
+| `sign_model_tool` | admin | `model` | `path`, `[key_file]`, `[generate_key_prefix]`, `[write_sidecars]` | Sign every file in a local model checkpoint with ML-DSA-87 and SLH-DSA-SHAKE-256s. |
 | `signal_stats` | user | `signal` | - | Return aggregated interaction-signal counts for the workspace. |
 | `similar_trajectories` | user | `trajectory` | `task`, `[tools]`, `[outcome]`, `[limit]`, `[scoring_instant]` | Recall past task executions similar to the one you are about to attempt. |
-| `staged_change` | admin | `public` | `phase`, `[block_type]`, `[statement]`, `[rationale]`, `[tags]`, `[confidence]`, `[proposal_id]`, `[dry_run]`, `[receipt_ts]` | Single entry point for the propose / apply / rollback flow. |
+| `staged_change` | admin | `public` | `phase`, `[block_type]`, `[statement]`, `[rationale]`, `[tags]`, `[confidence]`, `[proposal_id]`, `[dry_run]`, `[proposal_digest]`, `[receipt_ts]` | Single entry point for the propose / apply / rollback flow. |
 | `stale_blocks` | user | `memory_ops` | `[limit]`, `[clear_block_id]` | List blocks flagged as stale, or clear a staleness flag. |
 | `stream_status` | user | `agent` | - | Current change-stream publish / delivery / drop counters. |
 | `traverse_graph` | user | `graph` | `block_id`, `[depth]`, `[direction]` | Navigate the causal dependency graph from a block. |
@@ -356,7 +357,7 @@ All 107 registered tools, generated from the live registry. `[param]` is optiona
 | `vault_sync` | admin | `agent` | `vault_root`, `block_id`, `relative_path`, `body`, `[block_type]`, `[title]`, `[overwrite]`, `[include_links]` | Write a single block back into a vault at a relative path. |
 | `verify_chain` | admin | `audit` | - | Verify every hash-linked ledger in the workspace, as one verdict. |
 | `verify_merkle` | user | `audit` | `block_id`, `content_hash` | Verify a block's Merkle inclusion against the live tree. |
-| `verify_model_tool` | user | `model` | `path`, `[pubkey_path]` | Verify a previously-signed checkpoint. |
+| `verify_model_tool` | user | `model` | `path`, `[pubkey_path]` | Verify a signed checkpoint: the files, the manifest, then both signatures. |
 <!-- tool-index:end -->
 
 ### Configuration

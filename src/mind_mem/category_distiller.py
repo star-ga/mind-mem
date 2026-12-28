@@ -28,22 +28,10 @@ import os
 import sys
 from datetime import datetime
 
-# Same-directory imports (block_parser, observability live alongside this file)
-
-try:
-    from .block_parser import get_active, parse_file
-except ImportError:
-    # Minimal fallback when block_parser is unavailable — parse nothing gracefully.
-    def parse_file(path: str) -> list[dict]:  # type: ignore[misc]
-        return []
-
-    def get_active(
-        blocks: list[dict],
-        status_field: str = "Status",  # type: ignore[misc]
-        active_value: str = "active",
-    ) -> list[dict]:
-        return [b for b in blocks if b.get(status_field) == active_value]
-
+# Same-directory imports. No fallback reader: an empty one would report the corpus as empty.
+from .file_share import atomic_write, read_text
+from .private_files import make_dirs
+from .storage.corpus_files import start_reader
 
 try:
     from .observability import get_logger
@@ -339,6 +327,7 @@ class CategoryDistiller:
 
     def _scan_blocks(self, workspace: str) -> list[dict]:
         """Scan all memory block files and return parsed blocks."""
+        read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
         blocks: list[dict] = []
 
         # Well-known single-file sources
@@ -353,7 +342,7 @@ class CategoryDistiller:
                 path = os.path.join(workspace, subdir, fn)
                 if os.path.isfile(path):
                     try:
-                        parsed = parse_file(path)
+                        parsed = read(path)
                         for b in parsed:
                             b["_source_dir"] = subdir
                         blocks.extend(parsed)
@@ -367,7 +356,7 @@ class CategoryDistiller:
                 if fn.endswith(".md"):
                     path = os.path.join(entities_dir, fn)
                     try:
-                        parsed = parse_file(path)
+                        parsed = read(path)
                         for b in parsed:
                             b["_source_dir"] = "entities"
                         blocks.extend(parsed)
@@ -542,7 +531,7 @@ class CategoryDistiller:
 
         # Ensure output directory exists
         cat_dir = os.path.join(workspace, "categories")
-        os.makedirs(cat_dir, exist_ok=True)
+        make_dirs(cat_dir)
 
         # Write a Markdown file per category
         written: list[str] = []
@@ -557,10 +546,7 @@ class CategoryDistiller:
             "categories": {cat: len(blks) for cat, blks in sorted(category_map.items())},
         }
         manifest_path = os.path.join(cat_dir, "_manifest.json")
-        tmp_manifest = manifest_path + ".tmp"
-        with open(tmp_manifest, "w", encoding="utf-8") as f:
-            json.dump(manifest, f, indent=2)
-        os.replace(tmp_manifest, manifest_path)
+        atomic_write(manifest_path, json.dumps(manifest, indent=2))
         written.append(manifest_path)
 
         _log.info(
@@ -574,7 +560,7 @@ class CategoryDistiller:
     def _write_category_file(self, category: str, blocks: list[dict], workspace: str) -> str:
         """Write ``categories/{category}.md`` with block summaries and source refs."""
         cat_dir = os.path.join(workspace, "categories")
-        os.makedirs(cat_dir, exist_ok=True)
+        make_dirs(cat_dir)
         path = os.path.join(cat_dir, f"{category}.md")
 
         now_str = datetime.now().strftime("%Y-%m-%d")
@@ -619,10 +605,7 @@ class CategoryDistiller:
                 lines.append(f"- **Tags:** {tags}")
             lines.append("")
 
-        tmp_path = path + ".tmp"
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            f.write("\n".join(lines))
-        os.replace(tmp_path, path)
+        atomic_write(path, "\n".join(lines))
 
         return path
 
@@ -637,8 +620,10 @@ class CategoryDistiller:
         then reads and concatenates the top-N category files (up to
         2000 chars each).  Used for anticipatory context assembly.
         """
+        from .workspace_registry import is_nobodys
+
         cat_dir = os.path.join(workspace, "categories")
-        if not os.path.isdir(cat_dir):
+        if not os.path.isdir(cat_dir) or is_nobodys(workspace):  # a clone can bring pages
             return ""
 
         query_lower = query.lower()
@@ -659,8 +644,7 @@ class CategoryDistiller:
         for cat in top_cats:
             path = os.path.join(cat_dir, f"{cat}.md")
             if os.path.isfile(path):
-                with open(path, "r", encoding="utf-8") as f:
-                    content = f.read()
+                content = read_text(path)
                 if len(content) > 2000:
                     content = content[:2000] + "\n\n*[truncated]*"
                 parts.append(content)
@@ -688,11 +672,7 @@ class CategoryDistiller:
 
 
 def main() -> None:
-    """Run the category distiller from the command line.
-
-    Usage:
-        python3 -m mind_mem.category_distiller /path/to/workspace [--json] [--query "..."]
-    """
+    """Run the category distiller from the command line: ``python3 -m mind_mem.category_distiller WS [--json] [--query "..."]``."""
     import argparse
 
     parser = argparse.ArgumentParser(description="mind-mem Category Distiller — deterministic thematic summaries")
@@ -718,35 +698,35 @@ def main() -> None:
         help="Max categories to return for --query (default: 3)",
     )
     args = parser.parse_args()
-
     workspace = os.path.abspath(args.workspace)
     if not os.path.isdir(workspace):
         print(f"Error: workspace directory does not exist: {workspace}", file=sys.stderr)
         sys.exit(1)
+    from .storage.corpus_files import cli_door
 
-    distiller = CategoryDistiller()
+    with cli_door(args.workspace):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        distiller = CategoryDistiller()
 
-    if args.query:
-        # Context-retrieval mode
-        context = distiller.get_category_context(args.query, workspace, limit=args.limit)
-        if context:
-            print(context)
+        if args.query:
+            # Context-retrieval mode
+            context = distiller.get_category_context(args.query, workspace, limit=args.limit)
+            if context:
+                print(context)
+            else:
+                print("(no matching categories)", file=sys.stderr)
+            return
+
+        # Default: full distillation
+        written = distiller.distill(workspace)
+
+        if args.json:
+            manifest_path = os.path.join(workspace, "categories", "_manifest.json")
+            if os.path.isfile(manifest_path):
+                print(read_text(manifest_path))
         else:
-            print("(no matching categories)", file=sys.stderr)
-        return
-
-    # Default: full distillation
-    written = distiller.distill(workspace)
-
-    if args.json:
-        manifest_path = os.path.join(workspace, "categories", "_manifest.json")
-        if os.path.isfile(manifest_path):
-            with open(manifest_path, "r", encoding="utf-8") as f:
-                print(f.read())
-    else:
-        print(f"Distilled {len(written)} files:")
-        for path in written:
-            print(f"  {path}")
+            print(f"Distilled {len(written)} files:")
+            for path in written:
+                print(f"  {path}")
 
 
 if __name__ == "__main__":

@@ -45,6 +45,8 @@ from typing import Any
 from mind_mem.observability import get_logger, metrics  # noqa: E402, F401
 from mind_mem.telemetry import traced  # noqa: E402, F401
 
+from ...private_files import make_dirs
+
 __all__ = [
     "error_envelope",
     "_context_budget_enabled",
@@ -98,7 +100,7 @@ def _kg_path(ws: str) -> str:
 
 def _core_dir(ws: str) -> str:
     path = os.path.join(ws, "memory", "cores")
-    os.makedirs(path, exist_ok=True)
+    make_dirs(path)
     return path
 
 

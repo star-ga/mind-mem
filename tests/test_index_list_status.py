@@ -180,10 +180,10 @@ def test_a_failed_build_leaves_no_open_write_transaction(tmp_path: Any, monkeypa
     build_index(ws, incremental=False)
     real = sqlite_index._update_file_state
 
-    def failing(conn: sqlite3.Connection, workspace: str, rel_path: str) -> None:
+    def failing(conn: sqlite3.Connection, rel_path: str, seen: Any) -> None:
         if rel_path.endswith("TASKS.md"):
             raise RuntimeError("forced failure")
-        real(conn, workspace, rel_path)
+        real(conn, rel_path, seen)
 
     monkeypatch.setattr(sqlite_index, "_update_file_state", failing)
     with pytest.raises(RuntimeError, match="forced failure"):
@@ -215,10 +215,10 @@ def test_a_released_tombstone_list_gets_one_verdict_on_both_legs(tmp_path: Any) 
 def _fail_on_tasks(monkeypatch: pytest.MonkeyPatch, error: BaseException) -> None:
     real = sqlite_index._update_file_state
 
-    def failing(conn: sqlite3.Connection, workspace: str, rel_path: str) -> None:
+    def failing(conn: sqlite3.Connection, rel_path: str, seen: Any) -> None:
         if rel_path.endswith("TASKS.md"):
             raise error
-        real(conn, workspace, rel_path)
+        real(conn, rel_path, seen)
 
     monkeypatch.setattr(sqlite_index, "_update_file_state", failing)
 

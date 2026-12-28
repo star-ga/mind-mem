@@ -74,10 +74,13 @@ from collections.abc import Callable
 from typing import Any
 
 from mind_mem.admission import admit_read
-from mind_mem.block_parser import get_active, parse_file
+from mind_mem.block_parser import get_active
+from mind_mem.block_store import BlockStoreError
 from mind_mem.observability import get_logger
 from mind_mem.read_authz import CallerUnresolved, caller_principal, readable_blocks, source_readable
 from mind_mem.recall import recall as recall_engine
+from mind_mem.storage.corpus_files import is_refusal, start_reader
+from mind_mem.storage.refusal import refusal_body
 
 from .infra.acl import USER_RESOURCES, bind_auth_snapshot, check_tool_acl
 from .infra.anon_http import refusal
@@ -145,6 +148,7 @@ def _admitted_corpus(
     # the identity cannot be established -- the read fails closed, it is never
     # downgraded to an unbound (workspace-wide) caller. A denied file answers
     # exactly like an absent one: no blocks, no withheld count.
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     principal = caller_principal()
     if not source_readable(ws, rel_path, principal):
         _log.info("resource_acl_denied", surface=surface)
@@ -162,7 +166,7 @@ def _admitted_corpus(
         return [], 0
     if not os.path.isfile(path):
         return [], 0
-    blocks = parse_file(path)
+    blocks = read(path)
     if refine is not None:
         blocks = refine(blocks)
     decision = admit_read(blocks, workspace=ws, surface=surface)
@@ -248,13 +252,14 @@ def get_health() -> str:
         "signals": "intelligence/SIGNALS.md",
     }
 
+    read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     principal = caller_principal()
     for label, rel_path in corpus.items():
         path = os.path.join(ws, rel_path)
         # Counts are content: a bound caller gets zeros for a file its ACL
         # does not grant, the same answer an absent file gives.
         if os.path.isfile(path) and source_readable(ws, rel_path, principal):
-            blocks = parse_file(path)
+            blocks = read(path)
             result["files"][label] = {
                 "total": len(blocks),
                 "active": len(get_active(blocks)),
@@ -343,11 +348,20 @@ def _gated(fn: Callable[..., str]) -> Callable[..., str]:
             if name not in USER_RESOURCES:
                 _log.warning("acl_unknown_resource", resource=name)
                 return json.dumps({"error": f"Resource '{name}' is not in ACL policy", "_schema_version": "1.0"})
+            from .infra.workspace import _door_refusal
+
+            if (refused := _door_refusal(name)) is not None:  # the door start, before the body opens a file
+                return refused
             try:
                 return fn(*args, **kwargs)
             except CallerUnresolved:
                 _log.warning("resource_caller_unresolved", resource=name)
                 return check_tool_acl(name, "deny") or json.dumps({"error": "Permission denied"})
+            except BlockStoreError as exc:
+                if not is_refusal(exc):
+                    raise
+                _log.error("mcp_resource_store_refused", resource=name, error=str(exc))  # the log keeps the full cause
+                return json.dumps({**refusal_body(exc), "resource": name, "_schema_version": MCP_SCHEMA_VERSION})
 
     return _resource
 

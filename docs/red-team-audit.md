@@ -113,6 +113,9 @@ automatically on every release tag push (`v*`).
 
 - Triggered: `push` on tags matching `v*` only (not every push or PR).
 - Runner: `ubuntu-24.04`, Python 3.12, `continue-on-error: true`.
+- Tools: installed from `requirements-red-team.txt` with `--require-hashes`,
+  wheels only, because the audit step holds the API key. The project is read
+  from `src/`. Relock with the command in the header of that file.
 - Skips the audit step cleanly when `ANTHROPIC_API_KEY` is absent; the
   job still completes green so it does not block tag promotion.
 - Artifacts: transcripts in `tests/red_team/transcripts/` are uploaded

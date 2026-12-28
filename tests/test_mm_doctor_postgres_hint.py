@@ -21,6 +21,8 @@ from pathlib import Path
 
 import pytest
 
+from mind_mem.workspace_registry import register
+
 
 @pytest.fixture()
 def pg_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
@@ -30,6 +32,7 @@ def pg_workspace(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
         "recall": {"backend": "sqlite"},
     }
     (tmp_path / "mind-mem.json").write_text(json.dumps(cfg), encoding="utf-8")
+    register(str(tmp_path))  # the user took it as a workspace
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("MIND_MEM_WORKSPACE", raising=False)
     return tmp_path
@@ -87,10 +90,9 @@ def test_doctor_emits_install_hint_when_psycopg_missing(
     assert "mind-mem[postgres]" in hint
     assert "pip install" in hint
     # And we kept the underlying error for diagnostics. psycopg can fail
-    # at two sites: get_block_store construction or the connect path
-    # inside the count branch — either is acceptable, but at least one
-    # must carry the ImportError text.
-    err_text = report.get("block_store_error", "") + report.get("postgres_count_error", "")
+    # at two sites: get_block_store construction or the store ping — either
+    # is acceptable, but at least one must carry the ImportError text.
+    err_text = report.get("block_store_error", "") + str(report.get("block_store_health", {}).get("error"))
     assert "psycopg" in err_text, f"no psycopg error in report: {report!r}"
 
 

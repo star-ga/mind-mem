@@ -16,9 +16,11 @@ checks that reported success over work they never inspected.
 
 from __future__ import annotations
 
+import atexit
 import contextlib
 import os
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -47,6 +49,13 @@ import mind_mem as _mind_mem_under_test  # noqa: E402
 _SRC_UNDER_TEST = str(pathlib.Path(_mind_mem_under_test.__file__).resolve().parents[1])
 if _SRC_UNDER_TEST not in os.environ.get("PYTHONPATH", "").split(os.pathsep):
     os.environ["PYTHONPATH"] = os.pathsep.join(p for p in (_SRC_UNDER_TEST, os.environ.get("PYTHONPATH", "")) if p)
+
+# On Windows many clients keep their config below %APPDATA%, which a changed HOME does not move. A test that
+# installs into a client writes there, so no test of this process or of its children sees the real folder.
+if sys.platform == "win32":
+    _APPDATA = tempfile.mkdtemp(prefix="mm-appdata-")
+    os.environ["APPDATA"] = _APPDATA
+    atexit.register(shutil.rmtree, _APPDATA, ignore_errors=True)
 
 
 @pytest.fixture(autouse=True)
@@ -375,7 +384,7 @@ def _contain_bare_tempfiles(tmp_path_factory, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
-def _isolate_operator_home_state(tmp_path_factory, monkeypatch):
+def isolated_home(tmp_path_factory, monkeypatch):
     """Never let a test read or write the operator's real ``~/.mind-mem``.
 
     ``model_gate._registry_path`` falls back to ``~/.mind-mem`` when
@@ -400,7 +409,17 @@ def _isolate_operator_home_state(tmp_path_factory, monkeypatch):
     home = tmp_path_factory.mktemp("operator-home")
     monkeypatch.setenv("MIND_MEM_GATE_REGISTRY", str(home / "model_gate.json"))
     monkeypatch.setenv("MIND_MEM_PROMOTION_LEDGER", str(home / "model_promotions.json"))
-    yield
+    for name in ("HOME", "USERPROFILE"):
+        monkeypatch.setenv(name, str(home))
+    yield home
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _isolate_the_list_of_workspaces(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """``init`` puts each workspace that it creates on the list of the user: here a list of this run, not the one in HOME."""
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setenv("MIND_MEM_WORKSPACE_REGISTRY", str(tmp_path_factory.mktemp("workspace-list")))
+        yield
 
 
 # Variables AI clients use to relocate their own config files. The installer
@@ -426,3 +445,13 @@ def _isolate_client_config_relocation(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 from _pg_pool_guard import _shut_postgres_pools_the_test_opened  # noqa: E402,F401  (autouse: closes per-test Postgres pools)
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _settings_end_with_their_module() -> Iterator[None]:
+    """What one module sets in ``MIND_MEM_*`` is gone in the next one: a config that a sweep named decided later tests."""
+    before = {key: value for key, value in os.environ.items() if key.startswith("MIND_MEM_")}
+    yield
+    for key in [key for key in os.environ if key.startswith("MIND_MEM_") and key not in before]:
+        del os.environ[key]
+    os.environ.update(before)

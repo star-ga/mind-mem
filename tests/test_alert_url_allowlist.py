@@ -26,8 +26,15 @@ the real case of a self-hosted webhook on a private network.
 from __future__ import annotations
 
 import pytest
+from _network_guard import resolve_names_publicly
 
 from mind_mem.alert_urls import AlertUrlError, assert_destination_allowed, validate_alert_url
+
+
+@pytest.fixture(autouse=True)
+def _no_lookup_on_the_network(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The URL policy resolves each host name; a public name gets a fixed public address, not a lookup."""
+    return resolve_names_publicly(monkeypatch)
 
 
 class TestSchemeAndShape:

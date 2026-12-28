@@ -59,6 +59,9 @@ from .importers.quarantine import QUARANTINE_STATUS, QUARANTINE_TIER, TIER_FIELD
 from .inbox_write import land_inbox_block
 from .multi_modal import build_audio_block, build_image_block
 from .multi_modal import flag_enabled as _multimodal_enabled
+from .private_files import make_dirs
+from .storage.corpus_files import start_reader
+from .storage.refusal import StoreRefused
 from .v4.backpressure import PRODUCER_INBOX as _BP_INBOX
 from .v4.backpressure import batch_limit as _bp_batch_limit
 from .v4.backpressure import report_depth as _bp_report_depth
@@ -633,7 +636,7 @@ def _drop_consumed_sidecars(workspace: str, paths: list[str]) -> list[str]:
 
 
 def process_file(workspace: str, file_path: str, *, processed_dir: str, failed_dir: str) -> IngestResult:
-    """Classify, ingest, and stage *file_path*. Never raises."""
+    """Classify, ingest, and stage *file_path*. An error of the file is the result; a store that refuses raises, and no file moves."""
     handler_name = classify_file(file_path)
     if handler_name is None:
         msg = f"unsupported extension: {os.path.splitext(file_path)[1]}"
@@ -650,11 +653,10 @@ def process_file(workspace: str, file_path: str, *, processed_dir: str, failed_d
         if handler_name in _MEDIA_HANDLERS:
             _stage_sidecar(file_path, processed_dir)
         return IngestResult(path=file_path, handler=handler_name, ok=True, block_id=block_id)
+    except StoreRefused:  # no other BlockStoreError: an error of this one drop goes to the failed folder
+        raise
     except Exception as exc:
-        _log.warning(
-            "inbox_handler_failed",
-            extra={"path": file_path, "handler": handler_name, "error": str(exc)},
-        )
+        _log.warning("inbox_handler_failed", extra={"path": file_path, "handler": handler_name, "error": str(exc)})
         try:
             _move_to_staging(file_path, failed_dir, error_text=str(exc))
         except OSError as move_err:
@@ -711,13 +713,14 @@ class InboxWatcher:
 
     def _ensure_dirs(self) -> None:
         for d in (self.inbox_root, self.processed_dir, self.failed_dir):
-            os.makedirs(d, exist_ok=True)
+            make_dirs(d)
 
     # ----- lifecycle ---------------------------------------------------
 
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
             return
+        start_reader(self.workspace)  # a store that cannot start raises here, before a file moves
         self._stop_event.clear()
         self._thread = threading.Thread(target=self._loop, name="mm-inbox", daemon=True)
         self._thread.start()
@@ -771,12 +774,11 @@ class InboxWatcher:
             for f in files:
                 if self._stop_event.is_set():
                     return
-                result = process_file(
-                    self.workspace,
-                    f,
-                    processed_dir=self.processed_dir,
-                    failed_dir=self.failed_dir,
-                )
+                try:
+                    result = process_file(self.workspace, f, processed_dir=self.processed_dir, failed_dir=self.failed_dir)
+                except StoreRefused as exc:  # the drops stay where they are; the next pass tries them again
+                    _log.error("inbox_store_refused", extra={"path": f, "error": str(exc)})
+                    break
                 if self.on_result is not None:
                     try:
                         self.on_result(result)
@@ -809,7 +811,8 @@ class InboxWatcher:
     # ----- one-shot mode ----------------------------------------------
 
     def process_once(self) -> list[IngestResult]:
-        """Process every file currently in the inbox and return results."""
+        """Process every file currently in the inbox and return results. A store that cannot start raises before a file moves."""
+        start_reader(self.workspace)
         results: list[IngestResult] = []
         files = self._list_pending_files()
         # Report-only: one-shot mode drains everything the operator asked
@@ -817,12 +820,7 @@ class InboxWatcher:
         # in the same process sees the backlog this run created.
         self._backlog_limit(len(files), bounded=False)
         for f in files:
-            result = process_file(
-                self.workspace,
-                f,
-                processed_dir=self.processed_dir,
-                failed_dir=self.failed_dir,
-            )
+            result = process_file(self.workspace, f, processed_dir=self.processed_dir, failed_dir=self.failed_dir)
             results.append(result)
             if self.on_result is not None:
                 try:

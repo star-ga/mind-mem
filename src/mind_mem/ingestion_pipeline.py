@@ -46,8 +46,9 @@ counter, no randomness. Three consequences, all load-bearing:
 * Nothing on the scored path reads a clock. Arrival *time* is recorded
   where it belongs — the tamper-evident chain entry the gate appends.
 
-**Crash safety.** ``serve_webhook`` fsyncs the event into the WAL *before*
-offering it to the in-memory queue, and the drain consumes **from the
+**Crash safety.** ``serve_webhook`` answers 202 only after the event has a
+place in the queue and is fsynced into the WAL, in that order: an event that
+finds no place is refused and leaves no record. The drain consumes **from the
 WAL**, by a checkpoint offset (:meth:`WriteAheadLog.advance`), whenever a
 WAL is configured. The queue is then the backpressure gauge, drained in
 lockstep to release capacity. So a kill at any point loses nothing: the
@@ -58,6 +59,8 @@ not silent.
 
 from __future__ import annotations
 
+import contextlib
+import errno
 import hashlib
 import json
 import logging
@@ -65,12 +68,16 @@ import os
 import queue
 import threading
 from dataclasses import dataclass
-from http.server import BaseHTTPRequestHandler, HTTPServer
-from socketserver import ThreadingMixIn
+from http.server import HTTPServer
 from typing import Any, Callable, Final, Iterable, Mapping, Optional
 
-from .codepoint_sanitize import sanitize_structure
+from .credentials import say_ignored_token
+from .door_limits import BoundedThreadingMixIn
+from .file_share import atomic_write, read_text, replace_file, stage_file
 from .ingest_landing import collect_duplicates, land_once
+from .ingest_webhook import WebhookSetup, build_webhook_handler, require_safe_bind
+from .path_redact import public_cause
+from .private_files import line_break, make_dirs, owner_only
 
 _log = logging.getLogger("mind_mem.ingestion_pipeline")
 
@@ -129,6 +136,12 @@ class IngestionQueue:
             self._stats.accepted += 1
         return True
 
+    def withdraw(self) -> None:
+        """Give back the place of one accepted event that could not be logged."""
+        if self.drain(1):
+            with self._lock:
+                self._stats.accepted -= 1
+
     def reject(self, count: int = 1) -> None:
         """Record *count* refused events (malformed / oversized / unroutable).
 
@@ -174,11 +187,18 @@ class WriteAheadLog:
     Every ``append`` fsyncs the file so a crash before indexing
     doesn't lose pending writes. ``replay`` yields un-applied records
     so the indexer can catch up after restart.
+
+    The file is bounded: ``append`` raises :class:`OSError` rather than grow
+    it past :attr:`max_bytes`, and :meth:`compact` drops the applied records
+    once it is larger than :attr:`compact_bytes`.
     """
+
+    max_bytes = 256 * 1_048_576
+    compact_bytes = 8 * 1_048_576
 
     def __init__(self, path: str) -> None:
         self._path = os.path.abspath(path)
-        os.makedirs(os.path.dirname(self._path), exist_ok=True)
+        make_dirs(os.path.dirname(self._path))
         self._lock = threading.RLock()
 
     @property
@@ -186,11 +206,41 @@ class WriteAheadLog:
         return self._path
 
     def append(self, event: Mapping[str, Any]) -> None:
+        line = json.dumps(event, separators=(",", ":"), default=str) + "\n"  # ASCII: one byte for each character
         with self._lock:
-            with open(self._path, "a", encoding="utf-8") as fh:
-                fh.write(json.dumps(event, separators=(",", ":"), default=str) + "\n")
+            if self._size() + len(line) > self.max_bytes:
+                raise OSError(errno.EFBIG, "the ingest log is at its size limit until a drain pass applies it")
+            with open(self._path, "a", encoding="utf-8", opener=owner_only) as fh:
+                fh.write(line_break(self._path) + line)
                 fh.flush()
                 os.fsync(fh.fileno())
+
+    def _size(self) -> int:
+        try:
+            return os.path.getsize(self._path)
+        except FileNotFoundError:
+            return 0
+
+    def compact(self) -> None:
+        """Drop the applied records from a log larger than :attr:`compact_bytes`.
+
+        The offset goes back to 0 before the shorter log replaces the old one:
+        a kill between the two applies the old records again, which writes the
+        same blocks. The other order could skip records that nobody applied.
+        """
+        with self._lock:
+            if not self.applied_count() or self._size() <= self.compact_bytes:
+                return
+            pending = self.pending()
+            kept = "".join(json.dumps(event, separators=(",", ":"), default=str) + "\n" for event in pending)
+            staged = stage_file(self._path, kept, fsync=True)
+            try:
+                self._set_applied(0)
+                replace_file(staged, self._path)
+            except BaseException:
+                with contextlib.suppress(OSError):
+                    os.unlink(staged)
+                raise
 
     def replay(self) -> list[dict]:
         if not os.path.isfile(self._path):
@@ -232,8 +282,7 @@ class WriteAheadLog:
     def applied_count(self) -> int:
         """Records the drain consumer has finished with. Absent → 0."""
         try:
-            with open(self.checkpoint_path, "r", encoding="utf-8") as fh:
-                return max(0, int(fh.read().strip() or 0))
+            return max(0, int(read_text(self.checkpoint_path).strip() or 0))
         except (OSError, ValueError):
             # No checkpoint, an unreadable one, or a corrupt one all mean
             # the same thing to a fail-safe consumer: assume nothing was
@@ -247,23 +296,22 @@ class WriteAheadLog:
     def advance(self, count: int) -> int:
         """Mark *count* further records applied. Returns the new offset."""
         with self._lock:
-            new_offset = self.applied_count() + max(0, int(count))
-            tmp = self.checkpoint_path + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as fh:
-                fh.write(str(new_offset))
-                fh.flush()
-                os.fsync(fh.fileno())
-            os.replace(tmp, self.checkpoint_path)
-            return new_offset
+            return self._set_applied(self.applied_count() + max(0, int(count)))
+
+    def _set_applied(self, offset: int) -> int:
+        atomic_write(self.checkpoint_path, str(offset), fsync=True)
+        return offset
 
     def truncate(self) -> None:
         with self._lock:
-            with open(self._path, "w", encoding="utf-8"):
-                pass
             # The checkpoint is an offset INTO this file. Leaving it
             # behind after emptying the log would make ``pending()``
             # skip the next N records written — silent data loss, the
-            # exact failure the WAL exists to prevent.
+            # exact failure the WAL exists to prevent. So it goes to 0 first.
+            if os.path.lexists(self.checkpoint_path):
+                self._set_applied(0)
+            with open(self._path, "w", encoding="utf-8", opener=owner_only):
+                pass
             try:
                 os.unlink(self.checkpoint_path)
             except FileNotFoundError:
@@ -275,7 +323,7 @@ class WriteAheadLog:
 # ---------------------------------------------------------------------------
 
 
-class _ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
+class _ThreadingHTTPServer(BoundedThreadingMixIn, HTTPServer):
     daemon_threads = True
 
 
@@ -288,13 +336,17 @@ def serve_webhook(
     sanitize: bool = True,
     admit_client: Optional[Callable[[str], bool]] = None,
     client_id_header: str = "X-Client-Id",
+    screen: Optional[Callable[[dict[str, Any]], dict[str, Any]]] = None,
 ) -> tuple[threading.Thread, Callable[[], None]]:
     """Start a stdlib HTTP server accepting POST /ingest with a JSON body.
 
     Returns ``(server_thread, stop_fn)``. Callers invoke ``stop_fn()``
-    to shut the server down cleanly. Requests that exceed 1 MiB are
+    to shut the server down cleanly. Raises :class:`ValueError` for a *host*
+    beyond loopback while no credential is configured; with a credential
+    configured every request must present it (:mod:`mind_mem.ingest_webhook`).
+    Requests that exceed 1 MiB are
     refused with HTTP 413 so the endpoint cannot be used as a memory
-    DoS vector. Every refusal (404 / 413 / 400) bumps
+    DoS vector. Every refusal (400 / 401 / 403 / 404 / 413) bumps
     ``ingestion.stats().rejected`` so a misconfigured producer is
     visible in the counters rather than looking like an idle queue.
 
@@ -321,66 +373,27 @@ def serve_webhook(
     cooperating producer for fair queuing, it does not authenticate one. A
     producer inventing a fresh id per request is not throttled by per-client
     accounting under any keying -- authenticate upstream if that matters.
+
+    ``screen`` is the redaction policy of the workspace: it gets the event
+    before the WAL and the queue do, and returns the event to store. A
+    :class:`~mind_mem.compliance.text_screen.TextRefused` from it answers
+    422 with the reason.
     """
 
-    class Handler(BaseHTTPRequestHandler):
-        def log_message(self, format: str, *args: Any) -> None:  # silence default
-            return
-
-        def do_POST(self) -> None:
-            if self.path != "/ingest":
-                ingestion.reject()
-                self.send_response(404)
-                self.end_headers()
-                return
-            length = int(self.headers.get("Content-Length", "0") or 0)
-            if length > 1_048_576:
-                ingestion.reject()
-                self.send_response(413)
-                self.end_headers()
-                return
-            raw = self.rfile.read(length) if length > 0 else b""
-            # Rate-limit AFTER draining the body (so the 429 is delivered on a
-            # clean socket rather than racing a reset) and BEFORE the WAL and
-            # the queue -- a refused request must leave no trace downstream.
-            if admit_client is not None:
-                client = (self.headers.get(client_id_header) or "").strip() or str(self.client_address[0])
-                if not admit_client(client):
-                    self.send_response(429)
-                    self.send_header("Content-Type", "application/json")
-                    self.send_header("Retry-After", "1")
-                    self.end_headers()
-                    self.wfile.write(json.dumps({"accepted": False, "reason": "rate_limited"}).encode("utf-8"))
-                    return
-            try:
-                event = json.loads(raw.decode("utf-8"))
-            except (json.JSONDecodeError, UnicodeDecodeError):
-                ingestion.reject()
-                self.send_response(400)
-                self.end_headers()
-                return
-            if not isinstance(event, dict):
-                ingestion.reject()
-                self.send_response(400)
-                self.end_headers()
-                return
-            if sanitize:
-                try:
-                    event = sanitize_structure(event)
-                except ValueError:  # nesting deeper than the sanitizer's cap
-                    ingestion.reject()
-                    self.send_response(400)
-                    self.end_headers()
-                    return
-            if wal is not None:
-                wal.append(event)
-            ok = ingestion.offer(event)
-            self.send_response(202 if ok else 503)
-            self.send_header("Content-Type", "application/json")
-            self.end_headers()
-            self.wfile.write(json.dumps({"accepted": ok}).encode("utf-8"))
-
-    httpd = _ThreadingHTTPServer((host, port), Handler)
+    require_safe_bind(host)
+    handler = build_webhook_handler(
+        WebhookSetup(
+            ingestion=ingestion,
+            wal=wal,
+            host=host,
+            sanitize=sanitize,
+            admit_client=admit_client,
+            client_id_header=client_id_header,
+            screen=screen,
+        )
+    )
+    httpd = _ThreadingHTTPServer((host, port), handler)
+    say_ignored_token()
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
 
@@ -488,7 +501,7 @@ def _ambient_flag_enabled() -> bool:
         path = _config_path()
         if not path.is_file():
             return False
-        data = json.loads(path.read_text(encoding="utf-8"))
+        data = json.loads(read_text(path))
         block = data.get("v4") if isinstance(data, dict) else None
         sub = block.get(INGEST_SERVE_FLAG) if isinstance(block, dict) else None
         return isinstance(sub, dict) and sub.get("enabled") is True
@@ -504,8 +517,7 @@ def flag_enabled(workspace: str) -> bool:
     """
     config_path = os.path.join(workspace, "mind-mem.json")
     try:
-        with open(config_path, "r", encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = json.loads(read_text(config_path))
     except (OSError, ValueError):
         return _ambient_flag_enabled()
     block = data.get("v4") if isinstance(data, dict) else None
@@ -588,12 +600,10 @@ def build_block(workspace: str, event: Mapping[str, Any]) -> dict[str, Any]:
     source = _one_line(event.get("source") or "webhook:/ingest")
     subject = _one_line(event.get("subject") or f"Ingest: {source}")
 
-    # Security: strip invisible-Unicode (zero-width, tag chars, bidi
-    # controls) before the text becomes a block — a prompt-injection
-    # channel. The HTTP door already sanitizes the whole structure; this
-    # covers the direct-API and replayed-from-a-foreign-WAL paths too.
-    # Applied AFTER the id is derived, so the id stays a function of the
-    # event as it was received.
+    # Security: strip invisible-Unicode (zero-width, tag chars, bidi controls) before the text becomes a block — a
+    # prompt-injection channel. The HTTP door already sanitizes the whole structure; this covers the direct-API and
+    # replayed-from-a-foreign-WAL paths too. Applied AFTER the id is derived, so the id stays a function of the event
+    # as it was received.
     statement = sanitize_text_for_ingest(text, workspace, source=source)
 
     block: dict[str, Any] = {
@@ -621,12 +631,17 @@ def build_block(workspace: str, event: Mapping[str, Any]) -> dict[str, Any]:
 
 def _write_admitted(workspace: str, event: Mapping[str, Any], *, actor: str) -> str:
     """Write one event as a block INSIDE a governance admission scope; the only BlockStore write of this module."""
+    from .compliance.text_screen import TextRefused, TextScreen
     from .enums import IngestTier
     from .governance_gate import get_gate
     from .pipeline_hash import stamp_transform_hash
     from .storage import get_block_store
 
     block = build_block(workspace, event)
+    try:
+        block = TextScreen(workspace).block(block, target=f"ingest.{block['_id']}")
+    except TextRefused as exc:
+        raise IngestRejected(str(exc)) from exc
     block_id = str(block["_id"])
     statement = str(block["Statement"])
     store = get_block_store(workspace)
@@ -653,7 +668,7 @@ def write_events(workspace: str, events: Iterable[Mapping[str, Any]], *, actor: 
             try:
                 written.append(_write_admitted(workspace, event, actor=actor))
             except IngestRejected as exc:
-                rejected.append(str(exc))
+                rejected.append(public_cause(exc))
                 _log.warning("ingest_event_rejected", extra={"reason": str(exc)})
     return DrainOutcome(tuple(written), tuple(rejected), tuple(duplicates))
 
@@ -685,7 +700,7 @@ def replay_wal(
                 try:
                     written.append(_write_admitted(workspace, event, actor=actor))
                 except IngestRejected as exc:
-                    rejected.append(str(exc))
+                    rejected.append(public_cause(exc))
                     _log.warning("ingest_event_rejected", extra={"reason": str(exc)})
                 finished += 1
         finally:
@@ -706,8 +721,8 @@ def drain_once(
 
     With a WAL configured the WAL is the source of record and the queue is
     drained in lockstep purely to release capacity — ``serve_webhook``
-    fsyncs to the WAL *before* offering to the queue, so a queue-sourced
-    drain would have a window where an accepted event exists only in
+    takes the place in the queue first and then fsyncs to the WAL, so a
+    queue-sourced drain would have a window where an event exists only in
     memory. Without a WAL the queue is the source, which is at-most-once.
     """
     require_ingest_serve_enabled(workspace)
@@ -716,6 +731,7 @@ def drain_once(
         if outcome.processed:
             ingestion.drain(outcome.processed)
             ingestion.mark_applied(len(outcome.written))
+            wal.compact()
         return outcome
     outcome = write_events(workspace, ingestion.drain(max_items), actor=actor)
     ingestion.mark_applied(len(outcome.written))
@@ -756,6 +772,7 @@ def open_ingest_door(
     """
     require_ingest_serve_enabled(workspace)
     from .codepoint_sanitize import sanitize_enabled_for_workspace
+    from .compliance.text_screen import TextScreen
 
     ingestion = IngestionQueue(capacity=capacity)
     wal = WriteAheadLog(wal_path) if wal_path else None
@@ -775,6 +792,7 @@ def open_ingest_door(
         host=host,
         sanitize=sanitize_enabled_for_workspace(workspace),
         admit_client=rate_limiter,
+        screen=lambda event: dict(TextScreen(workspace).structure(event, target="ingest.event")),
     )
 
     def _drain() -> DrainOutcome:

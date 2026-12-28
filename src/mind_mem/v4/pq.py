@@ -57,6 +57,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from ..observability import get_logger
+from ..private_files import connect_private, make_dirs
 from .feature_flags import flag_config, require_enabled
 
 _log = get_logger("v4.pq")
@@ -405,8 +406,8 @@ def ensure_pq_schema(workspace: str | Path) -> None:
     require_enabled(FLAG)
     db = Path(workspace) / "index.db"
     if not db.parent.is_dir():
-        db.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+        make_dirs(db.parent)
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             conn.executescript(_SCHEMA_SQL)
             conn.commit()
@@ -468,7 +469,7 @@ def store_codebook(workspace: str | Path, name: str, codebook: Codebook) -> None
     require_enabled(FLAG)
     ensure_pq_schema(workspace)
     db = Path(workspace) / "index.db"
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             conn.execute(
                 "INSERT OR REPLACE INTO pq_codebook (name, subvectors, centroids, sub_dim, payload) VALUES (?, ?, ?, ?, ?)",
@@ -496,7 +497,7 @@ def load_codebook(workspace: str | Path, name: str) -> Codebook | None:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return None
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             row = (
                 conn.execute(
@@ -522,7 +523,7 @@ def store_code(workspace: str | Path, block_id: str, codebook_name: str, code: b
     require_enabled(FLAG)
     ensure_pq_schema(workspace)
     db = Path(workspace) / "index.db"
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             conn.execute(
                 "INSERT OR REPLACE INTO pq_codes (block_id, codebook, code) VALUES (?, ?, ?)",
@@ -537,7 +538,7 @@ def load_code(workspace: str | Path, block_id: str, codebook_name: str) -> bytes
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return None
-    with closing(sqlite3.connect(db, timeout=30)) as conn:
+    with closing(connect_private(db, timeout=30)) as conn:
         with conn:
             if not _table_exists(conn, "pq_codes"):
                 return None

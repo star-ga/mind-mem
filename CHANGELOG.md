@@ -4,8 +4,1200 @@ All notable changes to MIND-Mem are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `mm trace-run` and `mm trace-diff` show where two searches begin to differ. `mm trace-run --queries FILE --out FILE`
+  runs each query of the file through the hybrid search, on a copy of the workspace, and writes what each stage gave
+  on: the words that the text index looked for, the hits of the text leg and of the vector leg, both after the
+  admission check, the fused list, the reranked list and the served list. For each stage the file holds the count, the
+  order and the exact scores, as SHA-256. `mm trace-diff A B` names the first stage and the first hit that differ. It
+  exits 0 when the two are equal, 1 when they differ, and 2 (`unverified`) when they cannot be compared, for example
+  when the inputs or the library versions differ, or when a leg did not run.
+- A traced query can carry its own vector, so a trace needs no embedding model. A query with none counts as
+  `unverified` when a model service or a model known only by its name made its vector. A workspace whose blocks or
+  vectors are in a database or a remote service is not traced: a copy of the folder does not hold them.
+- `mm trace-diff` reads the two files that you name and needs no workspace. The trace file is for its owner only
+  (mode 0600), because it holds the words of your queries and the ids of your blocks.
+- The `Stage Trace` workflow runs a small synthetic query set on x86-64 and on ARM64 and compares both with the traces
+  in `tests/fixtures/stage_trace/`.
+
+### Fixed
+
+- A search closes the block metadata store that it opens when it returns or raises. Before, each search left its files
+  open until Python collected them, so a long-lived server could reach its limit of open files. The check for a stale
+  index closes its connection when it fails, too.
+
+## [5.0.7] - 2026-12-27
+
+This release repairs approvals, sealed files, file handling, the servers and the search filters. Read the
+entries with **Action** before you update. The short list is in [To 5.0.7](docs/setup.md#to-507).
+
+Do not rewind or restore a snapshot with 5.0.6 or older. On a PostgreSQL store the rewind of a snapshot that never
+finished removed every row, and on a Markdown store it removed the files that the snapshot did not hold.
+
 ### Security
 
+- Every prompt that the package builds from stored text now puts that text inside of
+  the data frame, under the data note: the answer prompt of `chat_with_memory` (with
+  its condenser notes, computed facts and graph edges), the recompaction compressor,
+  both model rerankers, the chunk boundary and extraction prompts, and the
+  observation compressor. Frame tags that a model copies into a compressed summary
+  are removed. A prompt is longer by the note and the tags, so a model can answer
+  differently than before.
+- The data frame removes more spellings of its own end from stored text: characters
+  that show as nothing, more look-alike and accented letters, a backslash for the
+  slash, and an end with no last bracket. The aider format writes each block text as
+  a YAML string that reads back unchanged, so a written escape cannot become a tag
+  and a backslash no longer breaks the file.
+- `mm inject` and `agent_inject` print a block's id, type and file name outside of the
+  data frame only when each is a plain name (an id such as `D-20261122-001`, a path
+  with no space) of at most two words. Any other value is served inside of the frame, with the text of the
+  block, in all seven agent formats.
+- CI jobs that hold a repository secret install nothing without a hash. The
+  red-team audit installs from `requirements-red-team.txt`, and the pull request
+  review installs from a lock file, in a step that sees no secret.
+- **Action for hosts that share one Redis recall cache:** give them one key
+  file (copy `~/.mind-mem/recall-cache.key`, or set
+  `MIND_MEM_RECALL_CACHE_KEY_FILE`), or each one only hits its own entries.
+  Every value in Redis now carries an HMAC over its cache key and text, and a
+  value without a good one is a miss. The cache keys move from `v3` to `v4`, so
+  the first recall after the update is computed again.
+- **Action if an endpoint answers with a redirect:** the alert webhooks and every
+  other request to a configured address (the model, embedding, rerank,
+  decomposition and query expansion endpoints, and their probes) refuse a 301,
+  302, 303, 307 or 308 answer. Before, the redirect was followed to an address
+  that no rule had checked, with the request headers. Set the final URL in
+  `mind-mem.json` or in the environment variable.
+- **Action for operators of `mm http-serve` with a token:** start it with `MIND_MEM_HTTP_WHOLE_CORPUS=0`, and a
+  token reads there what it reads on REST and MCP HTTP without an ACL file: the blocks of `shared`, not the
+  corpus at the root of the workspace. `/query`, `/walkthrough` and `/memories` then name the bound in
+  `read_scope`, and an `agent_id` of another agent gets a 403. Without the setting each token reads the whole
+  workspace as before, and the server says so at its start. **From 5.0.8 on `0` is the default:** set `1` to
+  keep the whole workspace (`tests/test_http_token_read_scope.py`).
+- **Action for REST or MCP HTTP behind a reverse proxy on the same machine:** set `FORWARDED_ALLOW_IPS` to the
+  address of the proxy. Without it `X-Forwarded-For` is not read any more, and all callers of the proxy share
+  one limit per address on the routes without a token. Before, each local caller could name a new address per request.
+- **Action for a page on another port that calls `mm http-serve`:** the server takes only its own `Origin`
+  (`http://127.0.0.1:<port>` or `localhost`), as the other servers do. It took every page on port 80 of
+  this machine and refused its own. Behind a proxy, let the proxy remove the `Origin` header.
+- **Action if `v4.redaction` is on:** the policy now also holds at each door that stores text without a proposal
+  (`mm send`, the inbox, `mm ingest-serve` before its log, `mm import`, truth page evidence, entity observations,
+  `mm tool-run`, session summaries, the dream cycle), and it knows 14 more credential shapes, such as a value
+  after `api_key=`, `DB_PASSWORD=` or `Bearer`. With `reject` such a text is refused with the names of the
+  detectors. Name the wanted detectors in `v4.redaction.detectors` to keep a shorter list. The filter of captured
+  text uses the same list of shapes.
+- **Action for an API key with a reserved name** (`mind-mem-admin`, `admin`, ...), made before 5.0.6: no server
+  accepts it, and it cannot be rotated. It read what the static token of that name may read. `mm doctor` lists such
+  keys and says how to replace them.
+- Requests without a good credential no longer use up the rate limit of the tokens behind the same address on
+  `mm http-serve`. REST counts refused credentials by peer address and answers 429 past the limit.
+- One query limit of 8192 characters at every door, `mm http-serve` included. A query with a lone surrogate gets
+  a 400 there: it was answered without a row in the served ledger. A body with deep nesting, a very long integer,
+  `NaN` or a number out of range gets a 400 with the reason, where the connection was closed or REST answered 500.
+- What a command prints shows a stored control character as its escape (`\u001b`), so no stored text can clear
+  the screen, set the title or write over a line. `mm tool-recall`, `mm compliance redact` and `screen` still give
+  the exact text to a file or a pipe.
+- Every MCP tool and resource says in its description that stored text in the reply is data, not instructions.
+- `mic_inspect_tool` and `mic_convert_tool` read a mic@2 type table in linear time and take at most as many types
+  as the binary form. Stored text with a long run of digits or spaces no longer slows `propose_update`, and a very
+  long number beside a time word is compared where it raised an error.
+- A sealed file that is replaced by plain text, by an older sealed copy or by another
+  sealed file, or that is deleted, is a refusal at the next read, with the cause
+  `sealed_files_changed`. The store took each of them, and after a plain text the next
+  write went to the disk in the clear. A list with a MAC (`.mind-mem-sealed/list`) holds
+  the digest of each sealed file and a counter, and a file that this version seals
+  carries its path under its MAC. A link in the place of a sealed file, a list that is
+  gone and a list that is older are refusals too: a small file in the home of the user
+  keeps that the workspace has a list and the highest counter that was seen. A list that
+  the passphrase did not make is a refusal, also an empty one, and a restore without
+  `--force` does not end a refusal for a file that it leaves in its place. A text in a
+  file that a stopped write left open is taken only when it is a text of that write. A
+  workspace of an older release opens as before, and its list is made at the first
+  start, or later when a file or a folder cannot be read or opened then. A compiled
+  page and a dream-cycle report that are sealed stay sealed when they are written
+  again. **Action:** update every program that uses a sealed workspace together: 5.0.6 refuses a file that this version wrote, and
+  this version refuses one that 5.0.6 wrote after the list was made. When both wrote,
+  neither opens the whole workspace: stop 5.0.6 and run `mm seal accept` with this
+  version, which opens everything. **Action:** when you change, link, rename or remove
+  sealed files by hand, copy a whole workspace back with another program, or make a new
+  sealed workspace in the place of an old one, run `mm seal accept` after it.
+  `mm seal check` shows what changed ([details](docs/configuration.md#a-sealed-file-that-somebody-else-changed)).
+- A file counts as sealed only when a key opens it. `encrypt_file` answered
+  `encrypted: true` for a plain text that starts with the six letters of a sealed file,
+  and for an empty file. The first one is an error now, and an empty file answers
+  `encrypted: false` with a note. `encrypt_workspace` counts the first one in `failed`.
+- In key service mode (`v4.tenant_kms`) nothing is sealed with another key in
+  silence. A lost data key is not replaced while a file that it sealed is there: the
+  start refuses with the cause `data_key_missing`, and `mind-mem-backup restore` puts
+  the key back. **Action:** a master key that is set and is not a usable key now
+  refuses the start with `data_key_unusable`; files were sealed with the passphrase
+  in its place, with one line in the log. A seal refuses with the same cause when the
+  workspace has a data key and the master key or the package `cryptography` is not
+  there ([details](docs/security-model.md#at-rest-encryption-two-modes-and-what-each-one-actually-is)).
+- A change of the passphrase (`EncryptionManager.rotate_key`) loses no file when it
+  stops. The new salt goes to the disk before the first file is replaced, with the
+  keys of the old passphrase sealed under the new one, and the next start with the
+  new passphrase ends the rotation. Before, a stop between two files left files that
+  no passphrase opened. The rotation now finds the sealed files itself, and refuses
+  with nothing written when the list that it is given misses one: such a file was
+  left under a key that no passphrase opened. It also refuses, with the name, when a
+  sealed file cannot be reached or lies below a key folder that is not the one of the
+  workspace. The same call in a new process ends a rotation that stopped, and an old
+  pending rotation that no file waits for blocks no other one. **Action:** a caller
+  that passes a list must name every sealed file of the workspace, or pass no list
+  ([details](docs/configuration.md#change-the-passphrase)).
+- A read of a sealed file keeps the opened text in memory. It was written to a file in the
+  folder for temporary files, and a program that was killed in the read left it there. `mm doctor`
+  removes such files of an earlier version when they are older than an hour, and says how many.
+- `mm audit-model` reads each pickle file as an unpickler reads it: every opcode with
+  the length of its argument, the names on the stack and in the memo, and the stream
+  inside a file that `torch.save` wrote. The check passes only imports on a list of
+  known ones (plain values and the classes of a saved trainer configuration), and a
+  stream that does not parse to its end does not pass. Before, it looked for a list of
+  forbidden modules and could lose its place in the stream. Two forms of a file pass:
+  a stream that starts with the mark of a protocol from 2 on, and a zip archive whose
+  directory is where its end record says. A tar archive, which old loaders open, does
+  not pass, and neither does a stream that ends before its frame does, or a file with
+  more than 4,000,000 opcodes or 64 MiB of streams. **Action:** a `training_args.bin` with classes of another library now fails
+  with their names. Look at the names. When you know them, add them with
+  `MIND_MEM_KNOWN_PICKLE_IMPORTS` (`module.name`, with commas between them), or delete
+  the file from the checkpoint if you do not need it: no model needs it to load.
+- A block write to a Markdown workspace and a restore flush each file to the disk
+  before it takes its place, and the folder after it. A power loss could leave an empty
+  corpus file, or take away a file that `--force` had moved aside.
+- `mm sign-model`, `mm verify-model`, `mm audit-pinned` and the model tools now
+  sign the manifest with ML-DSA-87 and SLH-DSA-SHAKE-256s (opt-in), and a
+  checkpoint is valid only when both signatures verify. Ed25519 is retired: a
+  folder with only `MODEL_MANIFEST.txt.sig` and `MODEL_PUBKEY.pub`, or a 32-byte
+  key given to `--key-file` or `--pubkey`, fails with `retired_algorithm` and the
+  command to sign it again. The old files are kept; a folder signed again lists
+  them as ordinary files. The signature is `MODEL_SIGNATURE.json` and the public
+  key `MODEL_PUBKEY.json`; both name the profile
+  `pqc-hybrid-ml-dsa-87-slh-dsa-256s` and are read strictly (exact fields and lengths, a size
+  limit before the read, no duplicate field), so anything else is `bad_format`
+  and never a pass. A checkpoint with no signature is `unsigned`. When the
+  files are well formed and match the manifest, both signatures are checked, and the
+  report names each result (`not_checked` when an earlier step failed). A key taken
+  from the folder itself proves the folder is consistent, not who signed it, and
+  the reply and the command line say so. The private key file
+  (`<prefix>.key.json`) is created 0600 and never over an existing file; a file
+  system that leaves it readable by others gets no key, and a key file that
+  others can read is refused. A private key never goes into the checkpoint: a key
+  path inside the folder is refused before anything is written
+  (`key_in_checkpoint`), and a folder that holds a private key file under any name
+  is not signed (`private_key_in_checkpoint`), an old `.sk` file too. When the signing is
+  refused, the new key pair is removed. Every entry under a signed folder must be a
+  regular file, a link to one, or a folder: a link to a folder, a dangling
+  link, a link loop, a pipe or a socket is `unsupported_entry` with its path,
+  at signing and at verifying, and so is a name with a control character (a
+  line break could forge a manifest line) or one that is not UTF-8. An entry
+  that cannot be read is `unreadable_entry`. A deeply nested signature file is
+  `bad_format`, not a `RecursionError`. At the folder's top level,
+  `MODEL_MANIFEST.txt`, `MODEL_SIGNATURE.json` and `MODEL_PUBKEY.json` must each
+  be a regular file when present: a folder or a link there is
+  `unsupported_entry`, with or without a key passed in, and the signer
+  writes a new file and renames it, so it never writes through a link or a hard link. With a key passed in, a `MODEL_PUBKEY.json` in the
+  folder that holds other keys is noted in the report. The model gate refuses
+  the same entries, and it needs no signature library.
+- **Action for `audit_pinned_models`:** `verify` needs `pubkey`, the signer's public
+  key file, kept outside the checkpoint. Before, the gate checked with the key in the
+  folder itself, so it passed for anyone who signed the folder again. An unknown field
+  of an entry is an error (exit 2), and the report names the key source, each signature
+  and the warning.
+- `mm verify-model --pubkey ""` is an error (exit 2). It used the folder's own key, so an
+  unset variable in a script turned the check of the signer off.
+- The `mcp` extra asks for `cryptography` 49 or later, which has ML-DSA-87.
+- Measured on one core with CPython 3.13: about 4 s for one
+  SLH-DSA-SHAKE-256s signature and about 5 ms to verify a small checkpoint;
+  the SLH-DSA code is plain Python, so sign on a machine that you control.
+  The training corpus and the evaluation prompts for the two model tools now
+  name the two signatures.
+- A credential with a byte that is not ASCII is a wrong credential: `mm
+  http-serve` answers 401 where it closed the connection without an answer, and
+  REST answers 401 where it answered 500. Every door compares bytes, with one
+  function (`mind_mem.credentials.matches`).
+- One active token set for every door. `mm http-serve`, REST, MCP HTTP, gRPC
+  and `mm ingest-serve` ask one function (`mind_mem.credentials`):
+  `MIND_MEM_TOKENS` when it is set, else `MIND_MEM_TOKEN`, and
+  `MIND_MEM_ADMIN_TOKEN` for admin tokens; each a comma-separated list whose
+  entries may end in `|exp=<epoch>`. REST and MCP HTTP read only
+  `MIND_MEM_TOKEN`, so after `mm token rotate` they went on accepting the
+  retired token and refused the new one. A running MCP HTTP server now applies
+  an expiry at the next request. On `mm http-serve` a token of
+  `MIND_MEM_TOKENS` is recorded as `mind-mem-user`, not as `http:tok:<digest>`.
+  - **Action after a rotation:** clients of REST and MCP HTTP must send the new
+    token; while `MIND_MEM_TOKENS` is set, `MIND_MEM_TOKEN` opens nothing, and each server says so at its start. The
+    `shell_final` line of `mm token rotate` now also unsets it.
+  - **Action for a token that holds `,` or `|`:** every door reads it as a list
+    or an expiry, as `mm http-serve` did. Replace such a token.
+  - **Action for gRPC:** while a static token is set, `Recall` and `Governance`
+    ask for it in the `authorization` or `x-mindmem-token` metadata, and
+    `propose`, `approve` and `rollback` need the admin token.
+- A number setting with a wrong value is an error that names the setting, never its value. A password or a
+  DSN in the wrong field came back in the error text of a search
+  (`tests/test_config_number.py`).
+- Every HTTP server limits the time of a whole request head and of a whole request body to 30 seconds
+  each (120 seconds for the body on MCP HTTP). A few bytes now and then do not start the clock again
+  (`tests/test_door_time_and_places.py`, `tests/test_uvicorn_door_limits.py`).
+- A stdlib HTTP server holds at most 128 connections, REST and MCP HTTP at most 512. On a bind beyond
+  loopback one peer address (for IPv6 its /64 network) gets at most a quarter of them. Behind a
+  reverse proxy on another address all callers share the part of that proxy. REST takes a body of at
+  most 1 MiB, MCP HTTP of at most 20 MiB (`tests/test_door_limits.py`).
+- The TLS handshake of `mm http-serve` runs in the thread of its connection, not in the accept loop.
+- A proposal that an API key staged names the credentials behind that key (`ProposerParty`), so every
+  server of the workspace applies the key rule, also one that does not know the key store
+  (`tests/test_proposal_names_the_party.py`).
+- The rule for a folder that nobody named holds for the default REST application
+  (`mind_mem.api.rest:app`) and for a relative `MIND_MEM_WORKSPACE` too. That application is built at
+  its first use, so an import of the module chooses no workspace and changes no variable. A folder
+  counts as one with memory by the header rule of the parser, for a corpus file with a byte order mark
+  and for a name such as `DECISIONS.MD` too, and also when it holds a search index
+  (`tests/test_workspace_registry.py`).
+
+### Changed
+
+- The rule for a folder that nobody named (`mm trust`) reads a corpus file with the
+  parser that serves it, so a byte order mark no longer hides a block from the
+  rule. It also counts a compiled page, a `.mmcore` bundle, a search index and a
+  database of mind-mem with rows, a file whose suffix has another case, and what a link
+  under the memory folders leads to. Files that a search leaves in an empty folder do not
+  count. Kernels in `mind/` and pages in `categories/` do not count either, and they are
+  not read from a current folder that nobody named or took.
+- A running server asks this rule again on each call, when it serves the current
+  folder because `MIND_MEM_WORKSPACE` is not set. **Action** if a call answers
+  `workspace_not_registered`: run `mm trust .` in that folder when you know who
+  wrote the memory in it, or set `MIND_MEM_WORKSPACE` to its absolute path. The
+  installer sets that variable, so an installed server is not concerned.
+- `mm serve` follows the rule at its start, as the other servers do. It did not when
+  `MIND_MEM_WORKSPACE` was not set.
+
+### Added
+
+- `mind_mem.slh_dsa`: SLH-DSA-SHAKE-256s from FIPS 205 (key generation,
+  signing in the pure mode with a context string, verification), written in
+  plain Python with `hashlib` only, for the signature pair of the
+  model manifest. It is not constant-time, and it is slow: one signature takes
+  about 3.5 s and one verification about 5 ms on one core of a 4-core machine.
+  It is checked against the published NIST ACVP vectors for that parameter set
+  (`tests/test_slh_dsa_vectors.py`, `tests/test_slh_dsa_properties.py`).
+
+### Fixed
+
+- A block that was written into a corpus file while that file was being indexed was marked as indexed, and recall
+  missed it until the file changed again. The next build now reads the file again. The same holds for a file that
+  could not be read once. **Action:** run `python3 -m mind_mem.sqlite_index build -w <workspace> --full`
+  once after the update: it finds blocks that the index of an earlier version missed.
+- An apply that ended after its writes and before its receipt (a kill, a full disk) could never be rolled back: the
+  receipt stayed `in_progress`. The next apply or `mm wal-replay` now completes the receipt. The same holds for the
+  receipt of a failed apply that was undone.
+- A rollback that ended early and was completed by a replay now keeps the reason that the operator gave.
+- A line that a full disk cut in a log no longer takes the next line with it: the ingest log, the deletion journal,
+  the undo journal, the signal store, the anchor history, the training queue and the decrypt trail.
+- Steps that were marked as done before all of their writes were through now set the mark last: the config drift row,
+  `mm wal-resolve --restore`, the maintenance layout move, the summary block and the folder swap of a restore.
+- `mind-mem-migrate` never writes over a `mind-mem.json` that does not parse, and it replaces the file in one step.
+  It took such a file for an empty one and removed all settings.
+- A rewind of a snapshot never writes the old `mind-mem.json`, not even for a moment: a kill in it lost the settings
+  that were changed since the snapshot.
+- In the home folder, `mm tool-run` with no workspace no longer makes the next command refuse that folder.
+- `mm resume-on-start` ends with 0 also when the current folder is refused, and it reads no task frame of a folder
+  that nobody took. A store that cannot start still ends it with 1. `uninstall.sh` takes `--workspace`, as `install.sh` does.
+- `--scan-recent` says at its start that it reads the transcripts of every project of the user, and so do the
+  scheduled jobs.
+- **Action if `recall.model` or a reranker names a local folder:** save the model as safetensors with no code files, or
+  set `MIND_MEM_TRUST_WITHOUT_AUDIT=1` after you checked the folder. Such a folder now passes the audit of a local
+  extraction model before it is loaded, and one with, for example, Python code or pickled weights is refused.
+- The gRPC server refuses a current folder that nobody took, as the other servers do. A `.mmcore` bundle is for its
+  owner only. More spellings of the end of the data frame are removed.
+- The code scanner of CI installs from `requirements-sast.txt` with hashes. The training kick-off script takes no
+  Hugging Face token, and the documents install the model with `mm install-model`.
+- A corpus file that was removed and came back with the same text is found again. The index took its blocks for
+  unchanged and did not add them.
+- `stale_blocks(clear_block_id=...)` and `memory_evolution(action="update")` change nothing for a caller who may not
+  read the block.
+- An apply and a scan that run at the same time no longer write over the time of the apply or the counters of the scan.
+- A restore that a kill stopped between its two renames of a folder is taken back before the next one begins. When a new
+  folder was made since, the restore refuses and names both.
+- The deletion journal and the yearly log archive are on the disk before the source is removed.
+- `update_field` in an apply says so when the audit row of the change could not be written.
+- A session summary that was written while another program held the signal list for too long lost its signal: the
+  next run skipped the transcript as done. The next run on the same day now writes the missing signal.
+  No command lists summaries of earlier versions that have no signal. To find them, compare the `[SESS-...]` ids in
+  `summaries/daily/` with the lines `Excerpt: Session summary` in `intelligence/SIGNALS.md`.
+- A command that waits too long for a lock (10 seconds for most files) ends with one `ERROR:` line that names the
+  lock and its holder, and exit status 1. It ended with a Python traceback. Run the
+  command again to finish its work.
+- `mm chain recover --confirm` seals a ledger whose first line was cut by a power loss. It refused, and no
+  write was possible until the file was moved away by hand (`tests/test_evidence_chain_recovery.py`).
+- A vault write never changes a file of the store of a workspace above the
+  target or of the workspace that the door serves. `mm vault write` and the MCP
+  tool `vault_sync` refuse a target in a directory that such a store owns (the
+  corpus, memory, namespace, snapshot and maintenance folders, the category
+  summaries, frames, guardrails and `mind/` folders that the product reads back
+  into an agent, and any path that resolves to a ledger of record), in a hidden
+  folder under the workspace root (every `.mind-mem*` state folder and the
+  client folders such as `.gemini/` and `.github/`), in a file that the
+  workspace's configuration names, or directly in the root folder of a
+  workspace, whatever the file's name, and write nothing: no file, no folder,
+  no temporary file. A note goes in a folder of the vault: a root file that the
+  code writes under a new name is refused with no change of the check. A link
+  at the root of a workspace that the door knows, or at any depth in that
+  workspace's own store folders, is followed, and each folder that a store link
+  leads to is searched the same way, at each hop and wherever it lies (a set of
+  real paths ends the walk), so a store
+  folder, a store file, a hidden folder or a root file that a link takes
+  elsewhere is still refused, "(reached through a link)". A link whose goal is
+  the file system root makes every target refused; a link to a file is judged
+  and not entered; a store folder or goal that cannot be listed, for any reason
+  but that it is gone, refuses. The note is written through a temporary file
+  with a short random hidden name in the target folder, made exclusively, so a
+  link planted next to the target, or at that name, is never opened and every
+  note name that the file system takes is written; a new note gets the mode of the umask and an overwrite keeps
+  the old mode, also where the system has no `os.fchmod` (Windows below Python
+  3.13), where every vault write failed before. A workspace above the target is each folder that holds
+  `mind-mem.json`. The CLI serves a workspace only when `MIND_MEM_WORKSPACE`
+  names one or the current folder holds `mind-mem.json`; the MCP server serves
+  the workspace it runs for. The door sees those workspaces and no other: a
+  store folder of another workspace that a link takes into the vault is a vault
+  folder to the door, and so is a workspace with no configuration file that the
+  door does not serve. A link below a hidden folder that is not the store's,
+  such as `.github/workflows`, is not followed; a change made between the check and the
+  write is not seen. The store set comes from the corpus registry. The refusal names the
+  caller's relative path and the cause, never the host path; the CLI prints one
+  `ERROR:` line and exits 1. A vault outside every workspace, also one with
+  folders named like the store's, and a `vault/` or `notes/` folder under the
+  workspace root are written as before, byte for byte
+  (`tests/test_vault_write_store_target.py`,
+  `tests/test_vault_write_store_completeness.py`,
+  `tests/test_vault_write_served_dirs_and_links.py`,
+  `tests/test_vault_write_cli_workspace_and_note_file.py`,
+  `tests/test_vault_write_unserved_workspace_limit.py`,
+  `tests/test_vault_write_store_link_hops.py`,
+  `tests/test_vault_write_store_link_edges.py`,
+  `tests/test_vault_write_without_fchmod.py`,
+  `tests/test_vault_write_note_name_length.py`).
+- Who may not approve a proposal may not roll it back. `rollback_proposal`, `staged_change`, REST, gRPC and the library
+  ask the question of the approval, and answer `rollback_refused` with its words in `message`. The audit record names the
+  caller (`rolled_back_by`). **Action:** a caller with no name, such as a stdio client with `MIND_MEM_SCOPE=admin`, and the
+  one that proposed the change can no longer roll it back. Roll back as another named caller, or as the operator in the
+  workspace folder with `python3 -m mind_mem.apply_engine --rollback <receipt>`. The undo of an apply that failed or
+  was killed runs as before (`tests/test_rollback_needs_an_approver.py`, `docs/governance.md`).
+- One observation of a compiled truth page is one evidence entry. A line in it that looks like a heading of the page
+  is stored with a backslash and read back as it was. Before, it became a second entry with the source and the
+  confidence that the text gave. A `source` or `entity_type` with a line break is refused, and a page that would not
+  read back with the same entries is not written (`tests/test_truth_page_entries_are_not_forged.py`).
+- A proposal cannot carry text that a reviewer does not see. `propose_update` removes Unicode tag characters,
+  zero-width characters and bidi controls from the statement, the rationale, the tags and the purpose, and
+  `hidden_characters_removed` counts them. A captured signal is cleaned too. `mm review --show` marks each one, says
+  how many there are and where, and shows every field of each op. Before, the review left them out without a word and the
+  approval stored them. **Action:** an approval of a staged proposal that holds such a character is refused. That is also so
+  for a joined emoji or a zero-width joiner in a word. Propose the text again, or set
+  `ingest.sanitize_codepoints` to `false` (`tests/test_hidden_text_is_shown_and_refused.py`).
+  The list is every character that Unicode names as ignorable, variation selectors too, which can spell a whole
+  text behind one letter. An emoji keeps the one selector that belongs to it. A Han, Mongolian or mathematical
+  character shows its usual form (`tests/test_codepoint_sanitize.py`).
+- The fingerprint of a proposal covers every field of each op. Before, a changed `field`, `item`, `list`, `range` or
+  `history` kept it valid. New ones start with `v2-`. A proposal that 5.0.6 or an older release staged keeps its
+  fingerprint and can still be approved: `mm review --show` says that its fingerprint does not cover those fields.
+- `mm review -i` approves the text that it showed: when the proposal changed since, the approval is refused.
+  `mm review --show` prints a `Digest`, and `mm review --approve ID@DIGEST` does the same on the command line
+  (`tests/test_proposal_fingerprint_and_shown_digest.py`).
+- Each door that approves a staged proposal takes that digest: `proposal_digest` of `approve_apply`, `staged_change`,
+  `POST /v1/approve_apply` and gRPC `approve`, and `--digest` of `python3 -m mind_mem.apply_engine`. An approval, or a dry
+  run, of a proposal with another digest is refused and nothing changes. An empty or malformed digest is refused too.
+  **Action:** an approval by id with no digest trusts the proposal file, as before (`SECURITY.md`). Pass the digest
+  from a program that approves (`tests/test_an_approval_can_name_its_text.py`).
+- Every check that can refuse an apply (duplicate, backlog, cooldown, the 10 minute pause,
+  contradiction, ACL, the fingerprint) runs after the apply lock is held, on the proposal that is read
+  then. Before, two approvals that started together both passed the pause and the contradiction check, and
+  two decisions that contradict each other became active
+  (`tests/test_gate_checks_run_under_the_lock.py`).
+  The contradiction check, the long one, runs before the lock on a Markdown workspace. Under the lock its verdict
+  counts only when the proposal, the settings and every corpus file are byte for byte the same; else it runs again
+  (`tests/test_the_long_check_runs_before_the_lock.py`).
+- A contradiction check that cannot run refuses the apply and names the cause. **Action:** `contradiction` in
+  `mind-mem.json` must be an object, and only `"block_on_detect": false` switches the block off;
+  `null`, `0` or another type does not.
+- A restore refuses an archive in which a link stands for a corpus file, and a file that the restore leaves out no
+  longer stops the rest (`tests/test_checks_read_what_an_op_writes.py`).
+- The checks of a proposal read the text that each op writes. A harmless `new_block` beside the `patch` of an
+  `append_block` or `insert_after_block` op hid the text from the contradiction check. Each new record and each new
+  value of a changed field is compared on its own, so a long record beside it or a `Statement` line of the proposal
+  hides nothing. `mm review --show` prints every other field of the proposal
+  (`tests/test_checks_read_what_an_op_writes.py`).
+- An apply that was killed is undone before the next step reads its proposal: at the next approval, before a
+  rejection, and when a server starts (`mind-mem-mcp`, `mm serve`, `mm http-serve`). Before, a second approval
+  was refused because the new id was taken, and a rejection answered `rejected` while the text stayed active.
+  `reject_proposal` now takes the apply locks: while an apply runs, or when the undo cannot finish, it answers
+  `"status": "unchanged"` with the reason, and `settled` names what it undid or kept
+  (`tests/test_reject_after_a_killed_apply.py`).
+  When the text of the proposal is still active, for example because the journal is gone or damaged, the
+  rejection is refused and names the record. That is also so for a field, a status, a list item or a range that the
+  apply changed. `mm review` prints what the undo kept. The receipt of a killed apply that was undone ends with
+  `rolled_back`.
+- An apply that was killed after its commit can be rolled back. The settling step now ends its receipt with `applied`;
+  before, the receipt stayed open and each rollback was refused (`tests/test_reject_after_a_killed_apply.py`).
+- With many active decisions (20,000 measured) no proposal could be approved: the scan before an apply compared every
+  pair of decisions and passed its limit of 60 seconds. That comparison only stores signals for later queries and has
+  no part in the check, so the check leaves it out. `python3 -m mind_mem.intel_scan` still does it, and has
+  `--no-semantic-drift` (`tests/test_apply_engine_audit_gates.py`).
+- An undo journal is checked before anything settles it: it must name this workspace and one of its proposal files, each of its
+  files must lie inside of it, and its snapshot id must be the plain name of a folder. Before, a server start followed a
+  journal that named another workspace and wrote there. A journal that fails changes nothing and stays: `mm wal-status`
+  gives the reason under `refused`. The same is so for a per-op entry of 5.0.3 that names a copy or an entry elsewhere.
+  **Action:** a workspace folder that was moved or copied while an apply was unfinished keeps such a journal. Look at its
+  records and close it with `mm wal-resolve <workspace> <journal> --keep-live`
+  (`tests/test_a_journal_from_disk_is_checked.py`).
+- `mind-mem-verify` compares the text of each Markdown record with the digest that its last admitted write
+  recorded (`landed_text`, exit code 12), and each `APPLIED_STATE.json` with the one that its apply sealed. Before,
+  a decision that was changed in the file after its approval still gave OK. **Action:** an edit by hand in a corpus
+  file fails the check now. `mm anchor` lists the records, and `mm anchor --accept-changed` admits the text that is
+  there. Records from before this release are counted as `not_compared` and pass. A write that changes more than
+  4096 records at once names each one, in more than one evidence row (`tests/test_a_big_scope_keeps_every_digest.py`).
+  An apply or a rollback that is killed after its writes and before its last evidence row gets that row from the next
+  settling step: its undo journal stays in the WAL folder until the row is written
+  (`tests/test_a_kill_at_the_close_loses_no_digest.py`).
+- A rollback is refused when the sealed state of its apply was changed after the apply. A rollback of an apply of
+  an older release runs as before.
+- A backup lists the sha256 of each file, and a restore refuses an archive with a corpus file that differs. An
+  archive of an older release restores as before (`mind_mem.backup_digests`).
+- `SECURITY.md` says what the integrity check proves and what it does not
+  (`tests/test_landed_text_is_verified.py`).
+- `insert_after_block` and `replace_range` follow the rules of a block write: a record is created only
+  under a free id, once, in the file where the store looks for it, with the closed-slot check, and the close
+  record of the apply names each record that the op changed. Before, a patch with an id that was taken gave a
+  second record under it, and the rollback reported success with both still there. A rollback now refuses a file
+  that holds an id two times and names the id. On PostgreSQL `insert_after_block` creates the row, and
+  `replace_range` is refused (`tests/test_text_ops_keep_ids_unique.py`).
+- PostgreSQL: a rewind (`store.restore`, `rewind_snapshot`) removes only what the snapshot proves
+  it covers. The stored manifest now has a scope, `"*"` for the whole store or the list of files,
+  and the number of rows. A snapshot that never finished, that lost rows, that has no scope, or
+  whose records are in another file now is refused, and no row changes. Before, the rewind
+  removed each row that the snapshot did not hold, which emptied the store for an id whose
+  snapshot never finished. A row that did not change keeps its embedding and its times. The
+  rewind waits for a running apply or write, and its audit entry names the rows. A sharded
+  store asks each shard before it rewinds the first one. **Action for a deployment that keeps
+  its own snapshots:** one of the whole store that 5.0.6 or an older release took has no scope,
+  and one of some files has no number of rows. The refusal says which rows a rewind would
+  remove, and names the one statement that marks the snapshot. A rewind of some files is refused
+  when a record that names no file was written after the snapshot. A row that gets another text
+  back loses the embedding of the later text (`tests/test_snapshot_names_its_scope.py`, `docs/storage-backends.md`).
+- Markdown: a rewind of a snapshot that never finished is refused, and so is one whose
+  `MANIFEST.json` comes from a PostgreSQL store, which has no copy of the records. A snapshot
+  of an old release with no manifest puts its files back and removes no other file. Before,
+  each of them removed corpus files that the snapshot did not hold
+  (`tests/test_snapshot_names_its_scope.py`).
+- Every file that is replaced whole now goes through a new temporary file with a
+  random name (`file_share.atomic_write`). Before, several writers opened
+  `<name>.tmp` or a similar name, so a link with that name in a cloned or
+  unpacked folder sent the write to another file (`mind-mem-init`,
+  `mm config set`, a vault write and others). A client config backup is created
+  exclusively, so a link with its timestamped name is not written to either.
+  A file that exists keeps its mode. Before, a rewrite gave it the mode of a new
+  file, so a `mind-mem.json` of mode 0600 became readable by others.
+- The folders, databases, ledgers, logs and reports of a store are made for their
+  owner only (folders 0700, files 0600) from the first byte on, whatever the umask
+  is: the search index, `served.jsonl`, `drift.db`, the evidence chain, the
+  snapshots of an apply, category pages, `index.md` and a workspace folder that
+  `mind-mem-init` creates. Before, the search index and others had the mode of the
+  umask, so another account of the machine could read in them what it could not
+  read in the Markdown files. An entry that exists keeps its mode.
+- **Action for a workspace of an earlier version:** run `mm doctor` once. It closes
+  what an earlier version left open, in the workspace and in `~/.mind-mem`, and
+  names it under `actions` in its report. It changes only what mind-mem keeps, not
+  your folder or your other files. To share a store with a group, give the group
+  the rights and others none (`chmod -R g+rwX,o= <entries>`, `mind-mem.json` with
+  them): `mm doctor` leaves such an entry as it is, and a new entry of that store is
+  open to the group too. Give the folders `g+s` as well, so that each new entry gets the group. A
+  file with an access list (`setfacl`) keeps the list, and its group gets no right from it. On a
+  file system that sets no modes a write goes on.
+- A report, a page or another whole text that a command writes takes the place of a
+  link that leads out of the workspace; the file behind the link stays as it is.
+  **Action** if a log or a ledger of your store is such a link: move the file into the
+  workspace, or make the folder the link. Text is not added behind the link any more.
+  `mind-mem-init` refuses a link to a file that does not exist. The same is so for a
+  database, and for a workspace that has no `mind-mem.json`.
+- `mm tool-run` masks keys, tokens and passwords of a known shape as `[REDACTED]`
+  before it stores or prints the output and the command line. **Action** if you
+  need such a value from the output: run the command without `mm tool-run`.
+- A vault scan (`vault_scan`, `mm vault scan`) and an import of a note tree or a
+  bundle read only regular files whose real place is in the folder. A link that
+  leads out of it, a pipe, a device and a note over 1 MiB are left out, and the
+  reply names each one with the reason (`skipped`, `skipped_files`; `mm vault scan`
+  prints them on stderr). A link that stays in the folder is followed as before.
+  **Action** if a vault holds linked notes from another place: scan that place too,
+  or copy the notes; split a note over 1 MiB.
+- One vault scan reads at most 50,000 notes and 256 MiB. Above that it is an error
+  that names the way out, `sync_dirs` (`--sync-dirs`).
+- A note or a compiled page whose header never closes is read in linear time. Before,
+  a long one could hold the server for seconds.
+- A damaged or cut-off `.mmcore` bundle and a dump with a value that JSON readers
+  refuse (nested too deeply, a number of thousands of digits) give the normal error
+  of the command (`mm import`: exit status 3) and no traceback.
+- `mm install openclaw` and `mm install-all` replace the copy of the hook in
+  `~/.openclaw/hooks/mind-mem/` with the one of the package and keep the old file as a backup.
+  **Action:** run one of them once after an update. An update of the package does not change that copy.
+- The Claude Code hook commands quote a Windows path so that each shell of Windows reads it as one word.
+- `mm audit-pinned` checks the selected configuration without starting the memory store in the current folder
+  (`test_audit_pinned_checks_the_selected_config_without_a_store`).
+- The benchmark now sets both home variables for each child. Install tests use a temporary profile on all platforms
+  (`test_both_profile_paths_select_the_control_home`, `test_install_uses_a_temporary_profile`).
+- Release preflight accepts a public card for an earlier package when only the package fields and scope date differ
+  (`test_previous_package_card_passes_preflight`, `test_package_lag_does_not_mask_card_drift`, `test_identical_stale_package_cards_fail_preflight`).
+- Recall and vector search now share one list of valid settings. Both warn only about unknown keys
+  (`test_all_recall_reads_are_known`, `test_recall_warnings_only_name_unknown_keys`).
+- `active_only` had no effect on the PostgreSQL store: a list or a search returned superseded,
+  completed and unstated blocks too. The list of the store now holds the blocks whose Status is
+  `active`, as the Markdown store does. A search (text and vector, with or without a replica) serves
+  `active`, `todo`, `doing` and `open`, as the SQLite index does, and applies this before its limit.
+  A slot with one replaced and one active block is no longer refused as doubly occupied
+  (`tests/test_active_only_across_stores.py`).
+- A `Date` with a time behind it (`2026-03-15T10:00`, also with seconds, `Z` or an offset) counted as
+  undated, so every date filter left the block out. It counts as that day, on all stores. An index
+  learns the day of its old rows at its next build (`tests/test_record_day_with_time.py`).
+- The per-type and per-source caps removed matches of a recall that has a filter (`since`, `until`,
+  `lifecycle`, `event_id`, `min_maturity`). Such a recall applies neither cap
+  (`tests/test_filtered_search_has_no_caps.py`).
+- A vector search gave about 40 nearest rows of a PostgreSQL store, and the fusion asked each leg for at
+  most 200, whatever limit the caller gave. The candidates follow the limit, at most 10,000. A PostgreSQL
+  read tells the vector index how many rows it has to give. With conditions, or for more than 1,000
+  rows, it compares each vector
+  (`tests/test_vector_candidates_follow_limit.py`).
+- The text search of a PostgreSQL store returned quarantined rows, and a sharded store
+  ignored `active_only` and the filters of a recall
+  (`tests/test_postgres_text_search_status.py`).
+- A block that was replaced after the last index build was still served under `active_only`, by
+  `recall()`, the hybrid search and the MCP recall of the text index
+  (`tests/test_index_rows_active_only.py`).
+- `mm install` and `mm install-all` with `--force` no longer replace the
+  instruction files of the user. They replace only the mind-mem block of an
+  earlier install or of another workspace, and a block that the user changed
+  stays. `mm uninstall-all` gives back, in a file that nobody edited since, the text that an earlier forced install
+  had replaced, from its backup. The README, the install guide and the
+  bootstrap script no longer use `--force` for a first install.
+- **Action** if you ran `--force` with an earlier version: run
+  `mm uninstall-all`, or copy your text back from the
+  `<file>.bak-mind-mem-*` copy beside the file.
+- The installer refuses a workspace file (for example `AGENTS.md`,
+  `.cursorrules` or `.github/copilot-instructions.md`) when a link in the file
+  or in a parent folder leads outside the workspace. It writes, backs up and
+  uninstalls nothing through such a link. A link that stays inside the
+  workspace, and a link that you made in your home folder (dotfiles), are
+  still followed; uninstall now finds the backups beside the linked file.
+- **Action** if an instruction file in your workspace is a link to a place
+  outside of it: add the block to that file by hand, or move the link.
+- `mm install`, `mm install-all` and `mm uninstall-all`, with and without
+  `--dry-run`, print only mind-mem's own entry, never the client's whole file
+  with the entries and tokens of other servers.
+- **Action** if a script of yours reads `content` from these commands: it now
+  holds mind-mem's entry only, and an uninstall result has no `content`.
+- The commands in `docs/supply-chain-security.md` that check a release name the
+  real bundle file (`<file>.sigstore.json`), the workflow at the tag of the file,
+  and the issuer.
+- Under `active_only` the SQLite text index and the local vector indexes read a Status only in exact
+  case, and a fact card was served when its block was not
+  (`tests/test_active_only_index_legs.py`).
+- Under `active_only` the graph boost of the SQLite index added neighbours that the search does not
+  serve (`tests/test_active_only_index_legs.py`).
+- The anticipation cache answered a larger limit from a bundle that a smaller limit had cut
+  (`tests/test_anticipation_cache_limit.py`).
+- The cap of 50 co-occurrence partners kept an arbitrary set. It keeps the partners seen last, newest
+  first (`tests/test_cooccurrence_partner_order.py`).
+- `find_similar` and `memory_evolution` cut the co-occurrence partners before they left out the ones
+  that the caller cannot be given (`tests/test_find_similar_filters_before_limit.py`).
+- A status change in a PostgreSQL store did not move the stamp of the recall cache, so a cached answer
+  could serve the old state. The stamp holds the row count and the newest change. A store with
+  replicas or shards is not cached (`tests/test_status_blind_readers.py`).
+- The links section of a vault note named blocks that no read may serve, a quarantined one for
+  instance (`tests/test_status_blind_readers.py`).
+- The weekly briefing left out a decision of the Sunday whose `Date` has a time
+  (`tests/test_status_blind_readers.py`).
+
+## [5.0.6] - 2026-12-25
+
+Search returns the text of each hit and every block that a filter asks for. The servers and the
+commands check more at their entry points: read the entries with **Action** before you update.
+
+### Changed
+
+- `mm http-serve` opens its admin routes (`/clear`, `DELETE /memories/<id>`, `/consolidate`, the
+  federation writes) only to `MIND_MEM_ADMIN_TOKEN`, as the MCP and REST servers do. **Action for a
+  deployment with one token:** set `MIND_MEM_ADMIN_TOKEN`, or write
+  `MIND_MEM_HTTP_SINGLE_TIER=1` to give that one token full access
+  (`tests/test_http_admin_routes_need_admin.py`).
+- `mm ingest-serve` asks for the credential of `mm http-serve` when one is configured, and does not
+  start on a routable address without one. **Action:** producers send `X-MindMem-Token` or a bearer.
+  An event that is answered `503` leaves no record, and the log has a size limit
+  (`tests/test_ingest_door_rules.py`).
+- An API key that was created or rotated over REST is one party with its issuer, and with the other
+  keys of that issuer, in the two-party approval. **Action:** issue the keys of approvers with
+  `python3 -m mind_mem.api.issue_key`; a key from before this version counts as issued by the admin
+  token ([details](docs/governance.md#separation-of-duties), `tests/test_key_issuer_approval.py`).
+- An OIDC principal is the `sub` claim only. The names of the static tokens are reserved: no API key
+  and no OIDC subject carries one. A revoked API key cannot be rotated.
+- The web console asks for `MIND_MEM_CONSOLE_TOKEN` on every bind: the page signs in once and keeps a
+  session cookie, a script sends the token as a bearer. `npm run dev` and `npm start` bind
+  `127.0.0.1` and make a token for the run when none is set ([details](web/README.md)).
+- The compose deployment reaches the model service by `OLLAMA_HOST` over its own network and
+  publishes no port for it.
+- A folder that nobody named is a workspace only when you took it as yours. `mm`, the recall and
+  maintenance modules, the session hooks and the stdio MCP server used the current folder when
+  `MIND_MEM_WORKSPACE` was not set. They still do for a folder that `mind-mem-init` created or that
+  `mm trust` took, and for a folder with no memory in it. Any other one is named, not read, and
+  the command exits 1. **After an update, run `mm trust <folder>` once for each workspace that you
+  use as the current folder**, or set `MIND_MEM_WORKSPACE` to its absolute path
+  (`tests/test_workspace_registry.py`).
+- `mm install-all` writes the workspace into the Claude Code hook commands
+  (`mm status --workspace <path>`) and replaces its older commands. It keeps the other keys and the
+  `env` of the OpenClaw entry and sets `MIND_MEM_WORKSPACE` there.
+
+### Added
+
+- `mm doctor` says whether the served ledger records, and `mm doctor --repair-served-ledger` moves a last
+  row that a power failure cut into a folder beside the ledger, so that recording goes on. It says so when
+  later rows may be missing, and any other damage is refused (`tests/test_served_ledger_cut_row.py`).
+- A loopback server without a token (`mind-mem-mcp`, `mm serve`, `mm http-serve`, `mm view`,
+  `mm ingest-serve`) serves only requests addressed to its own loopback name and port
+  (`tests/test_door_host_rule.py`).
+- Each stdlib HTTP server waits at most 30 seconds for the next bytes of a client and holds at most
+  128 connections. The REST server takes a body of at most 1 MiB (`tests/test_door_limits.py`).
+
+### Fixed
+
+- A multi-line value comes back whole from the Markdown store. The reader kept only its first line in
+  the field, and the next rewrite of the block (a status change) dropped the later lines from the file.
+  Each later line is now stored after two spaces, a backslash and a bar; a one-line value is stored as
+  before, and a file from an older version reads as before. The later lines of an older block stay raw
+  text of the block, and a rewrite now keeps them. A program of 5.0.5 or older that rewrites a block
+  with a multi-line list item still drops its later lines
+  ([details](docs/block-format.md#multi-line-values), `tests/test_multiline_value_round_trip.py`).
+- A recall hit shows the text of its block, whatever its type. A signal, a task frame, a dead end, an
+  impact and a proposal gave their ID in place of the text, and a database hit named no source
+  (`tests/test_recall_hit_text.py`).
+- A filter of a recall (date, lifecycle, event, maturity, access) acts before each search leg cuts its
+  candidates. It acted after the best 100, so matching blocks were lost. The bound to which a leg reads on
+  is reported when it is reached (`tests/test_conditions_before_limit.py`).
+- One open read transaction of another client no longer stops every search on the PostgreSQL store. A
+  store with a current schema takes no table lock, a search runs the schema step only on a store that has none, and the step
+  itself waits a short time only and says why it stopped. **Action:** update every program that uses the
+  same database. One program of an earlier version can still stop the searches of all others.
+- `index_stats` answers on an index that an earlier version built. It failed with `no such column:
+  ctime_ns` until the next index build (`tests/test_index_status_of_an_earlier_index.py`).
+- On Windows the session-end hook captures the session when `auto_ingest` is on. It read the line end of
+  Python as part of the setting and did nothing (`tests/test_captured_text_filter.py`).
+- `mm install` and `mm install-all` write the installed `mind-mem-mcp` program into a client config, not
+  the path of a script inside of the package (`tests/test_installed_program_in_client_config.py`).
+  On Windows `install.sh` gives this program without its `.exe` ending, and it is found too.
+- A vector index rebuild keeps the old index until the new one is complete. With the `sqlite_vec`
+  provider a model change dropped the table before the new embeddings existed, and each rebuild
+  committed an empty table before the inserts: a provider that failed, or a stop, left no index and
+  the call returned as if nothing had happened. The new vectors are now built in a second table and
+  become live, with their metadata, in one transaction. A failed or partial build is an error: the
+  index build raises it, `recall_vector --index` exits 1, and `reindex` answers `vectors: false`
+  with the reason. The local JSON index is replaced in one step, and `mm migrate-store
+  --with-embeddings` writes every vector or none and exits 1. (`tests/test_vector_rebuild_*.py`)
+- A rebuild that covers fewer blocks than the live index, or whose vectors come from a fallback
+  model, is refused and the old index is kept. `recall_vector --index --force` builds it anyway and
+  the index metadata records that. A deleted or withheld block is not lost coverage.
+- A query is embedded with the model that made the index, or the vector leg is reported as degraded
+  (`index_model_mismatch`). Before, the vectors of two models were compared. The embedding cache is
+  keyed by the model that made each vector, so a changed `ollama_embed_model` embeds again.
+- `reindex` with vectors covers the same files as `recall_vector --index`, and with the
+  `sqlite_vec` provider it rebuilds the index that recall serves from.
+- `mind-mem-backup restore` writes only names that a backup holds, and counts any other name in
+  `blocked`. The access list `mind-mem-acl.json` of a workspace stays as it is, like its config,
+  also with `--force` (`tests/test_restore_member_set.py`).
+- The OpenClaw hook starts the capture module of the installed package with an argument list
+  (`python3 -P -m mind_mem.capture <workspace>`), follows `auto_capture`, and does nothing
+  without an absolute workspace path (`tests/test_openclaw_hook.py`).
+- The health line of the session-start hook and of the OpenClaw hook prints a known mode, a date
+  and counts, and `unknown` for any other value (`tests/test_session_start_line.py`).
+- The in-process `transformers` backend loads weights and settings of a model, not its code files.
+  A model that needs its own code loads from a local folder with `MIND_MEM_TRUST_WITHOUT_AUDIT=1`
+  (`tests/test_model_loader_arguments.py`). The training scripts follow the same rule.
+- `install-bootstrap.sh` names the GitHub repository in its usage and documentation lines
+  (`tests/test_public_install_lines.py`).
+
+## [5.0.5] - 2026-12-24
+
+Stop all programs of 5.0.4 and older that use a workspace before the first start with 5.0.5:
+when a 5.0.5 program is killed while it holds a lock, an older program cannot write there, or cannot
+start, for up to 300 seconds, and a passphrase rotation beside an older program that writes can leave a
+sealed file that does not open.
+
+### Fixed
+
+- `encrypt_file` takes only the Markdown files of the corpus folders. It took any file of the
+  workspace: on the salt in `.mind-mem-keys/` it answered `encrypted: true`, and after that no
+  passphrase opened a sealed file of the workspace. Key material, `mind-mem.json`, databases,
+  locks, ledgers and any other file are now refused by name and nothing is written.
+  `decrypt_file` opens each sealed file of the workspace, wherever it stands, so also one that
+  5.0.4 sealed outside of those folders. A file that is not sealed comes back as it is when it is a
+  Markdown file of the corpus, and is refused by name when it is not. `encrypt_workspace` no longer
+  seals through a link a file that is outside of the corpus, and counts such a link as failed
+  (`tests/test_sealed_set.py`).
+- A backup of a sealed workspace can be restored. `mind-mem-backup backup` left the key folder
+  out and did not say so, so in a new folder no sealed file opened. The archive now holds the
+  key folder, which opens nothing without the passphrase or, in key service mode, the master key,
+  and a manifest that says so, and the file is made with mode 0600. `restore` opens each sealed
+  file of the archive in memory before it writes, and refuses when one does not open. Before, `restore --force` of a backup from before a
+  passphrase rotation wrote files that no passphrase opened over files that did. When the archive
+  has other keys, `--force` first moves the present files and their keys to
+  `.mind-mem-aside/restore-<time>/` and names that folder. A restore of a sealed archive now needs
+  `MIND_MEM_ENCRYPTION_PASSPHRASE`. The result has new fields: `moved_aside`, `left_in_archive`,
+  `left_out` and `closed_here` ([details](docs/configuration.md#backup-of-a-sealed-workspace),
+  `tests/test_backup_keys.py`). `mm doctor` names each folder below `.mind-mem-aside/` with its
+  date, its file count and its size, and the reply of a delete or a clear names in
+  `copy_may_be_in` the folders in which a copy of the block can be. Nothing deletes them
+  (`tests/test_aside_is_named.py`).
+- `mind-mem-backup restore` puts a lost or damaged key folder back when the keys of the archive
+  open the sealed files that are there, and moves no file. It started a store first, and that start
+  made a new salt. A lost salt goes back also when a retained salt or the data key is still there
+  (`tests/test_restore_lost_keys.py`).
+- A restore reads the names of an archive one time and in one spelling. An archive that was packed
+  again by hand (`./decisions/...`) is restored like the one that the backup made. Two members that
+  are one file are refused by name, and nothing is written. A key folder of the archive that opened
+  no file, undo journals, index files and `.mind-mem-aside/` are never written; the result names
+  them in `left_out` (`tests/test_restore_member_names.py`).
+- In key service mode (`v4.tenant_kms`) a backup and a restore go by the `mind-mem.json` of the
+  workspace that is named and by the records of the archive, not by `MIND_MEM_WORKSPACE`. A file
+  that does not open is reported with its cause: no master key, another one, or no `cryptography`.
+  The encrypted store takes the mode from the config of its own workspace too
+  (`tests/test_restore_key_service.py`).
+- No passphrase rotation, apply or write to a sealed file runs beside a forced restore. A writer
+  waits, or it refuses with the new cause `keys_changed` and writes nothing; a writer that opened
+  the workspace before its keys changed refuses in the same way. A write that was answered "ok"
+  beside a restore could be in no file that opened (`tests/test_restore_beside_writers.py`).
+- A restore writes each file beside its place first, so a stop or a full disk leaves no half file,
+  and it never writes over a live `mind-mem.json`. A backup is written under a temporary name, so a
+  failed one leaves the older archive of that name. A restore that stops names the folder of the
+  files that it moved. The backup names the sealed files that it does not hold
+  (`tests/test_restore_whole_files.py`).
+- `mm apply-undo`, a rollback and the replay of either keep a sealed `APPLY_RECEIPT.md` sealed.
+  They wrote plain lines after its sealed bytes and said "done", and no passphrase opened the
+  receipt any more. The receipt is now opened with its key and written back whole, and the
+  proposal in a sealed proposal file gets its `rolled_back` status. With no key the undo refuses
+  and stays pending, and an undo whose proposal status is not written says so. The shared fact
+  ledger and the day files of the session summaries take the same way
+  (`tests/test_sealed_appends.py`).
+- A staged proposal no longer destroys a sealed proposal file. The proposal
+  sink appended plain text after the sealed bytes, so the file kept its seal
+  header, no longer decrypted, and every proposal in it was lost. The sink,
+  the status rewrite of a proposal and the resolver's advisory batch now open a
+  sealed file with the key of its workspace's store, change it in memory and
+  write it back whole and sealed, through a temp file and a replace under the
+  file lock the caller holds. The sealed bytes are opened in memory and
+  compared before the replace, so a failed check leaves the file as it was,
+  and each write is read back after it too. The reads
+  that the callers make of their proposal files before they stage
+  (supersede, the integrity scan's id scan and backlog count, lint repairs,
+  closed-slot updates and import releases) open a sealed file the same way. A
+  plain file is read and written byte for byte as before. A sealed file with no
+  passphrase, or with a key that does not open it, refuses with
+  `passphrase_missing` or `decrypt_failed` and is left as it is. The yearly
+  log archive of `mind-mem-compact` (`memory/archive-<year>.md`) takes the
+  same repair: a sealed archive keeps every earlier day. A sealed daily log
+  seals the archive it goes into: a missing or plain archive is sealed in the
+  same write, with its earlier days, so the log's text is never plain on disk.
+  A sealed file that decrypts but holds no UTF-8 text says that the file is
+  damaged, not the passphrase; a read error names no full path; and a sealed
+  file with Windows line ends reads as its plain twin does
+  (`tests/test_sealed_proposal_append.py`, `tests/test_sealed_text_moves.py`).
+- A missing salt file over a sealed workspace now refuses the start. Before, the
+  encrypted store made a new salt when the file was absent: that gave another
+  key, every sealed block became unreadable, and each read reported tampering.
+  Now, before a salt is made, the start looks for sealed content (a rotation
+  salt in the key folder, an undo
+  window's mark, or any file in the workspace that starts with a ciphertext
+  header, in either record format). A record of the KMS form is no reason to refuse
+  when its data key is there, and neither is a workspace inside this one that has
+  its own keys, or `lost+found` in the root. It reads 6 bytes of each file's header and
+  stops at the first sealed one. When it finds one it refuses with the cause
+  `salt_missing`, names the salt file and what it found, says to restore it from
+  a backup, and changes nothing. A key folder that is gone entirely gets the same
+  refusal before anything is made. A file or folder that cannot be read refuses
+  with the cause `workspace_unreadable`, and the text names it and the error. A
+  workspace folder that does not exist, or is empty, starts as before
+  (`tests/test_first_start_folders.py`).
+  The walk stops after 1,000,000 entries; past that bound the refusal also says
+  that, if nothing was ever encrypted there, the other files can be moved out of
+  the workspace, for a first start in a very large folder. With nothing sealed, a salt is made as before; when the salt file is present
+  nothing is walked. The mode of a key folder that exists is no longer changed
+  (a new one is made 0700), and a folder that cannot be written gives its own
+  error. Every door answers the new cause as it answers the others.
+- A key folder that this user cannot write opens for a read: a salt or a data key that is there is read
+  with no lock. Several first starts at once all succeed with one salt; one could end with
+  `FileExistsError` (`tests/test_healthy_workspaces_start.py`).
+- On Linux a lock file holds the start time of its process beside its number. After a power failure the
+  lock of a dead process could name a number that another program had, and it was held for good. A refusal
+  names the lock file and the process (`tests/test_lock_owner.py`).
+
+## [5.0.4] - 2026-12-23
+
+### Security
+
+- The repository holds no compiled file any more. `libmindmem.so` lay in its root, where the
+  loader never looks (it reads `lib/`), so nothing changes for a user. No wheel and no sdist on
+  PyPI held a compiled file. `scripts/public_text_gates.py` now refuses a tracked
+  library, object file, program, byte code file or archive, by its name or by its first bytes and
+  with no exception list, and `scripts/check_built_integrity.py` refuses a wheel or an sdist that
+  holds one. `scripts/native_code.py` lists the formats.
+- A search no longer shows the text of a block that was erased, tombstoned or
+  quarantined after the index was built. The rows of an index are copies, and
+  `mind-mem-recall` (with `recall.backend` `sqlite` or `vector`),
+  `python -m mind_mem.sqlite_index query`,
+  `python -m mind_mem.recall_vector --query`, `HybridBackend.search` and
+  `recall_vector.search_batch` gave them out as stored. With a vector index this
+  was so after a rebuild of the text index too. Now each of them keeps a row only
+  while its source file holds the block and the read admission serves it, and
+  takes the id, type, excerpt, file, line, date, status, tags and speaker from the
+  block as it is now. A row that names no source file, or whose file no longer
+  holds the block, is not shown. In a database store these searches
+  ask the database and no local file: each row is checked by its block id against
+  the status and the releases that the database holds, and it is shown only while
+  the block is in the namespace that the index names. An error withholds the rows
+  that it leaves unchecked and is logged. An edited block is shown with its current
+  text and the score of the index. `recall()` with `recall.backend` `sqlite` or
+  `vector` withheld erased and quarantined blocks before, but showed the old text of
+  an edited one, and now shows the current text too. A withheld row is dropped after
+  the index applied the limit, so a command can print fewer rows than `--limit`
+  until the index is built again. A search over an index reads the source files of
+  its hits again; the default scan reads no more files than before and gives the
+  same results
+  (`tests/test_search_exits_serve_current_blocks.py`,
+  `tests/test_search_exit_rows.py`).
+- The reason of a rollback and of a rejection passes the workspace's
+  `v4.redaction` policy before any state change. `apply_engine.rollback` (and
+  `rollback_proposal` over MCP, REST, gRPC and `staged_change`) wrote the
+  operator's reason into `APPLY_RECEIPT.md` and the proposal file as given, and
+  `reject_proposal` (and `mm review --reject`) wrote it into the proposal file
+  as given, so a credential pasted into a reason was stored in clear under an
+  active policy. Now `flag` stores the reason as written with one audit entry,
+  `redact` stores `[REDACTED:<detector>]` in each file, and `reject`, a
+  malformed policy or a configured detector that fails refuse the rollback or
+  the rejection with nothing changed, with the reply keys of `propose_update`
+  (`redaction_refused`, `compliance_config_invalid`,
+  `compliance_detector_failed`). The workspace's detector subset and plugins
+  decide. A rollback runs the screen after its read-only refusal checks, so a
+  refused snapshot leaves no audit entry. `reject_proposal` reports
+  `reason_preserved` only when the stored text is the supplied text, with no
+  redaction and no escaped line, and its refusal carries `_schema_version`. Text that
+  crash recovery writes is not screened. With the policy off (the default) the
+  reason is stored as written. A ledger that does not take the audit entry of the
+  screen refuses with `redaction_refused` too, with nothing changed; the error
+  left the door before (`tests/test_rollback_reason_screened.py`,
+  `tests/test_reject_reason_screened.py`, `tests/test_reason_screen_adapters.py`,
+  `tests/test_reason_door_registry.py`, `tests/test_reason_program_text.py`).
+- A multi-line reason whose later lines start with `-` (a PEM armour line, a
+  list item) no longer makes the proposal status write refuse after a rollback
+  restored its records, under `off` and `flag`: the reason sanitizer escapes
+  each such line with the block reader's own continuation rule
+  (`tests/test_reason_multiline.py`).
+- The reason of `mm chain recover --reason` (and of
+  `EvidenceChain.recover_by_reanchor`) and the reason of a model revert
+  (`WeightRegistry.revert`, `model_gate.revert_weights`) pass the `v4.redaction`
+  policy before any state change. The recovery wrote the reason into the anchor
+  record of the new evidence segment as given, and the revert wrote it as the
+  `detail` of a promotion-ledger event as given. The recovery takes the policy of
+  its workspace (with no workspace named, the folder that holds `memory/`; for a
+  store in another folder, the folder above it if that holds a `mind-mem.json`,
+  else its own folder; `mm chain recover --store` with no workspace argument
+  follows the same rule, not the current folder) and
+  screens after its read-only checks, before the archive is made. The promotion
+  ledger (`model_promotions.json` beside the gate registry, in `~/.mind-mem` by
+  default) is no workspace file, so the `mind-mem.json` of the folder that holds
+  it decides (`~/.mind-mem/mind-mem.json` by default, else the ambient config),
+  and the audit entry goes to that folder. `flag` stores the reason as written
+  with one audit entry, `redact` stores `[REDACTED:<detector>]`, and `reject`, a
+  malformed policy or a configured detector that fails refuse with nothing
+  changed. With the policy off (the default) the reason is stored as written.
+  A failing detector plugin through `mm chain recover --reason` and through `WeightRegistry.revert` /
+  `revert_weights` refuses with `compliance_detector_failed` and leaves the
+  files and both ledgers as they were (`tests/test_chain_recover_reason_screened.py`,
+  `tests/test_model_revert_reason_screened.py`).
+- `delete_memory_item` (MCP) gives a failed delete a fixed key and message, and the
+  facts of the erase beside them. A refusal of the governance gate answers
+  `{"error": "governance_refused", "message": ...}` with the command that repairs the
+  usual cause (`mm bind`), and `detail` names what refused. An error that the door does
+  not expect (a damaged binding file, a failed removal) answers `{"error":
+  "delete_failed", "message": ...}`, and the message names the Markdown corpus or the
+  block store. When the erase got as far as its plan, both hold `other_copies`, or
+  `verified: false` if the plan was refused; a refusal before the plan holds `detail`
+  only. A store that does not start answers with the refusal of its backend. A partial erase, a record that changed after the read, a file that is not
+  UTF-8 and a block that is not found have their own replies, and a missing corpus file
+  is named from the workspace root. The tool returned the exception text
+  (`Delete failed: <text>`), which can name a server path or a stored value. The local
+  log line of every delete door (MCP, `DELETE /memories/{id}`, `POST /clear`) now holds the
+  cause and the errors behind it, with each secret-shaped value replaced and the paths of
+  the workspace relative to it. Other log lines, such as the failed start of an encrypted
+  store, can name the workspace folder (`tests/test_mcp_delete_reply_table.py`,
+  `tests/test_delete_failure_reply.py`).
+- No MCP tool answers a failure with a server path. The four graph doors
+  (`graph_add_edge`, `approve_edge`, `approve_entity_merge`,
+  `reverse_entity_merge`) returned the text of a refusal of the governance gate,
+  which names the workspace. They now answer with the `governance_refused` key and
+  a fixed message that names their own act. The broad handlers of the other tools
+  (`verify_chain`, `list_evidence`, the anchor, calibration, truth-page, core,
+  compaction, health and staleness tools, `dream_cycle`, `chat_with_memory`,
+  `traverse_graph`, `sign_model_tool` and others) name what failed and the error
+  type; the local log holds the cause. `encrypt_file`, `decrypt_file` and the
+  vector state of `memory_health` keep an error text that holds no host path and
+  no secret-shaped value. The `ledger_error` of `recall`, `prefetch`,
+  `recall_with_axis` and `chat_with_memory` and the `errors` of a dream cycle
+  follow the same rule, and a feature that is off for a broken config names that
+  file, not its folder. One middleware at the edge of the server covers every
+  tool and resource. An error that leaves a tool: an OS error, a refusal of the
+  gate and any text with a host path or a secret-shaped value get a fixed text,
+  and a refused argument is still named. The text that Python writes for a value
+  that is no number is withheld as well, because it repeats the value. A returned reply: in its diagnostic
+  values (`error`, `message`, `log`, `stderr` and the other keys of
+  `reply_edge.DIAGNOSTIC_KEYS`) the workspace reads `<workspace>`, and the
+  package, interpreter, home and temp folders of the server read `<server>`, and
+  so do the folder of the arch tool (`ARCH_MIND_BIN`, or `arch-mind` on `PATH`)
+  and the folder above it; a path that the caller passed comes back in the
+  caller's spelling, up to 64 paths of a call. This covers the
+  printed log of `approve_apply` and `rollback_proposal` and the `stderr` of the
+  arch tools. A check or a benchmark below a tool gives its error by the same
+  rule: `governance_health_bench` showed the path of a corpus file that it could
+  not read in `contradiction_detection.error`. `index_stats` names the workspace
+  of the kind index by its folder name, not its path, and so do
+  `mind_mem_verify` and `governance_health_bench` in `workspace`. Recall results,
+  block text and exports are not changed
+  (`tests/test_delete_failure_reply.py`, `tests/test_mcp_failure_replies.py`,
+  `tests/test_mcp_reply_edge.py`, which calls every registered tool and resource
+  in seven workspace states, `tests/test_published_error_text.py`,
+  `tests/test_mcp_exception_text_registry.py`, which lists each remaining use of
+  an exception's text in the tools and in every module below them).
+- No MCP reply shows a value of `mind-mem.json` that is no plain name (letters,
+  digits, `_` and `-`, at most 40 characters) or that has the shape of a secret.
+  A key or a DSN in the wrong field came back in an error: an unknown
+  `block_store.backend` in the reply of about 55 tools, `governance_mode` in the
+  log of `approve_apply`, `recall.vector_weight` and `recall.rrf_k` in
+  `config_warnings`, the redaction, provenance and vocabulary settings in a
+  refusal, `recall.model` in the codebook of `index_stats`, and the folders of
+  `v4.world_staleness.roots` in `scan`. A refusal of the store now names the
+  field in `field`, and where a reply shows a value of the config it reads
+  `<value not shown>`. A root of the staleness
+  check is named by its folder, and a root that is not there is only counted.
+  `pipeline_status` follows the rule for `inputs.backend` and `inputs.model`, so
+  a model name with a `:`, a `.` or a `/` is not shown there
+  (`tests/test_config_value_replies.py`, which sets each field that
+  `docs/configuration.md` documents to a key and to a DSN and calls every tool).
+- `recall` names the cause when its attestation cannot be made. It answered
+  `ledger_error: "KeyError: 'config_hash'"`, the error of the next step
+  (`tests/test_published_error_text.py`).
+- A reason that passed the redaction screen and was then not stored leaves a
+  second audit entry that says so. The entry of a `flag` or `redact` pass is
+  written before the state change; when the recovery, the rollback, the rejection
+  or the model revert failed after it, that entry read as a done act. For a
+  rollback this covers every step up to its end, the checks after the undo and
+  the write of the receipt too; when the receipt or the proposal file already
+  holds the text, there is no second entry (`tests/test_late_refusal_recorded.py`).
+- On Windows a write of the store no longer fails because another process reads
+  the file, and a read no longer fails because another process replaces it.
+  Windows refuses `os.replace` while any handle is open on the target
+  (`PermissionError: [WinError 5]`), and refuses an open while the replace
+  holds the file; the corpus readers take no lock, so a delete or a write that
+  held its file lock was refused. A refused read was reported as something
+  else: a chain seal as absent, `memory/intel-state.json` as the defaults
+  (`governance_mode: detect_only`), an encrypted corpus as not encrypted.
+  `mind_mem.file_share` now waits, with a bound (5 s for a replace, 1 s for an
+  open), at each write and read of the corpus files, the write-id map, the
+  proposal status, the two chain seals, `intel-state.json` and the evidence
+  store that a recovery replaces; a refusal that
+  does not end is raised, and a chain seal that cannot be read fails its check
+  instead of counting as absent. The encrypted store no longer takes a corpus file
+  whose open stays refused for a plaintext one: the write of a new file is refused,
+  where it could land in plaintext beside sealed files. Measured on Windows with
+  three readers in a loop: 1693 of 1977 writes were refused before, none after;
+  `test_each_write_lands_while_three_readers_loop` in
+  `tests/test_file_share_reads.py` is a short form of that run. POSIX behaves as
+  before (`tests/test_file_share.py`).
+- The same wait now covers the state files outside the corpus that are replaced
+  while a reader without a lock may hold them open: the config, its binding, the
+  usage ledger, the model registry and the promotion ledger, the extraction
+  feedback, the category pages, the vector metadata, the write-ahead entries, the
+  sealed apply journal, the ingest checkpoint, the encryption salt, the harvest
+  cursor, the noise profile, the update state, vault notes and client configs. On
+  Windows a refused read of the usage ledger or of the model registry counted as
+  an empty file, and the next write replaced the history. A feedback file whose
+  open stays refused is no longer moved away as corrupt or overwritten: its
+  history is joined at the next save. Every reader of `mind-mem.json` uses this
+  wait, and a ranked recall whose config stays unreadable writes one log line per
+  file, not one per call (`tests/test_config_read_door.py`, `tests/test_file_share_reads.py`,
+  `tests/test_file_share_state_files.py`, which also lists each other replace
+  with its reason).
+- On Windows the lock of a process that exited is broken even while another
+  process (a parent, a monitor, a security agent) still holds a handle to it.
+  The stale check read "the pid opens" as "the owner runs", so after a crashed
+  apply every later apply, rollback and `mm wal-replay` of the workspace ended
+  in a lock timeout (`tests/test_filelock_exited_owner.py`).
+- `rollback_proposal` takes the refusal key of the reason screen from a returned
+  value (`apply_engine.rollback_outcome` returns the outcome and the key), never
+  from the words the engine prints (`tests/test_rollback_refusal_returned.py`).
+- `lineage_kinds` builds no SQL from a value: every statement is a fixed
+  literal, and the neighbour query of each of the two tables comes from a
+  fixed allow-list (`tests/test_lineage_kinds.py`). The retention prune of
+  `co_retrieval` is a fixed literal too (`tests/test_untyped_edge_filter.py`).
+- The new-id probe of an apply (`apply_create.taken_new_ids`) no longer skips
+  an op in silence. It catches only `BlockTextError`, the one error type that
+  `parse_blocks` now raises for a text that is no block text (it gave
+  `AttributeError` or `RuntimeError`), logs
+  `taken_new_ids_unparsed` with the op name, its index and the error type
+  (never the block text), and leaves the op to the apply, which reports the
+  failure. Any other error propagates (`tests/test_apply_create_unparsed_op.py`).
+- Web console: the minimatch shim runs minimatch 11.0.19 and declares that
+  base version (`11.0.19-v3shape.1`); it declared 11.0.3, inside the ranges of
+  GHSA-cf2h-pxjq-68xw and GHSA-c859-jr93-m5j4. semver moves to 6.3.2 and 7.8.6
+  (GHSA-rfgr-cjwv-66j6). `npm audit` reports 0; lint, typecheck and build pass.
+- A failed start of the encrypted store now refuses and never opens the plain
+  store. Before, `block_store_encrypted.get_block_store` caught every start
+  error and returned a plain `MarkdownBlockStore`, and `apply_engine._store_for`
+  turned every factory error into a plain store with no log. On a sealed
+  workspace that store read ciphertext as text and wrote plaintext. Now each
+  start failure (a passphrase under 8 characters, a damaged salt file, a key
+  directory that cannot be written, the `encrypted` backend with no passphrase)
+  raises `BlockStoreError` that names the cause (with its exception type) and
+  the workspace; the passphrase is kept out of the message and the log.
+  `MIND_MEM_ENCRYPTION_PASSPHRASE` set on its own now selects the encrypted
+  store in `storage.get_block_store` too, as the `encrypted` backend does: on a
+  workspace that was never sealed, that store reads and writes plaintext as
+  before, and it creates the key folder. With no passphrase and no `encrypted`
+  backend the plain store opens as before. The corpus reader starts the store
+  before it reads any corpus file, also when no ciphertext is on disk yet; the
+  `encrypted` backend with no passphrase gave `ValueError` there, or read the
+  plaintext corpus, before. The apply engine, the `approve_apply` tool and the
+  `get_block` tool and route start the store before any check reads a corpus
+  file, so a refused start reads and writes no corpus file. Every reader takes
+  the passphrase through one function, with the same strip of spaces at its ends.
+- The corpus readers that built the plain `MarkdownBlockStore` themselves (signal
+  compaction, relation-signal approval, `mm migrate-store`, `mm inspect`, the
+  graph, knowledge-graph and entity legs of hybrid recall, always-injected
+  namespaces, and the review excerpt and preview) now take their store from
+  `storage.corpus_store`, the branch of `storage.get_block_store`. On a failed
+  encrypted start each one refuses before it opens a corpus file; before, they
+  read ciphertext as text, and compaction wrote `SIGNALS.md` back in plaintext.
+  A namespace folder and the review sandbox use the keys of the workspace root
+  and make no key folder of their own. The broad handlers on these paths pass
+  the refusal on, and do not turn it into an empty result or a note. On the
+  `postgres` backend these readers read the local files as before.
+- The entries that read the corpus start the store first: the MCP workspace
+  check (so every tool that calls it), `governance_health_bench`,
+  `reject_proposal`, `compiled_truth_add_evidence`, `verify_chain`, the serving
+  `recall`, the dream cycle, `mind-mem-scan`, `mind-mem-compact`,
+  `mind-mem-validate`, `mind-mem-resolve`, the recall, category, contradiction
+  and entity-ingest command lines. On a failed start each one gives the
+  refusal with its cause and writes no report, derived file or state file.
+- Every reader of a corpus file in the package now takes its reader from a
+  started store: `storage.corpus_files.start_reader` for a walk whose blocks go
+  to a derived file or a report, or the decrypting reader of the store. So a
+  failed encrypted start refuses before any corpus file is opened on every
+  entry: each MCP tool (also `propose_update`, `staged_change` and
+  `propose_slot_update` with a rationale or a declared closed slot, which read
+  `SIGNALS.md` and the staged proposals first before), each REST and HTTP route,
+  every `mm` verb that serves a workspace (`mm anchor` read the corpus before),
+  and `python -m mind_mem.sqlite_index` (`build` copied a plaintext corpus into
+  the index before). An index or vector builder refuses before it makes or
+  changes its file. The index build, the vector build and `reindex` still get no
+  block from a sealed file. `mm index` and the undo records of an apply do write
+  its text in the clear: see the known limits of the encrypted backend in
+  `docs/configuration.md`.
+  `category_distiller` lost its fallback reader, which reported an empty corpus.
+  `apply_engine.rewind_snapshot` starts the store before it reads the
+  snapshot's `MANIFEST.json` or a copy in the snapshot.
+- A network door (any REST route too) answers a refusal with status 500 and exactly the body
+  `{"error": "encrypted store cannot start", "code": "encrypted_store_refused",
+  "cause": "<cause>", "workspace": "<base name>"}`, never the path, the error
+  text or the passphrase. The cause is one of `passphrase_missing`,
+  `passphrase_too_short`, `salt_damaged`, `key_dir_unwritable`, `start_failed`
+  and `decrypt_failed`. A single-block delete that meets a sealed file that does not
+  open adds the block id and `verified: false`. The MCP tools give the same body, and `GET /status` of
+  the HTTP transport answers `ok: false` with it. A command line prints
+  `ERROR:`, the full message, the cause and the workspace on stderr and exits 1.
+- A command line starts the store of each folder it serves: each folder
+  argument (`--workspace`, a workspace or vault path), or `MIND_MEM_WORKSPACE`
+  or the current folder only when the command names no folder. So an `mm` verb
+  that names a workspace writes no key folder into the current folder, and a
+  damaged salt there does not refuse it. A folder inside a workspace
+  (`mm vault scan <workspace>/decisions`) starts that workspace, also when the
+  workspace has no `mind-mem.json` (a folder with a corpus folder is a
+  workspace). A refusal prints nothing on stdout before it. Before, the door
+  started only the variable or the current folder, so `mm vault scan <workspace>`
+  run from another folder read and printed the corpus on a failed start. A
+  refusal at any depth of a command is the one `ERROR:` line and exit status 1,
+  never a traceback (`mind-mem-chat` gave a traceback before).
+  `mind-mem-baseline`, `python -m mind_mem.compiled_truth` and
+  `python -m mind_mem.apply_engine` now refuse a failed start too.
+- `mm inbox-watch`, `mm daemon` and `mm ingest-serve` start the store first, in
+  the one-shot form (`--once`, `--replay-only`) and as a running process. `mm install`
+  and `mm install-all`, which can write a client file such as `AGENTS.md` into
+  the workspace, do so too. A failed start is the one `ERROR:` line and exit
+  status 1, and every pending drop stays in the inbox. Before,
+  `mm inbox-watch --once` moved each drop into `_failed/`, and `mm daemon --once`
+  printed the failure of its task on stdout. A store that refuses later, while
+  the inbox is watched, leaves the drops in place, and the next pass tries them again.
+- `apply_engine.rollback` called directly starts the store before it takes the
+  apply lock, so a failed start raises its cause. Before, in a workspace folder
+  that cannot be written, it answered that an apply holds the lock.
+- An MCP tool starts the store of each folder argument (`repo`, `path`,
+  `vault_root`), read by its name: no other argument of a call, such as a field
+  of a REST body, reaches a path check. It starts the server's workspace only when the call names no
+  folder or the tool also reads that workspace (`vault_sync`), so a damaged
+  salt there does not refuse a call on a good folder. The MCP resources give
+  the refusal body; before, a
+  resource answered with the workspace path and the error text. A
+  `block_store.backend` name that the factory does not know (`"Encrypted"`, a
+  misspelling), and a `block_store` section that is not an object
+  (`"block_store": "encrypted"`), now refuse with the cause `start_failed` in
+  every corpus reader, at every network door and at every command line, with
+  or without a passphrase; before, those readers read the corpus in plain.
+  `postgres` keeps the plain store of the local files.
+- `GET /status` of the HTTP transport answers 500 with `ok: false` for a
+  `block_store` section that is not an object or that names an unknown backend.
+  Before, it answered 200 with `ok: true` and `memory_count: -1`, so a monitor
+  that reads the status code now sees such a workspace as down. In a refusal for
+  such a section the body also holds `field`, the name of the setting. With a
+  namespace ACL configured the route opens no store and still answers 200.
+- `block_store_encrypted.get_block_store` now starts by the same path as
+  `storage.corpus_store`: it reads the backend of the workspace config, so the
+  `encrypted` backend with no passphrase refuses with the cause
+  `passphrase_missing`; before, it returned the plain `MarkdownBlockStore`.
+- Known limit of this release: with encryption selected, one call can derive the
+  key (600,000 rounds of PBKDF2-HMAC-SHA256) more than one time. One search asks
+  one time if the store can open (`tests/test_starts_once.py`), and a start that
+  fails is never remembered; a step that decrypts starts for itself. On the test
+  workspaces of the suite, on calls that did their work, we measured up to
+  11 derivations for an MCP `recall` (8 for a question that it does not split
+  into parts), 9 for a `propose_update`, 15 for one with `supersedes`, 21 for
+  an applied `approve_apply`, 3 for `scan`, 3 for one index build
+  (`python -m mind_mem.sqlite_index build`) and 2 for `mm anchor`
+  (`tests/test_encrypted_start_work_counts.py`). These counts are of one
+  process: the child processes of an apply add their own. Another workspace can
+  count another number. A plain workspace (no passphrase and no `encrypted`
+  backend) derives no key.
+- Known limit of this release: no command seals the files of an existing
+  workspace, and the encrypted backend leaves a plaintext file in plaintext when
+  it writes it. So with the documented setup (the passphrase and the `encrypted`
+  backend) the corpus files of a new workspace are plaintext, also after an
+  apply. The backend seals a new file only when the corpus already holds a
+  sealed one. Two ways seal a file: the library call
+  `block_store_encrypted.encrypt_workspace` (each Markdown file under
+  `decisions/`, `tasks/`, `entities/` and `intelligence/`) and the admin tool
+  `encrypt_file` (one named file). After either one `get_block` still reads the
+  blocks, but recall finds nothing in the sealed files (an index built before
+  the seal still answers, from its own plaintext copy, until the next build),
+  `scan` counts no decision, `approve_apply` does not find a staged proposal and
+  `propose_update` refuses with an error.
+- Known limit of this release: when a proposal file is sealed, each door that
+  stages a proposal refuses with an error and writes nothing. Measured on
+  `propose_slot_update`, `lint_autofix`, `propose_update` with `supersedes`, the
+  release proposal of an import and the proposal step of the intelligence scan.
+  `mind-mem-compact` does not refuse: it adds an old daily log in plaintext to
+  `memory/archive-<year>.md`, and when that archive was sealed with
+  `encrypt_file`, `decrypt_file` can no longer open it. Do not seal that file.
+- A key folder (`.mind-mem-keys/`) that a test run wrote into the repo root
+  left the tree, and `.gitignore` now covers it. The test session fails when a
+  run leaves a key folder in the repo root.
 - The block parser reads a `Key: value` line with patterns that try one split
   between the white space and the value, not every split. The parsed values are
   the same (`tests/test_block_parser_value_space.py`).
@@ -102,6 +1294,93 @@ All notable changes to MIND-Mem are documented in this file.
   with no such line, other than an empty list item, renders byte for byte as
   before (`tests/test_field_value_escape.py`,
   `tests/test_block_boundary_rule.py`, `tests/test_block_id_prefix.py`).
+- A list, set, dict or other non-text `Status` no longer stops the index build, and
+  the index never serves or counts a block that admission withholds. A `- item` line
+  below `Status:`, a bare `Status:` line (parsed as `[]`) or a store row with a dict
+  status made `build_index` raise `ProgrammingError`, leave its write transaction open
+  (a second writer got `database is locked`) and skip every later corpus file.
+  Admission still reads the raw value. The `status` column now holds the raw text of a
+  text status, and for any other value its admission class: `""` when the raw value is
+  admissible, `!unreadable` when it is not. So the graph boost, the admitted and
+  withheld counts, the chain-head fetch, the fact-parent injection and the Merkle leaf
+  set give the same verdict as admission: a `Status:` plus `- active` block stays
+  withheld on each of them, and a store row with an empty set stays served. This is the
+  same mapping the live-status map uses for a stale index. A list `DiaID` is stored one
+  item per line. `build_index` rolls back the open transaction, under the write lock,
+  before any error (an interrupt too) leaves it. The scan leg no longer raises
+  `TypeError` when a served block has a list status, and `todo` and `doing` keep their
+  status boost.
+- `mm doctor --rebuild-cache` on a Postgres workspace now rebuilds the SQLite recall cache
+  with the index builder, the build that reindex runs, and no longer has its own copy of
+  the store rows. The copy skipped admission, so a quarantined block whose store `active`
+  column still read true was written to the cache and served by recall. A store row with
+  a list status raised `ProgrammingError` inside the copy: no row was committed, earlier
+  rows were lost, the write transaction stayed open (a second writer got `database is
+  locked`) and the command still exited 0. Now the rebuild is a full rebuild (a cache row
+  with no admitted store row goes), and a failed rebuild exits non-zero, reports the error
+  class and text with any connection string removed, and keeps the cache it had.
+  **`mm doctor --rebuild-cache` now exits 0 only when the rebuild completed and every check
+  after it passes, else 1.** Before, it exited 0 whatever the checks found, on a Markdown
+  workspace too. The new report field `failed_checks` names what failed (`rebuild_cache`,
+  `in_sync`, `fts_index_empty`, `cache_rows_without_index_meta`, `vocabularies`), with and
+  without the flag. The
+  rebuild also works when `recall.db` holds only the tables of another writer
+  (calibration, the retrieval log, the graph tables). The checks run after the rebuild, so
+  the report of `--rebuild-cache` describes the rebuilt cache. The read-only `mm doctor`
+  compares the cache with the blocks admission admits (not the `active` column), reports the
+  count of withheld store rows, and counts cache rows that have no `index_meta` row: those
+  come from the old copy and can hold a withheld block. With and without the flag,
+  `mm doctor` sends no DDL and no write to Postgres: its reads do not run the schema step of
+  the store. When the store ping is not ok, for example because the DSN names a
+  database with no `blocks` table, nothing else is sent: the parity is reported as skipped,
+  and `--rebuild-cache` does not start, exits non-zero and keeps the cache it had.
+  **Operators of a Postgres workspace: run `mm doctor --rebuild-cache` once after the
+  upgrade.** No other module writes the recall index tables
+  (`tests/test_index_table_writers.py`). On a Markdown workspace, where the flag takes no
+  action, the hints for an empty index (`mm doctor`, the hybrid BM25 warning, the recall
+  warning for an empty workspace) now name
+  `<python> -P -m mind_mem.sqlite_index build --full --workspace <workspace>`, with the path
+  quoted for the shell: the interpreter in use, and `-P`, so a `mind_mem/` in the folder
+  where the command is pasted is not imported. The rebuild also works when a crashed writer left a hot rollback journal on
+  `recall.db` (the cache is opened for writing, so SQLite rolls the journal back), and a
+  `#` or `%` in the workspace path no longer makes the doctor read another file. A store
+  whose every row is withheld is healthy after a good rebuild: the empty full-text check
+  counts the admitted rows (new report field `store_admitted_count`), not the `active`
+  column. A replicated store gets the health check, the parity and the old-row count too. The
+  read-only doctor reads the store once: `postgres_active_blocks` now comes from the parity
+  read (no second `psycopg` connection, and no `postgres_count_error` field; a read error is
+  in `parity_error`). The store errors in the report (`block_store_error`,
+  `block_store_health.error`, `parity_error`, the rebuild error), the `mm migrate-store`
+  receipt, the `mind-mem-connect` summary and the `psycopg.pool` log now go through one
+  redactor (`mind_mem.operator_text`). It masks each secret the way libpq reads
+  it: a `password`, `sslpassword`, `oauth_client_secret`, `scram_client_key` or
+  `scram_server_key` value in any case, with spaces around `=`, quoted with backslash
+  escapes (`'a\'b c'`) or unquoted with backslash escapes (`a\ b`), and in a URL of any scheme
+  the user-info password and each query value whose key decodes to one of these
+  names. The receipt and the `mind-mem-connect` summary hold one DSN, so there a URL password
+  with a raw space and a raw slash is masked too, and a query value ends at the next
+  parameter. A configured DSN is still replaced whole by `<dsn>`. A driver error can also quote a
+  piece of that DSN alone. When libpq refuses the DSN, each such piece is masked, because it
+  can hold a part of the password. When libpq accepts the DSN, only the password is masked,
+  also where a raw `@` or `/` makes the driver read a part of it as a host, port or database
+  name; the other names stay readable. The time of the redactor grows with the length of the
+  text, not with its square: when a text and a DSN hold more than 32 quote marks each, all
+  between the first and the last mark of the text is masked with no search. Before, the receipt kept a quoted or escaped value after its
+  first space, the doctor kept the part of a value after a backslash-escaped space,
+  `mind-mem-connect` kept a password in a URL query string (`ssl_password` of a Redis URL
+  included) or a keyword DSN, and one after a user name that holds an `@`, the recall cache
+  logged its Redis URL as it was when Redis could not start, the error of `mind-mem-connect` for a
+  URL that does not parse could quote the password, and the pool log printed the driver error
+  as it was. The repair hints quote the path for the running platform: POSIX quoting, or
+  double quotes for `cmd.exe` when the path holds a space or a character that `cmd.exe` acts
+  on (`& | < > ^ ( )`). `cmd.exe` expands `%name%` in double quotes too, so for a path with a
+  `%` the hint on Windows says to type the path by hand.
+- A list `DiaID` (a `DiaID:` line followed by `- item` lines) no longer makes the scan leg of
+  recall raise `TypeError`. The DiaID dedup put the key into a set, and a list does not
+  hash, so the whole recall failed, not only that block; the context packer had the same
+  defect. A text DiaID keeps its key, two hits with equal DiaID values (text or not) and
+  the same id prefix dedup alike, and no field of a hit changes
+  (`tests/test_recall_dia_dedup.py`).
 
 ### Changed
 
@@ -126,54 +1405,6 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Added
 
-- Recall stage trace. `mm trace-run --queries FILE --out FILE` runs a query
-  set through hybrid recall, each query on its own copy of the workspace (the
-  copy holds what each link points to, so a linked ledger or other state is
-  written in the copy and never in the source; a link that points nowhere, a
-  link loop, or a pipe or device behind a link makes the query unverified), and
-  writes one record per stage of its ordered output (`normalise`,
-  `retrieve.bm25`, `retrieve.vector`, `admit.bm25`, `admit.vector`, `fuse`,
-  `rerank`, `final`): a count, an order hash and a score hash over the exact
-  binary64 bits. `mm trace-diff A B` prints the first stage that differs and
-  its first differing item, and exits 0 (equal), 1 (a difference) or 2
-  (unverified: a crash, a fan-out, a degraded leg, a query that never reached
-  the vector leg, a remote vector store, a query with no vector of its own whose
-  embedding model is known only by name or is a service, text that is not
-  UTF-8 (a lone surrogate, keys included), differing inputs or library versions, a file edited after its
-  run (two hashes, each over a line manifest and never over JSON bytes: the
-  stage manifest, and every other field with the host fields; a field that
-  neither covers is refused), a file larger than 256 MiB by its size or by
-  the bytes read (at most one byte past the cap is read, in chunks of at most
-  1 MiB, so a pipe or a device is capped too and no memory is reserved for
-  the cap; a file past the cap by its size is refused before it is opened) or nested deeper than 32 levels, where brackets inside
-  text do not count (refused before it is parsed, by a scan that makes no copy
-  of the file, costs no memory per character and reads each character once, so a
-  string that never closes is refused where it is found), a file that cannot be read
-  or decoded, with its cause (a path that holds a NUL byte too), a read or a comparison that runs out of memory
-  (what was read is dropped first, and the exit is 2, never 1), a file that does not parse
-  (an integer past the parser's digit limit included), a file that does not
-  match the one schema of every field and type at every position, checked
-  before any field is used (the four library versions python, numpy, sqlite
-  and libc are required; a count that is not a whole number or that its
-  stored list does not bear out, and a truncated flag that is not true or
-  false, are refused),
-  zero compared ranked items (the normalise tokens
-  are not items), one path given twice, or an arch that `--expect-arch`
-  does not name). A vector index or sqlite-vec database that the configuration
-  places outside the workspace (`recall.index_path`, `recall.sqlite_vec_db`),
-  and a local model folder there (`recall.model`), is fingerprinted by its
-  content into `config_sha256`, so an edited external index shows as
-  differing inputs; a workspace with none keeps the old value. The scan log
-  probe holds the B + 1 values of the corpus size (it held B(B + 3)/2), and
-  `mm trace-run` refuses, writing nothing and exiting 2, a trace larger than
-  trace-diff reads. With no trace running, each stage hook reads
-  one context variable and returns its argument. The `Stage Trace` workflow
-  runs a synthetic fixture on x86-64 and ARM64 and diffs both CPUs against
-  each other and against the golden traces in `tests/fixtures/stage_trace/`, on
-  a push to main and on a pull request (`tests/test_stage_trace_controls.py`,
-  `tests/test_stage_trace_format.py`, `tests/test_stage_trace_hooks.py`,
-  `tests/test_stage_trace_guards.py`, `tests/test_stage_trace_counts_and_document.py`, `tests/test_stage_trace_file_shape.py`,
-  `tests/test_stage_trace_file_schema.py`, `tests/test_stage_trace_inputs.py`).
 - Reproducible benchmark kit `benchmarks/public_release/` +
   `benchmarks/repro_release.py` (prompt-hash reconstruction, official and
   corrected keys, frozen held-out split). Official-key headline: LoCoMo
@@ -265,20 +1496,60 @@ All notable changes to MIND-Mem are documented in this file.
   `tests/test_stdio_isolation_claims.py` fails when such a claim shape comes
   back in any document, README or docstring, and when an MCP tool publishes a
   new identity-like parameter.
+- Computed evidence facts (`mind_mem.answer_facts`, opt-in `chat_with_memory(computed_facts=True)`):
+  event dates resolved in code (explicit dates; today / yesterday / N days ago / last <weekday>
+  against the block date), a sorted timeline, elapsed days / weeks (days // 7) / calendar months
+  for "ago" questions, a table of pairwise day gaps for "between" questions, name links between
+  blocks for two-step questions, and the offered options of a choice question verbatim. A choice
+  answer that names none of the options is regenerated once with that constraint. Off by default;
+  off is byte-identical.
+- Chat over the knowledge graph: `chat_with_memory` takes a `graph_seed` (Python, the MCP tool, and
+  `mind-mem-chat --graph-seed NAME`). The answer then rests on the edges around that entity and may
+  cite only the source documents of those edges. When there is no graph, no edge, or one source
+  document that the caller may not read, the answer is withheld and the result says `unproven`.
+  Off by default.
+- Session expansion (`mind_mem.session_expansion`, opt-in `chat_with_memory(session_expansion_chars=N)`):
+  answer from the whole sessions the hits belong to, plus other sessions ranked by whole-session
+  BM25, within a character budget, from the admitted corpus only. Off by default.
+- An explicit, bounded Qdrant collection importer that stages records in
+  governed quarantine and retains source provenance and idempotent imports.
+- Opt-in graph context for chat, restricted to admitted evidence and checked
+  against current sources before the response is returned. Structural citations
+  do not establish semantic entailment.
+- A deterministic source-only MCP contract inventory for training preparation.
+  It binds registration, source and generator hashes, refuses unsupported
+  registration forms, and does not import historical corpus or evaluation code.
+  Its output is preparation evidence, not an independent evaluation or training
+  approval.
+- `GET /memories` rows carry `etag`, the digest of the stored record.
+  `DELETE /memories/{id}` takes it as `If-Match`: when the record changed after
+  that read, the delete answers 409 with the id and removes nothing. With no
+  `If-Match` the delete compares with its own read. The MCP
+  `delete_memory_item` reply keeps its keys, `lines_removed` included.
 
 ### Fixed
 
-- `mm trace-run` no longer fails on Windows when it removes a workspace copy.
-  A recall left files open on the copy, and an open file cannot be removed
-  there. The staleness check of the index now closes its connection on every
-  path. Each recall closes the block metadata store that it opens when it
-  returns or raises, not when the collector runs. Before each copy is removed,
-  the trace run closes the cached index and calibration connections of that
-  copy. Two tests read the open files on Linux with the collector off: after a
-  trace run, none is below a removed copy, and 20 hybrid recalls open no more
-  files, on the index and the scan path. A folder given in place of a trace
-  file is refused before it is opened, with one text on every system: "is not
-  a regular file". A pipe and a device are read as before.
+- Search with a qdrant vector store now embeds your question with the same
+  embedding provider that indexed your blocks. Before, the question was
+  embedded with the local default model even when the index was built with
+  another provider, so the vector scores compared two different models and the
+  ranking they gave had no meaning; the first search could also download the
+  local model (`tests/test_remote_vector_admission.py`).
+- No test of the default run reaches the network. A guard loaded by the root
+  `conftest.py` (`tests/_network_guard.py`) fails each test that connects,
+  sends or looks up a name outside the machine in setup, in the test or in
+  teardown, and names the test and the address, also when the test catches the
+  error; a file that does so while it is imported fails its collection, named
+  by its path. The proxy variables are taken out for the run and the model hub
+  is set offline, so a model is read from the local cache. The CI and release
+  test jobs restore one pinned revision of the embedding model from the action
+  cache, or fetch it once (`scripts/fetch_test_model.py`); a failed fetch fails
+  the job, and in those jobs a test whose model is missing fails in place of
+  skipping (`tests/test_network_guard.py`). The tests that the guard named are
+  repaired: the alert URL tests resolve names to a fixed public address, the
+  query expansion test of an unknown provider points at a closed local port,
+  the hybrid dispatch expansion test turns the automatic cross-encoder off,
+  and the cross-encoder test of an empty candidate list uses a stand-in model.
 - The two-process session summary test no longer fails at random. Its worker
   rewrote the shared transcript with a truncating open, so the other process could
   hash zero bytes, miss the dedup and write a second summary block. The worker now
@@ -540,6 +1811,129 @@ All notable changes to MIND-Mem are documented in this file.
   canonical name uses the entry of its older name before the pattern step; an
   entry named `admin` or `user` that was written for another subject now applies to
   the static token on MCP HTTP too.
+- An erase now reaches every block derived from what it erases. A governed delete
+  removed the named block only, so a summary or a re-compression written from it kept
+  serving the erased text. The gate's delete scope now computes the full reverse
+  derivation closure (a derived block's `DerivedFrom` field, united with typed
+  `derived_from` lineage edges; iterative, cycle-safe, no depth cap) and writes
+  `Status: tombstoned` on every block in it, after the delete's authorisation row (which
+  names the frozen closure ids and the relation that reached each) and before the source
+  is removed. The shared admission predicate refuses a tombstone ahead of the per-call
+  allow-list and the release set. A closure larger than `derivation_closure.max_closure`
+  (default 1000) refuses the whole delete and removes nothing. Gate-owned code sets the
+  class per door: the expiry sweep of resolved signals retires (no propagation), every
+  other door erases; the class is keyed on the code of the door that enters the delete
+  scope, so no caller argument or metadata key sets it. A block derived while the delete
+  scope is open is tombstoned when the door body is done. The SQLite index (searchable
+  rows, released withheld rows, the served block count) also refuses a tombstone that a
+  release decision names. Typed lineage edges of every kind are exempt from the 30-day
+  retention prune, which drops only old co-occurrence rows. Only a `derived_from` edge
+  reaches a derived block: a co-occurrence row or a typed edge of another kind never
+  enters the closure. A pending or quarantined derived block is in the frozen closure, in
+  the ceiling count and in the late pass, so `include_pending` recall serves none.
+  The walk goes on past every block it reaches, by either relation. `DerivedFrom` is read
+  in every form the Markdown parser gives: a scalar, a comma list, a `- <id>` list (also
+  after a scalar), ids split by spaces, tabs or a continuation line, an inline `[a, b]`
+  list with or without quotes, and the earlier value of a repeated key.
+  The closure reads every corpus a user tool or resource serves: the root corpus and,
+  on a Markdown-family backend, `shared/`, each `agents/<id>/` and each declared custom
+  namespace. Each tombstone is written through the store of the namespace that holds
+  the block. The erase fails closed: a corpus that cannot be read, or a held copy that
+  cannot be tombstoned (ciphertext under a namespace root, a copy outside the canonical
+  file a write reaches, two copies in one corpus), refuses the delete before its
+  authorisation row, and a copy that cannot be read or written when the tombstones are
+  written stops the scope before the source delete. The authorisation row names the
+  namespace of each tombstone, and names apart an id that only an edge reaches and no
+  corpus holds. A failed late tombstone pass still records the removal of the source.
+  No apply op removes a block today, so no apply reaches the delete scope; a tombstone
+  write made inside an apply's op span would be in its undo journal.
+  Every derivation producer names its sources in `DerivedFrom` inside the governed write:
+  a recompaction proposal (every source, instead of 14 source tags), relation signals,
+  contradiction and drift findings, dream-cycle entity stubs and entity-ingest signals.
+  Entity ingest and the intel scan no longer mine a withheld or tombstoned block, so its
+  text is not derived again under a new id, and an entity stub keeps its mined excerpt on
+  one line so a newline in mined text cannot open a field.
+  The MCP edge door `add_block_edge` is admin scope; the other edge writers are the
+  operator CLI and the importer's wikilink pass (kind `cites` only), so no USER-scope
+  caller can change a closure. The door document names the operator remedy for each
+  refusal. An undo withdraws the records an apply created and does not reach their
+  derived blocks yet.
+  A `derived_from` edge now reaches the closure when its pair first held another kind
+  (`supports`, `cites`, `contradicts`): a set-once `derives` column records the call and
+  the first kind stays. The closure also reads every kind the `lineage_kinds` table
+  kept, so a `derived_from` call made before the `derives` column existed is reached
+  too. The edge read escapes the workspace path in its database URI, so the edges of a
+  workspace whose path holds `#`, `?` or `%` are read too. The intel scan reads its
+  sources through the shared admission filter, so it no longer mines a block with an
+  unadmitted or unrecognised status or a revoked credential.
+  With `block_store.replicas` configured, the erase plan and its late pass read the
+  corpus from the primary, so a derived block a replica has not received yet is still
+  tombstoned. The late pass tombstones a new copy of a planned id that a writer made in
+  any namespace while the delete scope was open. Released withheld rows are matched with
+  tombstones excluded in the query, before its result limit, so tombstones named by a
+  release can no longer fill the window and hide a released pending match.
+  Erasing a derived block never reaches its source: each place a `derived_from` link
+  is kept (the `DerivedFrom` field, the row kind, `lineage_kinds`, the `derives` flag)
+  is read from the derived block to its source. On a row store the closure reads
+  pending, quarantined and tombstoned rows too, from the primary or from a single
+  store, so a block derived from an inactive block is reached. Every tombstone check
+  reads the status in any spelling (`Tombstoned`, `TOMBSTONED`), and a derived block
+  that is already a tombstone stays in the frozen closure and in the ceiling count.
+  A tombstoned copy never hides a live copy of the same id in its corpus: every copy
+  counts, so two copies in one corpus refuse the erase, and a tombstoned copy in another
+  corpus refuses nothing. After the tombstone writes, a new read of each corpus they
+  touched (the root corpus and each namespace) stops the erase before the source goes
+  when a copy of a planned id is still live; this read runs also when no tombstone was
+  written. The encrypted root is read file by file, so the check of the canonical file
+  runs there too. The erase plan reads a Postgres store as its schema stands and runs no
+  schema bootstrap on the store, its primary or any replica (that bootstrap created a
+  dropped deletion journal again, so a delete with no journal removed its row); only a
+  schema that cannot be read is bootstrapped, and the read after that bootstrap keeps
+  the inactive rows too. The released withheld rows of the strongest match fill the
+  result window, ahead of weaker rows. The date bound (`since`, `until`) and the
+  caller's readable root files narrow the released rows in the same query, before its
+  limit. The read after the tombstone writes reads a namespace whose only planned copy
+  is the twin of an id whose first copy is in the root corpus. Tests also pin that a block
+  whose status is not text is withheld under a per-call allow-list without an error, that a
+  typed lineage edge keeps its weight as a real number and refuses a weight that is not a
+  number, and that a landed signal names every source its producer gave, in order, as text.
+  An erase plan is frozen, compares and shows only its closure (not the copies it holds),
+  stamps its closure in id order, and its default ceiling is 1000.
+  `mind_mem.read_own_write` gives the primary read and the fallback read their own typed
+  names, and the hard-negative summary of `mind_mem.retrieval_graph` is typed as a map of
+  numbers, so the type check passes on mypy 2.5 too.
+  The index binds a status that holds the tombstone word in a list, tuple, set or dict
+  into its `status` cell as the word itself, so a release no longer readmits it at the
+  FTS door, the graph boost or the admitted counts. The index admission filter admits
+  no empty id, so a hand-made index row with an empty id is not served as a graph
+  neighbour.
+  The digest that a single-block delete expects (`If-Match`, else the door's own read) is
+  compared before the first tombstone, so a refused delete changes nothing. An erase that
+  stops after its first write is told, not undone: the MCP and HTTP doors answer with
+  `erase_incomplete` (HTTP 409), which holds `source_removed`, `tombstoned` and
+  `still_live`, and `error` says how to finish the erase. A second call that the same cause
+  stops gives the same state, not a plain server error. A delete removes the block of the
+  workspace store only: `other_copies` names each namespace that still holds a live block of
+  the id, an id that only a namespace holds is not found (404) and changes nothing, and a
+  reply says `verified: false` when the corpora were not read or the plan of the erase was
+  refused. A store that refuses to start answers with its refusal body and nothing else. A
+  missing file is no longer
+  told as a missing block while the block is stored. On an encrypted store the erase derives
+  its key one time, for every namespace; the MCP tool derives it one more time at its door.
+  `POST /clear` also names what it removed, what is left and each block that an error kept, and it answers `ok: false` for
+  such a block. No reply of a delete door holds a server path or the text of an error. The
+  removal record and the late tombstone pass no longer depend on each other, and a delete
+  with no rationale is refused before any corpus is read.
+  A tombstone is a valid status in every corpus, and the ids that a tombstoned block still
+  names need not resolve, so the validators pass and a governed apply runs after an erase.
+  Entity ingest names each scanned file from the workspace root, so with the content
+  lifecycle policy on it mines admitted blocks again, and it parses each text one time. An
+  erase reads its edges in a workspace whose path is not valid UTF-8, and a source given to a
+  producer as one text is one source. A mined entity whose text is outside every block names
+  no source, so no erase reaches it, and it is logged.
+  Known limit: a `derived_from` edge recorded before the `lineage_kinds` table existed, on a
+  pair that already held another typed kind, was never stored, so an erase does not reach
+  that derived block. Remedy: record the edge again, before the erase.
 - A read replica is now read. A replica store ran its own schema step on its first
   read, a hot standby refuses DDL, and every read fell back to the primary, so
   `block_store.replicas` served nothing. The primary now owns the schema step.
@@ -567,9 +1961,9 @@ All notable changes to MIND-Mem are documented in this file.
   replaced a moment later (its row is stamped after ours) is not refused as lost;
   a write that left the row as it was, or an older one, still is. A delete is
   judged the same way against a record another door made again. A dropped delete
-  inside `POST /clear` now answers 500 and names the ids it removed before it
-  stopped (it was reported `ok`), and a dropped re-stamp of `reindex_dirty`
-  stops the run instead of counting as a skip. A failure of the primary schema
+  inside `POST /clear` now answers 409 with `erase_incomplete` and names the ids
+  it removed before it stopped, or 500 when it removed none (it was reported
+  `ok`), and a dropped re-stamp of `reindex_dirty` stops the run instead of counting as a skip. A failure of the primary schema
   step is no longer counted against the replica's circuit breaker.
 
 - `train/resume_pod_train.sh` starts the training pod with `POST /v2/pods/{id}/action`
@@ -602,19 +1996,6 @@ All notable changes to MIND-Mem are documented in this file.
   result is `skipped` with a `reason` and the stanza to paste by hand.
   Every change to an existing config takes a timestamped
   `.bak-mind-mem-*` copy first and is written atomically.
-- Computed evidence facts (`mind_mem.answer_facts`, opt-in `chat_with_memory(computed_facts=True)`):
-  event dates resolved in code (explicit dates; today / yesterday / N days ago / last <weekday>
-  against the block date), a sorted timeline, elapsed days / weeks (days // 7) / calendar months
-  for "ago" questions, a table of pairwise day gaps for "between" questions, name links between
-  blocks for two-step questions, and the offered options of a choice question verbatim. A choice
-  answer that names none of the options is regenerated once with that constraint. Off by default;
-  off is byte-identical.
-- Session expansion (`mind_mem.session_expansion`, opt-in `chat_with_memory(session_expansion_chars=N)`):
-  answer from the whole sessions the hits belong to, plus other sessions ranked by whole-session
-  BM25, within a character budget, from the admitted corpus only. Off by default.
-
-### Fixed
-
 - The temporal hard filter no longer empties recall: when the resolved window ("last month")
   excludes every candidate, the unfiltered ranking is kept. Blocks are dated by when they were
   recorded, so an event mentioned later used to become unanswerable ("no record").
@@ -625,56 +2006,6 @@ All notable changes to MIND-Mem are documented in this file.
 - The single-model cross-encoder (hybrid post-fusion and the recall core) now loads the
   configured `cross_encoder.model` / `cross_encoder.device`; it previously always loaded
   the default MiniLM cross-encoder whatever was configured.
-
-### Security
-
-- A list, set, dict or other non-text `Status` no longer stops the index build, and
-  the index never serves or counts a block that admission withholds. A `- item` line
-  below `Status:`, a bare `Status:` line (parsed as `[]`) or a store row with a dict
-  status made `build_index` raise `ProgrammingError`, leave its write transaction open
-  (a second writer got `database is locked`) and skip every later corpus file.
-  Admission still reads the raw value. The `status` column now holds the raw text of a
-  text status, and for any other value its admission class: `""` when the raw value is
-  admissible, `!unreadable` when it is not. So the graph boost, the admitted and
-  withheld counts, the chain-head fetch, the fact-parent injection and the Merkle leaf
-  set give the same verdict as admission: a `Status:` plus `- active` block stays
-  withheld on each of them, and a store row with an empty set stays served. This is the
-  same mapping the live-status map uses for a stale index. A list `DiaID` is stored one
-  item per line. `build_index` rolls back the open transaction, under the write lock,
-  before any error (an interrupt too) leaves it. The scan leg no longer raises
-  `TypeError` when a served block has a list status, and `todo` and `doing` keep their
-  status boost.
-
-### Benchmarks
-
-- LoCoMo workspaces include what a turn shared: the image description is stored with the
-  turn text as `[shared image: ...]`.
-- The LoCoMo evidence budget scales with `top_k` (500 characters per block, never below the
-  historical 6,000; `MIND_MEM_EVIDENCE_MAX_CHARS` overrides), so raising `top_k` no longer
-  silently drops retrieved blocks from the prompt.
-
-## [5.0.4] - 2026-09-15
-
-### Added
-
-- An explicit, bounded Qdrant collection importer that stages records in
-  governed quarantine and retains source provenance and idempotent imports.
-- Opt-in graph context for chat, restricted to admitted evidence and checked
-  against current sources before the response is returned. Structural citations
-  do not establish semantic entailment.
-- A deterministic source-only MCP contract inventory for training preparation.
-  It binds registration, source and generator hashes, refuses unsupported
-  registration forms, and does not import historical corpus or evaluation code.
-  Its output is preparation evidence, not an independent evaluation or training
-  approval.
-- `GET /memories` rows carry `etag`, the digest of the stored record.
-  `DELETE /memories/{id}` takes it as `If-Match`: when the record changed after
-  that read, the delete answers 409 with the id and removes nothing. With no
-  `If-Match` the delete compares with its own read. The MCP
-  `delete_memory_item` reply keeps its keys, `lines_removed` included.
-
-### Fixed
-
 - Hybrid retrieval applies lifecycle validity once across direct, CLI and MCP
   calls, before the final result limit. Indexed BM25 uses bounded additional
   candidates when validity is enabled so expired top hits can yield to fresh
@@ -828,8 +2159,8 @@ All notable changes to MIND-Mem are documented in this file.
   messages), the new decisions of an apply and `mm migrate-store` read each
   record back by its id before they report success (one shared check of every
   scalar field; `mm migrate-store` compares every field). Slot proposals
-  (`propose_slot_update`), `lint_autofix`, quarantine release proposals, the
-  fields an apply rewrites and an operator rollback are not read back. The
+  (`propose_slot_update`), `lint_autofix`, quarantine release proposals and an
+  operator rollback are not read back. The
   `propose_update`, `propose_edge` and `propose_entity_merge` replies name the
   record with its digest (`block_id` or `proposal_id`, `record_digest`,
   `verified`), and the `approve_apply` reply names each record the apply
@@ -846,9 +2177,14 @@ All notable changes to MIND-Mem are documented in this file.
   lists the days and ids in a store that show signs of an earlier replaced
   record, from the audit trail and from the store's stored created and updated
   times. Existing stores open unchanged and no id is reused.
-- Known limits of this release: reads through a Postgres read replica are not
-  tested, so under replication lag a read-back or a duplicate check that reads
-  the replica can see a stale view.
+
+### Benchmarks
+
+- LoCoMo workspaces include what a turn shared: the image description is stored with the
+  turn text as `[shared image: ...]`.
+- The LoCoMo evidence budget scales with `top_k` (500 characters per block, never below the
+  historical 6,000; `MIND_MEM_EVIDENCE_MAX_CHARS` overrides), so raising `top_k` no longer
+  silently drops retrieved blocks from the prompt.
 
 ## [5.0.3] - 2026-09-14
 
@@ -7295,8 +8631,8 @@ the full narrative.
 - **Dockerfile + docker-compose** — multi-stage
   ``python:3.12-slim`` build (142 MB), compose bringing up
   MIND-Mem + pgvector + Ollama; ``make up`` one-command start.
-- **One-command installer** — ``curl -sSL install.mind-mem.sh |
-  bash`` via ``install-bootstrap.sh``.
+- **One-command installer** — ``git clone
+  https://github.com/star-ga/mind-mem && bash mind-mem/install-bootstrap.sh``.
 - **OpenTelemetry + Prometheus** at
   ``src/mind_mem/telemetry.py``; OTLP exporter, ``@traced``
   decorator, Prometheus ``/v1/metrics`` endpoint.

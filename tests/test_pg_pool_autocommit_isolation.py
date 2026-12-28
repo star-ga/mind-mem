@@ -241,7 +241,7 @@ def test_control_4_failed_restoration_discards_the_connection() -> None:
         seen = []
         for _ in range(3):
             with stuck.connection() as c:
-                seen.append(id(c))
+                seen.append(c.info.backend_pid)  # not id(c): Python gives the address of a freed object again
                 c.execute("SELECT 1")
         assert len(set(seen)) == 3, (
             "the PRODUCT callback did not raise on a refused restoration, so the "

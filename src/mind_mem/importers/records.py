@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any, Mapping
 
+from ..tree_files import Skipped
+
 __all__ = [
     "ImporterError",
     "ImportParseError",
@@ -87,6 +89,9 @@ class ImportResult:
             ``"quarantined"`` — imported content is never authoritative
             on arrival, so the receipt says so out loud rather than
             letting a caller assume the blocks are live.
+        skipped_files: What the walk of a directory source left out, with
+            the reason: a link that leads out of the tree, a name that is
+            no regular file, a note over the size limit.
     """
 
     system: str
@@ -100,13 +105,15 @@ class ImportResult:
     linked_edges: int = 0
     batch: str = ""
     status: str = "quarantined"
+    skipped_files: tuple[Skipped, ...] = ()
 
     def as_dict(self) -> dict[str, Any]:
         """JSON-serializable form (what ``mm import`` prints).
 
         ``linked_edges`` appears only when the default-OFF ``link_edges``
         flag actually materialized edges, so the flag-off receipt keeps
-        the shape it had before that flag existed.
+        the shape it had before that flag existed. ``skipped_files``
+        appears only when a file was left out.
         """
         payload: dict[str, Any] = {
             "system": self.system,
@@ -122,4 +129,6 @@ class ImportResult:
         }
         if self.linked_edges:
             payload["linked_edges"] = self.linked_edges
+        if self.skipped_files:
+            payload["skipped_files"] = [entry._asdict() for entry in self.skipped_files]
         return payload

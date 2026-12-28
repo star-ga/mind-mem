@@ -60,7 +60,7 @@ def client(workspace: str, monkeypatch: pytest.MonkeyPatch) -> Generator[TestCli
 
     capability = _enforce_fail_closed("127.0.0.1", True)
     app = create_app(workspace, _local_anonymous_capability=capability)
-    with TestClient(app, raise_server_exceptions=False) as tc:
+    with TestClient(app, base_url="http://127.0.0.1:8080", raise_server_exceptions=False) as tc:
         yield tc
 
 
@@ -71,7 +71,7 @@ def authed_client(workspace: str, monkeypatch: pytest.MonkeyPatch) -> Generator[
     monkeypatch.delenv("MIND_MEM_ADMIN_TOKEN", raising=False)
     monkeypatch.setenv("MIND_MEM_WORKSPACE", workspace)
     app = create_app(workspace)
-    with TestClient(app, raise_server_exceptions=False) as tc:
+    with TestClient(app, base_url="http://127.0.0.1:8080", raise_server_exceptions=False) as tc:
         yield tc
 
 
@@ -82,7 +82,7 @@ def admin_client(workspace: str, monkeypatch: pytest.MonkeyPatch) -> Generator[T
     monkeypatch.setenv("MIND_MEM_ADMIN_TOKEN", "test-admin-token-for-mind-mem-rest-api")
     monkeypatch.setenv("MIND_MEM_WORKSPACE", workspace)
     app = create_app(workspace)
-    with TestClient(app, raise_server_exceptions=False) as tc:
+    with TestClient(app, base_url="http://127.0.0.1:8080", raise_server_exceptions=False) as tc:
         yield tc
 
 
@@ -344,7 +344,7 @@ class TestRateLimit:
 
         capability = _enforce_fail_closed("127.0.0.1", True)
         app = create_app(workspace, _local_anonymous_capability=capability)
-        with TestClient(app, raise_server_exceptions=False, client=("10.0.0.7", 5000)) as tc:
+        with TestClient(app, base_url="http://127.0.0.1:8080", raise_server_exceptions=False, client=("10.0.0.7", 5000)) as tc:
             resp = tc.post("/v1/recall", json={"query": "test"})
             assert resp.status_code == 429
             assert "Retry-After" in resp.headers
@@ -377,9 +377,9 @@ class TestRateLimit:
 
         capability = _enforce_fail_closed("127.0.0.1", True)
         app = create_app(workspace, _local_anonymous_capability=capability)
-        with TestClient(app, raise_server_exceptions=False, client=("10.0.0.8", 5000)) as noisy:
+        with TestClient(app, base_url="http://127.0.0.1:8080", raise_server_exceptions=False, client=("10.0.0.8", 5000)) as noisy:
             assert noisy.post("/v1/recall", json={"query": "test"}).status_code == 429
-        with TestClient(app, raise_server_exceptions=False, client=("10.0.0.9", 5000)) as quiet:
+        with TestClient(app, base_url="http://127.0.0.1:8080", raise_server_exceptions=False, client=("10.0.0.9", 5000)) as quiet:
             assert quiet.post("/v1/recall", json={"query": "test"}).status_code == 200
 
 

@@ -304,7 +304,8 @@ def stage_recompact_proposal(
         f"input_digest={payload['input_digest']}; source_ids={','.join(source_ids)}. "
         "Semantic verification is not established; operator review is required."
     )
-    tags = ",".join(["recompaction", *[f"source-{item}" for item in source_ids[:14]]])
+    tags = "recompaction"  # the sources travel whole in DerivedFrom; a tag list held at most 14 of them
+    from .derivation_closure import deriving_from
     from .mcp.infra.workspace import use_workspace
     from .mcp.tools.governance import propose_update
 
@@ -315,7 +316,7 @@ def stage_recompact_proposal(
         raise RecompactError(f"unsupported provenance fields: {', '.join(unknown)}")
     if any(not isinstance(value, str) for value in fields.values()):
         raise RecompactError("provenance values must be strings supplied by the caller")
-    with use_workspace(workspace):
+    with use_workspace(workspace), deriving_from(source_ids):
         raw = propose_update("task", text, rationale=rationale, tags=tags, confidence="medium", **fields)
     try:
         response = json.loads(raw)

@@ -17,12 +17,15 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import time
 from dataclasses import dataclass
 from typing import Any, Mapping, Optional
 
-from mind_mem.client_config_io import UnsafeConfigError, read_json_object, read_text_file
+from mind_mem.client_config_io import UnsafeConfigError, check_workspace_target, read_json_object, read_text_file
 from mind_mem.client_paths import expand
+from mind_mem.gateway_hook import refresh_copy
+from mind_mem.secret_text import privacy_filter
 
 # ---------------------------------------------------------------------------
 # Hook event schema
@@ -96,34 +99,6 @@ def validate_event(event: Mapping[str, Any]) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# Privacy filter
-# ---------------------------------------------------------------------------
-
-
-_SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
-    re.compile(r"sk-ant-[A-Za-z0-9_\-]{20,}"),  # Anthropic API keys
-    re.compile(r"xai-[A-Za-z0-9]{20,}"),  # xAI API keys
-    re.compile(r"sk-[A-Za-z0-9]{20,}"),  # generic secret-key prefix
-    re.compile(r"pypi-[A-Za-z0-9_\-]{20,}"),  # PyPI macaroons
-    re.compile(r"AKIA[0-9A-Z]{16}"),  # AWS access key id
-    re.compile(r"AIza[0-9A-Za-z_\-]{35}"),  # Google API key
-    re.compile(r"ghp_[A-Za-z0-9]{36}"),  # GitHub personal token
-    re.compile(r"xox[baprs]-[A-Za-z0-9\-]{10,}"),  # Slack tokens
-    re.compile(r"<private>[\s\S]*?</private>"),
-)
-
-
-def privacy_filter(text: str) -> str:
-    """Redact common credentials + ``<private>`` blocks before persistence."""
-    if not text:
-        return text
-    out = text
-    for pat in _SECRET_PATTERNS:
-        out = pat.sub("[REDACTED]", out)
-    return out
-
-
-# ---------------------------------------------------------------------------
 # Observation → block pipeline
 # ---------------------------------------------------------------------------
 
@@ -177,6 +152,7 @@ def observation_to_block(
 import glob as _glob
 import shutil as _shutil
 
+from mind_mem.client_hooks import runs_verb, uninstall_config, with_block, with_note
 from mind_mem.client_mcp import (
     NO_MCP_REASON,
     install_mcp_config,
@@ -188,6 +164,7 @@ from mind_mem.client_mcp import (
 from mind_mem.client_registry import _MM_MARKER, AGENT_REGISTRY, MEMORY_PROTOCOL_SNIPPET, AgentSpec
 from mind_mem.client_writers import JSON_WRITERS as _MCP_WRITERS_JSON  # noqa: F401 (re-export)
 from mind_mem.client_writers import TEXT_WRITERS as _MCP_WRITERS_TEXT  # noqa: F401 (re-export)
+from mind_mem.client_yaml_read import own_block, with_read, without_read
 
 # ---------------------------------------------------------------------------
 # Format writers — each (existing_text_or_dict, workspace) → (new, merged,
@@ -208,7 +185,8 @@ def _merge_claude_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
     v1.9.2 writes the nested shape AND detects the legacy flat
     shape so re-running install does not produce duplicates.
 
-    Commands installed (5.0.2):
+    Each command names *workspace* (``--workspace <path>``): a hook runs in
+    whatever folder the client opens. The commands:
       SessionStart → ``mm status`` — prints workspace status JSON;
           Claude Code picks it up at session start as context.
       SessionStart → ``mm resume-on-start`` — the active task frame's
@@ -240,26 +218,30 @@ def _merge_claude_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
         ("Stop", "mm status"),
     ]
     changed = False
-    for event, command in wanted:
+    for event, verb in wanted:
+        command = f"{verb} --workspace {_hook_path(workspace)}"
         entries = hooks.setdefault(event, [])
         if not isinstance(entries, list):
             continue
         # Idempotency: match either the new nested shape OR the legacy
         # bare-command shape (pre-v1.9.2 installs) so re-running does
-        # not duplicate. Also migrate any legacy entries in-place.
+        # not duplicate. Also migrate any legacy entries in-place, and a
+        # command of ours with no workspace or another one.
         already = False
         for i, e in enumerate(entries):
             if not isinstance(e, dict):
                 continue
             # Legacy flat shape — replace in place.
-            if "hooks" not in e and e.get("command") == command:
+            if "hooks" not in e and runs_verb(e.get("command"), verb):
                 entries[i] = _nested_hook(command)
                 already = True
                 changed = True
                 break
             # New nested shape — check inner commands.
             for inner in e.get("hooks", []):
-                if isinstance(inner, dict) and inner.get("command") == command:
+                if isinstance(inner, dict) and runs_verb(inner.get("command"), verb):
+                    changed = changed or inner["command"] != command
+                    inner["command"] = command
                     already = True
                     break
             if already:
@@ -268,6 +250,15 @@ def _merge_claude_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
             entries.append(_nested_hook(command))
             changed = True
     return out, changed
+
+
+def _hook_path(path: str) -> str:
+    """*path* as one word of a hook command. On Windows the client can run it with ``cmd.exe``, PowerShell or a POSIX
+    shell: a path in double quotes with ``/`` is one word in all three. A name with a character that one of them expands
+    is quoted for a POSIX shell."""
+    if os.name == "nt" and not re.search(r"[$`%!]", path):
+        return '"' + path.replace("\\", "/") + '"'
+    return shlex.quote(path)
 
 
 def _nested_hook(command: str, matcher: str = "") -> dict:
@@ -299,8 +290,14 @@ def _merge_openclaw_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
     # workspace resolves from the `MIND_MEM_WORKSPACE` env openclaw
     # exports to hook children (and the entry `workspace` field), so
     # neither flag is needed — `--agent generic` is the correct tag.
+    # The entry of the user keeps its other keys and variables.
+    present = hooks.get("mind-mem")
+    present = present if isinstance(present, dict) else {}
+    env = present.get("env")
     target = {
+        **present,
         "enabled": True,
+        "env": {**(env if isinstance(env, dict) else {}), "MIND_MEM_WORKSPACE": workspace},
         "workspace": workspace,
         "commands": {
             "inject": "mm inject --agent generic",
@@ -308,7 +305,7 @@ def _merge_openclaw_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
             "status": "mm status",
         },
     }
-    changed = hooks.get("mind-mem") != target
+    changed = present != target
     if changed:
         hooks["mind-mem"] = target
     return out, changed
@@ -317,16 +314,15 @@ def _merge_openclaw_hooks(existing: dict, workspace: str) -> tuple[dict, bool]:
 def _merge_gemini(existing: dict, workspace: str) -> tuple[dict, bool]:
     """Gemini settings.json system_instruction injection."""
     instr = f'mind-mem workspace: {workspace}; run `mm inject --agent gemini "<question>"` before answering.'
-    out = dict(existing)
-    changed = out.get("system_instruction") != instr
-    out["system_instruction"] = instr
-    return out, changed
+    text = with_note(existing.get("system_instruction"), instr)
+    return {**existing, "system_instruction": text}, existing.get("system_instruction") != text
 
 
 def _merge_continue(existing: dict, workspace: str) -> tuple[dict, bool]:
     """Continue.dev config.json: inject a systemMessage."""
     out = json.loads(json.dumps(existing))
     sys_msg = f'mind-mem workspace: {workspace}. Run `mm inject --agent continue "<question>"` before composing responses.'
+    sys_msg = with_note(out.get("systemMessage"), sys_msg)
     if out.get("systemMessage") == sys_msg:
         return out, False
     out["systemMessage"] = sys_msg
@@ -338,6 +334,7 @@ def _merge_zed(existing: dict, workspace: str) -> tuple[dict, bool]:
     out = json.loads(json.dumps(existing))
     assistant = out.setdefault("assistant", {})
     sys_msg = f'mind-mem workspace: {workspace}. Use `mm inject --agent zed "<question>"` for context.'
+    sys_msg = with_note(assistant.get("default_system_message"), sys_msg)
     if assistant.get("default_system_message") == sys_msg:
         return out, False
     assistant["default_system_message"] = sys_msg
@@ -416,6 +413,20 @@ _refused_result = refused_result
 _write_result = write_result
 
 
+def _own_part(spec: AgentSpec, workspace: str) -> str:
+    """What an install of the hook phase writes for *spec* into an empty file: mind-mem's own part alone."""
+    if spec.config_fmt in _JSON_MERGERS:
+        return json.dumps(_JSON_MERGERS[spec.config_fmt]({}, workspace)[0], indent=2)
+    return own_block(workspace) if spec.config_fmt == "yaml-block" else spec.content_tmpl.format(ws=workspace)
+
+
+def _merged_text(spec: AgentSpec, text: str, workspace: str, force: bool) -> str:
+    """*text* with mind-mem's part; ``force`` puts it in the place of the part of an earlier install."""
+    if spec.config_fmt == "yaml-block":
+        return with_read(without_read(text) if force else text, workspace)
+    return with_block(spec, text, _own_part(spec, workspace))
+
+
 def install_config(
     agent: str,
     workspace: str,
@@ -425,23 +436,41 @@ def install_config(
 ) -> dict:
     """Generate (and optionally write) the config file *agent* expects.
 
-    Non-destructive by default. Existing files are parsed + merged
-    (JSON formats) or appended once under the ``# mind-mem`` marker
-    (text/yaml formats). Pass ``force=True`` to overwrite.
+    Existing files are parsed + merged (JSON formats) or appended once under
+    the ``# mind-mem`` marker (text/yaml formats): the user's own text and
+    settings stay. ``force=True`` also replaces a block of an earlier install
+    or of another workspace; a block that the user changed stays as it is.
 
     Returns::
 
         {"agent": ..., "path": ..., "written": bool,
          "content": ..., "merged": bool, "skipped": bool}
+
+    For a gateway that has a copy of the hook files, also what
+    :func:`~mind_mem.gateway_hook.refresh_copy` replaced.
     """
     spec = AGENT_REGISTRY.get(agent)
     if spec is None:
         raise ValueError(f"unknown agent: {agent!r}")
+    result = _install_client_config(spec, workspace, dry_run=dry_run, force=force)
+    if spec.config_fmt == "json-openclaw-hooks":
+        return {**result, **refresh_copy(spec.expand_path(workspace), dry_run=dry_run)}
+    return result
 
+
+def _install_client_config(spec: AgentSpec, workspace: str, *, dry_run: bool, force: bool) -> dict:
+    """The config file of :func:`install_config`."""
+    agent = spec.name
     path = spec.expand_path(workspace)
     merged = False
     skipped = False
     fmt = spec.config_fmt
+
+    if fmt != "none":
+        try:  # before the file is read: what stands behind such a link is not ours to show
+            check_workspace_target(spec.path_tmpl, path, workspace)
+        except UnsafeConfigError as exc:
+            return _refused_result(agent, path, _own_part(spec, workspace), str(exc))
 
     if fmt in _JSON_MERGERS:
         merger = _JSON_MERGERS[fmt]
@@ -463,24 +492,25 @@ def install_config(
         except UnsafeConfigError as exc:
             return _refused_result(agent, path, merger({}, workspace)[0], str(exc))
         existing: dict = loaded_obj if loaded_obj is not None else {}
-        content, changed = merger(existing, workspace)
+        try:
+            content, changed = merger(existing, workspace)
+        except UnsafeConfigError as exc:
+            return _refused_result(agent, path, merger({}, workspace)[0], str(exc))
         merged = os.path.isfile(path) and not force
         skipped = merged and not changed
     elif fmt in ("text-block", "yaml-block"):
-        block = spec.content_tmpl.format(ws=workspace)
-        if os.path.isfile(path) and not force:
+        block = _own_part(spec, workspace)
+        content = block
+        if os.path.isfile(path):
             try:
                 existing_text = read_text_file(path) or ""
+                if _MM_MARKER in existing_text and not force:
+                    content, skipped = existing_text, True
+                else:
+                    content = _merged_text(spec, existing_text, workspace, force)
+                    merged, skipped = True, not force and content == existing_text
             except UnsafeConfigError as exc:
                 return _refused_result(agent, path, block, str(exc))
-            if _MM_MARKER in existing_text:
-                content = existing_text
-                skipped = True
-            else:
-                content = existing_text.rstrip() + "\n\n" + block
-                merged = True
-        else:
-            content = block
     elif fmt == "none":
         # No instruction file for this client: the MCP registration (or the
         # manual steps) carries the whole integration.
@@ -491,6 +521,7 @@ def install_config(
             "path": path,
             "written": False,
             "content": note,
+            "entry": note,
             "merged": False,
             "skipped": True,
             "reason": "no instruction file",
@@ -499,12 +530,14 @@ def install_config(
         raise ValueError(f"unknown config_fmt: {fmt!r} for agent {agent!r}")
 
     serialised = json.dumps(content, indent=2) if isinstance(content, dict) else content
+    own = _own_part(spec, workspace)  # what a command may print: ``content`` is the whole file
     if dry_run:
         return {
             "agent": agent,
             "path": path,
             "written": False,
             "content": serialised,
+            "entry": own,
             "merged": merged,
             "skipped": skipped,
         }
@@ -514,10 +547,11 @@ def install_config(
             "path": path,
             "written": False,
             "content": serialised,
+            "entry": own,
             "merged": False,
             "skipped": True,
         }
-    return _write_result(agent, path, serialised, merged)
+    return {**_write_result(agent, path, serialised, merged, step="install"), "entry": own}
 
 
 def install_all(
@@ -563,17 +597,36 @@ def install_all(
     return results
 
 
-def uninstall_all(workspace: str, *, dry_run: bool = False, agents: list[str] | None = None) -> list[dict]:
-    """Remove only the mind-mem MCP entry from each named (or detected) client.
+def _reads(name: str, path: str, workspace: str) -> bool:
+    """True when the client *name* has the mind-mem server entry and its instructions are in *path*."""
+    spec = AGENT_REGISTRY[name]
+    if spec.config_fmt != "text-block" or spec.expand_path(workspace) != path:
+        return False
+    return bool(uninstall_mcp_config(name, workspace, dry_run=True).get("removed"))
 
-    Instruction files are left alone: their ``# mind-mem`` block is plain
-    text the user may have edited. Per-agent errors are isolated.
+
+def uninstall_all(workspace: str, *, dry_run: bool = False, agents: list[str] | None = None) -> list[dict]:
+    """Remove what :func:`install_all` wrote from each named (or detected) client.
+
+    Each result is the one of the MCP entry, with the one of the command
+    hooks, the system note or the instruction block under ``hook``. A block
+    that was edited after the install stays. So does one in a file that a
+    client which is not named here and stays registered reads too. Per-agent errors are
+    isolated.
     """
     names = agents if agents is not None else detect_installed_agents(workspace)
     results: list[dict] = []
+    others = [name for name in AGENT_REGISTRY if name not in names]  # by its entry (``_reads``): its program need not be on PATH here
     for name in names:
         try:
-            results.append(uninstall_mcp_config(name, workspace, dry_run=dry_run))
+            result = uninstall_mcp_config(name, workspace, dry_run=dry_run)  # first: its backup is the later one
+            path = AGENT_REGISTRY[name].expand_path(workspace)
+            readers = [other for other in others if _reads(other, path, workspace)]
+            if readers:
+                hook = {"agent": name, "path": path, "written": False, "removed": False, "reason": f"{', '.join(readers)} reads it too"}
+            else:
+                hook = uninstall_config(name, workspace, dry_run=dry_run)
+            results.append({**result, "hook": hook})
         except Exception as exc:  # pragma: no cover — per-agent isolation
             results.append({"agent": name, "error": str(exc), "written": False, "removed": False})
     return results
@@ -588,6 +641,7 @@ __all__ = [
     "install_config",
     "install_mcp_config",
     "install_all",
+    "uninstall_config",
     "uninstall_mcp_config",
     "uninstall_all",
     "MEMORY_PROTOCOL_SNIPPET",

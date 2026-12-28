@@ -29,6 +29,7 @@ import json
 import re
 from typing import Any, Callable
 
+from .data_marking import mark, strip_markers
 from .observability import get_logger
 from .union_recall import _block_id, union_retrieve
 
@@ -137,13 +138,11 @@ def _format_evidence(blocks: list[dict[str, Any]], max_blocks: int, max_chars: i
     for i, b in enumerate(blocks[:max_blocks]):
         excerpt = b.get("excerpt") or b.get("Statement") or ""
         excerpt = re.sub(r"\s+", " ", excerpt).strip()
-        # Strip the delimiter tags from the excerpt so a malicious
-        # block can't close one and inject its own.
-        excerpt = excerpt.replace("<evidence>", "").replace("</evidence>", "")
+        # The shared frame: the delimiter is removed from the excerpt, in each spelling.
+        excerpt = strip_markers(excerpt)
         if not excerpt:
             continue
-        snippet = excerpt[:300]
-        line = f"[{i + 1}] <evidence>{snippet}</evidence>"
+        line = f"[{i + 1}] {mark(excerpt[:300])}"
         if total + len(line) > max_chars:
             break
         lines.append(line)

@@ -34,6 +34,8 @@ from .capture_block import SignalLanding, _one_line, _signal_block, _signal_stat
 from .enums import IngestTier
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .secret_text import privacy_filter, scrubbed
+from .storage.corpus_files import cli_door
 
 _log = get_logger("capture")
 
@@ -54,8 +56,7 @@ _DERIVE_LOCK_SUFFIX = ".capture"
 _DERIVE_LOCK_WAIT = 60.0
 
 
-# ---------------------------------------------------------------------------
-# Pattern definitions with confidence and priority
+# --------------------------------------------------------------------------- Pattern definitions with confidence and priority
 # ---------------------------------------------------------------------------
 
 DECISION_PATTERNS = [
@@ -220,7 +221,7 @@ def scan_log(log_path: str) -> list[dict]:
     """Scan a daily log for uncaptured decisions/tasks with structured extraction."""
     signals = []
     with open(log_path, "r", encoding="utf-8") as f:
-        lines = f.readlines()
+        lines = privacy_filter(f.read()).split("\n")
 
     for i, line in enumerate(lines, 1):
         stripped = line.strip()
@@ -428,6 +429,10 @@ def land_signals(
     stored lands nothing and is reported in ``SignalLanding.duplicates`` with the id that holds
     it. A signal that shares only its opening words with a stored one is a new signal.
     """
+    from .codepoint_sanitize import sanitize_enabled_for_workspace, sanitize_structure
+
+    if sanitize_enabled_for_workspace(workspace):  # a character that a reviewer does not see never lands
+        signals = [sanitize_structure(sig) for sig in signals]
     signals_path = os.path.join(workspace, "intelligence", "SIGNALS.md")
     try:  # no SIGNALS.md: nothing lands; every other stat error reaches the caller
         os.stat(signals_path)
@@ -512,7 +517,13 @@ def append_signals(
     """Land captured signals as governed ``SIG-`` blocks. Returns the count that landed.
 
     See :func:`land_signals` for the ids, the dedup rule and the read-back.
+
+    The credentials in every text are masked first, before a hash, an id or a
+    receipt is made of it: what lands here was found by a scan, and nobody
+    chose its words. A proposal that names its own text goes to
+    :func:`land_signals` under the redaction policy of the workspace.
     """
+    signals = [scrubbed(sig) for sig in signals]
     # The number of blocks that actually landed, not ``len(signals)``: the two
     # differ once the daily cap bites or a signal is already stored.
     return len(land_signals(workspace, signals, date_str, provenance=provenance).landed)
@@ -529,44 +540,44 @@ def _parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 
 def main(argv: list[str] | None = None):
-    args = _parse_args(argv)
-    workspace = os.path.abspath(args.workspace)
+    with cli_door((args := _parse_args(argv)).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        workspace = os.path.abspath(args.workspace)
 
-    scan_all = args.scan_all
+        scan_all = args.scan_all
 
-    if scan_all:
-        logs = find_all_logs(workspace, days=7)
-        if not logs:
-            print("capture: no daily logs found in last 7 days")
-            return
-        total_detected = 0
-        total_written = 0
-        for log_path, date_str in logs:
+        if scan_all:
+            logs = find_all_logs(workspace, days=7)
+            if not logs:
+                print("capture: no daily logs found in last 7 days")
+                return
+            total_detected = 0
+            total_written = 0
+            for log_path, date_str in logs:
+                signals = scan_log(log_path)
+                if signals:
+                    written = append_signals(workspace, signals, date_str)
+                    total_detected += len(signals)
+                    total_written += written
+            _log.info("batch_scan_complete", logs=len(logs), detected=total_detected, written=total_written)
+            metrics.inc("signals_detected", total_detected)
+            metrics.inc("signals_written", total_written)
+            print(f"capture: scanned {len(logs)} log(s) — {total_detected} detected, {total_written} new signals")
+        else:
+            log_path, date_str = find_today_log(workspace)  # type: ignore[assignment]
+            if not log_path:
+                print(f"capture: no daily log for {date_str}, nothing to scan")
+                return
+
             signals = scan_log(log_path)
-            if signals:
-                written = append_signals(workspace, signals, date_str)
-                total_detected += len(signals)
-                total_written += written
-        _log.info("batch_scan_complete", logs=len(logs), detected=total_detected, written=total_written)
-        metrics.inc("signals_detected", total_detected)
-        metrics.inc("signals_written", total_written)
-        print(f"capture: scanned {len(logs)} log(s) — {total_detected} detected, {total_written} new signals")
-    else:
-        log_path, date_str = find_today_log(workspace)  # type: ignore[assignment]
-        if not log_path:
-            print(f"capture: no daily log for {date_str}, nothing to scan")
-            return
+            if not signals:
+                print(f"capture: {date_str} — 0 uncaptured items")
+                return
 
-        signals = scan_log(log_path)
-        if not signals:
-            print(f"capture: {date_str} — 0 uncaptured items")
-            return
-
-        written = append_signals(workspace, signals, date_str)
-        _log.info("scan_complete", date=date_str, detected=len(signals), written=written)
-        metrics.inc("signals_detected", len(signals))
-        metrics.inc("signals_written", written)
-        print(f"capture: {date_str} — {len(signals)} detected, {written} new signals appended")
+            written = append_signals(workspace, signals, date_str)
+            _log.info("scan_complete", date=date_str, detected=len(signals), written=written)
+            metrics.inc("signals_detected", len(signals))
+            metrics.inc("signals_written", written)
+            print(f"capture: {date_str} — {len(signals)} detected, {written} new signals appended")
 
 
 if __name__ == "__main__":

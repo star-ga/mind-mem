@@ -562,7 +562,7 @@ class TestZeroRegression:
     def test_post_filters_signature_default_is_inert(self, clean_ws: str) -> None:
         from mind_mem._recall_core import _apply_post_filters
 
-        hits = [{"_id": "D-1", "score": 1.0}]
+        hits = [{"_id": "D-1", "score": 1.0, "excerpt": "tigers"}]
         out = _apply_post_filters(
             hits,
             since=None,

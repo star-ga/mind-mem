@@ -18,11 +18,14 @@ Config (mind-mem.json):
     }
 
 Backends (tried in order when backend="auto"):
-    1. ollama   — HTTP API; endpoint resolves extraction.ollama_url >
-                  OLLAMA_HOST env > http://localhost:11434
-                  (see ollama_host.ollama_base_url)
-    2. llama-cpp-python — Python bindings for llama.cpp
-    3. (none)   — graceful empty results
+    1. ollama
+    2. the local STARGA model server
+    3. vllm
+    4. openai-compatible
+    5. llama-cpp
+    6. transformers
+    The ollama endpoint resolves extraction.ollama_url, then OLLAMA_HOST,
+    then http://localhost:11434. An empty answer tries the next backend.
 
 Usage:
     from .llm_extractor import is_available, extract_entities, extract_facts, enrich_block
@@ -39,6 +42,10 @@ import re
 import time
 import unicodedata
 from typing import Any, NamedTuple
+
+from .data_marking import DATA_PREAMBLE, mark
+from .file_share import read_text
+from .path_redact import config_value
 
 _log = logging.getLogger("mind_mem.llm_extractor")
 
@@ -163,9 +170,7 @@ def load_config(workspace: str = ".") -> dict[str, Any]:
     config_path = os.path.join(workspace, "mind-mem.json")
     if os.path.isfile(config_path):
         try:
-            with open(config_path, encoding="utf-8") as f:
-                cfg = json.load(f)
-            extraction = cfg.get("extraction", {})
+            extraction = json.loads(read_text(config_path)).get("extraction", {})
             if isinstance(extraction, dict):
                 for key in _DEFAULT_CONFIG:
                     if key in extraction:
@@ -189,6 +194,7 @@ def _ollama_available(model: str = "", base_url: str | None = None) -> bool:
     try:
         import urllib.request
 
+        from . import outbound_http
         from .ollama_host import ollama_base_url
 
         resolved = base_url if base_url else ollama_base_url()
@@ -196,7 +202,7 @@ def _ollama_available(model: str = "", base_url: str | None = None) -> bool:
             f"{resolved.rstrip('/')}/api/tags",
             method="GET",
         )
-        with urllib.request.urlopen(req, timeout=2) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user input
+        with outbound_http.open_url(req, timeout=2) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user input
             if resp.status == 200:
                 return True
     except (OSError, ValueError):
@@ -297,18 +303,18 @@ def _openai_compatible_available(base_url: str) -> bool:
     import urllib.error
     import urllib.request
 
+    from . import outbound_http
+
     if not base_url.startswith(("http://", "https://")):
         return False
     try:
         req = urllib.request.Request(f"{base_url}/models", method="GET")
-        with urllib.request.urlopen(req, timeout=2) as resp:  # nosec B310 — scheme validated above to http/https only
+        with outbound_http.open_url(req, timeout=2) as resp:  # nosec B310 — scheme validated above to http/https only
             if resp.status != 200:
                 return False
-            # A bare 200 is not proof of an OpenAI-compatible server. The
-            # default vLLM port (8000) is a popular port generally, and any
-            # unrelated web app there answers /v1/models with 200 and HTML --
-            # which used to select this backend under `backend: "auto"` and
-            # POST prompts carrying memory content to whatever was listening.
+            # A bare 200 is not proof of an OpenAI-compatible server. The default vLLM port (8000) is a popular port
+            # generally, and any unrelated web app there answers /v1/models with 200 and HTML -- which used to select
+            # this backend under `backend: "auto"` and POST prompts carrying memory content to whatever was listening.
             # Require the documented shape instead: JSON with a "data" list.
             body = resp.read(_PROBE_READ_LIMIT)
         payload = json.loads(body)
@@ -362,6 +368,7 @@ def _ollama_call(prompt: str, model: str, base_url: str | None = None) -> _Model
     """
     import urllib.request
 
+    from . import outbound_http
     from .ollama_host import ollama_base_url
 
     resolved = base_url if base_url else ollama_base_url()
@@ -379,7 +386,7 @@ def _ollama_call(prompt: str, model: str, base_url: str | None = None) -> _Model
         headers={"Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=30) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user input
+    with outbound_http.open_url(req, timeout=30) as resp:  # nosec B310 — base URL from operator-controlled config/env only (ollama_base_url enforces http/https), never user input
         body = json.loads(resp.read().decode())
     return _ModelResponse(
         str(body.get("response", "")),
@@ -427,8 +434,10 @@ def _openai_compatible_call(prompt: str, model: str, base_url: str) -> _ModelRes
     """
     import urllib.request
 
+    from . import outbound_http
+
     if not base_url.startswith(("http://", "https://")):
-        raise ValueError(f"Invalid URL scheme for LLM base_url: {base_url!r}")
+        raise ValueError(f"Invalid URL scheme for LLM base_url: {config_value(base_url)!r}")
 
     payload = json.dumps(
         {
@@ -449,7 +458,7 @@ def _openai_compatible_call(prompt: str, model: str, base_url: str) -> _ModelRes
         headers=headers,
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=60) as resp:  # nosec B310 — base_url from env/config, validated by _validate_base_url (http/https only)
+    with outbound_http.open_url(req, timeout=60) as resp:  # nosec B310 — base_url from env/config, validated by _validate_base_url (http/https only)
         body = json.loads(resp.read().decode())
     usage = body.get("usage") or {}
     prompt_tokens = _reported(usage.get("prompt_tokens")) if isinstance(usage, dict) else None
@@ -492,10 +501,9 @@ def _gate_check_local(model: str, *, label: str = "transformers") -> None:
 
     p = Path(model).expanduser()
     if not p.exists():
-        # Hub ID or otherwise non-local — gate doesn't apply. The
-        # backend will resolve via the HF cache; first-time fetches
-        # are trusted to the existing transformers cache (if a future
-        # release wants to gate post-fetch, that's a separate change).
+        # Hub ID or otherwise non-local — gate doesn't apply. The backend will resolve via the HF cache; first-time
+        # fetches are trusted to the existing transformers cache (if a future release wants to gate post-fetch, that's
+        # a separate change).
         return
     if not p.is_dir():
         # Single-file binaries (.gguf, .bin) — not in scope for the
@@ -508,7 +516,7 @@ def _gate_check_local(model: str, *, label: str = "transformers") -> None:
     decision = gate_check(p, trust_without_audit=trust)
     if not decision.passed:
         raise RuntimeError(
-            f"mind-mem gate refused load of {label} checkpoint at {model!r}: "
+            f"mind-mem gate refused load of {label} checkpoint at {config_value(model)!r}: "
             f"reason={decision.reason}; "
             f"set MIND_MEM_TRUST_WITHOUT_AUDIT=1 to override "
             f"(records an auditable entry in the gate ledger), "
@@ -522,6 +530,15 @@ def _gate_check_local(model: str, *, label: str = "transformers") -> None:
     )
 
 
+def _runs_model_code(model: str) -> bool:
+    """True when the loader may run code files of *model*: a local folder under the audited override, nothing else.
+
+    A hub name never does: its files can change between two loads, and the gate reads only folders of this disk.
+    ``MIND_MEM_TRUST_WITHOUT_AUDIT`` is a variable of the operator, so no workspace file can switch this on.
+    """
+    return os.environ.get("MIND_MEM_TRUST_WITHOUT_AUDIT") == "1" and os.path.isdir(os.path.expanduser(model))
+
+
 def _transformers_call(prompt: str, model: str) -> _ModelResponse:
     """Load the model in-process and run a single generate call.
 
@@ -531,7 +548,8 @@ def _transformers_call(prompt: str, model: str) -> _ModelResponse:
 
     Local directory checkpoints clear ``mind_mem.model_gate.gate_check``
     before the first load (per cached entry). HF hub IDs and single-file
-    binaries pass through unchanged — see :func:`_gate_check_local`.
+    binaries pass that gate unread (:func:`_gate_check_local`), so they load
+    weights and settings only, never code: see :func:`_runs_model_code`.
 
     Token counts come straight off the tensors, so this backend never needs
     the char estimator.
@@ -547,17 +565,18 @@ def _transformers_call(prompt: str, model: str) -> _ModelResponse:
         _transformers_call._cache = cache  # type: ignore[attr-defined]
     if model not in cache:
         _gate_check_local(model, label="transformers")
-        tok = AutoTokenizer.from_pretrained(model, trust_remote_code=True)  # nosec B615 — model path is from operator-controlled mind-mem.json config, not user input; revision pinning is the operator's responsibility
+        own_code = _runs_model_code(model)
+        tok = AutoTokenizer.from_pretrained(model, trust_remote_code=own_code)  # nosec B615 — weights and settings only: see _runs_model_code; revision pinning is the operator's responsibility
         if tok.pad_token is None:
             tok.pad_token = tok.eos_token
         m = load_causal_lm(  # nosec B615 — same justification as above
             model,
             auto_config=AutoConfig,
             auto_model=AutoModelForCausalLM,
-            config_kwargs={"trust_remote_code": True},
+            config_kwargs={"trust_remote_code": own_code},
             dtype=torch.bfloat16,
             device_map="auto",
-            trust_remote_code=True,
+            trust_remote_code=own_code,
         )
         m.eval()
         cache[model] = (tok, m)
@@ -593,8 +612,8 @@ def _query_llm(
 ) -> str:
     """Dispatch to the named backend. Returns empty string on failure.
 
-    Order for ``auto`` mode: ollama → vllm → openai-compat → llama-cpp →
-    transformers. Each is tried until one returns a non-empty string.
+    ``auto`` tries each backend of the list below in its order, until one
+    returns a non-empty string.
     ``ollama_url`` pins the ollama endpoint (``extraction.ollama_url``);
     when ``None`` it resolves via ``OLLAMA_HOST`` env → ``localhost:11434``.
 
@@ -694,6 +713,11 @@ def _parse_json_from_response(text: str) -> list[dict]:
     return []
 
 
+def _framed_prompt(template: str, text: str, **fields: str) -> str:
+    """*template* over the first 2000 characters of *text*, which stand inside of the data frame, under its note."""
+    return f"{DATA_PREAMBLE}\n\n{template.format(text=mark(text[:2000]), **fields)}"
+
+
 # ---------------------------------------------------------------------------
 # Entity extraction
 # ---------------------------------------------------------------------------
@@ -737,7 +761,7 @@ def extract_entities(
         return []
     if not is_available(backend, ollama_url=ollama_url):
         return []
-    prompt = _ENTITY_PROMPT.format(text=text[:2000])
+    prompt = _framed_prompt(_ENTITY_PROMPT, text)
     _start = time.monotonic()
     response = _query_llm(prompt, model, backend, ollama_url=ollama_url, workspace=workspace)
     _latency_ms = (time.monotonic() - _start) * 1000.0
@@ -794,7 +818,7 @@ def extract_facts(
         return []
     if not is_available(backend, ollama_url=ollama_url):
         return []
-    prompt = _FACT_PROMPT.format(text=text[:2000])
+    prompt = _framed_prompt(_FACT_PROMPT, text)
     _start = time.monotonic()
     response = _query_llm(prompt, model, backend, ollama_url=ollama_url, workspace=workspace)
     _latency_ms = (time.monotonic() - _start) * 1000.0
@@ -877,7 +901,7 @@ def extract_relations(
     if not is_available(backend, ollama_url=ollama_url):
         return []
     vocabulary = ", ".join(p.value for p in Predicate)
-    prompt = _RELATION_PROMPT.format(predicates=vocabulary, text=text[:2000])
+    prompt = _framed_prompt(_RELATION_PROMPT, text, predicates=vocabulary)
     _start = time.monotonic()
     response = _query_llm(prompt, model, backend, ollama_url=ollama_url, workspace=workspace)
     _latency_ms = (time.monotonic() - _start) * 1000.0

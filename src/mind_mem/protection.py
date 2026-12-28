@@ -57,6 +57,10 @@ _MAX_MANIFEST_BYTES = 1_048_576
 _CRITICAL_MODULES: Final[tuple[str, ...]] = (
     "recall.py",
     "recall_vector.py",
+    "vector_provenance.py",
+    "vector_guard.py",
+    "vector_sqlite_generation.py",
+    "vector_postgres_generation.py",
     "apply_engine.py",
     "audit_chain.py",
     "encryption.py",

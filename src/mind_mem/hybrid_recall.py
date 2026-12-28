@@ -37,14 +37,19 @@ from typing import Any, Mapping
 from . import stage_trace, vector_inertness
 from ._recall_constants import MAX_RERANK_CANDIDATES
 from .admissibility import admit_corpus, admit_leg, is_admissible_status, live_statuses, with_live_statuses, workspace_release_ids
+from .block_create import BlockStoreError
 from .enums import Leg
 from .error_codes import DailyTokenCapExceeded
 from .observability import get_logger, metrics, timed
+from .operator_text import index_build_hint
+from .path_redact import config_number, config_value
+from .recall_conditions import VECTOR_CANDIDATE_CAP, RecallConditions, read_on
 from .request_context import bind_current
 from .retrieval_trace import current_trace, is_trace_enabled
 from .retrieval_trace import step as _record_step
 from .retrieval_trace import trace as _open_trace
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
+from .storage.corpus_files import starts_once
 
 _log = get_logger("hybrid_recall")
 
@@ -68,7 +73,7 @@ def validate_recall_config(cfg: dict[str, Any]) -> list[str]:
         try:
             numeric = float(val)
         except (TypeError, ValueError):
-            errors.append(f"{key} must be numeric, got {type(val).__name__}: {val!r}")
+            errors.append(f"{key} must be numeric, got {type(val).__name__}: {config_value(val)!r}")
             continue
         if numeric <= 0:
             errors.append(f"{key} must be positive, got {numeric}")
@@ -214,12 +219,10 @@ def rrf_fuse(
     block_data: dict[str, dict] = {}
     # Per-arm 1-based ranks per fused id, e.g. {"bm25": 3, "vector": 1}.
     fusion_sources: dict[str, dict[str, int]] = {}
-    # Per-arm RAW score per fused id, e.g. {"bm25": 8.31, "vector": 0.74}.
-    # Captured HERE, inside the per-list loop, because the fused item below
-    # is a copy of exactly ONE leg's dict -- the other leg's raw value is
-    # destroyed by that choice and is unrecoverable afterwards. Recording it
-    # per (id, arm) as the lists are walked is the only point at which both
-    # legs' values are still in scope.
+    # Per-arm RAW score per fused id, e.g. {"bm25": 8.31, "vector": 0.74}. Captured HERE, inside the per-list loop,
+    # because the fused item below is a copy of exactly ONE leg's dict -- the other leg's raw value is destroyed by
+    # that choice and is unrecoverable afterwards. Recording it per (id, arm) as the lists are walked is the only
+    # point at which both legs' values are still in scope.
     leg_raw: dict[str, dict[str, float]] = {}
     # Every leg's dict per id, in arrival order. The fused item copies ONE of them (R-1); fields that
     # only the other legs carry (the lexical leg's ``speaker`` / ``DiaID`` / ``tags``, the dense
@@ -453,6 +456,8 @@ class RecallResults(list):
     execution_backend: str | None = None
     attestation: Any | None = None
     trace: dict[str, Any] | None = None
+    # The leg holds more rows than it gave (see ``recall_conditions.read_on``).
+    more: bool = False
 
 
 def _as_results(items: list[dict], degraded: LegMarker | None = None) -> RecallResults:
@@ -598,9 +603,9 @@ class HybridBackend:
                 if any(key in e for e in errors):
                     cfg.pop(key, None)
 
-        self.rrf_k: int = int(cfg.get("rrf_k", 60))
-        self.bm25_weight: float = float(cfg.get("bm25_weight", 1.0))
-        self.vector_weight: float = float(cfg.get("vector_weight", 1.0))
+        self.rrf_k: int = config_number(cfg, "rrf_k", 60, int)
+        self.bm25_weight: float = config_number(cfg, "bm25_weight", 1.0)
+        self.vector_weight: float = config_number(cfg, "vector_weight", 1.0)
         self.vector_enabled: bool = bool(cfg.get("vector_enabled", False))
         self.vector_model: str = cfg.get("vector_model", "all-MiniLM-L6-v2")
         self._config = cfg
@@ -748,6 +753,7 @@ class HybridBackend:
 
     # -- search entry point -------------------------------------------------
 
+    @starts_once()
     def search(
         self,
         query: str,
@@ -867,6 +873,8 @@ class HybridBackend:
         # ranking hint. Remove it before forwarding kwargs to backend methods,
         # and filter each candidate leg before admission/reranking/fusion.
         agent_id = kwargs.pop("agent_id", None)
+        # The size of the final answer: a leg reads on only for an answer that is shorter.
+        want = kwargs.pop("want", limit)
         namespace_manager = None
         check_source_realpath = True
         if agent_id:
@@ -893,6 +901,12 @@ class HybridBackend:
                 namespace_manager=namespace_manager,
                 check_realpath=check_source_realpath,
             )
+
+        # The conditions that the vector leg and the expansions apply before a cut. The text leg
+        # takes the filters from ``kwargs`` and the principal from ``agent_id``.
+        conditions = RecallConditions.of(
+            kwargs, readable=self._readable_sources(workspace, agent_id, namespace_manager, check_source_realpath)
+        )
 
         # Audit R-6: detect_query_type is called from the expansion
         # path, the decomposition path, and the cross-encoder path on
@@ -1023,7 +1037,7 @@ class HybridBackend:
                 decomposed = decompose_query(
                     query,
                     config=self._config,
-                    max_subqueries=int(decomp_cfg.get("max_subqueries", 4)),
+                    max_subqueries=config_number(decomp_cfg, "max_subqueries", 4, int),
                 )
                 if len(decomposed) > 1:
                     _log.info(
@@ -1069,6 +1083,7 @@ class HybridBackend:
         _depth = rerank_depth if rerank_depth is not None else resolve_rerank_depth(self._config, limit)
         _ce_active = self._cross_encoder_active(_qt())
         _leg_k = max(retrieve_wide_k, _depth) if _ce_active else retrieve_wide_k
+        _leg_k = max(_leg_k, min(limit, VECTOR_CANDIDATE_CAP))
         validity_on = self._validity_enabled(workspace)
 
         with timed("hybrid_search"):
@@ -1089,6 +1104,7 @@ class HybridBackend:
                     rerank=False if agent_id else rerank,
                     scoring_instant=scoring_instant,
                     agent_id=agent_id,
+                    want=want,
                     **kwargs,
                 )
                 # Capture the bm25 leg's structural-degradation marker BEFORE
@@ -1141,6 +1157,7 @@ class HybridBackend:
             # re-declaration trips mypy [no-redef]; the union type is inferred
             # from the branch assignments.
             vector_degraded = None
+            vector_bound: LegMarker | None = None
             bm25_degraded = None
             pool = ThreadPoolExecutor(max_workers=2)
             try:
@@ -1159,6 +1176,7 @@ class HybridBackend:
                     rerank=False,  # defer reranking to post-fusion
                     scoring_instant=scoring_instant,
                     agent_id=agent_id,
+                    want=want,
                     **kwargs,
                 )
                 vec_future: Future = pool.submit(
@@ -1168,6 +1186,8 @@ class HybridBackend:
                     limit=_leg_k,
                     active_only=active_only,
                     scoring_instant=scoring_instant,
+                    conditions=conditions,
+                    want=want,
                 )
                 bm25_results = bm25_future.result()
                 # A structurally-empty BM25 arm (index unbuilt while the store
@@ -1181,6 +1201,7 @@ class HybridBackend:
                 # includes an embedding HTTP round-trip, itself bounded).
                 try:
                     vec_results = vec_future.result(timeout=self._vector_deadline_seconds())
+                    vector_bound = getattr(vec_results, "degraded", None)
                 except _FutureTimeout:
                     _log.warning(
                         "hybrid_vector_leg_timeout",
@@ -1285,6 +1306,9 @@ class HybridBackend:
             # both helpers (was O(2N) disk reads, now O(N); architect +
             # python-reviewer 2026-04-20).
             corpus = self._load_corpus_if_needed(query, workspace)
+            if conditions is not None and corpus is not None:
+                # A block that fails the conditions takes no place of an expansion.
+                corpus = conditions.keep_blocks(corpus)
             result = self._maybe_graph_expand(query, workspace, stage_trace.seen("rerank", result), corpus=corpus)
             result = _filter_agent(result)
             result = self._maybe_kg_expand(query, workspace, result, corpus=corpus)
@@ -1294,6 +1318,8 @@ class HybridBackend:
             # legs. Re-apply the same principal filter before any expanded hit
             # can reach the response (or later presentation stages).
             result = _filter_agent(result)
+            if conditions is not None:
+                result = conditions.keep_hits(result)
 
             # v3.3.0 Tier 2 #5 — session-boundary preservation.
             result = self._maybe_session_boost(result)
@@ -1322,19 +1348,19 @@ class HybridBackend:
                     from .dedup import DedupConfig, deduplicate_results
 
                     dc = DedupConfig(dedup_cfg if isinstance(dedup_cfg, dict) else None)
-                    result = deduplicate_results(result, config=dc)
+                    result = deduplicate_results(result, config=dc, capped=conditions is None or not conditions.filtered)
                 except Exception as e:
                     _log.warning("hybrid_dedup_failed", error=str(e))
 
             if not _skip_validity:
                 result = self._apply_validity(result, workspace, scoring_instant)
 
-            # A retired block the VECTOR leg alone surfaced carries no chain
-            # marker from the BM25 leg, so the fused pool is resolved against
-            # the index's supersede edges once, for this caller.
+            # A retired block of the VECTOR leg carries no chain marker, so the pool is resolved
+            # against the index's supersede edges once; a head pulled out of the index is checked.
+            from .search_exits import current_rows
             from .sqlite_index import _supersession_view
 
-            result = _supersession_view(workspace, result, agent_id)
+            result = current_rows(_supersession_view(workspace, result, agent_id), workspace, checked=result, active_only=active_only)
 
             # Final slice so callers never receive more than they asked for.
             # Validity must sort the full fused pool first; otherwise a stale
@@ -1349,7 +1375,16 @@ class HybridBackend:
                 top_rrf=result[0].get("rrf_score", 0) if result else 0,
                 degraded=bool(vector_degraded or bm25_degraded),
             )
-            return _as_results(result, _merge_leg_markers(bm25_degraded, vector_degraded))
+            return _as_results(result, _merge_leg_markers(bm25_degraded, vector_degraded, vector_bound))
+
+    @staticmethod
+    def _readable_sources(workspace: str, agent_id: str | None, manager: Any, check_realpath: bool) -> Any:
+        """Which source files the search of this principal may enter; None for no principal."""
+        if not agent_id:
+            return None
+        from ._recall_core import _readable_sources
+
+        return _readable_sources(workspace, {}, agent_id, manager, check_realpath=check_realpath)
 
     # -- multi-query expansion search ----------------------------------------
 
@@ -1403,6 +1438,7 @@ class HybridBackend:
         # WAL-mode and safe for concurrent reads, and the vector
         # backend is read-only at query time. Single-query callers
         # take the in-line path to avoid pool-spinup overhead.
+        retrieve_wide_k = max(retrieve_wide_k, min(limit, VECTOR_CANDIDATE_CAP))
         per_query_results: list[list[dict]] = []
         if stage_trace.fan_out(queries) <= 1:
             for q in queries:
@@ -1418,6 +1454,7 @@ class HybridBackend:
                         _skip_auto_features=True,
                         scoring_instant=scoring_instant,
                         _skip_validity=True,
+                        want=limit,
                         **kwargs,
                     )
                 )
@@ -1444,6 +1481,7 @@ class HybridBackend:
                     _skip_auto_features=True,
                     scoring_instant=scoring_instant,
                     _skip_validity=True,
+                    want=limit,
                     **kwargs,
                 )
 
@@ -1679,17 +1717,9 @@ class HybridBackend:
         ):
             return None
         try:
-            from .block_parser import parse_file
-            from .block_store import MarkdownBlockStore
+            from .storage.corpus_files import corpus_blocks
 
-            store = MarkdownBlockStore(workspace)
-            blocks: list[dict] = []
-            for path in store.list_blocks():
-                try:
-                    blocks.extend(parse_file(path))
-                except Exception as exc:  # pragma: no cover
-                    _log.debug("corpus_block_parse_skipped", error=str(exc))
-                    continue
+            blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("corpus_block_parse_skipped", error=str(exc)))
             # The graph / KG / prefetch legs resolve neighbour ids straight
             # out of this list, so filtering it here is what makes a withheld
             # block unresolvable to all three at once. Each of them filters
@@ -1697,6 +1727,8 @@ class HybridBackend:
             # is the same rule enforced at the point of use so a caller that
             # loads its own corpus cannot bypass it.
             return admit_corpus(blocks, workspace=workspace)
+        except BlockStoreError:
+            raise  # a failed encrypted start (or a sealed file that does not decrypt) refuses the recall
         except Exception as exc:  # pragma: no cover
             _log.warning("corpus_load_failed", error=str(exc))
             return None
@@ -1757,6 +1789,8 @@ class HybridBackend:
                     added=len(merged) - len(results),
                 )
             return merged
+        except BlockStoreError:
+            raise
         except Exception as exc:  # pragma: no cover — defensive
             _log.warning("entity_prefetch_failed", error=str(exc))
             return results
@@ -1790,17 +1824,9 @@ class HybridBackend:
                 all_blocks = corpus
             else:
                 # Legacy path: caller didn't pre-load the corpus.
-                from .block_parser import parse_file
-                from .block_store import MarkdownBlockStore
+                from .storage.corpus_files import corpus_blocks
 
-                store = MarkdownBlockStore(workspace)
-                all_blocks = []
-                for path in store.list_blocks():
-                    try:
-                        all_blocks.extend(parse_file(path))
-                    except Exception as exc:  # pragma: no cover
-                        _log.debug("graph_expand_block_parse_skipped", error=str(exc))
-                        continue
+                all_blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("graph_expand_block_parse_skipped", error=str(exc)))
             params = resolve_graph_config(self._config)
             with _step("graph_expand", max_hops=params["max_hops"]) as rec:
                 expanded = graph_expand(results, all_blocks, workspace=workspace, **params)
@@ -1814,6 +1840,8 @@ class HybridBackend:
                     max_hops=params["max_hops"],
                 )
             return expanded
+        except BlockStoreError:
+            raise
         except Exception as exc:  # pragma: no cover — defensive
             _log.warning("graph_expand_failed", error=str(exc))
             return results
@@ -1852,17 +1880,9 @@ class HybridBackend:
             if corpus is not None:
                 all_blocks = corpus
             else:
-                from .block_parser import parse_file
-                from .block_store import MarkdownBlockStore
+                from .storage.corpus_files import corpus_blocks
 
-                store = MarkdownBlockStore(workspace)
-                all_blocks = []
-                for path in store.list_blocks():
-                    try:
-                        all_blocks.extend(parse_file(path))
-                    except Exception as exc:  # pragma: no cover
-                        _log.debug("kg_expand_block_parse_skipped", error=str(exc))
-                        continue
+                all_blocks = corpus_blocks(workspace, skip=lambda exc: _log.debug("kg_expand_block_parse_skipped", error=str(exc)))
             params = resolve_kg_fusion_config(self._config)
             with _step("kg_expand", max_hops=params["max_hops"]) as rec:
                 with KnowledgeGraph(db_path) as kg:
@@ -1877,6 +1897,8 @@ class HybridBackend:
                     max_hops=params["max_hops"],
                 )
             return expanded
+        except BlockStoreError:
+            raise
         except Exception as exc:  # pragma: no cover — defensive
             _log.warning("kg_expand_failed", error=str(exc))
             return results
@@ -2079,6 +2101,7 @@ class HybridBackend:
 
     # -- backend wrappers ---------------------------------------------------
 
+    @starts_once()
     def _bm25_search(
         self,
         query: str,
@@ -2111,10 +2134,9 @@ class HybridBackend:
         Under ``recall.strict_hybrid=true`` the structural failure RAISES
         (:class:`BM25LegError`) instead of degrading.
         """
-        # scoring_instant is a NAMED parameter of this function, so it does
-        # NOT ride in **kwargs -- forwarding only **kwargs silently dropped
-        # it and the BM25 leg re-resolved to today, which is precisely the
-        # pass-through the clock guard exists to catch.
+        # scoring_instant is a NAMED parameter of this function, so it does NOT ride in **kwargs -- forwarding only
+        # **kwargs silently dropped it and the BM25 leg re-resolved to today, which is precisely the pass-through
+        # the clock guard exists to catch.
         results = self._bm25_search_raw(query, workspace, limit=limit, scoring_instant=scoring_instant, **kwargs)
         raw_marker: LegMarker | None = getattr(results, "degraded", None)
         if results:
@@ -2132,7 +2154,7 @@ class HybridBackend:
             reason=marker["reason"],
             recall_db=marker.get("recall_db", ""),
             fts_rows=marker.get("fts_rows", "0"),
-            advice="BM25 index empty/missing while store has blocks — run reindex / `mm doctor --rebuild-cache`",
+            advice=f"BM25 index empty, store has blocks: run `{index_build_hint(workspace)}`",
         )
         return _as_results(results, _merge_leg_markers(raw_marker, {"leg": marker["leg"], "reason": marker["reason"]}))
 
@@ -2157,7 +2179,9 @@ class HybridBackend:
         ``tests/test_recall_clock_guard.py`` — see the seam at every hop.
         """
         agent_id = kwargs.pop("agent_id", None)
+        want = kwargs.pop("want", limit)
         try:
+            from .search_exits import current_rows
             from .sqlite_index import _index_present, ensure_index, query_index
 
             # Flag first, deliberately: with ``auto_build_index`` off this is
@@ -2171,7 +2195,14 @@ class HybridBackend:
             # file with no ``blocks_fts`` would divert every later recall into
             # query_index's fallback instead of the scan below.
             if _index_present(workspace):
-                return query_index(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, **kwargs)
+
+                def _step(width: int, again: bool) -> tuple[list[dict], int, bool]:
+                    wider = {"return_k": width} if again else {}
+                    hits = query_index(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, **kwargs, **wider)
+                    rows = current_rows(hits, workspace, active_only=bool(kwargs.get("active_only")))
+                    return rows, len(rows), getattr(hits, "more", False) and len(rows) < len(hits)
+
+                return read_on(_step, limit, min(want, limit), "bm25")
         except ImportError:
             _log.debug("sqlite_index_not_available")
         except Exception as exc:
@@ -2184,15 +2215,7 @@ class HybridBackend:
             # This fallback is a hybrid leg, not an independent public recall;
             # letting the core apply its gate here would demote these hits once
             # before RRF/finalisation and again at the serving boundary.
-            return recall(
-                workspace,
-                query,
-                limit=limit,
-                scoring_instant=scoring_instant,
-                agent_id=agent_id,
-                _skip_validity=True,
-                **kwargs,
-            )
+            return recall(workspace, query, limit=limit, scoring_instant=scoring_instant, agent_id=agent_id, _skip_validity=True, **kwargs)
         except Exception as exc:
             _log.error("bm25_search_failed", error=str(exc))
             return []
@@ -2240,18 +2263,18 @@ class HybridBackend:
     def _store_has_blocks(self, workspace: str) -> bool:
         """Best-effort: does the CONFIGURED store hold >=1 active block?
 
-        Routes through the backend-aware ``iter_active_blocks`` (``config=None``
-        auto-loads the workspace's mind-mem.json, so a Postgres store's blocks
-        are counted rather than the empty local Markdown corpus). Returns
-        ``False`` on any failure so an unavailable store never manufactures a
-        false ``index_empty`` degradation on a genuinely fresh workspace. Only
-        reached on the empty-FTS path, so its cost stays off the hot path.
+        Routes through the backend-aware ``iter_active_blocks`` (``config=None`` auto-loads mind-mem.json, so a Postgres
+        store's blocks are counted, not the empty local corpus). ``False`` on any failure but a refusal, so an unavailable
+        store never makes a false ``index_empty`` degradation on a fresh workspace. Only on the empty-FTS path.
         """
+        from .storage.corpus_files import pass_refusal
+
         try:
             from .storage import iter_active_blocks
 
             return bool(iter_active_blocks(workspace, config=None))
         except Exception as exc:  # pragma: no cover — defensive
+            pass_refusal(exc)  # a refused start is the answer of the recall, never "no blocks"
             _log.debug("bm25_store_probe_failed", error=str(exc))
             return False
 
@@ -2263,33 +2286,49 @@ class HybridBackend:
         active_only: bool = False,
         *,
         scoring_instant: date | None = None,
+        conditions: RecallConditions | None = None,
+        want: int = 0,
     ) -> list[dict]:
         """Vector search via recall_vector.search_batch (for RRF) or .search."""
         try:
-            from . import recall_vector
+            from . import recall_vector, search_exits
 
             # Prefer search_batch (returns all results for RRF)
             if hasattr(recall_vector, "search_batch"):
-                return list(
-                    recall_vector.search_batch(
+                hits = recall_vector.search_batch(
+                    workspace,
+                    query,
+                    limit=limit,
+                    active_only=active_only,
+                    config=self._config,
+                    scoring_instant=scoring_instant,
+                    **({"conditions": conditions} if conditions is not None else {}),
+                )
+                if conditions is None and getattr(hits, "more", False) and len(hits) < want:
+                    # Rows withheld since the index pass took the places: read behind them.
+                    again = RecallConditions()
+                    hits = recall_vector.search_batch(
                         workspace,
                         query,
                         limit=limit,
                         active_only=active_only,
                         config=self._config,
                         scoring_instant=scoring_instant,
+                        conditions=again,
                     )
-                )
+                marker = getattr(hits, "degraded", None) or {}
+                return _as_results(hits, marker) if marker.get("reason") == "read_bound" else list(hits)
 
             # Fallback: VectorBackend.search
             backend = recall_vector.VectorBackend(self._config)
-            return list(backend.search(workspace, query, limit=limit, active_only=active_only, scoring_instant=scoring_instant))
+            hits = backend.search(workspace, query, limit=limit, active_only=active_only, scoring_instant=scoring_instant)
+            return list(search_exits.current_rows(hits, workspace, active_only=active_only))
         except ImportError as exc:
             _log.warning("vector_search_import_failed")
             raise VectorLegError("import_failed") from exc
         except Exception as exc:
             _log.error("vector_search_failed", error=str(exc))
-            raise VectorLegError("error") from exc
+            raise VectorLegError(getattr(exc, "leg_reason", "error")) from exc
 
     # -- factory ------------------------------------------------------------
 

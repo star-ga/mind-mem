@@ -32,6 +32,7 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable, Iterable, Sequence
 
+from .proposal_fingerprint import expecting
 from .review_metrics import ApprovalEvent, SessionMetrics, summarise
 from .review_queue import ReviewItem, load_queue
 
@@ -80,6 +81,8 @@ class ReviewDecision:
     action: str
     origin: str
     reason: str = ""
+    #: :func:`~mind_mem.proposal_fingerprint.proposal_digest` of what the operator was shown; empty when nothing was.
+    shown: str = ""
 
     def __post_init__(self) -> None:
         if not _PROPOSAL_ID_RE.match(self.proposal_id or ""):
@@ -269,7 +272,8 @@ def _execute_one(
     """
     try:
         if decision.action == "approve":
-            ok, message = approve(workspace, decision.proposal_id, dry_run=False)
+            with expecting(decision.proposal_id, decision.shown):  # the apply refuses a proposal that is not the one shown
+                ok, message = approve(workspace, decision.proposal_id, dry_run=False)
         else:
             ok, message = reject(workspace, decision.proposal_id, decision.reason)
     except Exception as exc:  # noqa: BLE001 — one proposal's failure must not end the batch
@@ -307,9 +311,11 @@ def _outcome_of(payload: str) -> tuple[bool, str]:
         return False, f"unparseable governance response: {str(payload)[:200]}"
     if not isinstance(parsed, dict):
         return False, f"unexpected governance response: {str(payload)[:200]}"
+    settled = parsed.get("settled")  # what a killed apply left, undone or kept: never dropped on the command line
+    named = f" ({'; '.join(str(note) for note in settled)})" if isinstance(settled, list) and settled else ""
     if "error" in parsed:
-        return False, str(parsed["error"])
-    message = str(parsed.get("message") or parsed.get("status") or "")
+        return False, str(parsed["error"]) + named
+    message = str(parsed.get("message") or parsed.get("status") or "") + named
     if "success" in parsed:
         return bool(parsed["success"]), message
     return parsed.get("status") in {"rejected", "applied"}, message

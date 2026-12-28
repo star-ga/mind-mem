@@ -66,24 +66,6 @@ case "$MM_RUNPOD_GRAPHQL_URL" in
         ;;
 esac
 
-# Default HF token location — override with HF_TOKEN_FILE env. Kept under
-# $HOME (not /tmp) to avoid a world-readable, predictably-named path that
-# other tenants of a shared box could race or read. 0600 enforced below.
-HF_TOKEN_FILE="${HF_TOKEN_FILE:-${HOME}/.config/mind-mem/hf_write_token}"
-if [[ ! -f "${HF_TOKEN_FILE}" ]]; then
-    echo "missing HF token at ${HF_TOKEN_FILE}" >&2
-    echo "create it with: install -m 0600 /dev/stdin '${HF_TOKEN_FILE}' <<<\"hf_...\"" >&2
-    exit 1
-fi
-# Refuse if the file is group/world readable — token would survive any
-# ps/lsof leak that argv-injection would have caused.
-# Python reports the mode. The GNU and BSD stat flags do not agree.
-perms=$(python3 -c 'import os, sys; print(format(os.stat(sys.argv[1]).st_mode & 0o777, "o"))' "${HF_TOKEN_FILE}")
-if [[ "${perms}" != "600" && "${perms}" != "400" ]]; then
-    echo "refusing to use ${HF_TOKEN_FILE}: perms ${perms}, want 600" >&2
-    exit 1
-fi
-
 api_key() {
     awk -F'=' '/api_key|^apikey/ {gsub(/[ "]/, "", $2); print $2; exit}' "${RUNPOD_CONFIG:-$HOME/.runpod/config.toml}"
 }
@@ -428,7 +410,9 @@ if [[ "$MM_RESUME_INJECT" == confirm-launch ]]; then
     exit 0
 fi
 
-SSH_OPTS=(-i "${SSH_KEY}" -p "${port}" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=20)
+# The keys of the pod are pinned before the first login; the address of a restarted pod can be a new one.
+KNOWN_HOSTS="$(python3 "$(dirname "$0")/pod_host_key.py" "${ip}" "${port}")"
+SSH_OPTS=(-i "${SSH_KEY}" -p "${port}" -o StrictHostKeyChecking=yes -o UserKnownHostsFile="\"${KNOWN_HOSTS}\"" -o LogLevel=ERROR -o ConnectTimeout=20)
 
 echo ""
 echo "=== Step 3: reinstall deps ==="
@@ -462,23 +446,20 @@ fi
 
 echo ""
 echo "=== Step 5: relaunch training ==="
-# Token is piped over ssh stdin and read by the remote shell — it never
-# appears in argv (so `ps`/`auditd`/`/proc/*/cmdline` on either side stays
-# clean) and it's never assigned to a local shell variable (so no shell
-# history risk on this host either).
+# No credential goes to the pod: the base model is public, and the publication
+# runs on this machine.
 ssh "${SSH_OPTS[@]}" "root@${ip}" 'set -e
 set -o pipefail
-IFS= read -r HF_TOKEN
 cd /workspace
 test -f train-output/train.log && mv train-output/train.log train-output/train-prev.log
-HF_TOKEN="${HF_TOKEN}" MM_TRAIN_ROOT=/workspace/train-output MM_CORPUS=/workspace/train-output/corpus.jsonl \
+MM_TRAIN_ROOT=/workspace/train-output MM_CORPUS=/workspace/train-output/corpus.jsonl \
     nohup python3 -u runpod_full_ft.py >/workspace/train-output/train.log 2>&1 </dev/null &
 echo "launched pid=$!"
 sleep 3
-head -10 /workspace/train-output/train.log' < "${HF_TOKEN_FILE}"
+head -10 /workspace/train-output/train.log'
 LAUNCH_CONFIRMED=1
 
 echo ""
 echo "=== Resume launched at ${ip}:${port} ==="
 echo "Tail with:"
-echo "  ssh -i ${SSH_KEY} -p ${port} -o StrictHostKeyChecking=no root@${ip} 'tail -F /workspace/train-output/train.log'"
+echo "  ssh -i ${SSH_KEY} -p ${port} -o StrictHostKeyChecking=yes -o UserKnownHostsFile=${KNOWN_HOSTS} root@${ip} 'tail -F /workspace/train-output/train.log'"

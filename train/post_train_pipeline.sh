@@ -24,8 +24,9 @@ CANONICAL="${WORKSPACE}/mind-mem-4b-fullft/full-ft"
 
 echo "=== Step 1: scp weights from pod ==="
 mkdir -p "${NEW_DIR}"
+KNOWN_HOSTS="$(python3 "$(dirname "$0")/pod_host_key.py" "${POD_IP}" "${POD_PORT}")"
 scp -r -i "${SSH_KEY}" -P "${POD_PORT}" \
-    -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR \
+    -o StrictHostKeyChecking=yes -o UserKnownHostsFile="\"${KNOWN_HOSTS}\"" -o LogLevel=ERROR \
     "root@${POD_IP}:/workspace/train-output/full-ft/." "${NEW_DIR}/"
 echo "weights at ${NEW_DIR}:"
 ls -lh "${NEW_DIR}" | head -10

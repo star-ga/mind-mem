@@ -52,7 +52,9 @@ import threading
 from typing import Any, Protocol, runtime_checkable
 
 from .cross_encoder_reranker import normalize_scores
+from .data_marking import DATA_PREAMBLE, mark, may_stand_outside, strip_markers
 from .observability import get_logger
+from .path_redact import config_number
 
 _log = get_logger("rerank_ensemble")
 
@@ -229,6 +231,8 @@ def _load_bge(model_name: str, device: str) -> Any:
     global _BGE_LOADS
     from sentence_transformers import CrossEncoder  # type: ignore
 
+    from .llm_extractor import _gate_check_local
+
     key = (model_name, device)
     cached = _BGE_MODELS.get(key)
     if cached is not None:
@@ -236,6 +240,7 @@ def _load_bge(model_name: str, device: str) -> Any:
     with _BGE_LOAD_LOCK:
         cached = _BGE_MODELS.get(key)
         if cached is None:
+            _gate_check_local(model_name, label="sentence-transformers")  # that library runs the code files of a local folder
             cached = CrossEncoder(model_name, device=device)
             _BGE_MODELS[key] = cached
             _BGE_LOADS += 1
@@ -333,7 +338,7 @@ def _build_llm(llm_cfg: dict[str, Any]) -> Reranker | None:
         _validate_base_url(base_url, allow_external=allow_external)
 
         model = str(llm_cfg["model"])
-        timeout = float(llm_cfg.get("timeout", 30.0))
+        timeout = config_number(llm_cfg, "timeout", 30.0)
 
         class LLMRerankerAdapter:
             def rerank(
@@ -347,15 +352,27 @@ def _build_llm(llm_cfg: dict[str, Any]) -> Reranker | None:
                 import json
                 import urllib.request
 
-                items = [
-                    {"id": str(c.get("_id") or i), "text": c.get("content") or c.get("excerpt") or ""} for i, c in enumerate(candidates)
-                ]
+                from . import outbound_http
+
+                # The model names a candidate by its id, or by its place when the id is more than a name.
+                names = [str(c.get("_id") or "") for c in candidates]
+                names = [name if name and may_stand_outside("id", name) else str(i) for i, name in enumerate(names)]
+                items: list[dict[str, str]] = []
+                room = 20_000  # whole candidates only: a cut list must not cut a frame open
+                for name, c in zip(names, candidates):
+                    text = strip_markers(str(c.get("content") or c.get("excerpt") or ""))
+                    item = {"id": name, "text": mark(text[: max(room - 200, 0)])}
+                    room -= len(json.dumps(item))
+                    if room < 0 and items:
+                        break
+                    items.append(item)
                 prompt = (
+                    f"{DATA_PREAMBLE}\n\n"
                     "Score each candidate's relevance to the query on a 0-100 "
                     "integer scale. Return a JSON object mapping candidate ID "
                     "to score, nothing else.\n\n"
                     f"Query: {query}\n\n"
-                    f"Candidates: {json.dumps(items, default=str)[:20000]}"
+                    f"Candidates: {json.dumps(items)}"
                 )
                 payload = {
                     "model": model,
@@ -369,7 +386,7 @@ def _build_llm(llm_cfg: dict[str, Any]) -> Reranker | None:
                     headers={"Content-Type": "application/json"},
                 )
                 try:
-                    with urllib.request.urlopen(req, timeout=timeout) as resp:  # nosec B310 — base_url is from trusted mind-mem.json config and passed _validate_base_url in _build_llm (http/https + loopback allowlist)
+                    with outbound_http.open_url(req, timeout=timeout) as resp:  # nosec B310 — base_url is from trusted mind-mem.json config and passed _validate_base_url in _build_llm (http/https + loopback allowlist)
                         body = json.loads(resp.read().decode("utf-8"))
                     text = body["choices"][0]["message"]["content"].strip()
                     # Best-effort JSON parse — accept first {...} block.
@@ -390,15 +407,15 @@ def _build_llm(llm_cfg: dict[str, Any]) -> Reranker | None:
                 # an operator could set, which is not what a convex weight
                 # means. The RAW 0-100 value stays on
                 # ``_llm_rerank_score``.
-                llm_raw = [float(scores_map.get(str(c.get("_id") or ""), 0) or 0) for c in candidates]
+                llm_raw = [float(scores_map.get(name, 0) or 0) for name in names]
                 llm_norm = normalize_scores(llm_raw)
                 orig_norm = normalize_scores([c.get("score", 0.0) or 0.0 for c in candidates])
                 blended = []
                 for i, c in enumerate(candidates):
-                    item = dict(c)
-                    item["_llm_rerank_score"] = llm_raw[i]
-                    item["score"] = blend_weight * llm_norm[i] + (1 - blend_weight) * orig_norm[i]
-                    blended.append(item)
+                    scored: dict[str, Any] = dict(c)
+                    scored["_llm_rerank_score"] = llm_raw[i]
+                    scored["score"] = blend_weight * llm_norm[i] + (1 - blend_weight) * orig_norm[i]
+                    blended.append(scored)
                 blended.sort(key=lambda x: x["score"], reverse=True)
                 return blended[:top_k]
 

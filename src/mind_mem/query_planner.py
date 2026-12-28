@@ -26,7 +26,9 @@ from __future__ import annotations
 import re
 from typing import Any, Protocol, runtime_checkable
 
+from ._recall_detection import _QUERY_DECOMPOSE_MAX_LEN
 from .observability import get_logger
+from .path_redact import config_number
 
 _log = get_logger("query_planner")
 
@@ -50,13 +52,18 @@ class QueryDecomposer(Protocol):
 
 # Patterns that reliably split a multi-hop query. Order matters — the
 # first match wins, so more-specific patterns come first.
+# A match starts only at the first character of a white-space run, so a long
+# run is read one time and not one time from each of its characters.
 _SPLIT_PATTERNS: list[tuple[str, re.Pattern[str]]] = [
-    ("temporal_after", re.compile(r"\s+(?:after|following|once)\s+", re.IGNORECASE)),
-    ("temporal_before", re.compile(r"\s+(?:before|prior to|until)\s+", re.IGNORECASE)),
-    ("causal", re.compile(r"\s+(?:because|since|due to|as a result of|caused by)\s+", re.IGNORECASE)),
-    ("contrastive", re.compile(r"\s+(?:but|however|although|though|whereas)\s+", re.IGNORECASE)),
-    ("comparison", re.compile(r"\s+(?:vs\.?|versus|compared to|compared with)\s+", re.IGNORECASE)),
-    ("conjunction", re.compile(r"\s+(?:and then|then|and also|and)\s+", re.IGNORECASE)),
+    (name, re.compile(rf"(?<!\s)\s+(?:{words})\s+", re.IGNORECASE))
+    for name, words in (
+        ("temporal_after", r"after|following|once"),
+        ("temporal_before", r"before|prior to|until"),
+        ("causal", r"because|since|due to|as a result of|caused by"),
+        ("contrastive", r"but|however|although|though|whereas"),
+        ("comparison", r"vs\.?|versus|compared to|compared with"),
+        ("conjunction", r"and then|then|and also|and"),
+    )
 ]
 
 
@@ -72,7 +79,10 @@ class NLPQueryDecomposer:
         if not query or not query.strip():
             return [query] if query else [""]
         original = query.strip()
-        parts = self._split_on_patterns(original, max_subqueries)
+        # The split reads each white-space run as one space. A text past the split length is
+        # no multi-hop question: it is retrieved whole, never refused.
+        spaced = " ".join(original.split())
+        parts = self._split_on_patterns(spaced, max_subqueries) if len(spaced) <= _QUERY_DECOMPOSE_MAX_LEN else []
         # Always lead with the original so the retrieval pipeline keeps
         # the verbatim question as one RRF signal.
         results: list[str] = [original]
@@ -162,7 +172,7 @@ class LLMQueryDecomposer:
             self.base_url = ""
         self.model: str = cfg.get("model", "claude-proxy/claude-opus-4-8")
         self.api_key_env: str = cfg.get("api_key_env", "")
-        self.timeout: float = float(cfg.get("timeout", 20.0))
+        self.timeout: float = config_number(cfg, "timeout", 20.0)
         self._fallback = NLPQueryDecomposer()
 
     def decompose(self, query: str, max_subqueries: int = 4) -> list[str]:
@@ -200,6 +210,8 @@ class LLMQueryDecomposer:
         import os
         import urllib.request
 
+        from . import outbound_http
+
         prompt = (
             "Decompose this multi-hop search query into up to "
             f"{n} atomic sub-queries that a retrieval system could answer independently. "
@@ -223,7 +235,7 @@ class LLMQueryDecomposer:
             data=json.dumps(payload).encode("utf-8"),
             headers=headers,
         )
-        with urllib.request.urlopen(req, timeout=self.timeout) as resp:  # nosec B310 — URL scheme validated by _validate_base_url (http/https only, loopback-only unless allow_external)
+        with outbound_http.open_url(req, timeout=self.timeout) as resp:  # nosec B310 — URL scheme validated by _validate_base_url (http/https only, loopback-only unless allow_external)
             body = json.loads(resp.read().decode("utf-8"))
         text = body["choices"][0]["message"]["content"].strip()
         return [ln.strip() for ln in text.splitlines() if ln.strip()]

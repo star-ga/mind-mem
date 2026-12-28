@@ -238,12 +238,13 @@ def _log_context_flag_enabled() -> bool:
         # Reuse the CANONICAL resolver -- it honours MIND_MEM_CONFIG and the
         # workspace search order, and a second resolution path here would drift
         # from it. Only the logging is skipped, not the lookup.
+        from .file_share import read_text
         from .v4.feature_flags import _config_path
 
         path = _config_path()
         if not path.is_file():
             return False
-        block = _json.loads(path.read_text(encoding="utf-8")).get("v4") or {}
+        block = _json.loads(read_text(path)).get("v4") or {}
         # Same interpretation as feature_flags.is_enabled: the flag is ON only
         # for the nested {"enabled": true} shape, never a bare truthy value.
         # Fail-closed, so a typo cannot switch it on.

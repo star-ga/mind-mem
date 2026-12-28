@@ -50,7 +50,9 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 from typing import Any, Callable, Protocol, runtime_checkable
 
+from .file_share import read_text
 from .observability import get_logger
+from .path_redact import config_number
 
 _log = get_logger("event_fanout")
 
@@ -293,7 +295,7 @@ class RedisStreamPublisher:
 
         cfg = config or {}
         self._stream = cfg.get("stream", "mind-mem:events")
-        self._maxlen = int(cfg.get("maxlen", 10000))
+        self._maxlen = config_number(cfg, "maxlen", 10000, int)
         url = cfg.get("url", "redis://localhost:6379/0")
         self._client = redis.from_url(url, decode_responses=True, socket_timeout=1.0)
 
@@ -429,8 +431,7 @@ def _read_enabled_config(workspace: str) -> dict[str, Any] | None:
     malformed config means "off", which is the same answer as no config at all.
     """
     try:
-        with open(os.path.join(workspace, "mind-mem.json"), encoding="utf-8") as handle:
-            config = json.load(handle)
+        config = json.loads(read_text(os.path.join(workspace, "mind-mem.json")))
     except Exception:
         return None
     if not isinstance(config, dict):

@@ -44,7 +44,10 @@ import shutil
 import sys
 from typing import Literal
 
+from .file_share import read_text
 from .observability import get_logger
+from .path_redact import public_cause
+from .private_files import make_dirs, owner_only
 
 Category = Literal["tracked", "append-only"]
 
@@ -109,6 +112,10 @@ def classify_maintenance_file(basename: str) -> Category:
     return "tracked"
 
 
+#: The file in ``maintenance/`` that says that a move began and did not end.
+_STARTED = ".layout-started"
+
+
 def already_migrated(ws: str) -> bool:
     """True when either subdirectory exists (migration has happened)."""
     base = os.path.join(ws, "maintenance")
@@ -127,19 +134,22 @@ def migrate_maintenance(ws: str, *, verbose: bool = True) -> dict[Category, int]
     base = os.path.join(ws, "maintenance")
     if not os.path.isdir(base):
         return counts
-    if already_migrated(ws):
+    started = os.path.join(base, _STARTED)
+    if already_migrated(ws) and not os.path.lexists(started):
         return counts
+    with open(started, "w", encoding="utf-8", opener=owner_only):
+        pass  # until the last move: a run that ended early is taken up by the next one
 
     tracked_dir = os.path.join(base, "tracked")
     append_dir = os.path.join(base, "append-only")
-    os.makedirs(tracked_dir, exist_ok=True)
-    os.makedirs(append_dir, exist_ok=True)
+    make_dirs(tracked_dir)
+    make_dirs(append_dir)
 
     # Move every top-level file that ISN'T already a tracked/ or
     # append-only/ subdir entry.
     for entry in sorted(os.listdir(base)):
         src = os.path.join(base, entry)
-        if not os.path.isfile(src):
+        if not os.path.isfile(src) or entry == _STARTED:
             continue
         if entry.lower().endswith(_SKIP_SUFFIXES):
             # Shipped workspace tooling — see _SKIP_SUFFIXES. Left where
@@ -163,6 +173,7 @@ def migrate_maintenance(ws: str, *, verbose: bool = True) -> dict[Category, int]
                 file=sys.stderr,
             )
 
+    os.remove(started)
     return counts
 
 
@@ -179,8 +190,7 @@ def flag_enabled(ws: str) -> bool:
     """
     config_path = os.path.join(ws, "mind-mem.json")
     try:
-        with open(config_path, encoding="utf-8") as handle:
-            data = json.load(handle)
+        data = json.loads(read_text(config_path))
     except (OSError, ValueError):
         data = None
     if isinstance(data, dict):
@@ -254,7 +264,7 @@ def migrate_for_apply(ws: str) -> None:
         # though — a silent skip here is indistinguishable from the flag
         # being off, and the operator would never learn their state files
         # are still outside the snapshot.
-        print(f"  WARNING: maintenance layout migration skipped: {exc}")
+        print(f"  WARNING: maintenance layout migration skipped: {public_cause(exc)}")
         _log.warning("maintenance_migrate_failed", workspace=ws, error=str(exc))
         return
     if counts and (counts["tracked"] or counts["append-only"]):
@@ -267,12 +277,15 @@ def main() -> int:
     if not os.path.isfile(os.path.join(ws, "mind-mem.json")):
         print(f"error: no mind-mem.json at {ws!r}", file=sys.stderr)
         return 1
-    counts = migrate_maintenance(ws, verbose=True)
-    print(
-        f"migrated: tracked={counts['tracked']} append-only={counts['append-only']}",
-        file=sys.stderr,
-    )
-    return 0
+    from .storage.corpus_files import cli_door
+
+    with cli_door(ws):  # a failed encrypted start: ERROR, the cause and the workspace on stderr, exit 1
+        counts = migrate_maintenance(ws, verbose=True)
+        print(
+            f"migrated: tracked={counts['tracked']} append-only={counts['append-only']}",
+            file=sys.stderr,
+        )
+        return 0
 
 
 if __name__ == "__main__":

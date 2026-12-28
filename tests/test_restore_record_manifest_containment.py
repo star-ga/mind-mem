@@ -89,7 +89,7 @@ def test_traversal_entry_is_not_counted_as_reinstated(tmp_path) -> None:
     assert source == "manifest"
     assert escape in files
 
-    ids = _block_ids_in_snapshot(str(snap), files)
+    ids = _block_ids_in_snapshot(str(snap), files, parse_file)
 
     assert INSIDE_ID in ids, "the in-snapshot block must still be recorded"
     assert FOREIGN_ID not in ids, "a manifest entry escaping the snapshot was parsed into the restore record"
@@ -105,7 +105,7 @@ def test_absolute_manifest_entry_is_refused(tmp_path) -> None:
     assert os.path.join(str(snap), foreign) == foreign
     assert FOREIGN_ID in {b.get("_id") for b in parse_file(foreign)}
 
-    ids = _block_ids_in_snapshot(str(snap), ["memory/DECISIONS.md", foreign])
+    ids = _block_ids_in_snapshot(str(snap), ["memory/DECISIONS.md", foreign], parse_file)
 
     assert INSIDE_ID in ids
     assert FOREIGN_ID not in ids, "an absolute manifest entry was parsed into the restore record"
@@ -125,7 +125,7 @@ def test_symlinked_entry_is_refused(tmp_path) -> None:
     # Positive control: the link resolves to the foreign block.
     assert FOREIGN_ID in {b.get("_id") for b in parse_file(str(link))}
 
-    ids = _block_ids_in_snapshot(str(snap), ["memory/DECISIONS.md", "linked.md"])
+    ids = _block_ids_in_snapshot(str(snap), ["memory/DECISIONS.md", "linked.md"], parse_file)
 
     assert INSIDE_ID in ids
     assert FOREIGN_ID not in ids, "a symlink escaping the snapshot was parsed into the restore record"
@@ -148,7 +148,7 @@ def test_containment_matches_what_the_restore_will_actually_copy(tmp_path) -> No
             pass
         else:  # pragma: no cover - guard regression
             raise AssertionError(f"restore's own guard accepted {escaping!r}")
-        assert FOREIGN_ID not in _block_ids_in_snapshot(str(snap), [escaping])
+        assert FOREIGN_ID not in _block_ids_in_snapshot(str(snap), [escaping], parse_file)
 
 
 class TestReceiptTimestampGate:

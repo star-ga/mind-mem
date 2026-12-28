@@ -30,12 +30,14 @@ what a single-pass strip leaves behind.
 from __future__ import annotations
 
 import json
+import shlex
 import textwrap
 
 import pytest
 
 from mind_mem.agent_bridge import KNOWN_AGENTS, AgentFormatter
 from mind_mem.data_marking import DATA_CLOSE, DATA_OPEN, DATA_PREAMBLE, mark, strip_markers
+from mind_mem.hook_installer import _hook_path
 from mind_mem.mcp.infra.workspace import use_workspace
 from mind_mem.mcp.tools.agent import agent_inject
 
@@ -389,7 +391,7 @@ class TestTheHookInstallsTheVerb:
 
         content = json.loads(install_config("claude-code", str(tmp_path), dry_run=True)["content"])
         commands = [inner.get("command") for entry in content["hooks"]["SessionStart"] for inner in entry.get("hooks", [])]
-        assert "mm resume-on-start" in commands, commands
+        assert f"mm resume-on-start --workspace {_hook_path(str(tmp_path))}" in commands, commands
 
     def test_the_installed_verb_actually_runs(self, tmp_path, capsys, monkeypatch) -> None:
         """Registered is not wired. Take the command string the installer
@@ -404,7 +406,7 @@ class TestTheHookInstallsTheVerb:
         commands = [inner.get("command") for entry in content["hooks"]["SessionStart"] for inner in entry.get("hooks", [])]
         monkeypatch.setenv("MIND_MEM_WORKSPACE", str(tmp_path))
         for command in commands:
-            argv = command.split()
+            argv = shlex.split(command)  # as the shell of the client reads it: a path can hold spaces and backslashes
             assert argv[0] == "mm", command
             assert main(argv[1:]) == 0, command
             capsys.readouterr()

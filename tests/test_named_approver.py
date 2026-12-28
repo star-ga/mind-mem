@@ -194,7 +194,7 @@ def test_the_rest_loopback_opt_in_approves_nothing(ws: str, monkeypatch: pytest.
     pid = _named_supersede()
     before = _snapshot(ws)
     app = create_app(ws, _local_anonymous_capability=_enforce_fail_closed("127.0.0.1", True))
-    with TestClient(app, raise_server_exceptions=False) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8080", raise_server_exceptions=False) as client:
         reply = client.post("/v1/approve_apply", json={"proposal_id": pid, "dry_run": False})
     assert reply.status_code == 200 and UNNAMED in reply.text, reply.text
     assert _snapshot(ws) == before and find_proposal(ws, pid)[0]["Status"] == "staged"

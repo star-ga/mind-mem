@@ -9,8 +9,6 @@ on:
 
 permissions:
   contents: read
-  security-events: write
-  actions: read
 
 jobs:
   # ── CodeQL SAST ──────────────────────────────────────────────────────────────
@@ -26,16 +24,16 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934  # v4
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4
         with:
           languages: python
           queries: +security-extended
 
       - name: Autobuild
-        uses: github/codeql-action/autobuild@915412ff23e8b7659517e607487dbeae018f2934  # v4
+        uses: github/codeql-action/autobuild@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4
 
       - name: Perform CodeQL Analysis
-        uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934  # v4
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4
         with:
           category: /language:python
 
@@ -125,7 +123,8 @@ jobs:
           python-version: "3.12"
 
       - name: Install bandit
-        run: pip install bandit[sarif]
+        run: |
+          python -m pip install --disable-pip-version-check --no-input --require-hashes --only-binary=:all: -r requirements-sast.txt
 
       - name: Run bandit
         # `|| true` reported success for findings, for crashes and for not
@@ -153,7 +152,7 @@ jobs:
         # report exists.
         # Code scanning upload needs GitHub Advanced Security on a private repo; the gate step below reads the local SARIF and still runs.
         if: always() && hashFiles('bandit.sarif') != '' && !github.event.repository.private
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4
         with:
           sarif_file: bandit.sarif
           category: bandit
@@ -175,27 +174,35 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
-      # gitleaks-action lists the pull request commits (pulls/N/commits) on
-      # pull_request runs; without this it died with a 403 before scanning.
-      pull-requests: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
         with:
           fetch-depth: 0
 
-      - name: Gitleaks scan
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e  # v3.0.0
+      - name: Install gitleaks 8.30.1 by its checksum
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITLEAKS_LICENSE: ${{ secrets.GITLEAKS_LICENSE }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          file=gitleaks_8.30.1_linux_x64.tar.gz
+          gh release download v8.30.1 --repo gitleaks/gitleaks --pattern "$file" --dir "$RUNNER_TEMP"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/$file" | sha256sum --check --strict
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/$file" -C "$RUNNER_TEMP/bin" gitleaks
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Secret scan (a planted token must be found first)
+        run: scripts/secret_scan.sh HEAD
 
   # ── CycloneDX SBOM generation ─────────────────────────────────────────────────
   sbom:
     runs-on: ubuntu-24.04
     permissions:
-      contents: write
+      contents: read
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
@@ -203,8 +210,8 @@ jobs:
 
       - name: Build wheel for the source-bound SBOM
         run: |
-          python -m pip install --disable-pip-version-check --no-input --upgrade build
-          python -m build --wheel --outdir dist
+          python -m pip install --disable-pip-version-check --no-input --require-hashes -r requirements-build.txt
+          python -m build --no-isolation --wheel --outdir dist
 
       - name: Generate and validate CycloneDX SBOM for the wheel
         # This security artifact is a source-checkout wheel inventory. Keep
@@ -244,12 +251,6 @@ jobs:
           path: sbom.cdx.json
           retention-days: 90
 
-      - name: Attach SBOM to release (tag pushes only)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@88b783939ccdbabad21b9a37510aed7fad5f2e60  # v3.0.5
-        with:
-          files: sbom.cdx.json
-
   # ── Docker / Trivy image scan (always runs; gates work at step level) ───────
   # Job is unconditional so it concludes SUCCESS instead of SKIPPED on PRs
   # that don't touch Dockerfile. Heavy steps (build + scan) gate on the
@@ -264,6 +265,10 @@ jobs:
   docker-scan:
     name: docker-scan (${{ matrix.image.name }})
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+      actions: read  # upload-sarif reads the workflow run
     strategy:
       fail-fast: false
       matrix:
@@ -320,7 +325,7 @@ jobs:
       - name: Upload Trivy SARIF
         # Code scanning upload needs GitHub Advanced Security on a private repo; run only when public.
         if: always() && steps.df_changed.outputs.changed == 'true' && !github.event.repository.private
-        uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934  # v4
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c  # v4
         with:
           sarif_file: trivy-image.sarif
           category: ${{ matrix.image.category }}

@@ -21,6 +21,8 @@ from __future__ import annotations
 
 import os
 
+from .operator_text import command_hint, index_build_hint
+
 __all__ = [
     "resolve_workspace",
     "probe_block_count",
@@ -65,24 +67,33 @@ def resolve_workspace(cli_arg: str | None) -> str:
     3. Nearest ``mind-mem.json`` walking upward from the current directory.
     4. The current working directory.
 
+    A folder that nobody named (rungs 3 and 4, or a relative variable) is served only by the rule of
+    :mod:`mind_mem.workspace_registry`.
+
     Args:
         cli_arg: The value of ``--workspace`` if the user passed it, else None.
 
     Returns:
         An absolute workspace path.
+
+    Raises:
+        WorkspaceNotRegistered: the folder that nobody named holds a workspace that the user did not take.
     """
+    from .workspace_registry import require, require_argument
+
     if cli_arg is not None:
+        require_argument(cli_arg)
         return os.path.abspath(cli_arg)
 
     env_ws = os.environ.get("MIND_MEM_WORKSPACE", "").strip()
     if env_ws:
+        if not os.path.isabs(env_ws):
+            require(env_ws)
         return os.path.abspath(env_ws)
 
-    discovered = _find_config_upward(os.getcwd())
-    if discovered is not None:
-        return discovered
-
-    return os.path.abspath(os.getcwd())
+    found = _find_config_upward(os.getcwd()) or os.path.abspath(os.getcwd())
+    require(found)
+    return found
 
 
 class WorkspaceHealth:
@@ -173,6 +184,9 @@ def probe_block_count(workspace: str) -> WorkspaceHealth:
 
             return WorkspaceHealth(workspace, backend, configured, len(iter_active_blocks(workspace)))
         except Exception as exc:  # pragma: no cover - defensive
+            from .storage.corpus_files import pass_refusal
+
+            pass_refusal(exc)  # a refused start is the answer, never a block count of -1
             return WorkspaceHealth(workspace, backend, configured, -1, str(exc))
 
     # Non-markdown backend: backend-aware block enumeration.
@@ -195,11 +209,16 @@ def empty_workspace_warning(health: WorkspaceHealth) -> str:
         reason = f"no {_CONFIG_FILENAME} found at this workspace"
     else:
         reason = f"{health.backend} store is empty/unbuilt (0 blocks)"
+    # --rebuild-cache acts on a block-store workspace only; the index builder's own command rebuilds a Markdown one.
+    if health.backend in _MARKDOWN_BACKENDS:
+        rebuild = index_build_hint(health.workspace)
+    else:
+        rebuild = "mm doctor --rebuild-cache"
     return (
         f"recall: WARNING — {reason}.\n"
         f"recall:   resolved workspace: {health.workspace}\n"
         f"recall:   backend: {health.backend}\n"
-        f"recall:   fix: run `mind-mem-init {health.workspace}` "
-        f"(or `mm doctor --rebuild-cache`), "
+        f"recall:   fix: run `{command_hint('mind-mem-init', health.workspace)}` "
+        f"(or `{rebuild}`), "
         f"or set MIND_MEM_WORKSPACE / pass --workspace <path>."
     )

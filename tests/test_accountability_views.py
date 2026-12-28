@@ -511,7 +511,7 @@ def test_the_report_carries_both_views_and_its_schema(workspace: str) -> None:
 def test_the_module_entry_point_prints_a_report(workspace: str) -> None:
     _seed_corpus(workspace)
     _seed_runs(workspace)
-    env = dict(os.environ, PYTHONPATH=str(pathlib.Path(av.__file__).parents[2]))
+    env = dict(os.environ, PYTHONPATH=str(pathlib.Path(av.__file__).parents[1]))
     proc = subprocess.run(  # noqa: S603 - fixed argv, no shell
         [sys.executable, "-m", "mind_mem.accountability_views", "--workspace", workspace, "--indent", "0"],
         capture_output=True,

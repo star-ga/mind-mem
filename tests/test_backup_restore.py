@@ -275,7 +275,7 @@ class TestRestoreSecurity(unittest.TestCase):
         tar_path = self._make_malicious_tar(
             [
                 ("../escape.txt", "escaped!"),
-                ("good.txt", "safe content"),
+                ("memory/good.txt", "safe content"),
             ]
         )
         result = restore_workspace(self.restore_td, tar_path, force=True)
@@ -285,7 +285,7 @@ class TestRestoreSecurity(unittest.TestCase):
         escaped = os.path.join(self.restore_td, "..", "escape.txt")
         self.assertFalse(os.path.isfile(os.path.abspath(escaped)))
         # Good file should exist
-        self.assertTrue(os.path.isfile(os.path.join(self.restore_td, "good.txt")))
+        self.assertTrue(os.path.isfile(os.path.join(self.restore_td, "memory", "good.txt")))
 
     def test_blocks_absolute_path(self):
         tar_path = self._make_malicious_tar(

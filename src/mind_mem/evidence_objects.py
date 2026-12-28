@@ -62,6 +62,7 @@ from .mind_filelock import FileLock, LockTimeout
 from .observability import get_logger, metrics
 from .payload_admission import admit_payload
 from .preimage import preimage
+from .private_files import make_dirs, named_output, owner_only
 from .q1616 import hex_q16_16
 
 if TYPE_CHECKING:  # pragma: no cover - import cycle broken for the runtime
@@ -453,7 +454,7 @@ class EvidenceChain:
         self._store_offset: int = 0
 
         if store_path is not None:
-            os.makedirs(os.path.dirname(os.path.abspath(store_path)), exist_ok=True)
+            make_dirs(os.path.dirname(os.path.abspath(store_path)))
             if os.path.isfile(store_path):
                 try:
                     # Under the same lock the writers use: a load racing an
@@ -847,8 +848,8 @@ class EvidenceChain:
                     self._refresh_from_store()
             except (OSError, LockTimeout):
                 _log.info("evidence_export_without_lock", path=self._store_path)
-        os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as fh:
+        make_dirs(os.path.dirname(os.path.abspath(path)))
+        with open(path, "w", encoding="utf-8", opener=named_output) as fh:
             for ev in self._entries:
                 fh.write(json.dumps(ev.to_dict(), separators=(",", ":")) + "\n")
         _log.info("evidence_chain_exported", entries=len(self._entries), path=path)
@@ -903,19 +904,19 @@ class EvidenceChain:
 
         Args:
             actor: Who is performing the recovery; recorded in the anchor.
-            reason: Free text recorded in the anchor's metadata.
+            reason: Free text for the anchor's metadata, screened before the archive is made by the ``v4.redaction``
+                policy of the workspace (:func:`~mind_mem.compliance.reason_screen.store_policy_folder`).
             confirm: Must be ``True`` for anything to happen.
-            expected_sha256: Optional reviewed digest checked under the
-                store's append lock before recovery writes anything.
+            expected_sha256: Optional reviewed digest checked under the store's append lock before recovery writes.
 
         Returns:
             A :class:`~mind_mem.evidence_recovery.RecoveryResult`.
 
         Raises:
-            ChainRecoveryRefused: If *confirm* is not ``True``, if this is a
-                memory-only chain, if the store is absent or empty, if the
-                stored chain verifies clean, or if the archive path is
-                taken. Nothing on disk changed in any of those cases.
+            ChainRecoveryRefused: If *confirm* is not ``True``, if this is a memory-only chain, if the store is absent
+                or empty, if the stored chain verifies clean, if the archive path is taken, or if the ``v4.redaction``
+                policy refuses the reason (``redaction_refused``, ``compliance_config_invalid`` for a malformed policy,
+                ``compliance_detector_failed`` for a failing detector). Nothing on disk changed but the ledger entry of a reject.
         """
         from .evidence_recovery import ChainRecoveryRefused, recover_chain
 
@@ -1250,7 +1251,7 @@ class EvidenceChain:
         would re-absorb our own record and see it as somebody else's.
         """
         line = json.dumps(ev.to_dict(), separators=(",", ":")) + "\n"
-        with open(self._store_path, "a", encoding="utf-8") as fh:  # type: ignore[arg-type]
+        with open(self._store_path, "a", encoding="utf-8", opener=owner_only) as fh:  # type: ignore[arg-type]
             fh.write(line)
             fh.flush()
             os.fsync(fh.fileno())

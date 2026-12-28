@@ -42,7 +42,10 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Iterator, Optional
 
+from .file_share import atomic_write, read_text
+from .path_redact import public_cause
 from .preimage import preimage
+from .private_files import connect_private, make_dirs, named_output
 from .sqlite_wal import enable_wal
 
 # Genesis sentinel — 128 zeros (SHA3-512 produces 128 hex chars)
@@ -61,18 +64,12 @@ GENESIS_HASH: str = "0" * 128
 #:
 #: and after ``DELETE FROM hash_chain`` outright, ``[ok] hash_chain: 0
 #: entries verified``. :meth:`HashChainV2.verify_chain` walks links
-#: between the rows that are *present*, so removing a contiguous tail
-#: leaves a chain that is internally perfect and shorter than it was.
-#: The last row has no successor to bind it and the database has nothing
-#: outside itself to be compared against, which is why truncation was
-#: undetectable rather than merely unreported.
+#: between the rows that are *present*, so a chain with its tail removed
+#: is internally perfect, and nothing outside the database said otherwise.
 #:
-#: :mod:`~mind_mem.served_ledger` already had this seal
-#: (``.mind-mem-ledger/served.head``) and the reasoning is copied
-#: wholesale: the sidecar is written after the row, read back
-#: unconditionally, and an ABSENT seal is a distinct fact from a blank
-#: one — collapsing them is what makes deleting the seal the way to
-#: unseal the tail.
+#: :mod:`~mind_mem.served_ledger` already had this seal: the sidecar is
+#: written after the row, read back unconditionally, and an ABSENT seal is
+#: a distinct fact from a blank one, else deleting it unseals the tail.
 HEAD_SUFFIX: str = ".head"
 
 
@@ -81,41 +78,27 @@ def head_path(db_path: str) -> str:
 
     Derived from the one path :class:`HashChainV2` is given rather than
     from a workspace, so a chain opened anywhere seals beside itself.
-    For the workspace ledger this is ``memory/hash_chain_v2.head``, which
-    is declared in :data:`~mind_mem.corpus_registry.LEDGER_FILES` — a
-    seal a snapshot could capture and a restore could put back is a seal
-    that rewinds with the thing it is sealing.
+    The workspace seal ``memory/hash_chain_v2.head`` is declared in
+    :data:`~mind_mem.corpus_registry.LEDGER_FILES`, so no snapshot rewinds it.
     """
     return os.path.splitext(db_path)[0] + HEAD_SUFFIX
 
 
 def write_head(db_path: str, head: str) -> None:
-    """Replace the head sidecar in one step — temp file, then ``os.replace``.
+    """Replace the head sidecar in one step — temp file, then ``os.replace`` (:func:`~mind_mem.file_share.atomic_write`).
 
     ``open(path, "w")`` truncates first and writes second, so between
     those two the seal on disk is zero-length. A blank seal is not a
     neutral value — :func:`read_head` reports it as an OVERWRITTEN seal,
     which would convict an untouched chain — so the rename is atomic and
-    no reader ever observes a partial one. The temp name carries the pid
-    so a file left by a crashed writer is never the one being renamed.
+    no reader ever observes a partial one. Each write has its own temporary file: a crashed writer's file is never renamed.
 
     Durability is NOT claimed: neither the SQLite commit nor this replace
     is fsync-paired with the other, so a power loss can leave the seal one
     row behind the chain. :func:`verify_head` admits exactly that lag and
     nothing else — see its docstring for why no removal can forge it.
     """
-    final = head_path(db_path)
-    tmp = f"{final}.{os.getpid()}.tmp"
-    try:
-        with open(tmp, "w", encoding="utf-8") as handle:
-            handle.write(head + "\n")
-        os.replace(tmp, final)
-    finally:
-        if os.path.exists(tmp):
-            try:
-                os.remove(tmp)
-            except OSError:  # pragma: no cover - the replace already consumed it
-                pass
+    atomic_write(head_path(db_path), head + "\n")
 
 
 def _seal_tail(conn: sqlite3.Connection, db_path: str) -> None:
@@ -173,12 +156,11 @@ def read_head(db_path: str) -> Optional[str]:
     Collapsing both to ``""`` is what lets a deleted sidecar read as "no
     seal to check against", and a truthiness test on the result then
     skips the comparison entirely — removing the seal would remove the
-    check with it.
+    check with it. A seal that is there and cannot be read is a third fact: its ``OSError`` is raised.
     """
     try:
-        with open(head_path(db_path), encoding="utf-8") as handle:
-            return handle.read().strip()
-    except OSError:
+        return read_text(head_path(db_path)).strip()
+    except (FileNotFoundError, NotADirectoryError):
         return None
 
 
@@ -333,7 +315,7 @@ class HashChainV2:
         self._lock = threading.RLock()
         self._readonly = bool(readonly)
         if not self._readonly:
-            os.makedirs(os.path.dirname(self._db_path), exist_ok=True)
+            make_dirs(os.path.dirname(self._db_path))
             self._init_db()
 
     @classmethod
@@ -363,7 +345,7 @@ class HashChainV2:
             uri = f"file:{self._db_path}?mode=ro"
             conn = sqlite3.connect(uri, uri=True, timeout=30.0)
         else:
-            conn = sqlite3.connect(self._db_path, timeout=30.0, isolation_level="DEFERRED")
+            conn = connect_private(self._db_path, timeout=30.0, isolation_level="DEFERRED")
         conn.row_factory = sqlite3.Row
         if not self._readonly:
             enable_wal(conn)  # a first switch by several processes at once is retried, not refused
@@ -615,7 +597,7 @@ class HashChainV2:
         with self._session() as conn:
             rows = conn.execute("SELECT * FROM hash_chain ORDER BY rowid ASC").fetchall()
 
-        with open(output_path, "w", encoding="utf-8") as fh:
+        with open(output_path, "w", encoding="utf-8", opener=named_output) as fh:
             for row in rows:
                 entry = _row_to_entry(row)
                 fh.write(
@@ -792,6 +774,15 @@ class HeadVerdict:
 
 
 def verify_head(db_path: str) -> HeadVerdict:
+    """Compare the chain's tail against its head sidecar (:func:`_compare_head`); a seal that cannot be read is no pass."""
+    try:
+        return _compare_head(db_path)
+    except OSError as exc:
+        reason = f"{os.path.basename(head_path(db_path))} is unreadable ({type(exc).__name__}): the tail was not checked"
+        return HeadVerdict(ok=False, sealed=False, length=0, head=GENESIS_HASH, recorded=None, reason=reason)
+
+
+def _compare_head(db_path: str) -> HeadVerdict:
     """Compare the chain's tail against its head sidecar. Read-only.
 
     The comparison is **unconditional**, and both halves of that matter,
@@ -827,13 +818,11 @@ def verify_head(db_path: str) -> HeadVerdict:
         orphan = read_head(db_path)
         if orphan is None:
             return HeadVerdict(ok=True, sealed=False, length=0, head=GENESIS_HASH, recorded=None, reason="")
-        # A seal that outlived its ledger. Fatal in both modes, and NOT the
-        # same finding as ``check_hash_chain``'s "no ledger present": an
-        # absent database is a workspace that may never have written, while
-        # an absent database beside a surviving seal is positive evidence
-        # that one did and the ledger was removed. Treating this as merely
-        # unsealed would make "delete the database" quieter than "empty the
-        # table", which is the wrong way round.
+        # A seal that outlived its ledger. Fatal in both modes, and NOT the same finding as ``check_hash_chain``'s "no
+        # ledger present": an absent database is a workspace that may never have written, while an absent database
+        # beside a surviving seal is positive evidence that one did and the ledger was removed. Treating this as
+        # merely unsealed would make "delete the database" quieter than "empty the table", which is the wrong way
+        # round.
         return HeadVerdict(
             ok=False,
             sealed=True,
@@ -857,7 +846,7 @@ def verify_head(db_path: str) -> HeadVerdict:
             length=0,
             head=GENESIS_HASH,
             recorded=read_head(db_path),
-            reason=f"cannot read ledger: {exc}",
+            reason=f"cannot read ledger: {public_cause(exc)}",
         )
 
     recorded = read_head(db_path)

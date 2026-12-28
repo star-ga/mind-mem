@@ -53,6 +53,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..file_share import read_text
 from ..observability import get_logger
 from .feature_flags import is_enabled
 
@@ -151,8 +152,7 @@ def _install_recall_vector_embedder(workspace: str) -> str:
 
         cfg: dict[str, Any] = {}
         try:
-            with open(Path(workspace) / "mind-mem.json", encoding="utf-8") as fh:
-                cfg = _json.load(fh).get("recall", {}) or {}
+            cfg = _json.loads(read_text(Path(workspace) / "mind-mem.json")).get("recall", {}) or {}
         except (OSError, ValueError):
             cfg = {}
         backend = VectorBackend(cfg)

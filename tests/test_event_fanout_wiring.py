@@ -570,15 +570,15 @@ class TestRollbackExecuted:
             assert json.loads(governance.approve_apply(proposal_id, dry_run=False))["status"] == "applied"
 
         receipt_ts = _applied_receipt_ts(ws)
-        secret_reason = f"reverting because {CANARY} was wrong"
-        rolled = json.loads(governance.rollback_proposal(receipt_ts, reason=secret_reason))
+        canary_reason = f"reverting because {CANARY} was wrong"
+        rolled = json.loads(governance.rollback_proposal(receipt_ts, reason=canary_reason))
         assert rolled["status"] == "rolled_back", rolled
 
         events = [e for e in _CAPTURED if e.kind == EVENT_ROLLBACK_EXECUTED]
         assert len(events) == 1, [e.kind for e in _CAPTURED]
         payload = events[0].payload
         assert payload["receipt_ts"] == receipt_ts
-        assert payload["reason_length"] == len(secret_reason)
+        assert payload["reason_length"] == len(canary_reason)
         assert CANARY not in json.dumps(payload, default=str), "the rollback reason leaked into the payload"
 
 

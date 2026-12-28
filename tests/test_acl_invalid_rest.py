@@ -50,7 +50,7 @@ def bearer(ws: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[tuple[Any, dic
     monkeypatch.setenv("MIND_MEM_ADMIN_TOKEN", ADMIN_TOKEN)
     heads = {"eve": {"Authorization": f"Bearer {APIKeyStore(db).create('eve', ['user'])}"}}
     heads["admin"] = {"Authorization": f"Bearer {ADMIN_TOKEN}"}
-    with TestClient(rest.create_app(str(ws)), raise_server_exceptions=False) as client:
+    with TestClient(rest.create_app(str(ws)), base_url="http://127.0.0.1:8080", raise_server_exceptions=False) as client:
         yield client, heads
 
 
@@ -83,7 +83,9 @@ def _anonymous(ws: Path, monkeypatch: pytest.MonkeyPatch) -> TestClient:
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST", "1")
     capability = rest._enforce_fail_closed("127.0.0.1", True)
-    return TestClient(rest.create_app(str(ws), _local_anonymous_capability=capability), raise_server_exceptions=False)
+    return TestClient(
+        rest.create_app(str(ws), _local_anonymous_capability=capability), base_url="http://127.0.0.1:8080", raise_server_exceptions=False
+    )
 
 
 @pytest.mark.parametrize("state", STATES)

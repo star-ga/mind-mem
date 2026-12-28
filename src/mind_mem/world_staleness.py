@@ -20,9 +20,8 @@ evidence only:
 No network. No model. Same working tree in, same report out — the
 verdict is a function of the world's state, nothing else.
 
-The surface is gated by the ``v4.world_staleness`` feature flag, which
-is **OFF by default**. With the flag off, ``scan()`` never calls into
-this module and its output is byte-identical to the pre-feature output.
+The surface is gated by the ``v4.world_staleness`` feature flag, which is **OFF by default**. With the flag off,
+``scan()`` never calls into this module and its output is byte-identical to the pre-feature output.
 Enable it per workspace in ``mind-mem.json``::
 
     {
@@ -52,6 +51,7 @@ from dataclasses import dataclass
 from typing import Any, Final, Iterable, Mapping, Sequence
 
 from .observability import get_logger
+from .path_redact import VALUE_NOT_SHOWN, public_cause, root_label
 from .v4.feature_flags import FeatureDisabledError
 from .world_anchors import (
     KIND_GIT_REF,
@@ -148,7 +148,7 @@ class AnchorCheck:
         if self.detail:
             out["detail"] = self.detail
         if self.root:
-            out["root"] = self.root
+            out["root"] = root_label(self.root)
         if self.probe:
             out["probe"] = self.probe
         return out
@@ -221,8 +221,8 @@ class WorldStalenessReport:
         dead = self.dead_anchors()
         invalid = self.invalid_anchors()
         return {
-            "roots": list(self.roots),
-            "missing_roots": list(self.missing_roots),
+            "roots": [root_label(r) for r in self.roots],
+            "missing_roots": [VALUE_NOT_SHOWN] * len(self.missing_roots),  # no folder: any text of the config
             "blocks_scanned": self.blocks_scanned,
             "blocks_with_anchors": len(self.anchored_blocks),
             "anchors_checked": self.anchors_checked,
@@ -304,7 +304,7 @@ def _check_git(anchor: Anchor, config: WorldStalenessConfig) -> AnchorCheck:
         try:
             result = probe_ref(root, anchor.target, max_drift=config.max_ref_drift)
         except ValueError as exc:
-            return AnchorCheck(anchor, STATUS_INVALID, detail=str(exc), root=root)
+            return AnchorCheck(anchor, STATUS_INVALID, detail=public_cause(exc), root=root)
         if result.status == GIT_UNVERIFIABLE:
             continue
         status = STATUS_LIVE if result.status == GIT_LIVE else result.status

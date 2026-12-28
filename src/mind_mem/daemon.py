@@ -40,6 +40,10 @@ import time
 from dataclasses import dataclass
 from typing import Any, Callable
 
+from .file_share import read_text
+from .path_redact import config_number
+from .storage.corpus_files import start_reader
+from .storage.refusal import StoreRefused
 from .v4.backpressure import any_overloaded as _bp_any_overloaded
 
 __all__ = [
@@ -105,8 +109,7 @@ def load_daemon_config(workspace: str) -> tuple[bool, list[TaskConfig]]:
     raw: dict[str, Any] = {}
     if os.path.isfile(config_path):
         try:
-            with open(config_path, encoding="utf-8") as fh:
-                raw = json.load(fh) or {}
+            raw = json.loads(read_text(config_path)) or {}
         except (OSError, json.JSONDecodeError, UnicodeDecodeError):
             raw = {}
 
@@ -122,7 +125,7 @@ def load_daemon_config(workspace: str) -> tuple[bool, list[TaskConfig]]:
         if not isinstance(task_cfg, dict):
             task_cfg = {}
         try:
-            interval = int(task_cfg.get("auto_interval_seconds", default_interval))
+            interval = config_number(task_cfg, "auto_interval_seconds", default_interval, int)
         except (TypeError, ValueError):
             interval = default_interval
         if interval < 0:
@@ -315,6 +318,7 @@ def run_daemon(workspace: str, *, dry_run: bool = False, once: bool = False) -> 
         )
         return 1
 
+    start_reader(workspace)  # a store that cannot start raises here, before a task runs
     print(
         f"mind-mem daemon: starting {len(enabled_tasks)} task(s) — " + ", ".join(f"{t.name}({t.interval_seconds}s)" for t in enabled_tasks)
     )
@@ -337,6 +341,8 @@ def run_daemon(workspace: str, *, dry_run: bool = False, once: bool = False) -> 
             try:
                 summary = runner(workspace, task.extras)
                 print(f"  [once] {task.name}: {summary}")
+            except StoreRefused:  # the refusal of the store is the answer of the command, not one failed task
+                raise
             except Exception as exc:
                 print(f"  [once] {task.name}: FAILED — {exc}")
                 _log.error("daemon_once_failed", extra={"task": task.name, "error": str(exc)})

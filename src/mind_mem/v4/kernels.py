@@ -53,6 +53,7 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from ..lineage_kinds import kind_pairs
+from ..private_files import connect_private
 from ..retrieval_graph import graph_db_path as _lineage_db_path
 from .cognitive_kernel import (
     DEFAULT_KERNEL,
@@ -102,7 +103,7 @@ def _open_lineage(workspace: str) -> sqlite3.Connection | None:
     db = Path(_lineage_db_path(workspace))
     if not db.is_file():
         return None
-    return sqlite3.connect(db, timeout=30)
+    return connect_private(db, timeout=30)
 
 
 def _open_lineage_graph(workspace: str) -> sqlite3.Connection | None:

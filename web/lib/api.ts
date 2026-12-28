@@ -66,6 +66,24 @@ export type EvidenceBundle = {
 const API_BASE_URL =
   (typeof process !== "undefined" && process.env?.NEXT_PUBLIC_MIND_MEM_API_URL) || "";
 
+/** The console asks for its token (see `app/session/route.ts`). */
+export class SignInRequired extends Error {
+  constructor() {
+    super("Sign in with the console token.");
+    this.name = "SignInRequired";
+  }
+}
+
+/** Exchange the console token for a session cookie. True when the console accepted it. */
+export async function signIn(token: string): Promise<boolean> {
+  const res = await fetch("/session", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  return res.ok;
+}
+
 export async function recallBundle(
   query: string,
   opts: { limit?: number; signal?: AbortSignal } = {},
@@ -80,6 +98,7 @@ export async function recallBundle(
     }),
     signal: opts.signal,
   });
+  if (res.status === 403 && API_BASE_URL === "") throw new SignInRequired();
   if (!res.ok) {
     throw new Error(`recallBundle failed: ${res.status} ${res.statusText}`);
   }

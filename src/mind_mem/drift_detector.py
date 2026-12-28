@@ -27,6 +27,8 @@ import sqlite3
 from datetime import datetime
 
 from .observability import get_logger, metrics
+from .private_files import connect_private, make_dirs
+from .storage.corpus_files import start_reader
 
 _log = get_logger("drift_detector")
 
@@ -35,11 +37,9 @@ _log = get_logger("drift_detector")
 # non-Markdown backend (e.g. Postgres) — where that file is the empty init
 # template and every real decision lives in the store — drift analysis was
 # silently blind. The store's blocks of record are now reached through the
-# shared :func:`mind_mem.storage.iter_active_blocks` primitive, while the
-# default Markdown / SQLite path stays byte-for-byte unchanged.
+# shared :func:`mind_mem.storage.iter_active_blocks` primitive, while the default Markdown / SQLite path stays byte-for-byte unchanged.
 #
-# The same blindness had a second, quieter shape on the ``encrypted``
-# backend. Its blocks of record ARE the corpus files, so it takes the
+# The same blindness had a second, quieter shape on the ``encrypted`` backend. Its blocks of record ARE the corpus files, so it takes the
 # corpus branch — but ``encrypt_workspace`` / the ``encrypt_file`` tool
 # rewrite those files in place as ciphertext, and ``parse_file`` decodes
 # ciphertext with ``errors="replace"``, finds no ``[ID]`` header and
@@ -48,8 +48,8 @@ _log = get_logger("drift_detector")
 # with nothing to tell "encrypted" apart from "empty". The per-file
 # reader is therefore chosen by
 # :func:`mind_mem.storage._corpus_parse_fn` — the same reader the shared
-# corpus walk uses — which is plain ``parse_file`` for ``markdown`` and a
-# decrypting reader once ciphertext is actually on disk.
+# corpus walk uses — which is plain ``parse_file`` for ``markdown`` with no
+# passphrase, and otherwise the decrypting reader of a store that has started.
 
 
 def _is_markdown_backend(workspace: str) -> bool:
@@ -149,8 +149,8 @@ def _db_path(workspace: str) -> str:
 
 def _connect(workspace: str) -> sqlite3.Connection:
     path = _db_path(workspace)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    conn = sqlite3.connect(path, timeout=5)
+    make_dirs(os.path.dirname(path))
+    conn = connect_private(path, timeout=5)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA synchronous=NORMAL")
     conn.execute("PRAGMA busy_timeout=3000")
@@ -259,6 +259,7 @@ class DriftDetector:
         self.workspace = os.path.realpath(workspace)
         self.similarity_threshold = similarity_threshold
         self.high_confidence_threshold = high_confidence_threshold
+        start_reader(self.workspace)  # the store starts before drift.db is made: a failed encrypted start refuses first
         self._ensure_schema()
 
     def _ensure_schema(self) -> None:
@@ -285,9 +286,8 @@ class DriftDetector:
         contents.
 
         Raises:
-            ValueError: the corpus is sealed and the passphrase is unset.
-            ~mind_mem.block_store.BlockStoreError: the corpus is sealed and
-                the passphrase does not open it. Both fail loudly instead of
+            ~mind_mem.block_store.BlockStoreError: the encrypted store cannot
+                start, or the passphrase does not open the corpus. Both fail loudly instead of
                 returning ``[]``: a drift scan that cannot read the decisions
                 must not be reported as a scan that found no drift.
         """
@@ -300,7 +300,7 @@ class DriftDetector:
             return [b for b in iter_active_blocks(self.workspace) if _is_decision_block(b)]
 
         # Chosen OUTSIDE the try below, exactly as the shared corpus walk
-        # does it: "sealed corpus, no key" is a workspace-level refusal and
+        # does it: a store that cannot start is a workspace-level refusal and
         # must not be swallowed by the per-file tolerance, which exists to
         # skip one unparseable file. A wrong/rotated passphrase surfaces as
         # BlockStoreError, which is deliberately not a ValueError for the

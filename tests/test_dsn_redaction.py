@@ -1,14 +1,15 @@
-"""Tests for DSN password redaction in mm_cli.
+"""Tests for DSN password redaction in the migrate-store receipt.
 
 The migrate-store command writes a JSON receipt that includes the DSN.
 v3.8.13 used a urlparse-only redactor that left the keyword form
 (`host=… password=secret …`) intact, leaking the password to disk.
-v3.8.14 ``_redact_dsn`` handles both forms.
+v3.8.14 handles both forms; ``mind_mem.operator_text.redact_dsn`` is now the one
+redactor of the receipt and the ``mm doctor`` report.
 """
 
 from __future__ import annotations
 
-from mind_mem.mm_cli import _redact_dsn
+from mind_mem.operator_text import redact_dsn as _redact_dsn
 
 
 class TestRedactDSN:

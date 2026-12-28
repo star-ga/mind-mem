@@ -24,37 +24,60 @@ present on a trusted publisher environment.
 
 ## How to Verify a Release
 
-### Verify wheel or tarball with cosign (Sigstore)
+Each GitHub Release carries a Sigstore bundle beside the wheel and beside the source archive:
+`<file>.sigstore.json`. The certificate in the bundle names the
+workflow and the tag that made the file. A check that names no identity accepts a signature of
+anybody, so both commands below name it.
+
+Set the version once. The tag in the identity must be the tag of the file:
 
 ```bash
-# Install cosign
-brew install cosign          # macOS
-# or: pip install sigstore   # cross-platform Python client
+VERSION=5.0.7
+FILE=mind_mem-${VERSION}-py3-none-any.whl
+IDENTITY=https://github.com/star-ga/mind-mem/.github/workflows/release.yml@refs/tags/v${VERSION}
+ISSUER=https://token.actions.githubusercontent.com
 
-# Download the wheel + its .sigstore bundle from the GitHub Release
+# the file and its bundle, from the GitHub Release
+curl -fLO https://github.com/star-ga/mind-mem/releases/download/v${VERSION}/${FILE}
+curl -fLO https://github.com/star-ga/mind-mem/releases/download/v${VERSION}/${FILE}.sigstore.json
+```
+
+### Verify wheel or tarball with cosign
+
+With cosign 3 or later (cosign 2 needs `--new-bundle-format` too):
+
+```bash
 cosign verify-blob \
-  --bundle mind_mem-4.4.0-py3-none-any.whl.sigstore \
-  mind_mem-4.4.0-py3-none-any.whl
+  --bundle "${FILE}.sigstore.json" \
+  --certificate-identity "${IDENTITY}" \
+  --certificate-oidc-issuer "${ISSUER}" \
+  "${FILE}"
 
 # Expected output:
 # Verified OK
 ```
 
-### Verify via sigstore Python client
+### Verify with the sigstore Python client
 
 ```bash
 pip install sigstore
-python -m sigstore verify github \
-  --cert-identity "https://github.com/star-ga/mind-mem/.github/workflows/release.yml@refs/tags/v3.2.0" \
-  dist/mind_mem-4.4.0-py3-none-any.whl
+python -m sigstore verify identity \
+  --bundle "${FILE}.sigstore.json" \
+  --cert-identity "${IDENTITY}" \
+  --cert-oidc-issuer "${ISSUER}" \
+  "${FILE}"
 ```
 
 ### Verify PyPI attestation (PEP 740)
 
 ```bash
 pip install pypi-attestations
-python -m pypi_attestations verify mind-mem==4.4.0
+python -m pypi_attestations verify pypi \
+  --repository https://github.com/star-ga/mind-mem \
+  "pypi:${FILE}"
 ```
+
+For the source archive, set `FILE=mind_mem-${VERSION}.tar.gz`.
 
 ---
 
@@ -110,8 +133,11 @@ PR, and weekly schedule.
 Gitleaks scans the full commit history on every push and PR.
 
 - Config: `.github/workflows/security.yml` → `secrets-scan` job
-- Allowlist for test fixtures: `.gitleaks.toml` (dummy tokens, UUIDs,
-  in-memory SQLite URIs)
+- `scripts/secret_scan.sh` runs the default rules of gitleaks. Before each
+  scan it plants a token that it made at run time, in a source file, a test and
+  a document, and stops when the scan does not find all three.
+- `.gitleaks.toml` leaves out one table of published checksums.
+  `.gitleaksignore` names single places of the history that hold a made-up value
 - Local enforcement: `detect-secrets` pre-commit hook with baseline at
   `.secrets.baseline`
 

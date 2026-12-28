@@ -36,6 +36,8 @@ from ..capture import content_hash
 from ..enums import IngestTier
 from ..observability import get_logger
 from ..preimage import checked_join
+from ..storage.corpus_files import start_reader
+from ..tree_files import Skipped
 from .okf_source import OKF_SYSTEM
 from .quarantine import (
     BATCH_FIELD,
@@ -64,8 +66,7 @@ __all__ = [
     "run_import",
 ]
 
-# Systems whose source is a DIRECTORY of markdown notes rather than a
-# single JSON dump. Everything else goes through :func:`load_dump`.
+# Systems whose source is a DIRECTORY of markdown notes rather than a single JSON dump. Everything else goes through :func:`load_dump`.
 DIRECTORY_SYSTEMS: frozenset[str] = frozenset({"agentmem", "markdown"})
 
 IMPORT_BLOCK_PREFIX = "IMP"
@@ -218,16 +219,21 @@ def load_dump(path: str) -> Any:
         raise ImportParseError(f"dump file is not valid UTF-8: {path}") from exc
     except json.JSONDecodeError as exc:
         raise ImportParseError(f"dump file is not valid JSON ({exc.msg} at line {exc.lineno}): {path}") from exc
+    except RecursionError as exc:
+        raise ImportParseError(f"dump file is nested too deeply: {path}") from exc
+    except ValueError as exc:  # a number with more digits than the interpreter converts
+        raise ImportParseError(f"dump file holds a value that cannot be read ({exc}): {path}") from exc
     except OSError as exc:
         raise ImportParseError(f"cannot read dump file {path}: {exc}") from exc
 
 
-def load_source(system: str, path: str, *, reject_symlinks: bool = False) -> Any:
+def load_source(system: str, path: str, *, reject_symlinks: bool = False, skipped: list[Skipped] | None = None) -> Any:
     """Load the import source for *system* — a JSON dump or a note tree.
 
     One dispatch point so :func:`run_import` stays source-shape agnostic:
     the directory formats get a bounded, deterministic note walk, every
-    other format gets the JSON dump reader.
+    other format gets the JSON dump reader. *skipped* takes one entry for
+    each file of a directory source that was left out.
 
     Raises:
         ImportParseError: the source is missing, the wrong kind of path,
@@ -240,11 +246,11 @@ def load_source(system: str, path: str, *, reject_symlinks: bool = False) -> Any
         # published constant would change what a flag-off build reports.
         from .okf_source import load_okf_bundle
 
-        return load_okf_bundle(path)
+        return load_okf_bundle(path, skipped=skipped)
     if system in DIRECTORY_SYSTEMS:
         from .fs_source import load_note_tree
 
-        return load_note_tree(path, reject_symlinks=reject_symlinks)
+        return load_note_tree(path, reject_symlinks=reject_symlinks, skipped=skipped)
     return load_dump(path)
 
 
@@ -435,6 +441,7 @@ def _write_batch(
     set this batch may write. ``store.write_block`` refuses any id the
     entry did not name.
     """
+    from ..compliance.text_screen import TextRefused, TextScreen
     from ..governance_gate import get_gate
 
     planned_ids = [block_id for block_id, _record in plan]
@@ -442,6 +449,14 @@ def _write_batch(
     metadata: dict[str, Any] = {"system": system, "batch": batch, "blocks": len(planned_ids)}
     if anchor_metadata:
         metadata.update(anchor_metadata)
+    try:  # every record passes before the first one lands: a refusal leaves no half of an import
+        screen = TextScreen(workspace)
+        blocks = [
+            screen.block(build_import_block(record, batch=batch), target=f"import.record {number} of {len(plan)}")
+            for number, (_block_id, record) in enumerate(plan, 1)
+        ]
+    except TextRefused as exc:
+        raise ImporterError(str(exc)) from exc
     with get_gate(workspace).admit_batch(
         action="INGEST",
         batch_id=batch,
@@ -452,8 +467,7 @@ def _write_batch(
         target_file=IMPORTED_CORPUS_FILE,
         metadata=metadata,
     ):
-        for _block_id, record in plan:
-            block = build_import_block(record, batch=batch)
+        for block in blocks:
             if transform_hash:
                 block = {**block, "TransformHash": transform_hash}
             if create_or_none(store, block) is not None:  # an id another record holds is kept, never replaced
@@ -472,13 +486,13 @@ def _existing_import_ids(workspace: str) -> set[str]:
     On another backend this is empty; the create-only write in ``_write_batch``
     then keeps every record that already holds an id and does not count it as written.
     """
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
     path = os.path.join(workspace, IMPORTED_CORPUS_FILE)
     if not os.path.isfile(path):
         return set()
-    from ..block_parser import parse_file
 
     try:
-        blocks = parse_file(path)
+        blocks = read(path)
     except (OSError, UnicodeDecodeError, ValueError) as exc:
         _log.warning("import_existing_scan_failed", extra={"file": IMPORTED_CORPUS_FILE, "error": str(exc)})
         return set()
@@ -725,6 +739,7 @@ def run_import(
 
     from .parsers import parse_payload, parse_qdrant
 
+    skipped_files: list[Skipped] = []
     if chunk_documents and resolved not in DIRECTORY_SYSTEMS:
         raise ImportParseError("--chunk-documents is supported only for markdown and agentmem note trees")
     if resolved == "qdrant":
@@ -763,7 +778,7 @@ def run_import(
         ):
             raise ImportParseError("Qdrant endpoint options are only valid with --from qdrant")
         source_label = os.path.abspath(path)
-        records = tuple(parse_payload(resolved, load_source(resolved, path, reject_symlinks=chunk_documents)))
+        records = tuple(parse_payload(resolved, load_source(resolved, path, reject_symlinks=chunk_documents, skipped=skipped_files)))
     if chunk_documents:
         # Chunk the source representation first. Sanitizing before this step
         # leaves document_text untouched for anchor verification while the
@@ -855,6 +870,7 @@ def run_import(
         linked_edges=linked,
         batch=batch,
         status=QUARANTINE_STATUS,
+        skipped_files=tuple(skipped_files),
     )
     _log.info("import_completed", extra=result.as_dict())
     return result

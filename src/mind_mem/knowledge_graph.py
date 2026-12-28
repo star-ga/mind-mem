@@ -62,6 +62,7 @@ from .graph_schema import stamp as stamp_schema_version
 from .graph_schema import version_of as schema_version_of
 from .observability import get_logger
 from .preimage import checked_join
+from .private_files import connect_private, make_dirs
 
 # ---------------------------------------------------------------------------
 # Predicate registry
@@ -829,9 +830,9 @@ class KnowledgeGraph:
 
     def __init__(self, db_path: str) -> None:
         self._db_path = os.path.realpath(db_path)
-        os.makedirs(os.path.dirname(self._db_path), exist_ok=True)
+        make_dirs(os.path.dirname(self._db_path))
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(
+        self._conn = connect_private(
             self._db_path,
             timeout=30.0,
             isolation_level="DEFERRED",

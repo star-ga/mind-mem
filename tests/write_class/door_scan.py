@@ -74,6 +74,8 @@ RAW_CLASSES = frozenset({"CORPUS_PRIMITIVE", "APPLY_FILE_OP", "STAGE_APPEND", "O
 _OS = frozenset({"replace", "rename", "remove", "unlink", "link", "symlink", "write", "rmdir"})
 _SHUTIL = frozenset({"copy", "copy2", "copyfile", "copytree", "move", "rmtree", "copyfileobj"})
 _PATH = frozenset({"write_text", "write_bytes", "unlink"})
+#: The writers of :mod:`mind_mem.file_share`: a call of one is a write (or a replace) of its caller's file.
+_SHARED_DOORS = frozenset({"replace_file", "atomic_write", "stage_file", "create_beside"})
 
 
 def _open_writes(call: ast.Call, at: int = 1) -> bool:
@@ -91,6 +93,9 @@ def _raw_callee(call: ast.Call) -> str | None:
     fn = call.func
     if isinstance(fn, ast.Name) and fn.id == "open":
         return "open" if _open_writes(call) else None
+    named = fn.id if isinstance(fn, ast.Name) else getattr(fn, "attr", "")
+    if named in _SHARED_DOORS:
+        return named
     if not isinstance(fn, ast.Attribute):
         return None
     base = fn.value.id if isinstance(fn.value, ast.Name) else ""

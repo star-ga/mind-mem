@@ -99,6 +99,7 @@ import argparse
 import re
 import sys
 from dataclasses import dataclass, replace
+from datetime import date
 from pathlib import Path
 from typing import Callable
 
@@ -1318,6 +1319,47 @@ def _normalized_hf_card_text(text: str) -> str:
     return text[:-1] if text.endswith("\n") else text
 
 
+_CARD_SCOPE = re.compile(
+    r"^> \*\*Runtime and checkpoint scope \(([0-9]{4}-[0-9]{2}-[0-9]{2})\)\.\*\*\n"
+    r"> Published package \*\*mind-mem ((?:0|[1-9][0-9]*)(?:\.(?:0|[1-9][0-9]*)){2})\*\* exposes ",
+    re.MULTILINE,
+)
+_CARD_LINK = re.compile(r"^> Package: https://pypi\.org/project/mind-mem/([^/\n]+)/$", re.MULTILINE)
+
+
+def _card_release(text: str) -> tuple[str, tuple[str, ...]] | None:
+    """Return the package version and all text outside the three release fields."""
+    scopes = list(_CARD_SCOPE.finditer(text))
+    links = list(_CARD_LINK.finditer(text))
+    if len(scopes) != 1 or len(links) != 1:
+        return None
+    scope, link = scopes[0], links[0]
+    if link.start() < scope.end() or scope[2] != link[1]:
+        return None
+    try:
+        date.fromisoformat(scope[1])
+    except ValueError:
+        return None
+    rest = (text[: scope.start(1)], text[scope.end(1) : scope.start(2)], text[scope.end(2) : link.start(1)], text[link.end(1) :])
+    return scope[2], rest
+
+
+def _check_card_release(live: str, canonical: str, version: str) -> None:
+    target = _card_release(canonical)
+    if live != canonical:
+        previous = _card_release(live)
+        if not (
+            target
+            and previous
+            and previous[1] == target[1]
+            and tuple(map(int, previous[0].split("."))) < tuple(map(int, target[0].split(".")))
+        ):
+            raise AuthorityError(f"the published model card differs from the canonical in-tree card ({HF_CANONICAL_CARD})")
+    if "> **Runtime and checkpoint scope (" in canonical or "> Published package **mind-mem " in canonical or _CARD_LINK.search(canonical):
+        if target is None or target[0] != version:
+            raise AuthorityError(f"the canonical card must name the release version {version} in both package fields")
+
+
 def check_live_hf_card(auth: Authorities, url: str = HF_CARD_URL, timeout: float = 30.0) -> list[Finding]:
     """Check the model card PUBLISHED on the hub, which no CI checkout contains.
 
@@ -1326,8 +1368,7 @@ def check_live_hf_card(auth: Authorities, url: str = HF_CARD_URL, timeout: float
     needs the network, so it is NOT part of the default run: the release
     preflight opts in with ``--check-live``, and a fetch failure raises
     ``AuthorityError`` (exit 2) rather than returning an empty list. The
-    fetched text must also match ``train/HF_MODEL_CARD_v4.md``; only line
-    ending conversion and one final newline are normalized before comparison.
+    public card can still name an earlier package and its scope date.
     """
     import urllib.error  # noqa: PLC0415
     import urllib.request  # noqa: PLC0415
@@ -1341,9 +1382,7 @@ def check_live_hf_card(auth: Authorities, url: str = HF_CARD_URL, timeout: float
         raise AuthorityError(f"could not fetch the published model card ({url}): {exc}") from exc
     if not text.strip():
         raise AuthorityError(f"the published model card at {url} came back empty")
-    canonical = _canonical_hf_card_text()
-    if _normalized_hf_card_text(text) != _normalized_hf_card_text(canonical):
-        raise AuthorityError(f"the published model card differs from the canonical in-tree card ({HF_CANONICAL_CARD})")
+    _check_card_release(_normalized_hf_card_text(text), _normalized_hf_card_text(_canonical_hf_card_text()), auth.version)
     rel = "huggingface.co/star-ga/mind-mem-4b/README.md"
     # Same scanner as the in-tree surfaces: the published card is where the
     # wrapped and table shapes hide too, and a hub-only matcher would drift.

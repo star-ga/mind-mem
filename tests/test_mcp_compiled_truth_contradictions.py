@@ -164,7 +164,7 @@ class TestRefusals:
         resp = _contradictions(ws, "CORRUPT")
 
         assert set(resp) == {"_schema_version", "error"}
-        assert resp["error"] == "Failed to detect contradictions: Missing or malformed frontmatter"
+        assert resp["error"] == "Failed to detect contradictions (ValueError); the server log holds the cause"
 
     def test_missing_workspace_refuses_at_the_page_level(self, tmp_path) -> None:
         """This tool is deliberately NOT ``_check_workspace``-gated.

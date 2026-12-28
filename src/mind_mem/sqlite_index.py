@@ -41,14 +41,18 @@ from . import stage_trace
 from ._conn_lease import ConnLeases
 from ._recall_constants import _STOPWORDS
 from .admissibility import is_admissible_status, workspace_release_ids
-from .block_parser import canonical_day, parse_file
+from .block_parser import canonical_day
 from .block_provenance import PROVENANCE_FIELD_NAMES
 from .connection_manager import ConnectionManager
 from .corpus_registry import corpus_label_for, discover_corpus_files
+from .derivation_closure import is_tombstoned
 from .enums import TaskStatus
 from .extractor import extract_facts
+from .index_day_heal import heal_undated_rows
 from .observability import get_logger, metrics
+from .path_redact import public_cause
 from .preimage import checked_join
+from .private_files import connect_private, make_dirs
 from .recall import (
     _BLOCK_ID_RE,
     _QUERY_TYPE_PARAMS,
@@ -65,17 +69,18 @@ from .recall import (
     resolve_expand_mode,
     tokenize,
 )
+from .recall_conditions import ACTIVE_ONLY_STATUSES, READ_ON_CAP, RecallConditions, is_active_status
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .status_cell import status_cell
+from .storage.corpus_files import Reader, cli_door, start_reader, starts_once
 
 _log = get_logger("sqlite_index")
 
 # DB location relative to workspace
 DB_REL_PATH = ".mind-mem-index/recall.db"
 
-# FTS5 columns and their weights (order matters for bm25() function)
-# bm25() returns negative values; lower = better match
+# FTS5 columns and their weights (order matters for bm25() function) bm25() returns negative values; lower = better match
 FTS5_COLUMNS = [
     ("statement", 3.0),
     ("title", 2.5),
@@ -86,10 +91,8 @@ FTS5_COLUMNS = [
     ("all_text", 1.0),  # catch-all for other fields
 ]
 
-# Leading weight for the block_id column. The blocks_fts table is
-# fts5(block_id, <FTS5_COLUMNS...>), so block_id is the first INDEXED column
-# and bm25() positional weights must include it. A neutral 1.0 keeps block_id
-# searchable without distorting the tuned field weights.
+# Leading weight for the block_id column. The blocks_fts table is fts5(block_id, <FTS5_COLUMNS...>), so block_id is the first INDEXED column
+# and bm25() positional weights must include it. A neutral 1.0 keeps block_id searchable without distorting the tuned field weights.
 _BLOCK_ID_WEIGHT = 1.0
 
 
@@ -148,13 +151,11 @@ def _bm25_weights() -> str:
     return ", ".join(str(w) for w in (_BLOCK_ID_WEIGHT, *(w for _, w in FTS5_COLUMNS)))
 
 
-# Only allow alphanumeric tokens (plus _ - .) through to FTS5 queries
-# to prevent wildcard injection (e.g. "*" matching entire corpus)
+# Only allow alphanumeric tokens (plus _ - .) through to FTS5 queries to prevent wildcard injection (e.g. "*" matching entire corpus)
 _FTS5_SAFE = re.compile(r"^[a-zA-Z0-9_\-\.]+$")
 
 
-# ---------------------------------------------------------------------------
-# Admission — which blocks the index may carry statistics for
+# --------------------------------------------------------------------------- Admission — which blocks the index may carry statistics for
 # ---------------------------------------------------------------------------
 #
 # The searchable table (``blocks_fts``) is the STATISTICS surface: SQLite's
@@ -164,8 +165,7 @@ _FTS5_SAFE = re.compile(r"^[a-zA-Z0-9_\-\.]+$")
 # terms it shares AND for terms it does not, through the document count and
 # the length average. Measured on a 12-block corpus: adding one quarantined
 # block moved a shared term's bm25 from -1.9688 to -1.6026 and an unrelated
-# term's from -2.8718 to -3.1645. That is the withheld content shaping what a
-# caller sees, which is exactly what the gate exists to prevent.
+# term's from -2.8718 to -3.1645. That is the withheld content shaping what a caller sees, which is exactly what the gate exists to prevent.
 #
 # So ``blocks_fts`` carries the ADMITTED set only. ``blocks``, ``index_meta``
 # and ``xref_edges`` still carry every block, which is what keeps the two
@@ -198,7 +198,8 @@ def _admit_ids(
     """The ids in ``(block_id, status)`` *pairs* the index may serve.
 
     The predicate is :func:`admissibility.is_admissible_status` — the one
-    allow-list — plus the governance release set. Nothing here restates
+    allow-list — plus the governance release set, which never readmits a tombstone an erase
+    wrote. Nothing here restates
     the status vocabulary, so a tier that mints a new withheld status
     withholds its blocks from the index with no edit in this module.
 
@@ -206,19 +207,12 @@ def _admit_ids(
     returns without touching the filesystem, so the common case pays no
     probe. Pass *releases* when the caller already resolved it once for a whole index pass.
     """
-    kept: set[str] = set()
-    withheld = 0
-    for bid, status in pairs:
-        if is_admissible_status(status):
-            kept.add(bid)
-        else:
-            withheld += 1
-    if not withheld:
+    kept = {bid for bid, status in pairs if bid and is_admissible_status(status)}  # an empty id names no block: never served
+    if len(kept) == len(pairs):
         return kept
     if releases is None:
         releases = _release_set(workspace)
-    if releases:
-        kept |= {bid for bid, _status in pairs if bid in releases}
+    kept |= {bid for bid, status in pairs if bid in releases and not is_tombstoned(status)}
     return kept
 
 
@@ -239,12 +233,12 @@ def _connect(workspace: str, readonly: bool = False) -> sqlite3.Connection:
     pooling with read/write separation (#466).
     """
     path = _db_path(workspace)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    make_dirs(os.path.dirname(path))
     if readonly:
         uri = f"file:{path}?mode=ro"
         conn = sqlite3.connect(uri, uri=True)
     else:
-        conn = sqlite3.connect(path)
+        conn = connect_private(path)
     if not readonly:
         conn.execute("PRAGMA journal_mode=WAL")
         conn.execute("PRAGMA synchronous=NORMAL")
@@ -252,8 +246,7 @@ def _connect(workspace: str, readonly: bool = False) -> sqlite3.Connection:
     return conn
 
 
-# ---------------------------------------------------------------------------
-# Connection Manager — pooled read/write separation (#466)
+# --------------------------------------------------------------------------- Connection Manager — pooled read/write separation (#466)
 # ---------------------------------------------------------------------------
 
 # BOUNDED, and closed on eviction. Each ConnectionManager holds an open
@@ -261,14 +254,12 @@ def _connect(workspace: str, readonly: bool = False) -> sqlite3.Connection:
 # -wal and its -shm. This cache used to be unbounded, and its only eviction
 # was REACTIVE -- a stale entry was dropped when _get_conn_manager was called
 # again FOR THAT SAME PATH and the file had vanished. Nothing re-accesses a
-# workspace once its work is done, so entries were never reached again and
-# their connections were held for the life of the process.
+# workspace once its work is done, so entries were never reached again and their connections were held for the life of the process.
 #
 # Measured: a full test run reached 2,101 open fds -- 55 handles on one
 # recall.db, 38 on its -wal, 13 on its -shm, many marked (deleted) -- then
 # died with "ValueError: I/O operation on closed file" / "lost sys.stderr",
-# the process having crossed the fd limit with pytest's own stream as the
-# casualty. In a long-running MCP server the same shape leaks three
+# the process having crossed the fd limit with pytest's own stream as the casualty. In a long-running MCP server the same shape leaks three
 # descriptors per workspace, permanently.
 #
 # Plain dict, which has been insertion-ordered since 3.7, so LRU needs no
@@ -335,7 +326,7 @@ def _get_conn_manager(workspace: str) -> ConnectionManager:
     mutual recursion.
     """
     path = _db_path(workspace)
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    make_dirs(os.path.dirname(path))
     pinned: ConnectionManager | None = getattr(_pinned, "mgrs", {}).get(path)
     if pinned is not None and os.path.isfile(path):
         return pinned  # this thread holds a lease on it; do not swap it mid-query
@@ -560,6 +551,7 @@ def _init_schema(conn: sqlite3.Connection) -> None:
     conn.execute("CREATE INDEX IF NOT EXISTS idx_blocks_file ON blocks(file)")
 
     _init_namespace_schema(conn)
+    heal_undated_rows(conn)
     conn.commit()
 
 
@@ -718,6 +710,10 @@ def _get_changed_files(
     # Namespace corpora (shared/, agents/<id>/, declared custom) after the
     # root, so the root corpus is checked exactly as before.
     discovered = discover_corpus_files(ws) + _namespace_corpus_files(ws)
+    # A read-only caller sees the table of an earlier version before a build adds the columns: every file counts as changed.
+    held = {row[1] for row in conn.execute("PRAGMA table_info(file_state)")}
+    if not {"mtime_ns", "ctime_ns", "ino", "observed_ns"} <= held:
+        return [(label, rel_path) for label, rel_path in discovered if os.path.isfile(os.path.join(ws, rel_path))]
     for label, rel_path in discovered:
         full_path = os.path.join(ws, rel_path)
         if not os.path.isfile(full_path):
@@ -804,24 +800,38 @@ def _vanished_indexed_files(conn: sqlite3.Connection, discovered: set[str]) -> l
     return [(corpus_label_for(rel), rel) for rel in stale]
 
 
-def _update_file_state(conn: sqlite3.Connection, workspace: str, rel_path: str) -> None:
-    """Update file_state for a corpus file."""
-    ws = os.path.abspath(workspace)
-    full_path = os.path.join(ws, rel_path)
+_Seen = tuple[os.stat_result, str, int]
 
-    if not os.path.isfile(full_path):
-        conn.execute("DELETE FROM file_state WHERE path = ?", (rel_path,))
-        return
 
+def _see_file(full_path: str) -> _Seen:
+    """What ``file_state`` says about a corpus file. Taken BEFORE the file is read for its rows: an edit that lands between
+    the two then differs from the state, and the next build reads the file again."""
     stat = os.stat(full_path)
     h = _file_hash(full_path)
     # Observed AFTER the hash: an edit that lands while hashing has an mtime
     # inside the racy window of this instant, so the query path re-hashes it.
-    observed_ns = time.time_ns()
+    return stat, h, time.time_ns()
+
+
+def _update_file_state(conn: sqlite3.Connection, rel_path: str, seen: _Seen | None) -> None:
+    """Store what was *seen* of a corpus file; ``None``: the file is gone."""
+    if seen is None:
+        conn.execute("DELETE FROM file_state WHERE path = ?", (rel_path,))
+        return
+
+    stat, h, observed_ns = seen
     conn.execute(
         "INSERT OR REPLACE INTO file_state (path, mtime, mtime_ns, size, hash, ctime_ns, ino, observed_ns) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
         (rel_path, stat.st_mtime, stat.st_mtime_ns, stat.st_size, h, stat.st_ctime_ns, stat.st_ino, observed_ns),
     )
+
+
+def _not_read(conn: sqlite3.Connection, rel_path: str, reason: str, counts: dict) -> dict:
+    """The answer for a corpus file that could not be read now: its state matches no file any more, so the next build reads it
+    again. The row stays: a file that is removed meanwhile is found by it, and its blocks go."""
+    _log.warning("index_file_not_read", file=rel_path, reason=reason)
+    conn.execute("UPDATE file_state SET size = -1, hash = '' WHERE path = ?", (rel_path,))
+    return counts
 
 
 # ---------------------------------------------------------------------------
@@ -923,8 +933,10 @@ def _index_file(
     all_block_ids: set,
     force: bool = False,
     releases: frozenset[str] | None = None,
+    *,
+    read: Reader | None = None,
 ) -> dict:
-    """Index a single corpus file with block-level incremental updates.
+    """Index a single corpus file with block-level incremental updates; *read* is the reader of a started store.
 
     Returns dict with counts: new, modified, deleted, unchanged, total.
     When force=True, skips hash comparison and re-indexes all blocks.
@@ -945,7 +957,8 @@ def _index_file(
     existing_hashes = {}
     existing_admitted: dict[str, bool] = {}
     for row in conn.execute(
-        "SELECT block_id, content_hash, admitted FROM index_meta WHERE file_path = ?",
+        "SELECT block_id, content_hash, admitted FROM index_meta WHERE file_path = ?"
+        " AND EXISTS (SELECT 1 FROM blocks WHERE blocks.id = index_meta.block_id)",  # 5.0.6 left rows of files that went
         (rel_path,),
     ).fetchall():
         existing_hashes[row["block_id"]] = row["content_hash"]
@@ -956,15 +969,19 @@ def _index_file(
         if existing_hashes:
             old_ids = list(existing_hashes.keys())
             _delete_blocks(conn, old_ids, rel_path)
+            conn.execute("DELETE FROM index_meta WHERE file_path = ?", (rel_path,))  # a file that comes back is new
             counts["deleted"] = len(old_ids)
         conn.execute("DELETE FROM supersede_edges WHERE source_file = ?", (rel_path,))
-        _update_file_state(conn, workspace, rel_path)
+        _update_file_state(conn, rel_path, None)
         return counts
 
     try:
-        blocks = parse_file(full_path)
-    except (OSError, UnicodeDecodeError, ValueError):
-        _update_file_state(conn, workspace, rel_path)
+        file_seen = _see_file(full_path)
+        blocks = (read or start_reader(workspace))(full_path)
+    except OSError as exc:
+        return _not_read(conn, rel_path, public_cause(exc), counts)
+    except ValueError:  # the bytes are at fault: the same bytes give the same answer
+        _update_file_state(conn, rel_path, file_seen)
         return counts
 
     # Build current block map: {block_id: (block_dict, content_hash)}
@@ -1040,7 +1057,7 @@ def _index_file(
     counts["unchanged"] = len(unchanged_ids)
     counts["total"] = len(new_ids) + len(modified_ids)
 
-    _update_file_state(conn, workspace, rel_path)
+    _update_file_state(conn, rel_path, file_seen)
     return counts
 
 
@@ -1364,7 +1381,9 @@ def _write_supersede_edges(conn: sqlite3.Connection, rel_path: str, namespace: s
             )
 
 
-def _index_namespace_file(conn: sqlite3.Connection, workspace: str, rel_path: str, releases: frozenset[str]) -> dict:
+def _index_namespace_file(
+    conn: sqlite3.Connection, workspace: str, rel_path: str, releases: frozenset[str], *, read: Reader | None = None
+) -> dict:
     """(Re)index one namespace corpus file: admitted blocks only, whole file at a time.
 
     Admission is :func:`mind_mem.admissibility.admit_corpus` -- the shared
@@ -1388,12 +1407,15 @@ def _index_namespace_file(conn: sqlite3.Connection, workspace: str, rel_path: st
     full_path = os.path.join(root, *rel_path.split("/"))
     real = os.path.realpath(full_path)
     if os.path.islink(full_path) or not real.startswith(root + os.sep) or not os.path.isfile(real):
-        _update_file_state(conn, workspace, rel_path)
+        _update_file_state(conn, rel_path, None)
         return counts
     try:
-        parsed = parse_file(real)
-    except (OSError, UnicodeDecodeError, ValueError):
-        _update_file_state(conn, workspace, rel_path)
+        file_seen = _see_file(real)
+        parsed = (read or start_reader(workspace))(real)
+    except OSError as exc:
+        return _not_read(conn, rel_path, public_cause(exc), counts)
+    except ValueError:  # the bytes are at fault: the same bytes give the same answer
+        _update_file_state(conn, rel_path, file_seen)
         return counts
     for block in parsed:
         block["_source_file"] = rel_path
@@ -1438,7 +1460,7 @@ def _index_namespace_file(conn: sqlite3.Connection, workspace: str, rel_path: st
     _write_supersede_edges(conn, rel_path, namespace, kept)
     counts["new"] = len(kept)
     counts["total"] = len(kept)
-    _update_file_state(conn, workspace, rel_path)
+    _update_file_state(conn, rel_path, file_seen)
     return counts
 
 
@@ -1583,7 +1605,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
     """
     ws = os.path.abspath(workspace)
     start = datetime.now()
-
+    read = start_reader(ws)  # the build starts its own root, before the index file is made or changed
     markdown_backend = _is_markdown_backend(workspace)
 
     mgr = _get_conn_manager(workspace)
@@ -1605,7 +1627,7 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
                 path = os.path.join(ws, rel_path)
                 if os.path.isfile(path):
                     try:
-                        for b in parse_file(path):
+                        for b in read(path):
                             bid = b.get("_id", "")
                             if bid:
                                 all_block_ids.add(bid)
@@ -1684,9 +1706,9 @@ def build_index(workspace: str, incremental: bool = True) -> dict:
             total_unchanged = 0
             for label, rel_path in changed:
                 if _namespace_of(rel_path) is not None:
-                    counts = _index_namespace_file(conn, workspace, rel_path, releases)
+                    counts = _index_namespace_file(conn, workspace, rel_path, releases, read=read)
                 else:
-                    counts = _index_file(conn, workspace, label, rel_path, all_block_ids, force=force, releases=releases)
+                    counts = _index_file(conn, workspace, label, rel_path, all_block_ids, force=force, releases=releases, read=read)
                 total_blocks += counts["total"]
                 total_new += counts["new"]
                 total_modified += counts["modified"]
@@ -1794,6 +1816,7 @@ def _aggregate_facts_to_parents(
     *,
     fts_query: str | None = None,
     weights: str | None = None,
+    filtered: bool = False,
 ) -> list[dict]:
     """Merge fact sub-block scores into their parent blocks.
 
@@ -1901,6 +1924,7 @@ def _aggregate_facts_to_parents(
                     "line": row["line"],
                     "status": row["status"],
                     "_fact_boost": True,
+                    **(_filter_fields(row, block_data) if filtered else {}),
                 }
             )
 
@@ -2046,6 +2070,12 @@ def _index_superseders_of(conn: sqlite3.Connection, view: _CallerView):  # type:
     return lookup
 
 
+def _filter_fields(row: sqlite3.Row, block_data: dict) -> dict[str, Any]:
+    """The fields of a row that the recall filters read from a hit."""
+    fields = {"Date": row["date"], **{name: block_data.get(name) for name in ("Lifecycle", "EventId", "Maturity")}}
+    return {name: value for name, value in fields.items() if value}
+
+
 def _row_to_hit(row: sqlite3.Row, score: float) -> dict:
     """The hit shape :func:`query_index` returns, for a row pulled in by id."""
     block_data = json.loads(row["json_blob"]) if row["json_blob"] else {}
@@ -2132,6 +2162,9 @@ def _query_index_impl(
     *,
     since: str | None = None,
     until: str | None = None,
+    lifecycle: str | None = None,
+    event_id: str | None = None,
+    min_maturity: float | None = None,
     return_k: int | None = None,
     agent_id: str | None = None,
 ) -> list[dict]:
@@ -2151,20 +2184,14 @@ def _query_index_impl(
     the FTS5 leg is reproducible on exactly the same terms as the scan leg
     rather than reading its own clock. ``None`` resolves to today in UTC.
 
-    ``since`` / ``until`` / ``return_k`` are this leg's half of the recall
-    filter push-down. ``recall()``'s date bounds map onto a real column
-    (``blocks.date``), so they ride the FTS5 ``SELECT`` itself and shape which
-    candidates are generated at all. Its other three filters — lifecycle,
-    event id, maturity — live inside ``json_blob`` with no column to test, so
-    they cannot be pushed; ``return_k`` is the answer for those. It says how
-    many ranked hits to hand back (``None`` = ``limit``, the historical
-    behaviour), and ``recall()`` sets it to the wide retrieval width whenever
-    any filter is set so that ``_apply_post_filters`` cuts to ``limit`` AFTER
-    filtering rather than filtering a list already cut to ``limit``. The two
-    together are why a filtered query stopped answering "nothing" when its
-    matches happened to rank below the top-k.
+    The five recall filters ride the FTS5 ``SELECT`` itself, so the fetch is cut
+    among the rows that meet them (:func:`_condition_sql`). A fact card is judged
+    by its parent, the block that is served. ``return_k`` says how many ranked
+    hits to hand back (``None`` = ``limit``); a caller that still has to drop
+    rows asks for more. The result carries ``more`` when the index holds rows
+    behind the ones it gives.
 
-    None of the three is set on an unfiltered query, and each is inert when
+    None of them is set on an unfiltered query, and each is inert when
     unset: the emitted SQL, its bound parameters and the returned slice are
     then character-for-character the ones this function always used.
 
@@ -2221,6 +2248,9 @@ def _query_index_impl(
                 # bounded query from an unbounded pool.
                 since=since,
                 until=until,
+                lifecycle=lifecycle,
+                event_id=event_id,
+                min_maturity=min_maturity,
                 agent_id=agent_id,
             )
         finally:
@@ -2332,20 +2362,11 @@ def _query_index_impl(
         # ``_recall_core._withhold_inadmissible``. What remains inside it is
         # a second-order effect on the ranking of admitted documents.
         weights = _bm25_weights()
-        date_sql, date_params = _date_predicate(since, until)
-        # Adaptive over-fetch. Widening only the RETURNED slice is not enough
-        # when the filter the caller still has to apply is one this leg cannot
-        # evaluate: the candidates it wants may never have been fetched. The
-        # measured shape — 200 strongly-matching blocks that fail the filter
-        # ahead of 30 weakly-matching blocks that pass it — puts every survivor
-        # outside a 200-row fetch, so the widened slice comes back full of
-        # rejects. The fetch itself therefore widens by the same predicate.
-        #
-        # Stated honestly, because it is a heuristic and not a guarantee: this
-        # widens the window, it does not prove completeness. What IS exact is
-        # ``date_sql`` — a bound this leg can evaluate is answered by the
-        # engine, not by fetching more rows and hoping. The multiplier is
-        # capped so a filtered query cannot turn into an unbounded scan.
+        conditions = RecallConditions(since, until, lifecycle, event_id, min_maturity)
+        cond_sql, cond_params = _condition_sql(conn, conditions, active_only)
+        fact_sql, fact_params = _condition_sql(conn, conditions, active_only, of_parent=True)
+        # Adaptive over-fetch, for what the caller drops after this leg (an edit or a
+        # withdrawal since the index pass) and for rows that collapse into one block.
         fetch_k = max(retrieve_wide_k, limit)
         if return_k is not None:
             fetch_k = min(max(fetch_k, return_k) * _FILTERED_OVERFETCH, _FILTERED_FETCH_CAP)
@@ -2356,16 +2377,17 @@ def _query_index_impl(
         root_sql, root_params = _file_filter(view.root_files)
         rows = []
         fact_rows = []
+        saturated = False
         if view.root_files != ():
             rows = conn.execute(
                 f"""SELECT b.*, f.rank as fts_rank,
                            -bm25(blocks_fts, {weights}) as bm25_score
                     FROM blocks_fts f
                     JOIN blocks b ON b.id = f.block_id
-                    WHERE blocks_fts MATCH ?{date_sql}{root_sql}
+                    WHERE blocks_fts MATCH ?{cond_sql}{root_sql}
                     ORDER BY bm25_score DESC
-                    LIMIT ?""",  # nosec B608 — `weights` is a comma-separated list of floats derived from FTS5_COLUMNS (a static constant), never from user input; `date_sql` / `root_sql` are fixed fragments whose values are bound parameters
-                (fts_query, *date_params, *root_params, fetch_k),
+                    LIMIT ?""",  # nosec B608 — `weights` is a comma-separated list of floats derived from FTS5_COLUMNS (a static constant), never from user input; `cond_sql` / `root_sql` are fixed fragments whose values are bound parameters
+                (fts_query, *cond_params, *root_params, fetch_k),
             ).fetchall()
             # The FACT surface is queried SEPARATELY so each side's bm25 is computed
             # over its own corpus. Fact scores are on a different scale from parent
@@ -2378,16 +2400,17 @@ def _query_index_impl(
                            -bm25(blocks_fts_facts, {weights}) as bm25_score
                     FROM blocks_fts_facts f
                     JOIN blocks b ON b.id = f.block_id
-                    WHERE blocks_fts_facts MATCH ?{date_sql}{root_sql}
+                    WHERE blocks_fts_facts MATCH ?{fact_sql}{root_sql}
                     ORDER BY bm25_score DESC
                     LIMIT ?""",  # nosec B608 -- same provenance as the parent query above
-                (fts_query, *date_params, *root_params, fetch_k),
+                (fts_query, *fact_params, *root_params, fetch_k),
             ).fetchall()
+            saturated = len(rows) >= fetch_k or len(fact_rows) >= fetch_k
             rows = _with_live_supplement(
-                conn, "blocks_fts", rows, fts_query, weights, fetch_k, date_sql, date_params, root_sql, root_params
+                conn, "blocks_fts", rows, fts_query, weights, fetch_k, cond_sql, cond_params, root_sql, root_params
             )
             fact_rows = _with_live_supplement(
-                conn, "blocks_fts_facts", fact_rows, fts_query, weights, fetch_k, date_sql, date_params, root_sql, root_params
+                conn, "blocks_fts_facts", fact_rows, fts_query, weights, fetch_k, fact_sql, fact_params, root_sql, root_params
             )
             rows = (
                 list(rows)
@@ -2398,23 +2421,25 @@ def _query_index_impl(
                     fts_query,
                     weights,
                     fetch_k,
-                    date_sql=date_sql + root_sql,
-                    date_params=(*date_params, *root_params),
+                    date_sql=fact_sql + root_sql,
+                    date_params=(*fact_params, *root_params),
                 )
             )
         # Each namespace the caller reads, on its own statistics surface.
         for _namespace, ns_table, ns_files in view.namespaces:
             ns_sql, ns_params = _file_filter(ns_files)
-            rows += conn.execute(
+            ns_rows = conn.execute(
                 f"""SELECT b.*, f.rank as fts_rank,
                            -bm25({ns_table}, {weights}) as bm25_score
                     FROM {ns_table} f
                     JOIN ns_blocks b ON b.file = f.file AND b.id = f.block_id
-                    WHERE {ns_table} MATCH ?{date_sql}{ns_sql}
+                    WHERE {ns_table} MATCH ?{cond_sql}{ns_sql}
                     ORDER BY bm25_score DESC
                     LIMIT ?""",  # nosec B608 — ns_table is a validated generated name; weights / fragments as above
-                (fts_query, *date_params, *ns_params, fetch_k),
+                (fts_query, *cond_params, *ns_params, fetch_k),
             ).fetchall()
+            saturated = saturated or len(ns_rows) >= fetch_k
+            rows += ns_rows
     except sqlite3.OperationalError as e:
         _log.warning(
             "fts_query_error_fallback",
@@ -2437,6 +2462,9 @@ def _query_index_impl(
             scoring_instant=scoring_instant,
             since=since,
             until=until,
+            lifecycle=lifecycle,
+            event_id=event_id,
+            min_maturity=min_maturity,
             agent_id=agent_id,
         )
         for r in fallback_results:
@@ -2462,7 +2490,7 @@ def _query_index_impl(
 
     results = []
     for row in rows:
-        if active_only and row["status"] not in {"active", TaskStatus.TODO, TaskStatus.DOING, "open"}:
+        if active_only and not is_active_status(row["status"]):
             continue
 
         score = row["bm25_score"]
@@ -2525,11 +2553,11 @@ def _query_index_impl(
         results.append(result)
 
     # --- Feature 2: Aggregate fact sub-blocks to parents (small-to-big) ---
-    results = _aggregate_facts_to_parents(conn, results, workspace, fts_query=fts_query, weights=weights)
+    results = _aggregate_facts_to_parents(conn, results, workspace, fts_query=fts_query, weights=weights, filtered=conditions.filtered)
 
     # Graph boost
     if graph_boost and results:
-        _apply_graph_boost(conn, results, query_type, workspace, view=view)
+        _apply_graph_boost(conn, results, query_type, workspace, view=view, conditions=conditions, active_only=active_only)
 
     # Note: read connection is managed by ConnectionManager — not closed here (#466)
 
@@ -2584,6 +2612,7 @@ def _query_index_impl(
     # ``return_k``.
     if rerank and len(deduped) > limit:
         rerank_cap = min(len(deduped), 200 if return_k is None else max(200, return_k))
+        saturated = saturated or len(deduped) > rerank_cap
         # Dead-status rows do not count against the cap (see _live_aware_window).
         from ._recall_core import _live_aware_window
 
@@ -2638,7 +2667,13 @@ def _query_index_impl(
     # query did not match it -- so a superseded memory is never returned
     # instead of its superseder at any limit.
     deduped = _apply_index_supersession(conn, workspace, deduped, view)
+    # A head that supersession pulled in meets the conditions too, or it takes no place.
+    deduped = conditions.keep_hits(deduped)
     top = deduped[: limit if return_k is None else max(return_k, limit)]
+    if saturated or len(deduped) > len(top):
+        from ._recall_core import _marked_more
+
+        top = _marked_more(top)
 
     _log.info(
         "query_complete",
@@ -2660,17 +2695,53 @@ def query_index(workspace: str, *args: Any, **kwargs: Any) -> list[dict]:
         return _query_index_impl(workspace, *args, **kwargs)
 
 
-#: How much wider the FTS fetch goes when the caller still holds a filter this
-#: leg cannot evaluate in SQL (lifecycle / event id / maturity all live inside
-#: ``json_blob``). Applied only when ``query_index`` is given a ``return_k``,
+#: How much wider the FTS fetch goes when the caller may still drop rows (a block
+#: edited or withdrawn since the index pass). Applied only when ``query_index`` is given a ``return_k``,
 #: so an unfiltered query fetches exactly ``max(retrieve_wide_k, limit)`` rows
 #: as it always has.
 _FILTERED_OVERFETCH: int = 5
 
 #: Hard ceiling on that widened fetch. Over-fetch trades latency for recall on
-#: a filtered query; without a ceiling a small ``limit`` with a rare filter
-#: would degenerate into scanning the index.
-_FILTERED_FETCH_CAP: int = 5000
+#: a filtered query; without a ceiling it would degenerate into scanning the
+#: index. An answer that met it says so (``recall_conditions.read_on``).
+_FILTERED_FETCH_CAP: int = READ_ON_CAP
+
+
+def _condition_sql(
+    conn: sqlite3.Connection,
+    conditions: RecallConditions,
+    active_only: bool,
+    *,
+    of_parent: bool = False,
+) -> tuple[str, tuple[Any, ...]]:
+    """The conditions of one recall as a SQL fragment for ``b`` plus its parameters; empty when none is set.
+
+    The date and the status are columns. The other three filters read fields of ``json_blob``, so the one
+    Python filter runs inside the query, ahead of its LIMIT. ``of_parent`` judges a fact card by the block
+    it belongs to: the card is only a way to find that block, and it carries none of these fields.
+    """
+    sql, params = _date_predicate(conditions.since, conditions.until)
+    if of_parent and sql:
+        sql = sql.replace("b.date", "COALESCE((SELECT p.date FROM blocks p WHERE p.id = b.parent_id), b.date)")
+    bound: list[Any] = list(params)
+    if active_only:
+        # A fact card has no status of its own: it is served when its block is.
+        status = "COALESCE((SELECT p.status FROM blocks p WHERE p.id = b.parent_id), b.status)" if of_parent else "b.status"
+        sql += f" AND lower(trim({status})) IN ({', '.join('?' for _ in ACTIVE_ONLY_STATUSES)})"
+        bound += ACTIVE_ONLY_STATUSES
+    fields = RecallConditions(lifecycle=conditions.lifecycle, event_id=conditions.event_id, min_maturity=conditions.min_maturity)
+    if fields.filtered:
+        blob = "COALESCE((SELECT p.json_blob FROM blocks p WHERE p.id = b.parent_id), b.json_blob)" if of_parent else "b.json_blob"
+        conn.create_function("mm_meets", 4, _row_meets, deterministic=True)
+        sql += f" AND mm_meets({blob}, ?, ?, ?)"
+        bound += [fields.lifecycle, fields.event_id, fields.min_maturity]
+    return sql, tuple(bound)
+
+
+def _row_meets(json_blob: str | None, lifecycle: str | None, event_id: str | None, min_maturity: float | None) -> bool:
+    """Whether the block of one index row meets the filters that have no column."""
+    block = json.loads(json_blob) if json_blob else {}
+    return bool(RecallConditions(lifecycle=lifecycle, event_id=event_id, min_maturity=min_maturity).keep_blocks([block]))
 
 
 def _date_predicate(since: str | None, until: str | None) -> tuple[str, tuple[str, ...]]:
@@ -2792,18 +2863,19 @@ def _released_withheld_rows(
             return []
         ids = sorted(released)
         placeholders = ",".join("?" for _ in ids)
+        conn.create_function("mm_is_tombstoned", 1, is_tombstoned, deterministic=True)  # the one predicate, ahead of LIMIT
         return list(
             conn.execute(
                 f"""SELECT b.*, f.rank as fts_rank,
                            -bm25(blocks_fts_withheld, {weights}) as bm25_score
                     FROM blocks_fts_withheld f
                     JOIN blocks b ON b.id = f.block_id
-                    WHERE blocks_fts_withheld MATCH ? AND b.id IN ({placeholders}){date_sql}
+                    WHERE blocks_fts_withheld MATCH ? AND b.id IN ({placeholders}) AND NOT mm_is_tombstoned(b.status){date_sql}
                     ORDER BY bm25_score DESC
                     LIMIT ?""",  # nosec B608 — `weights` is floats from the static FTS5_COLUMNS; `placeholders` is `? * N` with every id bound; `date_sql` is a fixed fragment whose bounds are bound parameters
                 [fts_query, *ids, *date_params, limit],
             ).fetchall()
-        )
+        )  # a release never readmits an erase's tombstone, and a tombstone never takes a place in the window
     except sqlite3.OperationalError as exc:
         _log.debug("withheld_release_probe_skipped", error=str(exc))
         return []
@@ -2816,6 +2888,8 @@ def _apply_graph_boost(
     workspace: str | None = None,
     *,
     view: _CallerView | None = None,
+    conditions: RecallConditions | None = None,
+    active_only: bool = False,
 ) -> None:
     """Apply cross-reference graph boost to results using xref_edges table.
 
@@ -2839,6 +2913,8 @@ def _apply_graph_boost(
         hop_decays.append(GRAPH_BOOST_FACTOR * 0.25)
 
     neighbor_scores: dict[str, float] = {}
+    # A neighbour that does not meet the conditions takes none of the places per hop.
+    cond_sql, cond_params = _condition_sql(conn, conditions or RecallConditions(), active_only)
 
     for hop, decay in enumerate(hop_decays):
         seed_ids = list(result_ids) if hop == 0 else [nid for nid in neighbor_scores if nid not in result_ids]
@@ -2854,8 +2930,8 @@ def _apply_graph_boost(
         edge_rows = conn.execute(
             f"""SELECT e.src AS src, e.dst AS dst, b.status AS dst_status, b.file AS dst_file
                 FROM xref_edges e JOIN blocks b ON b.id = e.dst
-                WHERE e.src IN ({placeholders})""",  # nosec B608 — placeholders is `? * N`, values passed as bind params; seed_ids sanitized above
-            seed_ids,
+                WHERE e.src IN ({placeholders}){cond_sql}""",  # nosec B608 — placeholders is `? * N`, values passed as bind params; seed_ids sanitized above; cond_sql is a fixed fragment
+            [*seed_ids, *cond_params],
         ).fetchall()
         # ADMISSION. Destinations only: a seed is either an FTS hit (already
         # admitted, since blocks_fts carries the admitted set) or a neighbour
@@ -2909,6 +2985,7 @@ def _apply_graph_boost(
                         "line": row["line"],
                         "status": row["status"],
                         "via_graph": True,
+                        **(_filter_fields(row, block_data) if conditions is not None and conditions.filtered else {}),
                     }
                 )
 
@@ -3132,11 +3209,11 @@ def _indexed_block_counts(conn: sqlite3.Connection, workspace: str) -> tuple[int
         return total, 0
     placeholders = ",".join("?" for _ in withheld_statuses)
     rows = conn.execute(
-        f"SELECT id FROM blocks WHERE status IN ({placeholders})",  # nosec B608 — placeholders is `? * N`, values passed as bind params
+        f"SELECT id, status FROM blocks WHERE status IN ({placeholders})",  # nosec B608 — placeholders is `? * N`, values passed as bind params
         withheld_statuses,
     ).fetchall()
     releases = _release_set(workspace)
-    withheld = sum(1 for r in rows if r["id"] not in releases)
+    withheld = sum(1 for r in rows if r["id"] not in releases or is_tombstoned(r["status"]))
     return total - withheld, withheld
 
 
@@ -3215,7 +3292,8 @@ def index_status(workspace: str, *, include_withheld: bool = False) -> dict:
 # ---------------------------------------------------------------------------
 
 
-def main():
+def build_parser() -> argparse.ArgumentParser:
+    """The parser of ``python -m mind_mem.sqlite_index``."""
     parser = argparse.ArgumentParser(description="Mind Mem SQLite FTS5 Index")
     sub = parser.add_subparsers(dest="command")
 
@@ -3235,58 +3313,59 @@ def main():
 
     sp = sub.add_parser("status", help="Show index status")
     sp.add_argument("--workspace", "-w", default=".", help="Workspace path")
+    return parser
 
-    args = parser.parse_args()
 
-    if args.command == "build":
-        ws = os.path.abspath(args.workspace)
-        result = build_index(ws, incremental=not args.full)
-        print("Index build complete:")
-        print(f"  Files checked: {result['files_checked']}")
-        print(f"  Files indexed: {result['files_indexed']}")
-        print(
-            f"  Blocks: {result['blocks_new']} new, {result['blocks_modified']} modified, "
-            f"{result['blocks_deleted']} deleted, {result['blocks_unchanged']} unchanged"
-        )
-        print(f"  Total blocks: {result['total_blocks']}")
-        print(f"  Elapsed: {result['elapsed_ms']:.0f}ms")
+def main():
+    args = build_parser().parse_args()
+    with cli_door(args.workspace if args.command else None) as read:  # every verb serves the workspace
+        if args.command == "build":
+            ws = os.path.abspath(args.workspace)
+            result = build_index(ws, incremental=not args.full)
+            print("Index build complete:")
+            print(f"  Files checked: {result['files_checked']}")
+            print(f"  Files indexed: {result['files_indexed']}")
+            print(
+                f"  Blocks: {result['blocks_new']} new, {result['blocks_modified']} modified, "
+                f"{result['blocks_deleted']} deleted, {result['blocks_unchanged']} unchanged"
+            )
+            print(f"  Total blocks: {result['total_blocks']}")
+            print(f"  Elapsed: {result['elapsed_ms']:.0f}ms")
 
-    elif args.command == "query":
-        ws = os.path.abspath(args.workspace)
-        results = query_index(
-            ws,
-            args.query,
-            limit=args.limit,
-            active_only=args.active_only,
-            graph_boost=args.graph,
-            rerank=not args.no_rerank,
-            rerank_debug=args.rerank_debug,
-        )
-        if args.json:
-            print(json.dumps(results, indent=2))
-        else:
-            if not results:
-                print("No results found.")
+        elif args.command == "query":
+            from .search_exits import current_rows
+
+            ws = os.path.abspath(args.workspace)
+            ranking = {"graph_boost": args.graph, "rerank": not args.no_rerank, "rerank_debug": args.rerank_debug}
+            with starts_once(ws if read else None):
+                results = current_rows(
+                    query_index(ws, args.query, limit=args.limit, active_only=args.active_only, **ranking), ws, active_only=args.active_only
+                )
+            if args.json:
+                print(json.dumps(results, indent=2))
             else:
-                for r in results:
-                    graph_tag = " [graph]" if r.get("via_graph") else ""
-                    print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}{graph_tag}) — {r['excerpt'][:80]}")
-                    print(f"        {r['file']}:{r['line']}")
+                if not results:
+                    print("No results found.")
+                else:
+                    for r in results:
+                        graph_tag = " [graph]" if r.get("via_graph") else ""
+                        print(f"[{r['score']:.3f}] {r['_id']} ({r['type']}{graph_tag}) — {r['excerpt'][:80]}")
+                        print(f"        {r['file']}:{r['line']}")
 
-    elif args.command == "status":
-        ws = os.path.abspath(args.workspace)
-        status = index_status(ws)
-        if not status["exists"]:
-            print("No index found. Run 'build' to create one.")
+        elif args.command == "status":
+            ws = os.path.abspath(args.workspace)
+            status = index_status(ws)
+            if not status["exists"]:
+                print("No index found. Run 'build' to create one.")
+            else:
+                print("Index status:")
+                print(f"  Blocks: {status['blocks']}")
+                print(f"  Last build: {status['last_build']}")
+                print(f"  Stale files: {status['stale_files']}")
+                print(f"  DB size: {status['db_size_bytes']} bytes")
+
         else:
-            print("Index status:")
-            print(f"  Blocks: {status['blocks']}")
-            print(f"  Last build: {status['last_build']}")
-            print(f"  Stale files: {status['stale_files']}")
-            print(f"  DB size: {status['db_size_bytes']} bytes")
-
-    else:
-        parser.print_help()
+            build_parser().print_help()
 
 
 if __name__ == "__main__":

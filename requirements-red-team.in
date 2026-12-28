@@ -1,0 +1,5 @@
+# Direct roots for requirements-red-team.txt, the hash-pinned tools of the red-team workflow (its audit step holds a model API key).
+# inspect-petri: the [red-team] extra. pytest: runs the audit. fastmcp: the audited server imports it.
+inspect-petri==3.1.1
+pytest==9.2.0
+fastmcp==4.2.7

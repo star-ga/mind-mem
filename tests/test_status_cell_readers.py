@@ -37,7 +37,6 @@ from _status_forms import (
 )
 
 import mind_mem._recall_core as recall_core
-import mind_mem.block_parser as block_parser
 from mind_mem import admissibility
 from mind_mem._recall_core import recall
 from mind_mem.admissibility import UNREADABLE_STATUS, is_admissible_status, live_statuses
@@ -88,8 +87,8 @@ def test_the_cell_equals_the_live_status_map(monkeypatch: pytest.MonkeyPatch, la
     block: dict[str, Any] = {"_id": B_ID}
     if label != "absent":
         block["Status"] = raw
-    monkeypatch.setattr(block_parser, "parse_file", lambda path: [dict(block)])
-    assert admissibility._parse_statuses(["corpus.md"]) == {B_ID: status_cell(raw_status(raw))}
+    # the reader comes from the started store (``storage.corpus_files.start_reader``): here, one that parses this block
+    assert admissibility._parse_statuses(["corpus.md"], lambda path: [dict(block)]) == {B_ID: status_cell(raw_status(raw))}
 
 
 @pytest.mark.parametrize("label", sorted(MARKDOWN))

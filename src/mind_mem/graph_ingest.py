@@ -53,7 +53,9 @@ from .graph_schema import current_version as current_schema_version
 from .graph_schema import is_schema_version
 from .knowledge_graph import KnowledgeGraph, Predicate, default_db_path, edge_id
 from .observability import get_logger
+from .path_redact import public_cause
 from .relation_review import attach_source_excerpts  # noqa: F401 — re-exported for the CLI and tests
+from .storage.corpus_files import start_reader
 
 _log = get_logger("graph_ingest")
 
@@ -86,8 +88,7 @@ APPLIED_STATUS = "applied"
 RELATION_APPROVAL_PREFIX = "relsig-"
 
 
-# ---------------------------------------------------------------------------
-# Value object
+# --------------------------------------------------------------------------- Value object
 # ---------------------------------------------------------------------------
 
 
@@ -143,10 +144,9 @@ def _decode_tag_value(value: str) -> str:
 def relations_to_signals(relations: Iterable[RelationTriple]) -> list[dict]:
     """Convert triples to signal dicts for ``append_signals``.
 
-    Mirrors ``entity_ingest.entities_to_signals``; predicate, source
-    block, and confidence ride in the structured tags (values escaped
-    via :func:`_encode_tag_value`) so the approve step can reconstruct
-    the full edge from the SIGNALS.md block byte-exactly.
+    Mirrors ``entity_ingest.entities_to_signals``; predicate, source block, and confidence ride in the
+    structured tags (values escaped via :func:`_encode_tag_value`) so the approve step can reconstruct
+    the full edge from the SIGNALS.md block byte-exactly. The source block is also its ``DerivedFrom``.
     """
     signals = []
     schema_version = current_schema_version()
@@ -162,6 +162,7 @@ def relations_to_signals(relations: Iterable[RelationTriple]) -> list[dict]:
                 "pattern": RELATION_PATTERN,
                 "confidence": "medium",
                 "priority": "P2",
+                "derived_from": [rel.source_block_id],
                 "structure": {
                     "subject": rel.subject,
                     "object": rel.object,
@@ -267,10 +268,10 @@ def _relation_signal_entries(workspace: str) -> list[tuple[dict, dict]]:
     path = _signals_path(workspace)
     if not os.path.isfile(path):
         return []
-    from .block_parser import parse_file
+    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
 
     out: list[tuple[dict, dict]] = []
-    for block in parse_file(path):
+    for block in read(path):
         rel = _relation_from_block(block)
         if rel is not None:
             out.append((rel, dict(block)))
@@ -354,16 +355,16 @@ def approve_relation_signals(
     Returns ``{"applied": [...], "errors": {signal_id: reason}}``.
     """
     from .block_cas import record_digest, write_unchanged
-    from .block_store import MarkdownBlockStore
     from .governance_gate import GovernanceBypassError, GovernanceGate, get_gate
+    from .storage import corpus_store
 
+    store = corpus_store(workspace)  # before the first read: a failed encrypted start refuses with no file opened
     valid_from = now or datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     staged = {rel["signal_id"]: (rel, block) for rel, block in _relation_signal_entries(workspace)}
     applied: list[str] = []
     errors: dict[str, str] = {}
     who = resolve_approver(approver)
     gate: Optional[GovernanceGate] = None
-    store: Optional[MarkdownBlockStore] = None
     kg: Optional[KnowledgeGraph] = None
     try:
         for sig_id in signal_ids:
@@ -381,14 +382,12 @@ def approve_relation_signals(
             try:
                 eid = edge_id(rel["subject"], rel["predicate"], rel["object"], rel["source_block_id"])
             except ValueError as exc:
-                errors[sig_id] = str(exc)
+                errors[sig_id] = public_cause(exc)
                 continue
             if gate is None:
                 gate = get_gate(workspace)
-                store = MarkdownBlockStore(workspace)
             if kg is None:
                 kg = KnowledgeGraph(default_db_path(workspace))
-            assert store is not None  # nosec B101 — built beside the gate, one line above
             approved_block = {**block, "Status": APPLIED_STATUS}
             # The signal's extraction-time schema id, when it carries one: ``add_edge`` keeps a
             # stamp it is handed and mints the live one only when there is none.
@@ -425,14 +424,13 @@ def approve_relation_signals(
                     )
                     write_unchanged(store, approved_block, record_digest(block))  # StaleBlockError is a ValueError
             except GovernanceBypassError as exc:
-                # Refused authorisation: no edge, no status change. Reported
-                # per signal rather than raised, because this function's
-                # contract is a per-id error map and a refusal is an
-                # outcome for one id, not a crash for the batch.
-                errors[sig_id] = f"governance refused the approval: {exc}"
+                # Refused authorisation: no edge, no status change. Reported per signal rather than raised, because
+                # this function's contract is a per-id error map and a refusal is an outcome for one id, not a crash
+                # for the batch.
+                errors[sig_id] = f"governance refused the approval: {public_cause(exc)}"
                 continue
             except ValueError as exc:
-                errors[sig_id] = str(exc)
+                errors[sig_id] = public_cause(exc)
                 continue
             applied.append(sig_id)
             _log.info(

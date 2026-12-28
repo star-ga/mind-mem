@@ -12,8 +12,9 @@ schema lost every record. This module holds:
   write and delete, the write gate, the row lock, the door's expectation
   check and, inside an op of an apply, the undo journal capture
   (:mod:`mind_mem.undo_journal_pg`).
-* :func:`restore_rows_in_tx`, the explicit rewind of ``store.restore``. An
-  apply undo never uses it (:mod:`mind_mem.record_undo`).
+
+The explicit rewind of ``store.restore`` is in :mod:`mind_mem.snapshot_rewind`.
+An apply undo never uses it (:mod:`mind_mem.record_undo`).
 """
 
 from __future__ import annotations
@@ -25,6 +26,8 @@ from contextvars import ContextVar
 from typing import Any
 
 from ._fault_points import fire
+from .path_redact import public_cause
+from .private_files import OWNER_FOLDER, make_dirs
 
 #: Seconds an apply waits for another apply on the same database.
 APPLY_LOCK_WAIT = 120.0
@@ -49,12 +52,12 @@ def create_snapshot(ws: str, ts: str, files_touched: Sequence[str] | None = None
 
     store = apply_engine._store_for(ws)
     applied = os.path.join(ws, "intelligence/applied")
-    os.makedirs(applied, exist_ok=True)
+    make_dirs(applied)
     for n in range(1, MAX_SNAPSHOT_IDS + 1):
         snap_id = ts if n == 1 else f"{ts}-{n}"
         snap_dir = os.path.join(applied, snap_id)
         try:
-            os.mkdir(snap_dir)
+            os.mkdir(snap_dir, mode=OWNER_FOLDER)
         except FileExistsError:
             continue
         if not _claim_snapshot_row(store, snap_id):
@@ -147,7 +150,7 @@ def run_apply(store: Any, apply: Callable[[], tuple[bool, str]], *, wait: float 
         with _database_apply_lock(store, wait):
             return apply()
     except LockTimeout as exc:
-        return False, f"Apply refused before any change: {exc}"
+        return False, f"Apply refused before any change: {public_cause(exc)}"
     finally:
         _APPLY.reset(token)
 
@@ -225,40 +228,3 @@ def hold_write_gate(db: Any, schema: str, wait: float = WRITE_GATE_WAIT) -> None
         if time.monotonic() >= deadline:
             raise LockTimeout(f"a rollback on schema {schema!r} held the write gate for {wait:.0f}s")
         time.sleep(0.05)
-
-
-def snapshot_manifest(files: list[str], snap_id: str, files_touched: Sequence[str] | None) -> dict[str, Any]:
-    """The manifest of a Postgres snapshot: its files and, for a minimal snapshot, its scope."""
-    manifest: dict[str, Any] = {"files": files, "version": 2, "snap_id": snap_id}
-    if files_touched:
-        manifest["scope"] = sorted(set(files_touched))
-    return manifest
-
-
-def restore_rows_in_tx(conn: Any, schema: str, snap_id: str) -> None:
-    """The explicit rewind (``PostgresBlockStore.restore`` under a RESTORE admission): put the snapshot rows back.
-
-    A scoped snapshot rewinds only the rows of its files; a whole-store
-    snapshot rewinds the whole store. No apply undo calls this since 5.0.4
-    (the undo takes before-images from the apply's journal, ``record_undo``).
-    """
-    from .block_store_postgres import _active_from_status_sql, _sql
-
-    upsert = _sql(
-        schema,
-        "INSERT INTO {s}.blocks (id, file_path, content, metadata, active)"
-        " SELECT sb.block_id, COALESCE(NULLIF(sb.file_path, ''), sb.metadata->>'_source_file', ''),"
-        "        sb.content, sb.metadata, {expr}"
-        # Derived, not TRUE: a literal re-activated a block quarantined after the snapshot.
-        " FROM {s}.snapshot_blocks sb WHERE sb.snap_id = %s"
-        " ON CONFLICT (id) DO UPDATE SET file_path = EXCLUDED.file_path, content = EXCLUDED.content,"
-        "     metadata = EXCLUDED.metadata, active = EXCLUDED.active, updated_at = NOW()",
-        expr=_active_from_status_sql(table="sb"),
-    )
-    manifest = conn.execute(_sql(schema, "SELECT manifest FROM {s}.snapshots WHERE snap_id = %s"), (snap_id,)).fetchone()[0] or {}
-    scope = manifest.get("scope") if isinstance(manifest, dict) else None
-    if scope:
-        conn.execute(_sql(schema, "DELETE FROM {s}.blocks WHERE file_path = ANY(%s)"), (list(scope),))
-    else:  # a whole-store snapshot: the restore is a whole-store rewind
-        conn.execute(_sql(schema, "DELETE FROM {s}.blocks"))
-    conn.execute(upsert, (snap_id,))

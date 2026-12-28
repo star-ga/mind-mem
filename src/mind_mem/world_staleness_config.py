@@ -25,6 +25,7 @@ import os
 from dataclasses import dataclass
 from typing import Any, Final, Sequence
 
+from .file_share import read_text
 from .observability import get_logger
 from .world_symbol_probe import DEFAULT_MAX_FILE_BYTES
 
@@ -78,8 +79,7 @@ def _read_flag_block(workspace: str) -> dict[str, Any]:
     path = os.path.join(os.path.abspath(workspace), "mind-mem.json")
     if os.path.isfile(path):
         try:
-            with open(path, "r", encoding="utf-8") as handle:
-                data = json.load(handle)
+            data = json.loads(read_text(path))
         except (OSError, ValueError, UnicodeDecodeError) as exc:
             _log.warning("world_staleness_config_unreadable", path=path, error=str(exc))
             return {}

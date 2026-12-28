@@ -18,6 +18,10 @@ Speaker: user
 References: OTHER-001, OTHER-002
 ```
 
+## Multi-line Values
+
+Each later line of a value or list item is stored as two spaces, a backslash, a bar and then the exact text (`  \|text`), so it reads back byte for byte and is never taken as a field, an item, a header or a separator.
+
 ## Required Fields
 
 | Field | Description |

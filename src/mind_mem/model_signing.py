@@ -1,80 +1,86 @@
-"""Ed25519 manifest signing for ``mm audit-model`` checkpoints.
+"""Two-key manifest signing for model checkpoints: ML-DSA-87 and SLH-DSA-SHAKE-256s.
 
-Companion to :mod:`mind_mem.model_audit`. ``audit_model`` produces a
-SHA-256 manifest of every file in a checkpoint; this module signs that
-manifest with an Ed25519 keypair so a third party can verify the
-checkpoint hasn't been tampered with since the audit.
+Companion to :mod:`mind_mem.model_audit`. ``audit_model`` produces a SHA-256
+manifest of every file in a checkpoint; this module signs that manifest with
+ML-DSA-87 (FIPS 204, from ``cryptography``) and SLH-DSA-SHAKE-256s (FIPS 205,
+:mod:`mind_mem.slh_dsa`). A checkpoint is valid only when BOTH signatures
+verify under one pair of public keys. Ed25519, the scheme of the version
+before, is retired: its files are reported, never a pass.
 
-Wire format (text, ``MODEL_MANIFEST.txt``, ``sha256sum -c`` compatible)::
+Files written next to the manifest (formats in :mod:`mind_mem.model_signature_files`)::
 
-    <sha256-hex>  <relative-path>
-    ...
+    MODEL_MANIFEST.txt    <sha256-hex>  <relative-path>, LF, sorted; ``sha256sum -c`` reads it
+    MODEL_SIGNATURE.json  both signatures, the manifest's SHA-256 and the key id
+    MODEL_PUBKEY.json     both public keys
 
-Sidecar files written next to the manifest::
-
-    MODEL_MANIFEST.txt        — the manifest itself
-    MODEL_MANIFEST.txt.sig    — 64-byte Ed25519 signature over the
-                                manifest (raw bytes, not base64)
-    MODEL_PUBKEY.pub          — 32-byte Ed25519 public key (raw bytes,
-                                not PEM) — present alongside .sig so
-                                downstream consumers can verify without
-                                key distribution overhead
-
-Operators that need a centrally-managed publisher key can omit the
-``.pub`` sidecar and compare the signature against a key fetched from
-their internal key registry; the contract here is "everything needed
-to verify is reproducible from the checkpoint directory".
-
-Zero-coupling to ``model_audit``: this module computes its own
-manifest from the checkpoint root so it can be used standalone or
-chained after ``audit_model`` (in which case the ``audit_report``
-parameter short-circuits the re-hash).
+Both algorithms sign the same bytes, the manifest as UTF-8, in the pure mode
+with the context ``mind-mem/model-manifest/v2``, hedged with ``os.urandom``.
+The SLH-DSA code is plain Python and slow (seconds per signature): signing
+belongs on a machine that the signer controls.
 """
 
 from __future__ import annotations
 
 import hashlib
 import logging
-from dataclasses import dataclass
+import os
+import re
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
-from cryptography.exceptions import InvalidSignature
-from cryptography.hazmat.primitives.asymmetric.ed25519 import (
-    Ed25519PrivateKey,
-    Ed25519PublicKey,
-)
-from cryptography.hazmat.primitives.serialization import (
-    Encoding,
-    NoEncryption,
-    PrivateFormat,
-    PublicFormat,
+try:
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.mldsa import MLDSA87PrivateKey, MLDSA87PublicKey
+except ImportError as exc:
+    raise ImportError("model signing needs cryptography 49 or later: pip install 'mind-mem[mcp]'") from exc
+
+from mind_mem import slh_dsa
+from mind_mem.file_share import replace_file
+from mind_mem.model_manifest import ManifestEntryError, compute_manifest_text, odd_root_file, refuse_private_keys
+from mind_mem.model_signature_files import (
+    ALGORITHMS,
+    CONTEXT,
+    MANIFEST_FILENAME,
+    ML_DSA,
+    PUBKEY_FILENAME,
+    RESIGN,
+    RETIRED_PUBKEY_FILENAME,
+    RETIRED_SIGNATURE_FILENAME,
+    SEED_BYTES,
+    SIGNATURE_FILENAME,
+    SLH_DSA,
+    FormatError,
+    RetiredKeyError,
+    canonical,
+    key_id,
+    parse_public_key,
+    parse_signature,
+    public_key_document,
+    read_bounded,
+    signature_document,
 )
 
 _log = logging.getLogger("mind_mem.model_signing")
 
-MANIFEST_FILENAME = "MODEL_MANIFEST.txt"
-SIGNATURE_FILENAME = "MODEL_MANIFEST.txt.sig"
-PUBKEY_FILENAME = "MODEL_PUBKEY.pub"
-
-# Ed25519 sizes — reference: RFC 8032 §5.1.5 / §5.1.6
-ED25519_PRIVATE_KEY_BYTES = 32
-ED25519_PUBLIC_KEY_BYTES = 32
-ED25519_SIGNATURE_BYTES = 64
+#: The largest manifest read (one line per file); the signature and key files have their own, smaller limit.
+MANIFEST_LIMIT = 64 * 1024 * 1024
+#: What a key taken from the checkpoint itself proves.
+SELF_DESCRIBING = (
+    "the public key came from the checkpoint folder itself: this proves the folder is consistent, "
+    "not who signed it; pass the signer's MODEL_PUBKEY.json to check that"
+)
 
 
 @dataclass
 class SignResult:
-    """Outcome of a ``sign_model`` call.
-
-    ``manifest_path`` / ``signature_path`` / ``pubkey_path`` may all be
-    ``None`` if the caller asked the writer to stay in-memory (used by
-    the verify path that just wants the recomputed digest).
-    """
+    """Outcome of :func:`sign_model`; the paths are ``None`` when nothing was written."""
 
     manifest_text: str
     manifest_sha256: str
-    signature: bytes
-    public_key: bytes
+    signatures: dict[str, bytes]
+    public_keys: dict[str, bytes]
+    key_id: str
     manifest_path: Path | None = None
     signature_path: Path | None = None
     pubkey_path: Path | None = None
@@ -82,231 +88,197 @@ class SignResult:
 
 @dataclass
 class VerifyResult:
-    """Outcome of a ``verify_model`` call.
+    """Outcome of :func:`verify_model`.
 
-    A clean verify sets ``passed=True`` and ``error_kind=None``. Any
-    integrity failure sets ``passed=False`` and a fine-grained
-    ``error_kind`` so callers (CLI / MCP tool) can render an actionable
-    message instead of "verification failed".
+    ``passed`` is True only when the files are well formed, the manifest
+    matches the files, the key id matches the keys and both signatures
+    verify. ``signatures`` names the result of each algorithm: ``valid``,
+    ``invalid`` or ``not_checked`` (when an earlier step failed).
+    ``error_kind`` is one of ``missing_file``, ``bad_format``, ``unsigned``,
+    ``retired_algorithm``, ``unsupported_entry``, ``unreadable_entry``,
+    ``manifest_mismatch``, ``bad_signature``.
     """
 
     passed: bool
     manifest_sha256: str
-    error_kind: str | None = None  # "manifest_mismatch" | "bad_signature" | "missing_file"
+    error_kind: str | None = None
     error_detail: str | None = None
+    signatures: dict[str, str] = field(default_factory=lambda: dict.fromkeys(ALGORITHMS, "not_checked"))
+    key_source: str = "checkpoint"
+    warning: str | None = None
 
 
-# --- Manifest computation ----------------------------------------------------
+# --- Keys, sign, verify -----------------------------------------------------------
 
 
-def compute_manifest_text(root: Path) -> tuple[str, dict[str, str]]:
-    """Walk ``root`` and produce a deterministic ``sha256sum -c``-compatible
-    manifest. Sort by relative path so the byte stream is stable across
-    filesystems with different ``readdir`` ordering.
-    """
-    if not root.is_dir():
-        raise NotADirectoryError(f"checkpoint root not a directory: {root}")
-    by_path: dict[str, str] = {}
-    # Skip the sidecars only at the ROOT (where this module writes them).
-    # A basename match anywhere would let an attacker smuggle an unsigned
-    # file into a verified checkpoint as e.g. subdir/MODEL_MANIFEST.txt.
-    files = sorted(p for p in root.rglob("*") if p.is_file() and not (p.parent == root and p.name in _SKIP_NAMES))
-    for p in files:
-        h = hashlib.sha256()
-        with p.open("rb") as f:
-            while chunk := f.read(1 << 20):
-                h.update(chunk)
-        by_path[p.relative_to(root).as_posix()] = h.hexdigest()
-    lines = [f"{digest}  {path}\n" for path, digest in sorted(by_path.items())]
-    return "".join(lines), by_path
+def generate_seeds() -> dict[str, bytes]:
+    """Fresh seeds for both algorithms: the content of a private key file."""
+    return {alg: os.urandom(SEED_BYTES[alg]) for alg in ALGORITHMS}
 
 
-# Files that ``sign_model`` must NOT include in the manifest itself —
-# otherwise signing becomes a fixed-point problem (the manifest hashes
-# its own outputs). These are the sidecar files this module writes.
-_SKIP_NAMES = frozenset({MANIFEST_FILENAME, SIGNATURE_FILENAME, PUBKEY_FILENAME})
+def public_keys_from_seeds(seeds: dict[str, bytes]) -> dict[str, bytes]:
+    ml = MLDSA87PrivateKey.from_seed_bytes(seeds[ML_DSA]).public_key().public_bytes_raw()
+    return {ML_DSA: ml, SLH_DSA: slh_dsa.keygen_from_seeds(seeds[SLH_DSA])[1]}
 
 
-# --- Key management ----------------------------------------------------------
+def _message(manifest_text: str) -> bytes:
+    if "\r" in manifest_text:
+        raise ValueError("the manifest must use LF line endings")
+    return manifest_text.encode("utf-8")
 
 
-def generate_keypair() -> tuple[bytes, bytes]:
-    """Generate a fresh Ed25519 keypair.
-
-    Returns ``(private_key_raw_32_bytes, public_key_raw_32_bytes)``.
-    Raw byte form (not PEM / DER) keeps the wire format STARGA-native
-    and avoids ASN.1 parsing on the verify side.
-    """
-    sk = Ed25519PrivateKey.generate()
-    sk_raw = sk.private_bytes(encoding=Encoding.Raw, format=PrivateFormat.Raw, encryption_algorithm=NoEncryption())
-    pk_raw = sk.public_key().public_bytes(encoding=Encoding.Raw, format=PublicFormat.Raw)
-    return sk_raw, pk_raw
+def sign_manifest(manifest_text: str, seeds: dict[str, bytes]) -> dict[str, bytes]:
+    """Both signatures over the manifest, pure mode with the v2 context, hedged."""
+    msg = _message(manifest_text)
+    ml = MLDSA87PrivateKey.from_seed_bytes(seeds[ML_DSA]).sign(msg, context=CONTEXT)
+    sk, _pk = slh_dsa.keygen_from_seeds(seeds[SLH_DSA])
+    return {ML_DSA: ml, SLH_DSA: slh_dsa.sign(sk, msg, CONTEXT)}
 
 
-def public_key_from_private(private_key: bytes) -> bytes:
-    """Derive the 32-byte public key from a 32-byte private key."""
-    if len(private_key) != ED25519_PRIVATE_KEY_BYTES:
-        raise ValueError(f"Ed25519 private key must be {ED25519_PRIVATE_KEY_BYTES} bytes, got {len(private_key)}")
-    sk = Ed25519PrivateKey.from_private_bytes(private_key)
-    return sk.public_key().public_bytes(encoding=Encoding.Raw, format=PublicFormat.Raw)
-
-
-# --- Sign / verify -----------------------------------------------------------
-
-
-def sign_manifest(manifest_text: str, private_key: bytes) -> bytes:
-    """Sign the manifest text with an Ed25519 private key.
-
-    Returns the 64-byte signature. Manifest is signed as UTF-8 bytes —
-    operators must keep the manifest in canonical form (LF-only line
-    endings, sorted by path) so a re-hash under a different OS still
-    verifies.
-    """
-    if len(private_key) != ED25519_PRIVATE_KEY_BYTES:
-        raise ValueError(f"Ed25519 private key must be {ED25519_PRIVATE_KEY_BYTES} bytes, got {len(private_key)}")
-    sk = Ed25519PrivateKey.from_private_bytes(private_key)
-    return sk.sign(manifest_text.encode("utf-8"))
-
-
-def verify_manifest(manifest_text: str, signature: bytes, public_key: bytes) -> bool:
-    """Verify an Ed25519 signature over the manifest text."""
-    if len(public_key) != ED25519_PUBLIC_KEY_BYTES:
-        raise ValueError(f"Ed25519 public key must be {ED25519_PUBLIC_KEY_BYTES} bytes, got {len(public_key)}")
-    if len(signature) != ED25519_SIGNATURE_BYTES:
-        return False
-    pk = Ed25519PublicKey.from_public_bytes(public_key)
+def _ml_dsa_verify(public_key: bytes, msg: bytes, signature: bytes) -> bool:
     try:
-        pk.verify(signature, manifest_text.encode("utf-8"))
-        return True
-    except InvalidSignature:
+        MLDSA87PublicKey.from_public_bytes(public_key).verify(signature, msg, context=CONTEXT)
+    except (InvalidSignature, ValueError):
         return False
+    return True
 
 
-# --- High-level: sign / verify a whole checkpoint ----------------------------
+def verify_manifest(manifest_text: str, signatures: dict[str, bytes], public_keys: dict[str, bytes]) -> dict[str, bool]:
+    """The result of each signature; both are always checked."""
+    msg = manifest_text.encode("utf-8")
+    return {
+        ML_DSA: _ml_dsa_verify(public_keys[ML_DSA], msg, signatures[ML_DSA]),
+        SLH_DSA: slh_dsa.verify(public_keys[SLH_DSA], msg, signatures[SLH_DSA], CONTEXT),
+    }
 
 
-def sign_model(
-    checkpoint_path: Path | str,
-    private_key: bytes,
-    *,
-    write_sidecars: bool = True,
-) -> SignResult:
-    """Sign every file under ``checkpoint_path``.
+# --- Whole checkpoints --------------------------------------------------------------
 
-    Writes ``MODEL_MANIFEST.txt`` + ``MODEL_MANIFEST.txt.sig`` +
-    ``MODEL_PUBKEY.pub`` next to the checkpoint root unless
-    ``write_sidecars=False`` (in which case only the in-memory
-    :class:`SignResult` is returned).
-    """
-    root = Path(checkpoint_path).expanduser().resolve()
-    if not root.is_dir():
-        raise NotADirectoryError(f"checkpoint root not a directory: {root}")
 
-    manifest_text, _ = compute_manifest_text(root)
-    manifest_sha = hashlib.sha256(manifest_text.encode("utf-8")).hexdigest()
-    signature = sign_manifest(manifest_text, private_key)
-    public_key = public_key_from_private(private_key)
+def _write(path: Path, text: str) -> None:
+    """A new file renamed over *path*: never through a link or a hard link, and never half a file."""
+    temp = path.with_name(f".{path.name}.{os.urandom(8).hex()}.tmp")
+    try:
+        fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0), 0o644)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(text.encode("utf-8"))  # bytes, so no platform rewrites the line endings
+            replace_file(temp, path)
+        except BaseException:
+            temp.unlink(missing_ok=True)
+            raise
+    except OSError as exc:
+        raise ManifestEntryError("unsupported_entry", path.name, f"cannot be written: {exc.strerror}") from None
 
-    manifest_path: Path | None = None
-    signature_path: Path | None = None
-    pubkey_path: Path | None = None
 
+_LEFTOVER = re.compile(r"\.(?:MODEL_MANIFEST\.txt|MODEL_SIGNATURE\.json|MODEL_PUBKEY\.json)\.[0-9a-f]{16}\.tmp")
+
+
+def _remove_leftovers(root: Path) -> None:
+    """Remove the temporary files of :func:`_write` that a killed signer left, so the new manifest does not list them."""
+    if not os.path.isdir(root):
+        return
+    for name in os.listdir(root):
+        if _LEFTOVER.fullmatch(name) and not (root / name).is_symlink() and (root / name).is_file():
+            (root / name).unlink()
+
+
+def sign_model(checkpoint_path: Path | str, seeds: dict[str, bytes], *, write_sidecars: bool = True) -> SignResult:
+    """Sign every file under *checkpoint_path*; write the three files unless ``write_sidecars`` is False."""
+    root = Path(os.path.realpath(Path(checkpoint_path).expanduser()))
     if write_sidecars:
-        manifest_path = root / MANIFEST_FILENAME
-        signature_path = root / SIGNATURE_FILENAME
-        pubkey_path = root / PUBKEY_FILENAME
-        manifest_path.write_text(manifest_text, encoding="utf-8")
-        signature_path.write_bytes(signature)
-        pubkey_path.write_bytes(public_key)
+        _remove_leftovers(root)
+    manifest_text, by_path = compute_manifest_text(root)
+    refuse_private_keys(root, by_path)
+    manifest_sha = hashlib.sha256(manifest_text.encode("utf-8")).hexdigest()
+    signatures = sign_manifest(manifest_text, seeds)
+    keys = public_keys_from_seeds(seeds)
+    result = SignResult(manifest_text, manifest_sha, signatures, keys, key_id(keys))
+    if write_sidecars:
+        result.manifest_path, result.signature_path, result.pubkey_path = (
+            root / MANIFEST_FILENAME,
+            root / SIGNATURE_FILENAME,
+            root / PUBKEY_FILENAME,
+        )
+        _write(result.manifest_path, manifest_text)
+        _write(result.signature_path, canonical(signature_document(manifest_sha, keys, signatures)).decode("ascii") + "\n")
+        _write(result.pubkey_path, canonical(public_key_document(keys)).decode("ascii") + "\n")
+    return result
 
-    return SignResult(
-        manifest_text=manifest_text,
-        manifest_sha256=manifest_sha,
-        signature=signature,
-        public_key=public_key,
-        manifest_path=manifest_path,
-        signature_path=signature_path,
-        pubkey_path=pubkey_path,
-    )
+
+def _fail(kind: str, detail: str, **extra: object) -> VerifyResult:
+    result = VerifyResult(passed=False, manifest_sha256=str(extra.pop("manifest_sha256", "")), error_kind=kind, error_detail=detail)
+    for name, value in extra.items():
+        setattr(result, name, value)
+    return result
 
 
-def verify_model(
-    checkpoint_path: Path | str,
-    *,
-    public_key: bytes | None = None,
-) -> VerifyResult:
-    """Verify a previously-signed checkpoint.
+def verify_model(checkpoint_path: Path | str, *, public_key: bytes | None = None) -> VerifyResult:
+    """Verify a signed checkpoint: the format, the manifest against the files, then both signatures.
 
-    If ``public_key`` is omitted the verifier reads
-    ``MODEL_PUBKEY.pub`` from the checkpoint directory. Operators
-    pinning to a centrally-managed key should pass it explicitly so a
-    swapped sidecar can't impersonate.
+    *public_key* is the content of the signer's ``MODEL_PUBKEY.json``; without
+    it the folder's own copy is used, which proves consistency only, and the
+    result says so in ``warning``.
     """
-    root = Path(checkpoint_path).expanduser().resolve()
-    manifest_path = root / MANIFEST_FILENAME
-    signature_path = root / SIGNATURE_FILENAME
+    root = Path(os.path.realpath(Path(checkpoint_path).expanduser()))
+    if not os.path.isdir(root):
+        raise NotADirectoryError(f"checkpoint root not a directory: {root}")
+    source, warning = ("pinned", None) if public_key is not None else ("checkpoint", SELF_DESCRIBING)
+    context: dict[str, Any] = {"key_source": source, "warning": warning}
+    try:
+        os.stat(os.path.join(root, "."))  # a folder that may not be searched: is_file() raises or says False, by version
+        return _verify(root, public_key, context)
+    except OSError as exc:
+        return _fail("unreadable_entry", f"the checkpoint folder cannot be read: {exc.strerror}", **context)
 
-    if not manifest_path.is_file():
-        return VerifyResult(
-            passed=False,
-            manifest_sha256="",
-            error_kind="missing_file",
-            error_detail=f"{MANIFEST_FILENAME} not found in {root}",
-        )
+
+def _verify(root: Path, public_key: bytes | None, context: dict[str, Any]) -> VerifyResult:
+    source = context["key_source"]
+    signature_path, manifest_path = root / SIGNATURE_FILENAME, root / MANIFEST_FILENAME
+    odd = odd_root_file(root)
+    if odd is not None:
+        return _fail(odd.kind, str(odd), **context)
     if not signature_path.is_file():
-        return VerifyResult(
-            passed=False,
-            manifest_sha256="",
-            error_kind="missing_file",
-            error_detail=f"{SIGNATURE_FILENAME} not found in {root}",
+        if (root / RETIRED_SIGNATURE_FILENAME).is_file() or (root / RETIRED_PUBKEY_FILENAME).is_file():
+            return _fail("retired_algorithm", f"the folder has only the Ed25519 files. {RESIGN}.", **context)
+        return _fail("unsigned", f"{SIGNATURE_FILENAME} not found: the checkpoint is not signed", **context)
+    if not manifest_path.is_file():
+        return _fail("missing_file", f"{MANIFEST_FILENAME} not found", **context)
+    try:
+        if public_key is None:
+            pubkey_path = root / PUBKEY_FILENAME
+            if not pubkey_path.is_file():
+                return _fail("missing_file", f"{PUBKEY_FILENAME} not found and no public key passed", **context)
+            public_key = read_bounded(pubkey_path, follow=False)
+            _log.warning("model_verify_self_describing_key: %s: %s", root, SELF_DESCRIBING)
+        keys = parse_public_key(public_key)
+        if source == "pinned" and (root / PUBKEY_FILENAME).is_file():
+            try:
+                same = parse_public_key(read_bounded(root / PUBKEY_FILENAME, follow=False)) == keys
+            except FormatError:
+                same = False
+            if not same:
+                context["warning"] = f"the folder's {PUBKEY_FILENAME} holds other keys than the pinned key, which decides"
+        manifest_sha_signed, kid, signatures = parse_signature(read_bounded(signature_path, follow=False))
+        stored = read_bounded(manifest_path, limit=MANIFEST_LIMIT, follow=False).decode("utf-8")
+    except RetiredKeyError as exc:
+        return _fail("retired_algorithm", str(exc), **context)
+    except (FormatError, UnicodeDecodeError) as exc:
+        return _fail("bad_format", str(exc) if isinstance(exc, FormatError) else f"{MANIFEST_FILENAME} is not UTF-8", **context)
+    stored_sha = hashlib.sha256(stored.encode("utf-8")).hexdigest()
+    try:
+        recomputed, _ = compute_manifest_text(root)
+    except ManifestEntryError as exc:
+        return _fail(exc.kind, str(exc), manifest_sha256=stored_sha, **context)
+    if recomputed != stored or stored_sha != manifest_sha_signed:
+        detail = (
+            "recomputed manifest differs from stored MODEL_MANIFEST.txt" if recomputed != stored else "the signature names another manifest"
         )
-
-    if public_key is None:
-        pubkey_path = root / PUBKEY_FILENAME
-        if not pubkey_path.is_file():
-            return VerifyResult(
-                passed=False,
-                manifest_sha256="",
-                error_kind="missing_file",
-                error_detail=(f"{PUBKEY_FILENAME} not found and no public_key passed; either ship the .pub sidecar or pass --pubkey"),
-            )
-        public_key = pubkey_path.read_bytes()
-        # Self-describing verification: the key, signature, and manifest all
-        # come from the same (potentially attacker-controlled) directory, so
-        # this proves only internal consistency — NOT provenance. An attacker
-        # who can write the checkpoint dir can re-sign with their own key and
-        # pass. Surface it loudly; security-relevant callers should pin a
-        # trusted key via ``public_key=``.
-        _log.warning(
-            "model_verify_self_describing_key: verifying %s against its own in-tree %s "
-            "(proves consistency, not provenance — pin a trusted key to detect a swapped sidecar)",
-            root,
-            PUBKEY_FILENAME,
-        )
-
-    stored_manifest = manifest_path.read_text(encoding="utf-8")
-    stored_signature = signature_path.read_bytes()
-
-    # Recompute the manifest from disk and compare to the stored one.
-    # Any drift (added file, removed file, mutated bytes) shows up here.
-    recomputed_manifest, _ = compute_manifest_text(root)
-    if recomputed_manifest != stored_manifest:
-        return VerifyResult(
-            passed=False,
-            manifest_sha256=hashlib.sha256(recomputed_manifest.encode("utf-8")).hexdigest(),
-            error_kind="manifest_mismatch",
-            error_detail="recomputed manifest differs from stored MODEL_MANIFEST.txt",
-        )
-
-    if not verify_manifest(stored_manifest, stored_signature, public_key):
-        return VerifyResult(
-            passed=False,
-            manifest_sha256=hashlib.sha256(stored_manifest.encode("utf-8")).hexdigest(),
-            error_kind="bad_signature",
-            error_detail="Ed25519 signature verification failed against MODEL_PUBKEY.pub",
-        )
-
-    return VerifyResult(
-        passed=True,
-        manifest_sha256=hashlib.sha256(stored_manifest.encode("utf-8")).hexdigest(),
-    )
+        return _fail("manifest_mismatch", detail, manifest_sha256=stored_sha, **context)
+    checked = verify_manifest(stored, signatures, keys)
+    named = {alg: "valid" if ok else "invalid" for alg, ok in checked.items()}
+    if kid != key_id(keys) or not all(checked.values()):
+        failed = [alg for alg, ok in checked.items() if not ok] or ["key_id"]
+        detail = f"failed: {', '.join(failed)}" + ("" if kid == key_id(keys) else "; the key id names other keys")
+        return _fail("bad_signature", detail, manifest_sha256=stored_sha, signatures=named, **context)
+    return VerifyResult(passed=True, manifest_sha256=stored_sha, signatures=named, **context)

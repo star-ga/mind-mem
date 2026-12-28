@@ -8,6 +8,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from _network_guard import resolve_names_publicly
 
 from mind_mem.alerting import (
     Alert,
@@ -19,6 +20,12 @@ from mind_mem.alerting import (
     WebhookSink,
     get_alert_router,
 )
+
+
+@pytest.fixture(autouse=True)
+def _no_lookup_on_the_network(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """The URL policy resolves each host name; a public name gets a fixed public address, not a lookup."""
+    return resolve_names_publicly(monkeypatch)
 
 
 class _CaptureSink(AlertSink):
@@ -120,7 +127,7 @@ class TestWebhookSink:
         monkeypatch.setenv("MIND_MEM_ALERT_ALLOW_ANY", "true")
         WebhookSink("http://localhost:9000/alert")
 
-    @patch("mind_mem.alerting.urllib.request.urlopen")
+    @patch("mind_mem.outbound_http.open_url")
     def test_send_posts_json(self, mock_open: MagicMock) -> None:
         mock_resp = MagicMock()
         mock_resp.status = 200
@@ -149,7 +156,7 @@ class TestWebhookSink:
 
 
 class TestSlackSink:
-    @patch("mind_mem.alerting.urllib.request.urlopen")
+    @patch("mind_mem.outbound_http.open_url")
     def test_send_formats_slack_payload(self, mock_open: MagicMock) -> None:
         mock_resp = MagicMock()
         mock_resp.status = 200

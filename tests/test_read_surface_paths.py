@@ -64,8 +64,13 @@ RAW_READERS: frozenset[str] = frozenset(
         "list_blocks",  # BlockStore enumeration
         "query_index",  # sqlite_index: rows whose cached status goes stale fail-OPEN
         "fts_query",  # the name query_index is imported under in recall.py
+        "corpus_blocks",  # storage.corpus_files: every block of every corpus file
     }
 )
+
+#: Seam calls that hand back a READER (``storage.corpus_files``). The reader parses every block of a file, as
+#: ``parse_file`` does, so each call of a name bound to one is a raw read. ``corpus_files`` gives ``(paths, reader)``.
+READER_GIVERS: frozenset[str] = frozenset({"start_reader", "start_root", "reader_of", "corpus_files"})
 
 #: The admission seams. A function that calls one of these has taken the egress
 #: decision rather than skipped it. ``iter_active_blocks`` is here because it is
@@ -141,6 +146,15 @@ def _called_name(node: ast.Call) -> str | None:
     return None
 
 
+def _reader_names(node: ast.Assign | ast.AnnAssign) -> set[str]:
+    """The names an assignment binds to a reader: ``read = start_reader(ws)``, ``paths, read = corpus_files(ws)``."""
+    if not (isinstance(node.value, ast.Call) and _called_name(node.value) in READER_GIVERS):
+        return set()
+    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+    last = [t.elts[-1] if isinstance(t, ast.Tuple) and t.elts else t for t in targets]
+    return {t.id for t in last if isinstance(t, ast.Name)}
+
+
 def scan_source(source: str, module: str) -> dict[str, dict[str, list]]:
     """Per-function raw reads and admission calls in one module's source.
 
@@ -150,19 +164,26 @@ def scan_source(source: str, module: str) -> dict[str, dict[str, list]]:
     """
     tree = ast.parse(source, filename=f"{module}.py")
     found: dict[str, dict[str, list]] = {}
+    readers: dict[str, set[str]] = {}  # qualname -> the local names bound to a reader there
+
+    def is_reader(node: ast.Call, qual: str) -> bool:
+        name = node.func.id if isinstance(node.func, ast.Name) else None
+        return any(name in names for scope, names in readers.items() if qual == scope or qual.startswith(scope + "."))
 
     def visit(node: ast.AST, stack: list[str]) -> None:
         for child in ast.iter_child_nodes(node):
             if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 visit(child, stack + [child.name])
                 continue
+            qual = f"{module}." + ".".join(stack) if stack else f"{module}.<module>"
+            if isinstance(child, (ast.Assign, ast.AnnAssign)):
+                readers.setdefault(qual, set()).update(_reader_names(child))
             if isinstance(child, ast.Call):
                 name = _called_name(child)
-                qual = f"{module}." + ".".join(stack) if stack else f"{module}.<module>"
                 record = found.setdefault(qual, {"raw": [], "admit": [], "calls": []})
                 if name is not None:
                     record["calls"].append(name)
-                if name in RAW_READERS:
+                if name in RAW_READERS or is_reader(child, qual):
                     record["raw"].append((name, child.lineno))
                 elif name in ADMITTERS:
                     record["admit"].append(name)
@@ -307,6 +328,20 @@ def test_the_scanner_flags_a_raw_read() -> None:
     flagged = unadmitted(scan_source(_LEAK_FIXTURE, "fixture"))
     assert "fixture.serve_everything" in flagged, f"the scanner did not see the leak fixture: {flagged}"
     assert flagged["fixture.serve_everything"] == [("parse_file", 4)]
+
+
+_SEAM_READER_FIXTURE = """
+def serve_through_the_seam(ws):
+    read = start_reader(ws)
+    paths, read_too = corpus_files(ws)
+    return [read(p) for p in paths] + [read_too(p) for p in paths]
+"""
+
+
+def test_the_scanner_flags_a_read_through_a_reader_of_the_seam() -> None:
+    """The reader of a started store parses every block of a file, as ``parse_file`` does: each call of it is a raw read."""
+    flagged = unadmitted(scan_source(_SEAM_READER_FIXTURE, "fixture"))
+    assert [name for name, _line in flagged.get("fixture.serve_through_the_seam", [])] == ["read", "read_too"]
 
 
 def test_the_scanner_clears_an_admitted_read() -> None:

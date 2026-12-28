@@ -396,7 +396,7 @@ class TestBackendFailure:
         out = _call(not_a_dir)
 
         assert set(out) == {"_schema_version", "error"}
-        assert out["error"].startswith("Evidence listing failed:")
+        assert out["error"].startswith("Evidence listing failed (") and str(tmp_path) not in out["error"]
         assert "count" not in out
 
 

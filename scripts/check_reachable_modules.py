@@ -49,6 +49,13 @@ SRC = ROOT / "src" / "mind_mem"
 # deferred one MUST name the roadmap item that will consume it.
 ALLOWLIST: dict[str, str] = {
     "__init__": "package root",
+    # ---- Operator command, run as a module --------------------------------
+    # The first key of an approver must have no issuer, so no server route and
+    # no other module may call this one: a person runs it from a shell.
+    "api.issue_key": (
+        "live: `python3 -m mind_mem.api.issue_key`, documented in docs/configuration.md and docs/setup.md, run by "
+        "tests/test_key_issuer_approval.py; a caller inside of the package would be a second way to issue a key"
+    ),
     # ---- String-dispatched daemon jobs -------------------------------------
     # These three are LIVE, SHIPPED surfaces the AST scan structurally cannot
     # see: nothing imports them, because the daemon dispatches them by NAME.

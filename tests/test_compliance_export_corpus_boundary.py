@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from mind_mem.block_store import BlockStoreError
 from mind_mem.compliance.export import build_bundle, render_bundle
 
 
@@ -77,6 +78,8 @@ def test_export_does_not_read_symlinked_corpus_sources(tmp_path, monkeypatch, ba
     from mind_mem import block_parser
 
     ws = _workspace(tmp_path / "workspace", backend=backend)
+    if backend == "encrypted":  # the encrypted backend with no passphrase refuses to start
+        monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", "export-fixture-passphrase")
     outside = tmp_path / "outside.md"
     outside.write_text("[D-EXPORT-1]\nStatus: active\nStatement: outside-file-canary\n", encoding="utf-8")
     try:
@@ -123,7 +126,7 @@ def test_encrypted_export_decrypts_and_missing_key_refuses(tmp_path, monkeypatch
     assert has_magic(path.read_bytes())
     assert render_bundle(build_bundle(ws)) == before
     monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE")
-    with pytest.raises(ValueError, match="MIND_MEM_ENCRYPTION_PASSPHRASE"):
+    with pytest.raises(BlockStoreError, match="MIND_MEM_ENCRYPTION_PASSPHRASE"):
         build_bundle(ws)
 
 

@@ -106,6 +106,8 @@ class CrossEncoderReranker:
             raise ImportError("sentence-transformers required for cross-encoder")
         from sentence_transformers import CrossEncoder
 
+        from .llm_extractor import _gate_check_local
+
         self.model_name = model
         self.device = device
         global _CE_LOADS
@@ -116,6 +118,7 @@ class CrossEncoderReranker:
                 # Re-check: another thread may have loaded it while we waited.
                 cached = _CE_MODELS.get(key)
                 if cached is None:
+                    _gate_check_local(model, label="sentence-transformers")  # that library runs the code files of a local folder
                     cached = CrossEncoder(model, device=device)
                     _CE_MODELS[key] = cached
                     _CE_LOADS += 1

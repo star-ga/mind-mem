@@ -87,6 +87,7 @@ from .served_ledger import (
     read_served_runs,
     verify_served_chain,
 )
+from .storage.corpus_files import cli_door
 
 _log = get_logger("replay_check")
 
@@ -275,8 +276,7 @@ def replay_check(workspace: str, attestation: Mapping[str, Any]) -> ReplayVerdic
             "the record is not a well-formed, internally consistent RECALL_ATTEST_v2 attestation: "
             "it does not hash to its own bound fields, so nothing it claims can be checked"
         )
-    # Guarded by the verification above: ``from_dict`` cannot raise on a record
-    # ``verify_recall_attestation`` has already accepted.
+    # Guarded by the verification above: ``from_dict`` cannot raise on a record ``verify_recall_attestation`` has already accepted.
     record = RecallAttestation.from_dict(record_dict)
     run = record.query_id
 
@@ -421,15 +421,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Path to a JSON attestation or recall envelope; '-' reads stdin (default).",
     )
     parser.add_argument("--indent", type=int, default=2, help="JSON indent (0 for one line).")
-    args = parser.parse_args(argv)
-    try:
-        attestation = _load_attestation(args.attestation)
-    except (OSError, ValueError) as exc:
-        verdict = _unverifiable(f"could not read an attestation from {args.attestation!r}: {exc}")
-    else:
-        verdict = replay_check(args.workspace, attestation)
-    print(json.dumps(verdict.to_dict(), indent=args.indent or None, sort_keys=True))
-    return 0 if verdict.replayable else 1
+    with cli_door((args := parser.parse_args(argv)).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        try:
+            attestation = _load_attestation(args.attestation)
+        except (OSError, ValueError) as exc:
+            verdict = _unverifiable(f"could not read an attestation from {args.attestation!r}: {exc}")
+        else:
+            verdict = replay_check(args.workspace, attestation)
+        print(json.dumps(verdict.to_dict(), indent=args.indent or None, sort_keys=True))
+        return 0 if verdict.replayable else 1
 
 
 if __name__ == "__main__":  # pragma: no cover — exercised as a subprocess in tests

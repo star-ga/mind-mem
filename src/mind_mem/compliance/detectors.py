@@ -58,7 +58,10 @@ import importlib
 import inspect
 import re
 from dataclasses import dataclass
-from typing import ClassVar, Iterable, Sequence
+from typing import ClassVar, Iterable, Sequence, cast
+
+from ..path_redact import config_value
+from ..secret_shapes import SECRET_SHAPES
 
 __all__ = [
     "CATEGORY_PII",
@@ -204,6 +207,11 @@ class RegexDetector(Detector):
     class attribute. :meth:`validate` is the hook for the matches a
     regex can shape but not decide — a 16-digit run is only a card
     number if it passes Luhn.
+
+    A pattern whose end can be far from its start also matches without
+    that end, with its group ``need`` unset, and that match is no finding:
+    so no later start reads the same characters again and a scan stays linear.
+    A finding begins behind the group ``keep``.
     """
 
     @property
@@ -218,69 +226,79 @@ class RegexDetector(Detector):
     def scan(self, text: str) -> list[Finding]:
         out: list[Finding] = []
         for m in self.pattern.finditer(text):
-            if m.start() == m.end():
+            if m.start() == m.end() or m.groupdict().get("need", "") is None:
                 continue
             if not self.validate(m.group(0)):
                 continue
-            out.append(Finding(start=m.start(), end=m.end(), detector=self.name, category=self.category))
+            start = m.end("keep") if m.groupdict().get("keep") else m.start()  # the name in front of a value stays
+            out.append(Finding(start=start, end=m.end(), detector=self.name, category=self.category))
         return out
 
 
 # ---------------------------------------------------------------------------
 # The shipped pack
 #
-# `hook_installer` keeps its own private copy of a few of these shapes for
-# scrubbing agent transcripts on disk. That is a different job on a
-# different path and it is left alone here.
-# deferred: hook_installer's transcript scrubber could resolve its patterns
-# from this registry instead of its own tuple — upgrade path: replace
-# hook_installer._SECRET_PATTERNS with resolve_detectors(("secret",)) once a
-# caller needs the two sets to agree.
+# One detector for each shape of :mod:`mind_mem.secret_shapes`, which :mod:`mind_mem.secret_text` marks in captured text
+# with no configuration. This registry is the operator's choice of what a governed write may hold.
 # ---------------------------------------------------------------------------
 
 
 class EmailDetector(RegexDetector):
     name = "email"
     category = CATEGORY_PII
-    pattern = re.compile(r"\b[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b")
+    pattern = re.compile(r"\b[A-Za-z0-9._%+\-]+(?P<need>@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\b)?")
 
 
 class AwsAccessKeyDetector(RegexDetector):
     name = "aws_access_key_id"
     category = CATEGORY_SECRET
-    pattern = re.compile(r"\b(?:AKIA|ASIA)[0-9A-Z]{16}\b")
+    pattern = SECRET_SHAPES["aws_access_key_id"]
 
 
 class GithubTokenDetector(RegexDetector):
     name = "github_token"
     category = CATEGORY_SECRET
-    pattern = re.compile(r"\bgh[pousr]_[A-Za-z0-9]{36,255}\b")
+    pattern = SECRET_SHAPES["github_token"]
 
 
 class SlackTokenDetector(RegexDetector):
     name = "slack_token"
     category = CATEGORY_SECRET
-    pattern = re.compile(r"\bxox[baprs]-[A-Za-z0-9\-]{10,}")
+    pattern = SECRET_SHAPES["slack_token"]
 
 
 class GoogleApiKeyDetector(RegexDetector):
     name = "google_api_key"
     category = CATEGORY_SECRET
-    pattern = re.compile(r"\bAIza[0-9A-Za-z_\-]{35}\b")
+    pattern = SECRET_SHAPES["google_api_key"]
+
+
+class PrivateKeyBlockDetector(RegexDetector):
+    name = "private_key_block"
+    category = CATEGORY_SECRET
+    pattern = SECRET_SHAPES["private_key_block"]
 
 
 class SecretKeyPrefixDetector(RegexDetector):
-    """The ``sk-``/``pypi-`` family: vendor keys that announce themselves."""
+    """The ``sk-``/``pypi-`` family: vendor keys that announce themselves, also one that no shape names."""
 
     name = "secret_key_prefix"
     category = CATEGORY_SECRET
     pattern = re.compile(r"\b(?:sk|pypi)-[A-Za-z0-9_\-]{20,}")
 
 
-class PrivateKeyBlockDetector(RegexDetector):
-    name = "private_key_block"
-    category = CATEGORY_SECRET
-    pattern = re.compile(r"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----[\s\S]*?-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----")
+def _shape_detector(name: str, pattern: re.Pattern[str]) -> type[Detector]:
+    """A registered detector of one credential shape."""
+    parts = "".join(part.capitalize() for part in name.split("_"))
+    body: dict[str, object] = {"__module__": __name__, "name": name, "category": CATEGORY_SECRET, "pattern": pattern}
+    return cast(type[Detector], _DetectorMeta(f"{parts}Detector", (RegexDetector,), body))
+
+
+#: The shapes that ``secret_key_prefix`` finds: its name is the one in the audit entries of these keys.
+_BY_PREFIX = frozenset({"anthropic_api_key", "plain_secret_key", "scoped_secret_key", "pypi_token"})
+SHAPE_DETECTORS = tuple(
+    _shape_detector(name, pattern) for name, pattern in SECRET_SHAPES.items() if name not in _BY_PREFIX and name not in _REGISTRY
+)
 
 
 class CreditCardDetector(RegexDetector):
@@ -328,7 +346,7 @@ def get_detector(name: str) -> "Detector":
     try:
         cls = _REGISTRY[name]
     except KeyError:
-        raise KeyError(f"unknown detector {name!r}; registered: {', '.join(detector_names()) or '(none)'}") from None
+        raise KeyError(f"unknown detector {config_value(name)!r}; registered: {', '.join(detector_names()) or '(none)'}") from None
     return cls()
 
 
@@ -356,36 +374,36 @@ def load_external_detector(spec: str) -> Detector:
         raise DetectorSpecError("external detector must be a 'module:Class' string")
     module_name, object_name = (part.strip() for part in spec.split(":", 1))
     if not module_name or module_name.startswith(".") or not object_name:
-        raise DetectorSpecError(f"invalid external detector reference {spec!r}")
+        raise DetectorSpecError(f"invalid external detector reference {config_value(spec)!r}")
     if any(not part.isidentifier() for part in module_name.split(".")):
-        raise DetectorSpecError(f"invalid external detector module {module_name!r}")
+        raise DetectorSpecError(f"invalid external detector module {config_value(module_name)!r}")
     if any(not part.isidentifier() for part in object_name.split(".")):
-        raise DetectorSpecError(f"invalid external detector object {object_name!r}")
+        raise DetectorSpecError(f"invalid external detector object {config_value(object_name)!r}")
 
     token = _LOADING_EXTERNAL.set(True)
     try:
         try:
             module = importlib.import_module(module_name)
         except Exception as exc:
-            raise DetectorSpecError(f"could not load external detector {spec!r}: {exc}") from exc
+            raise DetectorSpecError(f"could not load external detector {config_value(spec)!r} ({type(exc).__name__})") from exc
         candidate: object = module
         try:
             for part in object_name.split("."):
                 candidate = getattr(candidate, part)
         except AttributeError as exc:
-            raise DetectorSpecError(f"external detector object not found: {spec!r}") from exc
+            raise DetectorSpecError(f"external detector object not found: {config_value(spec)!r}") from exc
     finally:
         _LOADING_EXTERNAL.reset(token)
 
     if not inspect.isclass(candidate) or not issubclass(candidate, Detector):
-        raise DetectorSpecError(f"external detector {spec!r} must be a Detector subclass")
+        raise DetectorSpecError(f"external detector {config_value(spec)!r} must be a Detector subclass")
     if candidate.__abstractmethods__:
-        raise DetectorSpecError(f"external detector {spec!r} is abstract")
+        raise DetectorSpecError(f"external detector {config_value(spec)!r} is abstract")
     _validate_detector_class(candidate)
     try:
         instance = candidate()
     except Exception as exc:
-        raise DetectorSpecError(f"external detector {spec!r} must have a zero-argument constructor") from exc
+        raise DetectorSpecError(f"external detector {config_value(spec)!r} must have a zero-argument constructor") from exc
     return instance
 
 

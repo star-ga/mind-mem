@@ -23,7 +23,7 @@ Environment variables:
     MM_BASE_MODEL         Qwen/Qwen3.5-4B            base to fine-tune
     MM_TRAIN_ROOT         /workspace/train-output     artifact root
     MM_CORPUS             /workspace/corpus.jsonl     training corpus
-    HF_TOKEN              hf_...                      for base download + upload
+    HF_TOKEN              hf_... (optional)           read token for a base model that is not public
     PYTORCH_ALLOC_CONF    expandable_segments:True    fragment mitigation
 """
 
@@ -74,7 +74,7 @@ def main() -> None:
         total_gb = torch.cuda.get_device_properties(0).total_memory / 1024**3
         print(f"gpu memory    : {total_gb:.1f} GB")
 
-    tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL, trust_remote_code=True)
+    tokenizer = AutoTokenizer.from_pretrained(BASE_MODEL, trust_remote_code=False)
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
 
@@ -83,10 +83,10 @@ def main() -> None:
         BASE_MODEL,
         auto_config=AutoConfig,
         auto_model=AutoModelForCausalLM,
-        config_kwargs={"trust_remote_code": True},
+        config_kwargs={"trust_remote_code": False},
         torch_dtype=torch.bfloat16,
         device_map="auto",
-        trust_remote_code=True,
+        trust_remote_code=False,
         attn_implementation="sdpa",
     )
     model.config.use_cache = False

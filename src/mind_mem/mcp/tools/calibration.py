@@ -17,6 +17,7 @@ import json
 
 from ..infra.constants import MCP_SCHEMA_VERSION
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import caller_text, failed
 from ..infra.workspace import _workspace
 from ._helpers import _read_scope_or_denied, _retrieval_metrics_enabled, _workspace_view_denied, get_logger, metrics
 
@@ -86,13 +87,8 @@ def calibration_feedback(
             }
         )
     except Exception as exc:
-        _log.warning("calibration_feedback_failed", error=str(exc))
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Failed to record feedback: {exc}",
-            }
-        )
+        error = failed("calibration_feedback_failed", "Failed to record feedback", exc)
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
 
     # v4.retrieval_metrics: close the packing-quality loop. The pack path
     # knows what it packed and what each block cost; only this call knows
@@ -156,13 +152,8 @@ def calibration_stats() -> str:
             }
         )
     except Exception as exc:
-        _log.warning("calibration_stats_failed", error=str(exc))
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Failed to retrieve calibration stats: {exc}",
-            }
-        )
+        error = failed("calibration_stats_failed", "Failed to retrieve calibration stats", exc)
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
 
     metrics.inc("mcp_calibration_stats")
     return json.dumps(
@@ -250,7 +241,7 @@ def report_outcome(
         return json.dumps(
             {
                 "_schema_version": MCP_SCHEMA_VERSION,
-                "error": str(exc),
+                "error": caller_text("report_outcome_refused", exc),
             }
         )
     except ImportError:
@@ -261,13 +252,8 @@ def report_outcome(
             }
         )
     except Exception as exc:
-        _log.warning("report_outcome_failed", error=str(exc))
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Failed to record outcome: {exc}",
-            }
-        )
+        error = failed("report_outcome_failed", "Failed to record outcome", exc)
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
 
     metrics.inc("mcp_report_outcome")
     return json.dumps(
@@ -335,7 +321,7 @@ def outcome_stats(block_id: str = "", task_id: str = "", top_n: int = 20) -> str
         return json.dumps(
             {
                 "_schema_version": MCP_SCHEMA_VERSION,
-                "error": str(exc),
+                "error": caller_text("outcome_stats_refused", exc),
             }
         )
     except ImportError:
@@ -346,13 +332,8 @@ def outcome_stats(block_id: str = "", task_id: str = "", top_n: int = 20) -> str
             }
         )
     except Exception as exc:
-        _log.warning("outcome_stats_failed", error=str(exc))
-        return json.dumps(
-            {
-                "_schema_version": MCP_SCHEMA_VERSION,
-                "error": f"Failed to retrieve outcome stats: {exc}",
-            }
-        )
+        error = failed("outcome_stats_failed", "Failed to retrieve outcome stats", exc)
+        return json.dumps({"_schema_version": MCP_SCHEMA_VERSION, "error": error})
 
     metrics.inc("mcp_outcome_stats")
     return json.dumps(

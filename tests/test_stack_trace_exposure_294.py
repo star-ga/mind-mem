@@ -37,7 +37,9 @@ from _review_fixtures import build_workspace  # noqa: E402
 from mind_mem import abstention_store, apply_engine  # noqa: E402
 from mind_mem.mcp.infra import workspace as ws_mod  # noqa: E402
 from mind_mem.mcp.infra.workspace import _check_workspace, use_workspace  # noqa: E402
-from mind_mem.mcp.tools import governance  # noqa: E402
+
+# memory_ops binds get_block_store at import: imported here, before any patch, so a patch never stays bound in it.
+from mind_mem.mcp.tools import governance, memory_ops  # noqa: E402,F401
 
 SECRET = "postgresql://svc:hunter2@10.0.0.7:5432/prod"
 
@@ -135,7 +137,7 @@ def rest_client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Generator[An
     monkeypatch.delenv("MIND_MEM_ADMIN_TOKEN", raising=False)
     monkeypatch.setenv("MIND_MEM_WORKSPACE", str(ws))
     app = create_app(str(ws), _local_anonymous_capability=_enforce_fail_closed("127.0.0.1", True))
-    with TestClient(app, raise_server_exceptions=False) as client:
+    with TestClient(app, base_url="http://127.0.0.1:8080", raise_server_exceptions=False) as client:
         yield client
 
 

@@ -26,7 +26,8 @@ Schema (idempotent):
         status       TEXT NOT NULL DEFAULT 'pending',
         approved_at  TEXT,
         approver     TEXT,
-        proposed_by  TEXT   -- the transport-bound proposer; NULL on a legacy row
+        proposed_by  TEXT,  -- the transport-bound proposer; NULL on a legacy row
+        proposer_party TEXT -- the credentials behind the API key of the proposer; NULL when none
     )
 
 Status transitions:
@@ -55,8 +56,9 @@ from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
 
-from ..approval_identity import PROPOSER_FIELD, proposer_stamp, require_approval, resolve_approver, stamp_record
+from ..approval_identity import PARTY_FIELD, PROPOSER_FIELD, proposer_stamp, require_approval, resolve_approver, stamp_record
 from ..observability import get_logger
+from ..private_files import connect_private, make_dirs
 from .feature_flags import require_enabled
 
 __all__ = [
@@ -130,7 +132,8 @@ CREATE TABLE IF NOT EXISTS block_edits (
     status       TEXT NOT NULL DEFAULT 'pending',
     approved_at  TEXT,
     approver     TEXT,
-    proposed_by  TEXT
+    proposed_by  TEXT,
+    proposer_party TEXT
 );
 CREATE INDEX IF NOT EXISTS idx_block_edits_block
     ON block_edits (block_id, status);
@@ -144,11 +147,13 @@ def ensure_edit_schema(workspace: str | Path) -> None:
     require_enabled(FLAG)
     db = Path(workspace) / "index.db"
     if not db.parent.is_dir():
-        db.parent.mkdir(parents=True, exist_ok=True)
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+        make_dirs(db.parent)
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         conn.executescript(_SCHEMA_SQL)
-        if "proposed_by" not in {row[1] for row in conn.execute("PRAGMA table_info(block_edits)")}:
-            conn.execute("ALTER TABLE block_edits ADD COLUMN proposed_by TEXT")  # older rows stay NULL: legacy
+        present = {row[1] for row in conn.execute("PRAGMA table_info(block_edits)")}
+        for column in ("proposed_by", "proposer_party"):  # older rows stay NULL: legacy
+            if column not in present:
+                conn.execute(f"ALTER TABLE block_edits ADD COLUMN {column} TEXT")
         conn.commit()
 
 
@@ -175,6 +180,7 @@ def propose_edit(
     ensure_edit_schema(workspace)
     db = Path(workspace) / "index.db"
     now = _dt.datetime.now(_dt.timezone.utc).isoformat()
+    stamp = proposer_stamp()
     # Snapshot the CURRENT content into old_content for the audit log. This
     # is the seed of the version chain (block_versioning.block_history makes
     # it version 1), so a NULL here is not benign: content_as_of() then
@@ -182,7 +188,7 @@ def propose_edit(
     # recall(..., as_of=…) reads that None as "this block has no recorded
     # edits" and serves today's content as historical.
     old_content = _current_block_content(workspace, block_id)
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if old_content is None:
             # Legacy fallback: the v4 index.db ``blocks`` table. Nothing in
             # this package inserts rows there, so it is normally empty —
@@ -202,9 +208,9 @@ def propose_edit(
             # its version chain will start from an unknown revision.
             _log.warning("self_edit_old_content_unavailable", block_id=block_id)
         cursor = conn.execute(
-            "INSERT INTO block_edits (block_id, old_content, new_content, reason, proposed_at, status, proposed_by) "
-            "VALUES (?, ?, ?, ?, ?, ?, ?)",
-            (block_id, old_content, new_content, reason, now, EditStatus.PENDING, proposer_stamp()[PROPOSER_FIELD]),
+            "INSERT INTO block_edits (block_id, old_content, new_content, reason, proposed_at, status, proposed_by, proposer_party) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (block_id, old_content, new_content, reason, now, EditStatus.PENDING, stamp[PROPOSER_FIELD], stamp.get(PARTY_FIELD)),
         )
         edit_id = int(cursor.lastrowid or 0)
         conn.commit()
@@ -223,9 +229,9 @@ def approve_edit(workspace: str | Path, edit_id: int, approver: str | None = Non
     """
     require_enabled(FLAG)
     who = resolve_approver(approver)
-    pending, stamp = _edit_stamp(workspace, edit_id)
+    pending, stamp, party = _edit_stamp(workspace, edit_id)
     if pending:
-        require_approval(stamp_record(stamp), who, f"edit-{edit_id}")
+        require_approval(stamp_record(stamp, party), who, f"edit-{edit_id}")
     return _transition_edit(workspace, edit_id, EditStatus.APPLIED, who)
 
 
@@ -235,20 +241,21 @@ def reject_edit(workspace: str | Path, edit_id: int, approver: str = "system") -
     return _transition_edit(workspace, edit_id, EditStatus.REJECTED, approver)
 
 
-def _edit_stamp(workspace: str | Path, edit_id: int) -> tuple[bool, str | None]:
-    """``(pending, proposed_by)`` of *edit_id*; ``proposed_by`` is ``None`` on a legacy row."""
+def _edit_stamp(workspace: str | Path, edit_id: int) -> tuple[bool, str | None, str | None]:
+    """``(pending, proposed_by, proposer_party)`` of *edit_id*; ``proposed_by`` is ``None`` on a legacy row."""
     db = Path(workspace) / "index.db"
     if not db.is_file():
-        return False, None
-    with closing(sqlite3.connect(db, timeout=10)) as conn, conn:
+        return False, None, None
+    with closing(connect_private(db, timeout=10)) as conn, conn:
         if not _table_exists(conn, "block_edits"):
-            return False, None
-        column = "proposed_by" if "proposed_by" in {r[1] for r in conn.execute("PRAGMA table_info(block_edits)")} else "NULL"
+            return False, None, None
+        present = {r[1] for r in conn.execute("PRAGMA table_info(block_edits)")}
+        columns = ", ".join(name if name in present else "NULL" for name in ("proposed_by", "proposer_party"))
         row = conn.execute(
-            f"SELECT {column} FROM block_edits WHERE edit_id = ? AND status = ?",  # nosec B608 — column is one of two literals
+            f"SELECT {columns} FROM block_edits WHERE edit_id = ? AND status = ?",  # nosec B608 — each column is one of two literals
             (edit_id, EditStatus.PENDING),
         ).fetchone()
-    return (False, None) if row is None else (True, row[0])
+    return (False, None, None) if row is None else (True, row[0], row[1])
 
 
 def _transition_edit(
@@ -261,7 +268,7 @@ def _transition_edit(
     if not db.is_file():
         return None
     now = _dt.datetime.now(_dt.timezone.utc).isoformat()
-    with closing(sqlite3.connect(db, timeout=10)) as conn, conn:
+    with closing(connect_private(db, timeout=10)) as conn, conn:
         if not _table_exists(conn, "block_edits"):
             return None
         cursor = conn.execute(
@@ -285,7 +292,7 @@ def get_edit(workspace: str | Path, edit_id: int) -> Edit | None:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return None
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _table_exists(conn, "block_edits"):
             return None
         row = conn.execute(
@@ -307,7 +314,7 @@ def list_pending_edits(workspace: str | Path, *, limit: int = 100) -> list[Edit]
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return []
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _table_exists(conn, "block_edits"):
             return []
         rows = conn.execute(
@@ -329,7 +336,7 @@ def list_edit_history(workspace: str | Path, block_id: str) -> list[Edit]:
     db = Path(workspace) / "index.db"
     if not db.is_file():
         return []
-    with closing(sqlite3.connect(db, timeout=30)) as conn, conn:
+    with closing(connect_private(db, timeout=30)) as conn, conn:
         if not _table_exists(conn, "block_edits"):
             return []
         rows = conn.execute(
@@ -374,6 +381,9 @@ def _current_block_content(workspace: str | Path, block_id: str) -> str | None:
 
         block = get_block_store(str(workspace)).get_by_id(block_id)
     except Exception as exc:  # store unreachable / not configured
+        from ..storage.corpus_files import pass_refusal
+
+        pass_refusal(exc)  # a refused start is the answer, never an unresolved block
         _log.debug("self_edit_block_lookup_failed", block_id=block_id, error=str(exc))
         return None
     if not block:

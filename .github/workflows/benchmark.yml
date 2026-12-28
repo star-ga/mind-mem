@@ -5,6 +5,9 @@ on:
   # Re-enable push/pull_request triggers once CI is consistently green.
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: bench-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true

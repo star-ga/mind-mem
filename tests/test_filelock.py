@@ -56,7 +56,7 @@ class TestReleaseUnderARefusedUnlink(unittest.TestCase):
 
     def _lockfile_text(self) -> str:
         with open(self.lock_path, encoding="utf-8") as fh:
-            return fh.read().strip()
+            return fh.read().split(" ")[0].strip()  # the number; the start time after it has its own cells
 
     def test_positive_control_without_the_sentinel_the_refused_unlink_wedges_the_lock(self):
         """5.0.1's release path under Windows unlink semantics: the wedge CI measured."""
@@ -134,7 +134,7 @@ class TestFileLockBasic(unittest.TestCase):
             lock = FileLock(path)
             lock.acquire()
             with open(path + ".lock", encoding="utf-8") as lf:
-                pid_str = lf.read().strip()
+                pid_str = lf.read().split()[0]
             self.assertEqual(int(pid_str), os.getpid())
             lock.release()
         finally:
@@ -498,7 +498,7 @@ class TestTheWindowsSharingViolationOnCreate(unittest.TestCase):
         try:
             self.assertIsNotNone(lock._lock_fd)
             with open(self.lockfile, encoding="utf-8") as fh:
-                self.assertEqual(fh.read().strip(), str(os.getpid()), "the corpse was not adopted")
+                self.assertEqual(fh.read().split()[0], str(os.getpid()), "the corpse was not adopted")
         finally:
             lock.release()
 

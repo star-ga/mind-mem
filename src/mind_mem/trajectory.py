@@ -29,6 +29,9 @@ import re
 from datetime import date, datetime
 from typing import Any, Mapping
 
+from .path_redact import config_number
+from .private_files import make_dirs, owner_only
+
 # Trajectory block ID pattern: TRAJ-YYYYMMDD-NNN
 _TRAJ_ID_RE = re.compile(r"^TRAJ-(\d{8})-(\d{3,})$")
 
@@ -424,9 +427,9 @@ def write_trajectory(workspace: str, block: Mapping[str, Any]) -> str:
         raise ValueError(f"Invalid trajectory ID format: {block_id}")
 
     directory = trajectory_dir(workspace)
-    os.makedirs(directory, exist_ok=True)
+    make_dirs(directory)
     path = os.path.join(directory, f"{block_id}.md")
-    with open(path, "x", encoding="utf-8") as handle:  # exclusive: a stored trajectory is never replaced
+    with open(path, "x", encoding="utf-8", opener=owner_only) as handle:  # exclusive: a stored trajectory is never replaced
         handle.write(format_trajectory_md(dict(block)))
     return path
 
@@ -554,7 +557,7 @@ def _recorded_date(stamp: Any) -> date | None:
 
 def _reward_for(outcome: str, config: Mapping[str, Any]) -> float:
     """Kernel-configured reward for a trajectory outcome."""
-    return float(config.get(f"default_reward_{outcome.lower()}", 0.0))
+    return config_number(config, f"default_reward_{outcome.lower()}", 0.0)
 
 
 # ---------------------------------------------------------------------------

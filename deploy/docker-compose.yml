@@ -32,7 +32,9 @@ services:
       MIND_MEM_TOKEN: ${MIND_MEM_TOKEN:?MIND_MEM_TOKEN must be set}
       MIND_MEM_ADMIN_TOKEN: ${MIND_MEM_ADMIN_TOKEN:?MIND_MEM_ADMIN_TOKEN must be set}
       DATABASE_URL: postgresql://${POSTGRES_USER:-mindmem}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set}@postgres:5432/${POSTGRES_DB:-mindmem}
-      OLLAMA_BASE_URL: http://ollama:11434
+      # Read by src/mind_mem/ollama_host.py. The model service has no authentication,
+      # so it is reached over mindmem-net only and publishes no port.
+      OLLAMA_HOST: http://ollama:11434
     depends_on:
       postgres:
         condition: service_healthy
@@ -71,8 +73,6 @@ services:
       - mindmem-net
     volumes:
       - ollama-models:/root/.ollama
-    ports:
-      - "11434:11434"
     environment:
       OLLAMA_KEEP_ALIVE: 24h
     healthcheck:

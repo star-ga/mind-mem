@@ -64,16 +64,6 @@ _FILTER_CASES = {
     "min_maturity": {"min_maturity": 0.5},
 }
 
-#: The three the sqlite leg answers today. ``lifecycle`` and ``event_id`` are
-#: NOT here, and that is a finding rather than an oversight: ``query_index``
-#: builds its hit from the ``blocks`` columns plus the provenance passthrough,
-#: and ``Lifecycle`` / ``EventId`` are in neither — they never reach the hit,
-#: so the funnel judges every sqlite hit as an undeclared "durable" with no
-#: event id. Widening the pool cannot fix a field that is not on the hit. The
-#: gap predates this work and is left for the passthrough change to close;
-#: pinning the list here means that change will show up as this set growing.
-_SQLITE_CASES = ("since_until", "min_maturity")
-
 _IN_RANGE_IDS = frozenset(f"D-20240601-{i:06d}" for i in range(_IN_RANGE))
 
 
@@ -179,8 +169,7 @@ def test_the_in_range_cohort_ranks_below_the_top_k(seeded) -> None:
 def test_every_filter_reaches_the_whole_in_range_cohort(seeded) -> None:
     """The fix. A filtered query is answered from blocks that pass the filter."""
     ws, backend = seeded
-    cases = _FILTER_CASES if backend == "scan" else {k: _FILTER_CASES[k] for k in _SQLITE_CASES}
-    for name, kwargs in cases.items():
+    for name, kwargs in _FILTER_CASES.items():
         hits = recall(ws, _QUERY, limit=_LIMIT, scoring_instant=_INSTANT, **kwargs)
         got = _ids(hits)
         assert len(got) == _LIMIT, f"{backend}/{name}: served {len(got)} of a possible {_LIMIT}"
@@ -197,7 +186,7 @@ def test_a_filtered_query_serves_more_than_the_top_k_ever_held(seeded) -> None:
     """
     ws, backend = seeded
     unfiltered = set(_ids(recall(ws, _QUERY, limit=_LIMIT, scoring_instant=_INSTANT)))
-    for name in _FILTER_CASES if backend == "scan" else _SQLITE_CASES:
+    for name in _FILTER_CASES:
         got = set(_ids(recall(ws, _QUERY, limit=_LIMIT, scoring_instant=_INSTANT, **_FILTER_CASES[name])))
         new = got - unfiltered
         assert new, f"{backend}/{name}: every hit was already in the unfiltered top-k — still post-slicing"

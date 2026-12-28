@@ -38,6 +38,7 @@ from collections import Counter
 from typing import Any
 
 from .observability import get_logger, metrics
+from .path_redact import config_number
 
 _log = get_logger("dedup")
 
@@ -81,12 +82,12 @@ class DedupConfig:
         self.enabled: bool = bool(cfg.get("enabled", True))
         self.best_per_source: bool = bool(cfg.get("best_per_source", True))
         self.cosine_enabled: bool = bool(cfg.get("cosine_enabled", True))
-        self.cosine_threshold: float = float(cfg.get("cosine_threshold", 0.85))
+        self.cosine_threshold: float = config_number(cfg, "cosine_threshold", 0.85)
         self.vector_cosine_enabled: bool = bool(cfg.get("vector_cosine_enabled", False))
         self.type_cap_enabled: bool = bool(cfg.get("type_cap_enabled", True))
-        self.type_cap: int = int(cfg.get("type_cap", 3))
+        self.type_cap: int = config_number(cfg, "type_cap", 3, int)
         self.source_cap_enabled: bool = bool(cfg.get("source_cap_enabled", True))
-        self.source_cap: int = int(cfg.get("source_cap", 5))
+        self.source_cap: int = config_number(cfg, "source_cap", 5, int)
 
         # Clamp thresholds to valid ranges
         self.cosine_threshold = max(0.0, min(1.0, self.cosine_threshold))
@@ -512,6 +513,8 @@ def deduplicate_results(
     results: list[dict[str, Any]],
     config: DedupConfig | None = None,
     workspace: str | None = None,
+    *,
+    capped: bool = True,
 ) -> list[dict[str, Any]]:
     """Apply the full dedup pipeline to search results.
 
@@ -530,6 +533,9 @@ def deduplicate_results(
         config: Dedup configuration. Uses defaults if None.
         workspace: Optional workspace path. Required for Layer 2b
             (vector cosine dedup) when ``vector_cosine_enabled`` is True.
+
+    ``capped=False`` leaves out the per-type and per-source caps. A search with a filter passes it,
+    so that a cap cuts no match of the filter.
 
     Returns:
         Deduplicated results.
@@ -585,7 +591,7 @@ def deduplicate_results(
 
     # Layer 3: Type diversity cap
     pre_type = len(current)
-    if cfg.type_cap_enabled:
+    if cfg.type_cap_enabled and capped:
         current = layer_type_diversity_cap(current, cap=cfg.type_cap)
         _log.info(
             "dedup_layer_3_type_cap",
@@ -597,7 +603,7 @@ def deduplicate_results(
 
     # Layer 4: Per-source chunk cap
     pre_source = len(current)
-    if cfg.source_cap_enabled:
+    if cfg.source_cap_enabled and capped:
         current = layer_source_chunk_cap(current, cap=cfg.source_cap)
         _log.info(
             "dedup_layer_4_source_cap",

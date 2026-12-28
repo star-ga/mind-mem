@@ -47,6 +47,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
+from ..file_share import read_text
+from ..path_redact import public_cause
+from ..private_files import connect_private
 from .feature_flags import is_enabled
 
 __all__ = [
@@ -84,20 +87,20 @@ def _probe_feature_flags(_workspace: Path) -> ModuleStatus:
             # not a fault — the loader's fallback is correct here.
             return "ok"
         try:
-            raw = path.read_text(encoding="utf-8")
+            raw = read_text(path)
         except OSError as e:
-            return f"error: config unreadable at {path}: {e!r}"
+            return f"error: config unreadable at {path.name}: {public_cause(e)}"
         try:
             data = json.loads(raw)
         except ValueError as e:
-            return f"error: config is not valid JSON at {path}: {e!r}"
+            return f"error: config is not valid JSON at {path.name}: {public_cause(e)}"
         if not isinstance(data, dict):
-            return f"error: config root at {path} is {type(data).__name__}, expected object"
+            return f"error: config root at {path.name} is {type(data).__name__}, expected object"
         v4 = data.get("v4")
         if v4 is not None and not isinstance(v4, dict):
-            return f"error: config 'v4' block at {path} is {type(v4).__name__}, expected object"
+            return f"error: config 'v4' block at {path.name} is {type(v4).__name__}, expected object"
     except Exception as e:
-        return f"error: {e!r}"
+        return f"error: {public_cause(e)}"
     return "ok"
 
 
@@ -114,11 +117,11 @@ def _probe_block_kinds(workspace: Path) -> ModuleStatus:
         # refcounting never reclaims it. A liveness probe is polled — a handle
         # per poll is an unbounded descriptor leak in exactly the process an
         # operator is watching. Read-only, so there is nothing to commit.
-        with contextlib.closing(sqlite3.connect(db, timeout=30)) as conn:
+        with contextlib.closing(connect_private(db, timeout=30)) as conn:
             # The set comprehension drains the cursor inside the block.
             cols = {row[1] for row in conn.execute("PRAGMA table_info(blocks)")}
     except sqlite3.Error as e:
-        return f"error: {e!r}"
+        return f"error: {public_cause(e)}"
     return "ok" if "kind" in cols else "missing"
 
 
@@ -130,7 +133,7 @@ def _probe_cognitive_kernel(_workspace: Path) -> ModuleStatus:
 
         return "ok" if is_kernel_registered(KernelKind.DEFAULT) else "missing"
     except Exception as e:
-        return f"error: {e!r}"
+        return f"error: {public_cause(e)}"
 
 
 def _probe_federation(workspace: Path) -> ModuleStatus:
@@ -143,10 +146,10 @@ def _probe_federation(workspace: Path) -> ModuleStatus:
         # Read-only, and closed rather than merely committed — see
         # _probe_block_kinds for why the bare connection context manager is
         # not enough.
-        with contextlib.closing(sqlite3.connect(db, timeout=30)) as conn:
+        with contextlib.closing(connect_private(db, timeout=30)) as conn:
             row = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='block_tier_vclock'").fetchone()
     except sqlite3.Error as e:
-        return f"error: {e!r}"
+        return f"error: {public_cause(e)}"
     return "ok" if row else "missing"
 
 
@@ -158,7 +161,7 @@ def _probe_observability(_workspace: Path) -> ModuleStatus:
 
         snapshot()
     except Exception as e:
-        return f"error: {e!r}"
+        return f"error: {public_cause(e)}"
     return "ok"
 
 
@@ -228,7 +231,7 @@ def health_check(workspace: str | Path) -> dict[str, Any]:
         try:
             status = fn(ws)
         except BaseException as e:  # noqa: BLE001  (intentional; see docstring)
-            status = f"error: {e!r}"
+            status = f"error: {public_cause(e)}"
         if not isinstance(status, str):
             # A probe is only contractually a ``ModuleStatus`` — an alias for
             # ``str`` with no runtime enforcement. Coerce anything else here:

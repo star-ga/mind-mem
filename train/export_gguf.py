@@ -87,16 +87,16 @@ def _merge_adapter_to_disk() -> Path:
     if MERGED.is_dir():
         shutil.rmtree(MERGED)
     MERGED.mkdir(parents=True)
-    tokenizer = AutoTokenizer.from_pretrained(BASE, trust_remote_code=True)
+    tokenizer = AutoTokenizer.from_pretrained(BASE, trust_remote_code=False)
     print("loading base on CPU (bf16) …")
     model = load_causal_lm(
         BASE,
         auto_config=AutoConfig,
         auto_model=AutoModelForCausalLM,
-        config_kwargs={"trust_remote_code": True},
+        config_kwargs={"trust_remote_code": False},
         torch_dtype=torch.bfloat16,
         device_map=None,
-        trust_remote_code=True,
+        trust_remote_code=False,
     )
     print("applying adapter …")
     model = PeftModel.from_pretrained(model, str(ADAPTER), device_map=None)

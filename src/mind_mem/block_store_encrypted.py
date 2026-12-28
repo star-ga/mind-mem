@@ -9,8 +9,8 @@ afterwards, so a governed apply against an encrypted workspace behaves
 exactly as it does against a plain one.
 
 Activation is opt-in via the ``MIND_MEM_ENCRYPTION_PASSPHRASE`` env
-var — when unset the factory returns the plain BlockStore so no new
-user breaks.
+var. Unset, the factory returns the plain BlockStore; set, it returns this
+store or raises :class:`BlockStoreError`, never the plain store.
 
 **Scope notes:**
 
@@ -38,23 +38,28 @@ user breaks.
 
 from __future__ import annotations
 
+import copy
 import os
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from typing import Any, Iterator, Optional, cast
 
 from .admission import require_admission, require_delete_admission, require_restore_admission
-from .block_parser import get_active, get_by_id, parse_file
+from .block_parser import get_active, get_by_id, parse_file, parse_text
 from .block_provenance import extract_provenance
-from .block_store import BlockStore, BlockStoreError, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
-from .corpus_registry import CORPUS_DIRS
+from .block_store import BlockStore, InnerCreateMixin, MarkdownBlockStore, _resolve_block_file, undo_landing_on_error
+from .file_share import open_bytes
+from .key_guard import window
 from .observability import get_logger
+from .sealed_set import OutsideTheSet, sealable_files
+from .sealed_window import writes_to
+from .storage.refusal import StoreRefused, cause_of_start
 
 _log = get_logger("block_store_encrypted")
 
 
 def _passphrase() -> str | None:
-    raw = os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip()
-    return raw or None
+    """The one read of the passphrase for every reader: stripped at both ends, empty is unset."""
+    return os.environ.get("MIND_MEM_ENCRYPTION_PASSPHRASE", "").strip() or None
 
 
 # ---------------------------------------------------------------------------
@@ -97,18 +102,24 @@ class EncryptedBlockStore(InnerCreateMixin):
     encrypted.
     """
 
-    def __init__(self, workspace: str, *, passphrase: str, inner: BlockStore | None = None) -> None:
+    def __init__(self, workspace: str, *, passphrase: str, inner: BlockStore | None = None, key_root: str | None = None) -> None:
         if not passphrase:
             raise ValueError("EncryptedBlockStore requires a non-empty passphrase")
         self._workspace = workspace
         self._passphrase = passphrase
         self._inner = inner or MarkdownBlockStore(workspace)
 
-        # Lazy-import EncryptionManager so unit-test workloads that
-        # never decrypt anything skip the hashlib startup cost.
+        # Lazy import: a workload that never decrypts skips the hashlib startup cost. A sub-root (a namespace
+        # folder, a preview sandbox) uses the keys of its workspace root (*key_root*): no salt is made under it.
         from .encryption import EncryptionManager
 
-        self._em = EncryptionManager(workspace, passphrase)
+        self._em = EncryptionManager(key_root or workspace, passphrase)
+
+    def beside(self, path: str) -> EncryptedBlockStore:
+        """The store of the namespace folder *path* with the key that this store holds: no new derivation."""
+        other = copy.copy(self)
+        other._workspace, other._inner = path, MarkdownBlockStore(path)
+        return other
 
     # ------------------------------------------------------------------
     # BlockStore protocol
@@ -121,6 +132,7 @@ class EncryptedBlockStore(InnerCreateMixin):
             if active_only:
                 parsed = get_active(parsed)
             blocks.extend(parsed)
+        self._em._files.refuse_if_gone(self._workspace)
         return blocks
 
     def get_by_id(self, block_id: str) -> Optional[dict[str, Any]]:
@@ -129,6 +141,7 @@ class EncryptedBlockStore(InnerCreateMixin):
             result = get_by_id(parsed, block_id)
             if result:
                 return result
+        self._em._files.refuse_if_gone(self._workspace)  # "not found" is no answer while a sealed file is gone
         return None
 
     def search(self, query: str, *, limit: int = 10) -> list[dict[str, Any]]:
@@ -165,13 +178,10 @@ class EncryptedBlockStore(InnerCreateMixin):
     def write_block(self, block: dict[str, Any]) -> str:
         """Persist or replace a block, leaving its file as it found it.
 
-        The inner store rewrites the target as UTF-8 text, which is
-        meaningless against ciphertext: reading it raises
-        ``UnicodeDecodeError`` at the first non-UTF-8 envelope byte, and
-        a ciphertext that did happen to decode would be overwritten with
-        plaintext, destroying every block already in the file. So the
-        target is unsealed for the duration of the delegated call — see
-        :meth:`_decrypted_target`.
+        The inner store rewrites the target as UTF-8 text, which is meaningless against ciphertext: reading it
+        raises ``UnicodeDecodeError`` at the first non-UTF-8 envelope byte, and a ciphertext that did happen to
+        decode would be overwritten with plaintext, destroying every block already in the file. So the target is
+        unsealed for the duration of the delegated call — see :meth:`_decrypted_target`.
 
         Raises:
             UngatedWriteError: no governance admission is open for this
@@ -250,7 +260,9 @@ class EncryptedBlockStore(InnerCreateMixin):
             UngatedRestoreError: No RESTORE admission is open.
         """
         require_restore_admission(snap_dir if snap_dir is not None else str(snap_id))
-        self._inner.restore(snap_dir, snap_id=snap_id)
+        where = getattr(self._inner, "_snapshot_dir", lambda given, _id: given)(snap_dir, snap_id)
+        with self._em._files.restoring(self._workspace, where):  # the list takes the bytes that came from the snapshot
+            self._inner.restore(snap_dir, snap_id=snap_id)
 
     def diff(self, snap_dir: str | None = None, *, snap_id: str | None = None) -> list[str]:
         """Per-file diff vs. a snapshot — a SHA-256 compare of raw bytes.
@@ -278,12 +290,7 @@ class EncryptedBlockStore(InnerCreateMixin):
         return self._inner.lock(blocking=blocking, timeout=timeout)
 
     def invalidate_cache(self) -> None:
-        """Clear the inner store's file-discovery cache, when it has one.
-
-        Not part of the :class:`~mind_mem.block_store.BlockStore`
-        Protocol — only the filesystem-backed stores cache a file list —
-        so it is forwarded when present rather than assumed.
-        """
+        """Clear the inner store's file-discovery cache, when it has one (only the filesystem-backed stores do)."""
         invalidate = getattr(self._inner, "invalidate_cache", None)
         if callable(invalidate):
             invalidate()
@@ -339,49 +346,51 @@ class EncryptedBlockStore(InnerCreateMixin):
             yield
             return
 
-        had_content = os.path.isfile(target) and os.path.getsize(target) > 0
-        was_sealed = had_content and self._em.is_encrypted(target)
-        # Short-circuits: the corpus probe only runs on the create path.
-        seal_after = was_sealed or (not had_content and self._corpus_is_sealed())
-        if was_sealed:
-            self._em.decrypt_file_in_place(target)
-        try:
-            yield
-        finally:
-            if seal_after and os.path.isfile(target):
-                # encrypt_file is a no-op on an already-sealed or
-                # zero-length file, so this is safe to call blind.
-                self._em.encrypt_file(target)
+        with window(self._em, target):  # no restore and no rotation changes the keys between the unseal and the seal
+            had_content = os.path.isfile(target) and os.path.getsize(target) > 0
+            is_sealed = had_content and self._em.is_encrypted(target)
+            # Plain and open on the list: a write stopped here, and this one seals the file again. Plain and only on the
+            # list: somebody replaced the sealed file, and the read below refuses.
+            was_sealed = is_sealed or self._em._files.is_open(target)
+            with suppress(FileNotFoundError):
+                self._em.decrypt_file(target)
+            # Short-circuits: the corpus probe only runs on the create path.
+            seal_after = was_sealed or (not had_content and self._corpus_is_sealed())
+            if is_sealed:
+                self._em.decrypt_file_in_place(target, window=True)
+            try:
+                with writes_to(self._em._files, [target] if seal_after else []):  # the list takes only what this window writes
+                    yield
+            finally:
+                if seal_after and (not os.path.isfile(target) or self._em.encrypt_file(target) == "empty"):
+                    self._em._files.forget(target)  # nothing is left to seal
 
     def _corpus_is_sealed(self) -> bool:
         """True when any block file the inner store manages is ciphertext.
 
-        The question a create-path write has to answer: is this workspace
-        migrated? A file that cannot be opened does not get a vote — it
-        cannot tell us it is sealed, and the read path is where being
-        unable to read it becomes an error rather than a guess.
+        The question a create-path write has to answer: is this workspace migrated? A file that went away has no
+        vote. A file whose open stays refused raises: "not sealed" would write the new file in plaintext.
         """
         from .encryption import _MAGIC, has_magic
 
         for fpath in self.list_blocks():
             try:
-                with open(fpath, "rb") as fh:
+                with open_bytes(fpath) as fh:
                     if has_magic(fh.read(len(_MAGIC))):
                         return True
-            except OSError:
+            except FileNotFoundError:
                 continue
         return False
 
     def _parse_maybe_encrypted(self, fpath: str) -> list[dict[str, Any]]:
         """Parse *fpath*, transparently decrypting on the fly.
 
-        Uses a tempfile only when we detect ciphertext so the happy
-        path (plaintext file) matches the inner store's performance.
+        The opened text of a sealed file stays in memory. A plaintext file costs what it costs the inner store.
         """
         from .encryption import _MAGIC, has_magic
 
         try:
-            with open(fpath, "rb") as fh:
+            with open_bytes(fpath) as fh:
                 head = fh.read(len(_MAGIC))
         except FileNotFoundError:
             # Raced with a delete between list_blocks and here — the file
@@ -389,11 +398,10 @@ class EncryptedBlockStore(InnerCreateMixin):
             # I/O) propagates: a file we cannot read is not a file with
             # nothing in it.
             return []
-        if not has_magic(head):
-            return parse_file(fpath)
-
         try:
-            plaintext = self._em.decrypt_file(fpath)
+            plaintext = self._em.decrypt_file(fpath)  # and refuses a file that is not what the list of the sealed files says
+            if not has_magic(head):
+                return parse_file(fpath)
         except (OSError, ValueError) as exc:
             # Never report an unreadable file as an empty one. A wrong or
             # rotated passphrase fails the MAC check here; swallowing it
@@ -403,31 +411,19 @@ class EncryptedBlockStore(InnerCreateMixin):
             # governance pass over a corpus it believes is empty is far
             # worse than one that refuses to run.
             #
-            # BlockStoreError deliberately does not subclass ValueError:
-            # the corpus walk skips a single unreadable file on
-            # OSError/ValueError, and a passphrase failure is not one bad
-            # file, it is the whole workspace.
+            # The refusal deliberately does not subclass ValueError: the corpus walk skips a single
+            # unreadable file on OSError/ValueError, and a passphrase failure is the whole workspace.
             _log.error("encrypted_read_failed", path=fpath, error=str(exc))
-            raise BlockStoreError(
+            raise StoreRefused(
                 f"cannot decrypt {os.path.basename(fpath)!r}: {exc}. The workspace passphrase "
-                "(MIND_MEM_ENCRYPTION_PASSPHRASE) may be wrong or rotated, or the file may be corrupt."
+                "(MIND_MEM_ENCRYPTION_PASSPHRASE) may be wrong or rotated, or the file may be corrupt.",
+                cause="decrypt_failed",
+                workspace=self._workspace,
             ) from exc
 
-        # Write to a tempfile so parse_file can read it; fall back to a
-        # string-based parse when block_parser exposes it. The temp is
-        # unlinked immediately after parse.
-        import tempfile
-
-        tmp_fd, tmp_path = tempfile.mkstemp(suffix=".md", prefix=".mm-decrypt-")
-        try:
-            with os.fdopen(tmp_fd, "wb") as fh:
-                fh.write(plaintext)
-            return parse_file(tmp_path)
-        finally:
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
+        # From memory: a program that is killed in the middle of a read leaves no plain text in a file.
+        text = plaintext.decode("utf-8", errors="replace").replace("\r\n", "\n").replace("\r", "\n")
+        return parse_text(text, fpath)
 
 
 # ---------------------------------------------------------------------------
@@ -435,37 +431,38 @@ class EncryptedBlockStore(InnerCreateMixin):
 # ---------------------------------------------------------------------------
 
 
-def get_block_store(workspace: str) -> BlockStore:
-    """Return an encrypted or plain BlockStore depending on env config.
+def start_encrypted_store(workspace: str, passphrase: str | None, *, key_root: str | None = None) -> BlockStore:
+    """The encrypted store of *workspace*, never a plain store in its place. Raises :class:`BlockStoreError` (never
+    ``ValueError``: the walk skips one file on it) naming the cause and the workspace (*key_root* of a sub-root), never the passphrase."""
+    owner = key_root or workspace
+    if not passphrase:
+        need = "requires the MIND_MEM_ENCRYPTION_PASSPHRASE environment variable to be set"
+        raise StoreRefused(f"the encrypted store of {owner!r} {need}", cause="passphrase_missing", workspace=owner)
+    try:
+        return cast(BlockStore, EncryptedBlockStore(workspace, passphrase=passphrase, key_root=key_root))  # duck-types the Protocol
+    except Exception as exc:
+        detail = f"{type(exc).__name__}: {str(exc).replace(passphrase, '<passphrase>')}"
+        _log.error("encrypted_block_store_start_failed", workspace=owner, error=detail)
+        message = f"the encrypted store of {owner!r} cannot start ({detail}); the plain store is not opened"
+        raise StoreRefused(message, cause=cause_of_start(exc), workspace=owner) from exc
 
-    When ``MIND_MEM_ENCRYPTION_PASSPHRASE`` is set in the environment
-    a transparent EncryptedBlockStore is returned; otherwise a plain
-    MarkdownBlockStore. New code should route through this factory
-    instead of instantiating MarkdownBlockStore directly.
-    """
-    passphrase = _passphrase()
-    if passphrase:
-        try:
-            # EncryptedBlockStore duck-types the BlockStore Protocol —
-            # mypy can't infer structural conformance across the
-            # dependent-type wrapper, hence the cast. Fixed in v3.2.1
-            # per docs/review-architecture-v3.2.0.md §5.
-            return cast(BlockStore, EncryptedBlockStore(workspace, passphrase=passphrase))
-        except Exception as exc:
-            _log.warning(
-                "encrypted_block_store_init_failed",
-                error=str(exc),
-                fallback="MarkdownBlockStore",
-            )
-    return MarkdownBlockStore(workspace)
+
+def get_block_store(workspace: str) -> BlockStore:
+    """The local store of *workspace* by the one start of :mod:`mind_mem.storage`: the encrypted store when encryption is
+    selected (the passphrase, or the ``encrypted`` backend), else the plain store. A failed start raises ``BlockStoreError``."""
+    from .storage import _local_store
+    from .storage.corpus_files import start_backend
+
+    return _local_store(workspace, start_backend(workspace))
 
 
 def encrypt_workspace(workspace: str) -> dict[str, int]:
     """One-shot migration — encrypt every Markdown file in the corpus.
 
-    Idempotent: files already prefixed with the magic header are
-    skipped. Empty files are skipped (see EncryptionManager for the
-    rationale). Returns a summary dict for the caller to print.
+    Idempotent: files that are sealed and open are skipped, and so are
+    empty files (see EncryptionManager for the rationale). A file that
+    starts as a sealed one and does not open counts in ``failed``, and the
+    log names it. Returns a summary dict for the caller to print.
 
     Requires ``MIND_MEM_ENCRYPTION_PASSPHRASE`` in the environment
     (raises :class:`RuntimeError` otherwise).
@@ -474,37 +471,22 @@ def encrypt_workspace(workspace: str) -> dict[str, int]:
     if not passphrase:
         raise RuntimeError("encrypt_workspace requires MIND_MEM_ENCRYPTION_PASSPHRASE")
 
-    from .encryption import _MAGIC, EncryptionManager, has_magic
+    from .encryption import EncryptionManager
 
     em = EncryptionManager(workspace, passphrase)
     encrypted = skipped = failed = 0
-    for d in CORPUS_DIRS:
-        dir_path = os.path.join(workspace, d)
-        if not os.path.isdir(dir_path):
-            continue
-        for root, _dirs, files in os.walk(dir_path):
-            for fname in files:
-                if not fname.endswith(".md"):
-                    continue
-                fpath = os.path.join(root, fname)
-                try:
-                    with open(fpath, "rb") as fh:
-                        head = fh.read(len(_MAGIC))
-                    # Either record format counts as already-encrypted; a bare
-                    # ``_MAGIC`` compare would re-encrypt KMS envelope records.
-                    if has_magic(head):
-                        skipped += 1
-                        continue
-                    em.encrypt_file(fpath)
-                    encrypted += 1
-                except Exception as exc:  # pragma: no cover
-                    _log.warning("encrypt_workspace_failed", path=fpath, error=str(exc))
-                    failed += 1
+    for fpath, in_set in sealable_files(workspace):
+        try:
+            if not in_set:
+                raise OutsideTheSet("a link to a file that is not in the corpus: that file is not sealed")
+            if em.encrypt_file(fpath) == "sealed":
+                encrypted += 1
+            else:
+                skipped += 1
+        except Exception as exc:
+            _log.warning("encrypt_workspace_failed", path=fpath, error=str(exc))
+            failed += 1
     return {"encrypted": encrypted, "skipped": skipped, "failed": failed}
 
 
-__all__ = [
-    "EncryptedBlockStore",
-    "get_block_store",
-    "encrypt_workspace",
-]
+__all__ = ["EncryptedBlockStore", "get_block_store", "start_encrypted_store", "encrypt_workspace"]

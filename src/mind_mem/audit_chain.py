@@ -73,7 +73,9 @@ from datetime import datetime, timezone
 from .admission import current_admission
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
+from .path_redact import public_cause
 from .payload_admission import admit_payload
+from .private_files import make_dirs, named_output, owner_only
 
 _log = get_logger("audit_chain")
 
@@ -352,7 +354,7 @@ class AuditChain:
         self.workspace = os.path.realpath(workspace)
         self._audit_dir = os.path.join(self.workspace, ".mind-mem-audit")
         self._chain_path = os.path.join(self._audit_dir, "chain.jsonl")
-        os.makedirs(self._audit_dir, exist_ok=True)
+        make_dirs(self._audit_dir)
 
     def _last_entry(self) -> AuditEntry | None:
         """Read the last entry from the chain file.
@@ -482,7 +484,7 @@ class AuditChain:
                 admission_entry_id=admission_entry_id,
             )
 
-            with open(self._chain_path, "a", encoding="utf-8") as f:
+            with open(self._chain_path, "a", encoding="utf-8", opener=owner_only) as f:
                 f.write(json.dumps(entry.to_dict(), separators=(",", ":")) + "\n")
 
         _log.info(
@@ -519,13 +521,13 @@ class AuditChain:
                     try:
                         data = json.loads(stripped)
                     except json.JSONDecodeError as e:
-                        errors.append(f"Line {line_num}: invalid JSON: {e}")
+                        errors.append(f"Line {line_num}: invalid JSON: {public_cause(e)}")
                         continue
 
                     try:
                         entry = AuditEntry.from_dict(data)
                     except KeyError as e:
-                        errors.append(f"Line {line_num}: missing field: {e}")
+                        errors.append(f"Line {line_num}: missing field: {public_cause(e)}")
                         continue
 
                     # Check sequence
@@ -539,12 +541,9 @@ class AuditChain:
                             f"Expected {prev_hash[:16]}..., got {entry.prev_hash[:16]}..."
                         )
 
-                    # Recompute entry_hash — try v3 (current) first. Only
-                    # fall back to the v1 legacy scheme if no v3 entry
-                    # has been seen yet; once the chain has a v3 entry,
-                    # all subsequent entries MUST verify v3 (downgrade
-                    # attack mitigation — v1's `|`-separator scheme is
-                    # injection-vulnerable).
+                    # Recompute entry_hash — try v3 (current) first. Only fall back to the v1 legacy scheme if no v3
+                    # entry has been seen yet; once the chain has a v3 entry, all subsequent entries MUST verify v3
+                    # (downgrade attack mitigation — v1's `|`-separator scheme is injection-vulnerable).
                     args = (
                         entry.seq,
                         entry.timestamp,
@@ -575,7 +574,7 @@ class AuditChain:
                     expected_seq = entry.seq + 1
 
         except OSError as e:
-            errors.append(f"Cannot read chain file: {e}")
+            errors.append(f"Cannot read chain file: {public_cause(e)}")
 
         is_valid = len(errors) == 0
         if is_valid:
@@ -661,7 +660,7 @@ class AuditChain:
             Number of entries exported.
         """
         entries = self.entries()
-        with open(output_path, "w", encoding="utf-8") as f:
+        with open(output_path, "w", encoding="utf-8", opener=named_output) as f:
             f.write(
                 json.dumps(
                     {

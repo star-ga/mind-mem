@@ -58,7 +58,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ..file_share import read_text
 from ..observability import get_logger
+from ..path_redact import config_value
 from .feature_flags import require_enabled, require_enabled_for_workspace
 
 __all__ = [
@@ -118,9 +120,11 @@ class FieldVocabulary:
         if not self.field:
             raise VocabularyConfigError("FieldVocabulary.field must be a non-empty string")
         if not self.values:
-            raise VocabularyConfigError(f"vocabulary for {self.field!r} declares no values")
+            raise VocabularyConfigError(f"vocabulary for {config_value(self.field)!r} declares no values")
         if self.mode not in MODES:
-            raise VocabularyConfigError(f"vocabulary for {self.field!r} has invalid mode {self.mode!r} (expected one of {MODES})")
+            raise VocabularyConfigError(
+                f"vocabulary for {config_value(self.field)!r} has invalid mode {config_value(self.mode)!r} (expected one of {MODES})"
+            )
 
     def allows(self, value: str) -> bool:
         """True when ``value`` is inside the vocabulary."""
@@ -140,7 +144,7 @@ class VocabularyViolation:
     allowed: tuple[str, ...]
 
     def message(self) -> str:
-        return f"field {self.field!r} value {self.value!r} not in vocabulary {list(self.allowed)!r} (mode={self.mode})"
+        return f"field {self.field!r} value {self.value!r} not in vocabulary {[config_value(v) for v in self.allowed]!r} (mode={self.mode})"
 
 
 # ---------------------------------------------------------------------------
@@ -154,26 +158,30 @@ def _parse_one(field: str, raw: Any) -> FieldVocabulary:
     Raises :class:`VocabularyConfigError` on any malformed shape.
     """
     if not isinstance(field, str) or not field:
-        raise VocabularyConfigError(f"vocabulary field name must be a non-empty string, got {field!r}")
+        raise VocabularyConfigError(f"vocabulary field name must be a non-empty string, got {config_value(field)!r}")
     if isinstance(raw, (list, tuple)):
         raw = {"values": list(raw)}
     if not isinstance(raw, Mapping):
-        raise VocabularyConfigError(f"vocabulary for {field!r} must be a list of values or a mapping, got {type(raw).__name__}")
+        raise VocabularyConfigError(
+            f"vocabulary for {config_value(field)!r} must be a list of values or a mapping, got {type(raw).__name__}"
+        )
     values_raw = raw.get("values")
     if not isinstance(values_raw, (list, tuple)) or not values_raw:
-        raise VocabularyConfigError(f"vocabulary for {field!r} needs a non-empty 'values' list")
+        raise VocabularyConfigError(f"vocabulary for {config_value(field)!r} needs a non-empty 'values' list")
     values: list[str] = []
     for v in values_raw:
         if not isinstance(v, str) or not v:
-            raise VocabularyConfigError(f"vocabulary for {field!r} has a non-string value: {v!r}")
+            raise VocabularyConfigError(f"vocabulary for {config_value(field)!r} has a non-string value of type {type(v).__name__}")
         if v not in values:  # dedupe, preserve order
             values.append(v)
     mode = raw.get("mode", "reject")
     case_sensitive = raw.get("case_sensitive", True)
     if not isinstance(case_sensitive, bool):
-        raise VocabularyConfigError(f"vocabulary for {field!r} 'case_sensitive' must be a bool, got {case_sensitive!r}")
+        raise VocabularyConfigError(
+            f"vocabulary for {config_value(field)!r} 'case_sensitive' must be a bool, got {config_value(case_sensitive)!r}"
+        )
     if not isinstance(mode, str):
-        raise VocabularyConfigError(f"vocabulary for {field!r} 'mode' must be a string, got {mode!r}")
+        raise VocabularyConfigError(f"vocabulary for {config_value(field)!r} 'mode' must be a string, got {config_value(mode)!r}")
     return FieldVocabulary(field=field, values=tuple(values), mode=mode, case_sensitive=case_sensitive)
 
 
@@ -207,7 +215,7 @@ def _read_json(path: Path, *, strict: bool) -> Any:
     if not path.is_file():
         return None
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
+        return json.loads(read_text(path))
     except (OSError, ValueError) as exc:
         if strict:
             raise VocabularyConfigError(f"could not read {path.name}: {exc}") from exc

@@ -557,11 +557,22 @@ def scan_contextvar_references(files: tuple[str, ...], symbol: str) -> tuple[tup
 # ---------------------------------------------------------------------------
 
 
+def _is_sealed_write(node: ast.Call) -> bool:
+    """``write_text(path, text)`` of ``mind_mem.sealed_text``, called by its name or through its module.
+
+    Not ``Path.write_text(text)``, a method: its first argument is the text.
+    """
+    func = node.func
+    if isinstance(func, ast.Attribute):
+        return func.attr == "write_text" and isinstance(func.value, ast.Name) and func.value.id == "sealed_text"
+    return isinstance(func, ast.Name) and func.id == "write_text"
+
+
 def _write_target(node: ast.Call) -> ast.expr | None:
-    """Path argument of a write-mode ``open`` / ``_atomic_write`` call."""
+    """Path argument of a write-mode ``open`` / ``_atomic_write`` / ``sealed_text.write_text`` call."""
     name = called_name(node)
-    if name == "_atomic_write":
-        return node.args[0] if node.args else None
+    if name == "_atomic_write" or _is_sealed_write(node):
+        return node.args[0] if node.args else next((k.value for k in node.keywords if k.arg == "path"), None)
     if name != "open":
         return None
     mode = None

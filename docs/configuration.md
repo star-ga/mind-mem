@@ -13,19 +13,17 @@ separately with their required fields.
 
 ```json
 {
-  "version": "4.4.0",
-  "schema_version": "2.1.0",
+  "version": "5.0.7",
   "auto_capture": true,
   "auto_recall": true,
   "governance_mode": "detect_only",
   "recall": {
-    "backend": "scan",
+    "backend": "bm25",
     "rrf_k": 60,
     "bm25_weight": 1.0,
     "vector_weight": 1.0,
     "vector_enabled": false,
     "vector_model": "all-MiniLM-L6-v2",
-    "onnx_backend": false,
     "provider": "local",
     "model": "all-MiniLM-L6-v2",
     "index_path": ".mind-mem-vectors",
@@ -52,9 +50,9 @@ separately with their required fields.
     "extra_categories": {}
   },
   "extraction": {
-    "enabled": true,
-    "model": "mind-mem:4b",
-    "backend": "ollama"
+    "enabled": false,
+    "model": "qwen3.5:9b",
+    "backend": "auto"
   },
   "prompts": {
     "observation_compress": "",
@@ -211,7 +209,18 @@ DELETE /v1/admin/api_keys/{key_id}      → revoke
 POST   /v1/admin/api_keys/{key_id}/rotate → rotate (revoke old, issue new)
 ```
 
-All admin endpoints require the `MIND_MEM_ADMIN_TOKEN` credential.
+All admin endpoints require an admin credential. A revoked key cannot be
+rotated (`409`). The names `mind-mem-admin`, `mind-mem-user`, `admin`, `user`,
+`anonymous` and `oidc-user` are reserved and get no key.
+
+A key created or rotated over REST belongs to the party of the caller that asked
+for it, and that party does not approve its own proposals
+([Separation of duties](governance.md#separation-of-duties)). To give a person or
+an agent a key that approves for others, issue it from a shell:
+
+```bash
+MIND_MEM_API_KEY_DB=/path/to/keys.db python3 -m mind_mem.api.issue_key --agent-id alice --scope admin
+```
 
 ### Audit Attribution
 
@@ -255,8 +264,8 @@ See `docs/storage-backends.md` for a full setup guide including Docker Compose a
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `version` | string | `"4.4.0"` | Config file version. Set automatically by `init_workspace.py`. |
-| `schema_version` | string | `"2.1.0"` | Workspace schema version. Used by `schema_version.py` for migrations. Falls back to `version` if absent. |
+| `version` | string | `"5.0.7"` | Config file version. `init_workspace.py` writes the package version. |
+| `schema_version` | string | absent | Not written by `init_workspace.py`. `schema_version.py` reads this key, then `version`, then `"1.0.0"`. The migration target `CURRENT_SCHEMA_VERSION` is `"2.1.0"`. A new file's `version` is the package version, which is already past that target, so those steps do not run. |
 | `auto_capture` | bool | `true` | Run the capture engine automatically on session-end hooks. When `false`, `hooks/session-end.sh` exits without capturing signals. |
 | `auto_recall` | bool | `true` | Show the health/recall context automatically on session start. When `false`, `hooks/session-start.sh` prints nothing. |
 | `governance_mode` | string | `"detect_only"` | Controls how the intelligence scan handles findings. See Governance Modes below. |
@@ -340,14 +349,14 @@ The `recall` section controls the search and retrieval engine. All keys are nest
 | --- | --- | --- | --- |
 | `recall.backend` | string | `"bm25"` | Recall backend to use. Determines the primary search strategy. See Backend Values below. |
 
-When `init_workspace.py` creates the config, it sets `recall.backend` to `"bm25"`. The MCP server and CLI resolve the backend at query time: CLI flag takes precedence over config, which takes precedence over the default.
+When `init_workspace.py` creates the config, it sets `recall.backend` to `"bm25"`. The loader in `_recall_core._load_backend` uses scan when the key is missing. scan, tfidf, and bm25 are the same in-memory engine: the loader returns no separate object for them. An unknown spelling logs `unknown_recall_backend` and still uses that engine. `hybrid` is not one of the loader's known names. On a markdown store the loader warns and uses the in-memory engine. On a postgres block store it delegates this value to the store. Reciprocal Rank Fusion is `hybrid_recall.py`, selected by the CLI and MCP `backend` argument (and by that postgres delegation), not by writing `hybrid` into a markdown workspace file. The MCP server and CLI still resolve an explicit backend argument ahead of the file.
 
 | Backend Value | Description | Dependencies |
 | --- | --- | --- |
-| `"scan"` / `"tfidf"` / `"bm25"` | In-memory BM25 full-text search. O(corpus) per query. Zero external dependencies. | None |
+| `"scan"` / `"tfidf"` / `"bm25"` | In-memory BM25 full-text search. O(corpus) per query. Zero external dependencies. The init file writes `bm25`; a missing key is scan. Same engine either way. | None |
 | `"sqlite"` | SQLite FTS5 index. O(log N) per query. Requires running `reindex` first to build the index. | None (stdlib sqlite3) |
-| `"hybrid"` | BM25 + Vector search with Reciprocal Rank Fusion. Falls back to BM25-only if vector dependencies are missing. | `sentence-transformers` |
-| `"vector"` | Vector-only semantic search. Requires embedding model. | `sentence-transformers` |
+| `"hybrid"` | RRF across BM25 and vector when the CLI or MCP `backend` argument is `hybrid`, or when a postgres block store delegates this config value. On a markdown store the config value is not a known loader name, so the loader warns and uses the in-memory engine. The RRF object falls back to BM25-only when vector dependencies are missing. | `sentence-transformers` |
+| `"vector"` | Vector-only semantic search. Requires embedding model. Returns no backend when `recall_vector` cannot be imported, and the caller uses the in-memory engine. | `sentence-transformers` |
 
 ### RRF Fusion
 
@@ -355,9 +364,9 @@ These settings control Reciprocal Rank Fusion when `backend` is `"hybrid"`. RRF 
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `recall.rrf_k` | int | `60` | RRF smoothing constant. Higher values give more weight to lower-ranked results, reducing the dominance of top positions. |
-| `recall.bm25_weight` | float | `1.0` | Weight multiplier for the BM25 result list in RRF fusion. |
-| `recall.vector_weight` | float | `1.0` | Weight multiplier for the vector result list in RRF fusion. |
+| `recall.rrf_k` | int | `60` | RRF smoothing constant. Higher values give more weight to lower-ranked results, reducing the dominance of top positions. `HybridBackend` drops a present value that is not numeric and positive, then uses 60. `init_workspace.load_config` clamps a numeric value to 1–200 and replaces a non-numeric value with 60. |
+| `recall.bm25_weight` | float | `1.0` | Weight multiplier for the BM25 result list in RRF fusion. Same two readers as `rrf_k`: the hybrid constructor drops a non-numeric or non-positive value and uses 1.0; `load_config` clamps to 0–10. |
+| `recall.vector_weight` | float | `1.0` | Weight multiplier for the vector result list in RRF fusion. Same wrong-value behaviour as `bm25_weight`. |
 
 ### Result Filtering
 
@@ -376,7 +385,7 @@ These settings control the vector/embedding-based search component.
 | --- | --- | --- | --- |
 | `recall.vector_enabled` | bool | `false` | Enable the vector search backend. When `false`, hybrid mode falls back to BM25-only. |
 | `recall.vector_model` | string | `"all-MiniLM-L6-v2"` | Embedding model name for the hybrid backend. Used by `HybridBackend`. |
-| `recall.onnx_backend` | bool | `false` | Use ONNX runtime for local embedding inference instead of PyTorch. |
+| `recall.onnx_backend` | string | absent | Read by `VectorBackend._embed_for_provider` (`recall_vector.py`). The missing-key value inside that call is `True`. Only the string `llama_cpp` (compared case-insensitively) inserts llama.cpp before fastembed. A boolean, including `true` and `false`, does not select a runtime. Fastembed, which is the ONNX embedder, is attempted either way. Any other string leaves the chain unchanged. |
 | `recall.ollama_url` | string | `""` | Ollama endpoint for `embed_ollama` (v4.3.1). Accepts `host:port` or a full `http[s]://` URL. Precedence: this key > `OLLAMA_HOST` env var > `http://localhost:11434`. Lets a fleet node use a central Ollama server. |
 
 ### Vector Provider Settings
@@ -386,7 +395,7 @@ When `recall.backend` is `"vector"`, these additional keys configure the vector 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `recall.provider` | string | `"local"` | Vector storage provider. Valid values: `"local"` (JSON file index), `"qdrant"` (Qdrant server), `"pinecone"` (Pinecone cloud). |
-| `recall.model` | string | `"all-MiniLM-L6-v2"` | Embedding model name for the vector backend. |
+| `recall.model` | string | `"all-MiniLM-L6-v2"` | Embedding model name for the vector backend. A local folder passes the audit of `mm audit-model` before it is loaded. |
 | `recall.index_path` | string | `".mind-mem-vectors"` | Directory for the local vector index files. Relative to workspace root. |
 | `recall.dimension` | int | `null` | Embedding dimension. Auto-detected from the model if not set. |
 
@@ -430,6 +439,21 @@ Optional neural reranking stage that rescores BM25 results using a cross-encoder
 | `recall.cross_encoder.enabled` | bool | `false` | Enable cross-encoder reranking. |
 | `recall.cross_encoder.model` | string | `"cross-encoder/ms-marco-MiniLM-L-6-v2"` | Hugging Face model name for cross-encoder scoring. |
 | `recall.cross_encoder.blend_weight` | float | `0.6` | Blend factor between cross-encoder and original BM25 scores. `0.6` = 60% cross-encoder + 40% BM25. |
+| `recall.cross_encoder.top_k` | int | the request limit | How many cross-encoder hits are kept. Absent uses the request `limit` (`_recall_core.py` and `hybrid_recall.py`). |
+| `recall.llm_rerank` | bool | `false` | When truthy, `_recall_core.py` reranks with a local model call. Any truthy value turns the block on, not only literal `true`. A false value skips it. |
+| `recall.llm_rerank_url` | string | absent | Full generate endpoint. Absent uses `recall.ollama_url`, then `OLLAMA_HOST`, then `http://localhost:11434`, plus `/api/generate`. Read only when `llm_rerank` is truthy. |
+| `recall.llm_rerank_model` | string | `"qwen3-coder:30b"` | Model tag for that rerank call. Read only when `llm_rerank` is truthy. |
+| `recall.llm_rerank_weight` | float | `0.3` | Blend weight for that rerank. `float()` raises `ValueError` on a non-numeric value, and that happens only when `llm_rerank` is truthy. |
+| `recall.rerank_depth` | int | absent | How many fused candidates the reranker may see. Absent, a non-int, or a value `<= 0` uses `min(50, 5 * limit)`. The result is then `max(limit, min(depth, 200))`. |
+| `recall.namespace_properties` | object | searchable / inherit-global | Retrieval reachability declarations. `init_workspace` writes `searchable` and `inherit-global` for `defaults`, `workspace`, `shared`, and `agents/*`. A non-object raises `ValueError`. |
+| `recall.strict_hybrid` | bool | `false` | When truthy, an empty BM25 arm raises instead of degrading to single-arm RRF. `bool()` is the test, so any truthy value turns it on. |
+| `recall.auto_build_index` | bool | `false` | When truthy, the first hybrid recall builds a missing FTS5 index. Any truthy value turns it on. The scan and the index rank differently, which is why the default is off. |
+| `recall.query_expansion.enabled` | bool | `false` | When truthy, hybrid search expands the query and fuses the variants. Any truthy value turns it on. |
+| `recall.query_expansion.auto_enable` | bool | `true` | When the enabled flag is off, multi-hop and temporal queries still expand unless this is a real false value. A missing key is treated as true. A non-empty string does not turn it off. |
+| `recall.query_expansion.llm.enabled` | bool | `false` | When truthy, expansion may call a model. Any truthy value turns that call on. A non-object `query_expansion` section is treated as empty. |
+| `recall.retrieval.query_decomposition.enabled` | bool | `false` | When truthy, hybrid search splits a query and fuses the parts. Any truthy value turns it on. A non-object section is treated as empty. |
+| `recall.retrieval.query_decomposition.auto_enable` | bool | `true` | When the enabled flag is off, a multi-hop query still decomposes unless this is a real false value. A missing key is treated as true. |
+| `recall.retrieval.query_decomposition.max_subqueries` | int | `4` | Cap on decomposed parts. `int()` raises `ValueError` on a non-numeric value, and that error is caught so search continues on the original query. |
 
 ---
 
@@ -462,13 +486,13 @@ The built-in categories (infrastructure, security, database, api, testing, etc.)
 
 ## Prompts
 
-Reserved prompt override slots for future LLM-powered compression and extraction steps. Currently these keys are placeholders defined in `mind-mem.example.json`. When non-empty, they override the default system prompts used by the corresponding module.
+These three keys are named here and not read yet. No module reads them from `mind-mem.json`. They do not replace a built-in prompt.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `prompts.observation_compress` | string | `""` | Custom system prompt for the observation compression layer (`observation_compress.py`). When empty, the built-in `COMPRESS_SYSTEM_PROMPT` is used. |
-| `prompts.entity_extract` | string | `""` | Custom system prompt for entity extraction. |
-| `prompts.category_distill` | string | `""` | Custom system prompt for category distillation. |
+| `prompts.observation_compress` | string | not read yet | Nothing reads this key. Listed under code owed. |
+| `prompts.entity_extract` | string | not read yet | Nothing reads this key. Listed under code owed. |
+| `prompts.category_distill` | string | not read yet | Nothing reads this key. Listed under code owed. |
 
 ---
 
@@ -478,10 +502,11 @@ Controls the LLM used for memory extraction from transcripts and text. Added mul
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `extraction.enabled` | bool | `true` | Enable LLM-based extraction. When `false`, only deterministic rule-based capture runs. |
-| `extraction.model` | string | `"mind-mem:4b"` | Model identifier. For Ollama: the model tag (e.g., `mind-mem:4b`, `qwen3:4b`). For vLLM / OpenAI-compat: the served model name. For llama-cpp: absolute path to the GGUF file. |
-| `extraction.backend` | string | `"ollama"` | LLM backend. See Backend Values below. |
+| `extraction.enabled` | bool | `false` | Enable LLM-based extraction. When `false`, only deterministic rule-based capture runs. `llm_extractor._DEFAULT_CONFIG` is the missing-key default. |
+| `extraction.model` | string | `"qwen3.5:9b"` | Model identifier. For Ollama: the model tag (for example `mind-mem:4b` or `qwen3.5:9b`). For vLLM / OpenAI-compat: the served model name. For llama-cpp: absolute path to the GGUF file. |
+| `extraction.backend` | string | `"auto"` | LLM backend. See Backend Values below. |
 | `extraction.ollama_url` | string | `""` | Ollama endpoint for extraction (v4.3.1). Accepts `host:port` or a full `http[s]://` URL. Precedence: this key > `OLLAMA_HOST` env var > `http://localhost:11434`. |
+| `extraction.enrich_on_recall` | bool | `false` | `llm_extractor.py` reads this with a truthiness test. Any truthy value runs recall enrichment. A false value skips it. Missing uses false. |
 
 Recall enrichment additionally requires `extraction.enrich_on_recall: true`
 (default `false`). It validates bounded entity/fact fields and closed category
@@ -506,11 +531,11 @@ authorize writes or certify semantic correctness.
 | `"openai-compatible"` | Any OpenAI-compatible endpoint (LM Studio, llama-server, TGI, OpenAI itself, Anthropic via proxy, etc.) | Set `MIND_MEM_LLM_BASE_URL` and optional `MIND_MEM_LLM_API_KEY` |
 | `"llama-cpp"` | In-process `llama-cpp-python` | `pip install llama-cpp-python`; set `extraction.model` to GGUF path |
 | `"transformers"` | In-process HuggingFace transformers | `pip install transformers torch`; slowest, no daemon required |
-| `"auto"` | Try each in order (ollama → vllm → openai-compat → llama-cpp → transformers) until one returns a non-empty response | Zero-config fallback |
+| `"auto"` | Try ollama, then each local model server that answers (vllm and openai-compatible among them), then llama-cpp, then transformers, until one returns a non-empty response | Missing-key default |
 
 ### mind-mem:4b (Recommended)
 
-Full fine-tune of Qwen3.5-4B on STARGA-curated MIND-Mem corpus. Available as Q4_K_M GGUF (2.6GB) from [star-ga/mind-mem-4b](https://huggingface.co/star-ga/mind-mem-4b). Empirical on RTX 3080: 104 tok/s generation, 1585 tok/s prefill.
+Full fine-tune of Qwen3.5-4B on STARGA-curated MIND-Mem corpus. The pinned Q4_K_M file `mind-mem-4b-Q4_K_M.gguf` is 2,708,803,840 bytes (~2.7 GB) in `model_pin.py`. It is published from [star-ga/mind-mem-4b](https://huggingface.co/star-ga/mind-mem-4b). Point `extraction.model` at `mind-mem:4b` and `extraction.backend` at `ollama` when that local tag is the one you want. Empirical on RTX 3080: 104 tok/s generation, 1585 tok/s prefill.
 
 ---
 
@@ -545,8 +570,8 @@ Controls the automated ingestion pipeline managed by `cron_runner.py`. When enab
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `auto_ingest.enabled` | bool | `false` | Master toggle for the auto-ingest pipeline. When `false`, all periodic jobs are disabled regardless of individual toggles. Checked by the session-end hook. |
-| `auto_ingest.transcript_scan` | bool | `true` | Enable the transcript scan job (`transcript_capture.py --scan-recent`). Scans recent transcripts for signals. Default schedule: every 6 hours. |
+| `auto_ingest.enabled` | bool | `false` | Master toggle for the auto-ingest pipeline. When `false`, all periodic jobs are disabled regardless of individual toggles. Checked by the session-end hook, which reads only the transcript that the client names for the session that ends (`transcript_path` on stdin). |
+| `auto_ingest.transcript_scan` | bool | `true` | Enable the transcript scan job (`transcript_capture.py --scan-recent`). Scans the transcripts of **every** project below `~/.claude/projects` that changed in the last day, not only the one of this workspace; set it to `false` to keep the transcripts of other projects out. It runs only from the cron entry or the daemon interval that you set. Default schedule: every 6 hours. |
 | `auto_ingest.entity_ingest` | bool | `true` | Enable the entity ingestion job (`entity_ingest.py`). Extracts entities (projects, tools, people) from signals and logs. Default schedule: daily at 3am. |
 | `auto_ingest.intel_scan` | bool | `true` | Enable the intelligence scan job (`intel_scan.py`). Runs contradiction detection, drift analysis, and briefing generation. Default schedule: daily at 3am. |
 | `auto_ingest.session_summary` | bool | `false` | **Opt-in ingest door.** Enable the session-summary job (`session_summarizer.py --scan-recent`). Summarises recent Claude Code transcripts into `summaries/daily/<date>.md` plus a linking signal in `intelligence/SIGNALS.md`. Off unless set: the job reads transcripts from **outside** the workspace (`~/.claude/projects`). |
@@ -626,7 +651,7 @@ queued events the drain has written (`applied`) are visible through the
 
 ## Limits
 
-Controls MCP server numeric limits for result caps, timeouts, and rate limiting. All values are integers. Missing keys fall back to their defaults.
+Controls MCP server numeric limits for result caps, timeouts, and rate limiting. All values are integers. Missing keys fall back to their defaults. A value `int()` cannot parse is left at the default (`mcp/infra/config.py` `_get_limits`).
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -654,6 +679,14 @@ Controls MCP server numeric limits for result caps, timeouts, and rate limiting.
 
 ---
 
+## Quality gate
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `quality_gate.mode` | string | `"advisory"` | Read by `mcp/infra/config.py` `_get_quality_gate_mode`. Valid values are `off`, `advisory`, and `strict`. Any other value is replaced with `advisory`. |
+
+---
+
 ## Block Store (Storage Backend)
 
 Controls which storage backend is used for Markdown block I/O. Added in v3.2.0.
@@ -677,7 +710,7 @@ Controls which storage backend is used for Markdown block I/O. Added in v3.2.0.
 | Value | Description | Requirements |
 | --- | --- | --- |
 | `"markdown"` | Default. Reads and writes plain Markdown files under the workspace corpus directories. Zero dependencies. | None |
-| `"encrypted"` | Transparent authenticated encryption at rest (HMAC-SHA256 keystream + encrypt-then-MAC; **not** AES/SQLCipher — the recall index is not encrypted) via `EncryptedBlockStore`. Wraps the markdown backend. | `MIND_MEM_ENCRYPTION_PASSPHRASE` env var must be set to a non-empty string. |
+| `"encrypted"` | Transparent authenticated encryption at rest (HMAC-SHA256 keystream + encrypt-then-MAC; **not** AES/SQLCipher — the recall index is not encrypted) via `EncryptedBlockStore`. Wraps the markdown backend. It seals no existing plaintext file: see [Known limits](#known-limits-of-the-encrypted-backend). | `MIND_MEM_ENCRYPTION_PASSPHRASE` env var must be set to a non-empty string. |
 | `"postgres"` | Postgres-backed block store with atomic snapshot/restore, upsert writes, FTS search, and read-replica routing. Ships in v3.2.0. | `block_store.dsn` required; `pip install "mind-mem[postgres]"`. |
 
 ### Encrypted Backend
@@ -698,7 +731,92 @@ Then set the backend in `mind-mem.json`:
 }
 ```
 
-The factory raises `ValueError` immediately if `backend` is `"encrypted"` and the environment variable is absent or empty, preventing silent plaintext fallback.
+The factory raises `BlockStoreError` if `backend` is `"encrypted"` and the environment variable is absent or empty, or if the encrypted store cannot start (a passphrase under 8 characters, a damaged salt file, a key directory that cannot be written). The error names the cause and the workspace, never the passphrase. No caller opens the plain store in its place. The passphrase set on its own (backend `"markdown"` or no `block_store` section) selects the encrypted store too, with the same refusal: on a workspace that was never sealed that store reads and writes plaintext and creates `.mind-mem-keys/`. With no passphrase and no `"encrypted"` backend the plain Markdown store opens.
+
+#### Known limits of the encrypted backend
+
+Known limits of release 5.0.7:
+
+- No command seals the files of an existing workspace, and the backend leaves a plaintext file in plaintext when it writes it. With the setup above, the corpus files of a new workspace are plaintext. The backend seals a new file only when the corpus already holds a sealed one.
+- Two ways seal a file: the library call `mind_mem.block_store_encrypted.encrypt_workspace(workspace)` and the admin tool `encrypt_file` (one named file). After either one, recall finds nothing in the sealed files and `propose_update` refuses with an error. An index built before the seal still answers a recall, from its own plaintext copy, until the next build.
+- The text of a sealed file can be in the clear in other files of the workspace. What was written before the seal stays: the recall index and its vectors, the category files, the graph, and the records of an apply. After the seal, `mm index` writes the text to `index.md` and `log.md`, and an apply writes it to its undo records. Use disk encryption for the whole workspace folder.
+- `encrypt_file` takes the files that `encrypt_workspace` seals: `.md` files below `decisions/`, `tasks/`, `entities/` and `intelligence/`. Key material, `mind-mem.json`, databases, locks and ledgers are refused by name. `decrypt_file` opens each sealed file of the workspace, wherever it stands. A salt that `encrypt_file` of release 5.0.4 or older sealed cannot be opened again: take the salt from a copy of `.mind-mem-keys/`.
+- A start never makes a new salt where a sealed file exists. It refuses with the cause `salt_missing` and names the key folder: put it back with `mind-mem-backup restore`, or from another copy. When no salt is there and a file or folder of the workspace cannot be read, it refuses with the cause `workspace_unreadable` and names it. A folder that does not exist, or is empty, starts.
+  - A workspace inside this one that has its own key in its own `.mind-mem-keys/` does not count: its files open with that key. `lost+found` in the root of the workspace is passed over.
+  - In key service mode the files need the data key (`tenant-default.dek`), not the salt. When the data key is there and only the salt is lost, the start makes a new salt. With a list of the sealed files (below) the reads refuse then, because the list was made with the old salt: `mind-mem-backup restore` puts the old salt back, or `mm seal accept` makes the list again.
+  - A key folder that this user cannot write (mode 0500, a mount that is read-only) opens for a read. Its mode stays.
+  - Of several first starts at once one makes the salt. The others wait for it.
+
+#### A sealed file that somebody else changed
+
+`.mind-mem-sealed/list` names each sealed file of the workspace with the SHA-256 of its sealed bytes and has a counter that goes up with each change. A MAC with a key of the passphrase covers the list, and each file that this version seals carries its own path under its MAC. Your home folder keeps, beside the list of your workspaces (`~/.mind-mem/workspaces`, one small file with mode 0600), that this workspace has a list and the highest counter that this user account saw.
+
+This is what is noticed when somebody can write into the folder (a sync folder, a file share) and does not have the passphrase. A read refuses with the cause `sealed_files_changed`, or `decrypt_failed` for a list or a file that does not open. No write builds on such a file, and no seal run and no change of the passphrase seals it again.
+
+| Change without the passphrase | Noticed |
+|---|---|
+| A plain text, an older sealed copy, another sealed file or nothing in the place of a sealed file | yes |
+| A link in the place of a sealed file or of its folder, also a link to a sealed file | yes |
+| One changed bit in a sealed file or in the list, an entry taken off the list | yes |
+| A sealed file that is not on the list, or one under another name | yes |
+| A list that the passphrase did not make, also an empty one with every sealed file taken away | yes. Nothing of it is taken, also not its counter |
+| The list deleted | yes, on a machine and user account that saw the list before. On another one only when a file is left that this version sealed |
+| An older list put back, alone, with one older file or with the whole workspace | yes, on a machine and user account that saw a later list. On another one: no |
+| A list that was copied during a write put back with another plain text | yes. The list takes only the text of that write |
+| A plain text in the place of a file that a stopped write left open | yes, when it is not a text of that write |
+| After a write that was cut off: the bytes from before that write, until the next write of that file | no |
+| A new plain file. A workspace can hold both kinds, so a plain file that was never sealed is read as before | no |
+| The snapshots and receipts below `intelligence/applied/` | no |
+| Files that were changed before the first start of this version, or before the first look of a user account. They are taken as they are | no |
+| Plain files, and files sealed by 5.0.6 or older, that were changed inside a backup archive before its restore | no |
+| Any change, for a program that reads the workspace with the `markdown` backend and no passphrase | no |
+
+- `mm seal check` names each difference and changes nothing. It exits 1 when there is one, and when the workspace has no list yet.
+- `mm seal accept` takes the files as they are now. It is the way out of each of these refusals, except for a sealed file that no key opens: restore that file from a backup, or take it away. Run it when the change is yours: you put a copy back, renamed, linked or deleted a sealed file, copied the whole workspace back with another program, or made a new workspace in the place of an old one. When it is not yours, restore a backup with `mind-mem-backup restore --force`. Without `--force` a file that stands in the place of a sealed one stays, and goes on refusing. A path that cannot be read, and a sealed file below a key folder that is not the one of the workspace, are refusals of `accept` too, with their names: nothing is said of a file that was not read.
+- A restore with `mind-mem-backup restore`, a rollback, a change of the passphrase and each write of mind-mem keep the list and the record in your home by themselves.
+- The first start of this version on a workspace of 5.0.6 or older makes the list from the sealed files that are there, and logs `sealed_files_listed_for_the_first_time`. No other file is written for it. A file takes the new form at its next write.
+- While a sealed file or a folder cannot be read, or a sealed file does not open with the keys at hand, no list is made: a list of a part of the files would lock the others. The workspace reads and writes as with 5.0.6, no change is noticed, and the log (`sealed_list_not_made`), `mm seal check`, `mm doctor` and the tool `memory_health` name the path. The first start after the repair makes the list. For a file that no key opens any more, `mm seal accept` makes the list without it.
+- File names are compared in the Unicode form NFC, so a sync program that changes the form of a name changes nothing.
+
+**Two user accounts or two machines on one workspace.** Each one has its own record. The first look of an account takes the list as it is, one time, and logs `sealed_list_seen_for_the_first_time` with what it could not check. After that each account refuses a deleted and an older list by itself. The counter goes on from the highest one, also after `mm seal accept` and after a restore, so what one account does by these ways in the present folder never makes the other one refuse. When one of them copies an older workspace back with another program, or restores a backup into a folder that was deleted, each account that saw a later list refuses, and `mm seal accept` ends it. Run it from the account that saw the highest counter (the refusal names it) and it ends for all of them. From another account it ends for that one only, and the next one that refuses runs it too. With a home that cannot be written the workspace works, and the log says what is not checked (`sealed_list_record_not_kept`). The same is true for a home that cannot be reached. Two system users can share a workspace when both can read the salt, the list and the folders: the list takes the group and the mode of the salt, and keeps the mode that you give it.
+
+**5.0.6 and this version on one workspace.** Update all programs together. 5.0.6 cannot open a file that this version wrote, and this version refuses a file that 5.0.6 wrote after the list was made. When both wrote, neither version opens the whole workspace. Nothing is lost: stop every program of 5.0.6, then run `mm seal accept` with this version. It opens everything, with the changes of both. 5.0.6 stays locked out of the files that this version wrote. The way back to 5.0.6 is a restore of a backup that 5.0.6 made.
+
+#### Change the passphrase
+
+No command changes the passphrase. The library call does, with every other program of the workspace stopped:
+
+```python
+from mind_mem.encryption import EncryptionManager
+
+EncryptionManager(workspace, old_passphrase).rotate_key(new_passphrase)
+```
+
+- It finds every sealed file of the workspace, snapshots included, and seals each one again under the new passphrase and a new salt. A list of files as the second argument must name them all, and can add files outside of the workspace. Their paths stand in the clear in `salt.next` until the rotation ends. A sealed file that the list misses, a file that does not open, a path that cannot be read, a file that the list of the sealed files names and that was not reached, and a sealed file below a key folder that is not the one of the workspace are refusals with the name of the file, and nothing is written.
+- A stop at any point (a kill, a power failure, a full disk) loses no file. When the call raises `RotationStopped`, or its process ended, set the new passphrase and start any program: the start ends the rotation. The same call with the same new passphrase ends it too. Until then the key folder holds `salt.next`: do not delete it.
+- When the start cannot end it (a folder that is read-only, a file outside of the workspace that is not there), it reads and writes with both keys, logs `stopped_key_rotation_not_ended` with the reason, and the next start tries again.
+- When nothing was changed yet, the old passphrase still opens every file, and the rotation can run again, also to another passphrase. The `salt.next` of the first one is kept in the key folder as `salt.next.<8 characters>.aside`.
+- A backup keeps the passphrase of its own time.
+
+#### Backup of a sealed workspace
+
+A backup that holds a sealed file also holds `.mind-mem-keys/` and a `backup-manifest.json` that says so. The key folder opens nothing without the passphrase. The passphrase is not in the archive, so keep it somewhere else.
+
+A restore writes only what a backup holds: the corpus folders, `memory/`, `summaries/`, `shared/`, `agents/`, `mind-mem.json` and `mind-mem-acl.json`. Any other name in the archive is counted in `blocked`. The config and the access list of a workspace that is there stay as they are, also with `--force`.
+
+A backup lists the sha256 of each of its files as its last member. A restore refuses an archive with a corpus file that differs from the list, is not on it or is gone, and writes nothing then. The reply of `restore_workspace` says `"digests": "verified"`, or `"absent"` for an archive of 5.0.6 or older.
+
+A restore opens each sealed file of the archive in memory before it writes anything, so it needs `MIND_MEM_ENCRYPTION_PASSPHRASE` with the passphrase of the time of the backup:
+
+- A sealed file that does not open is a refusal, and nothing is written. With `--force` the files that open are restored, and the others stay in the archive and are named. When none opens, `--force` is refused too.
+- When the archive has other keys than the sealed files of the workspace, the restore is refused. With `--force` the present key folder, the sealed files and the files that the archive replaces move to `.mind-mem-aside/restore-<time>/` first, and the command names that folder. It is a workspace of its own: its files open with its keys. Nothing deletes it: `mm doctor` names it under `moved_aside` with its date and size, and the reply of a delete or a clear names it in `copy_may_be_in`, because an erased block can still be in it. Delete it when you no longer need it.
+- A backup of release 5.0.4 or older holds no keys. It goes back into the workspace it came from while that workspace still has the same keys. Anywhere else the refusal says that the archive holds no key material: put the `.mind-mem-keys/` of that time in place first.
+- When the key folder of the workspace is lost or damaged and the keys of the archive open its sealed files, the restore puts them back, with or without `--force`. No file moves. When only `salt` is lost and `salt.previous` or the data key is still there, the salt goes back beside it. Through a key folder that is a link the restore never writes: it says which file to copy.
+- In key service mode (`v4.tenant_kms`) the restore also needs `MIND_MEM_KMS_MASTER_KEY_B64` and the package `cryptography`. The mode comes from the `mind-mem.json` of the workspace and from the records of the archive.
+- Two members of the archive that are one file (`./tasks/TASKS.md` and `tasks/TASKS.md`) are a refusal. Undo journals, index files, `.mind-mem-aside/` and a key folder that opened no file are never written; `left_out` names them.
+- From the check to its last write the restore keeps an apply, a passphrase rotation and each write to a sealed file out. A writer waits, or it refuses with the cause `keys_changed` and writes nothing: open the workspace again and repeat the write. The refusal names the lock file and the process that holds it. The lock of a process that ended counts for nothing, also when another program has its number now (Linux; on another system delete the lock file by hand in that case). A lock file with nothing in it, which a stop at the wrong moment can leave, counts for up to 5 minutes. When a writer does not end in 30 seconds, the restore refuses before it writes. A plain file that the restore replaces with `--force` is written over, as before.
+- A sealed file of the workspace that no key opens is never written over: `--force` moves it aside, and `closed_here` names it.
+- A sealed file outside of the backed-up folders, such as one in the root, is not in the backup. The backup names it in a warning.
 
 ### Postgres Backend (v3.2.0+)
 
@@ -740,17 +858,23 @@ Environment variables take precedence over config file values where applicable.
 
 | Variable | Description |
 | --- | --- |
-| `MIND_MEM_WORKSPACE` | Workspace path. Used by the MCP server, hooks, and scripts to locate the workspace. This is the ONLY way to set it in config-space — `workspace_path` was removed in 5.0.2 because nothing read it. Falls back to `"."` (current directory). |
-| `MIND_MEM_TOKEN` | Bearer token for HTTP MCP transport authentication. When set, protected HTTP requests must authenticate. Not required for stdio transport. Can also be passed via `--token` CLI flag. HTTP/REST authentication fails closed without configured credentials or an explicit loopback opt-in validated by the official launcher. Other configured credential mechanisms retain their own verification requirements; the opt-in never bypasses them. |
-| `MIND_MEM_ADMIN_TOKEN` | Separate admin bearer token for privileged REST endpoints. Same fail-closed contract as `MIND_MEM_TOKEN`. |
+| `MIND_MEM_WORKSPACE` | Workspace path. Used by the MCP server, hooks, and scripts to locate the workspace. This is the ONLY way to set it in config-space — `workspace_path` was removed in 5.0.2 because nothing read it. Use an absolute path. Falls back to the current directory; a workspace there (or at a relative path) is served only when you took it as yours with `mind-mem-init` or `mm trust` ([details](cli-reference.md)). |
+| `MIND_MEM_WORKSPACE_REGISTRY` | Absolute path of the folder that lists the workspaces you took as yours, and keeps for each sealed workspace the highest counter of its list that you saw. Default: `~/.mind-mem/workspaces`. |
+| `MIND_MEM_KNOWN_PICKLE_IMPORTS` | Imports that the pickle check of `mm audit-model` passes beside the known ones: exact names as `module.name`, with commas between them. An import can be a call, so add only names whose code you know. Default: none. |
+| `MIND_MEM_TOKEN` | User bearer token of every server door (`mm http-serve`, REST, MCP HTTP, gRPC, `mm ingest-serve`). When set, protected requests must authenticate. Not required for stdio transport. Not read while `MIND_MEM_TOKENS` is set. HTTP/REST authentication fails closed without configured credentials or an explicit loopback opt-in validated by the official launcher. Other configured credential mechanisms retain their own verification requirements; the opt-in never bypasses them. |
+| `MIND_MEM_TOKENS` | Comma-separated user tokens of every server door, in place of `MIND_MEM_TOKEN`; an entry may end in `\|exp=<epoch>`. `mm token rotate` writes it. |
+| `MIND_MEM_HTTP_WHOLE_CORPUS` | `0` bounds a token of `mm http-serve` to the blocks of `shared`, as on REST and MCP HTTP without an ACL file. Default: `1`, the whole workspace; from 5.0.8 on `0`. |
+| `FORWARDED_ALLOW_IPS` | Address of the reverse proxy in front of REST or MCP HTTP (comma-separated for more). Unset, `X-Forwarded-For` is not read and the peer address of the connection counts for the rate limits. |
+| `MIND_MEM_ADMIN_TOKEN` | Separate admin bearer token (comma-separated for more than one) for privileged routes and tools. Same fail-closed contract as `MIND_MEM_TOKEN`. |
 | `MIND_MEM_ALLOW_UNAUTHENTICATED_LOCALHOST` | Development opt-in (set to `1` / `true` / `yes`), also available as `--allow-unauthenticated-localhost` on `mind-mem-mcp serve` and `mind-mem-rest`. The official launcher must validate a loopback bind (`127.0.0.1` / `::1` / `localhost`), and no authentication mechanism may be configured. REST apps constructed directly with `create_app()` fail closed even when this variable is set; the environment variable and request Host header cannot establish the server's bind address. Never enable anonymous access in production. Under a configured or invalid namespace ACL, anonymous MCP HTTP refuses every tool call and resource read. |
 | `MIND_MEM_LOG_LEVEL` | Logging level for structured JSON logging. Valid values: `DEBUG`, `INFO`, `WARNING`, `ERROR`. Default: `INFO`. |
 | `MIND_MEM_LIB` | Absolute path to the compiled MIND kernel shared library (`libmindmem.so` / `libmindmem.dylib`). Overrides the default search paths. Must point to a file within the `lib/` directory of the MIND-Mem installation for security. |
-| `MIND_MEM_HOME` | Path to the MIND-Mem installation directory. Used by the OpenClaw hook (`handler.js`) to locate scripts when they are not co-located with the workspace. |
+| `MIND_MEM_HOME` | Not read any more: the OpenClaw hook runs the installed package. |
+| `MIND_MEM_TRUST_WITHOUT_AUDIT` | `1`: load a local checkpoint folder that the model gate refuses, code files included, and record it in the gate ledger. Without it, and for every hub name, the in-process model backend loads weights and settings only. It also holds for a local folder in `recall.model` or of a reranker. |
 | `MIND_MEM_VLLM_URL` | Base URL for a local vLLM OpenAI-compatible server. Default: `http://127.0.0.1:8000/v1`. Used only when `extraction.backend` is `"vllm"` or `"auto"`. |
 | `MIND_MEM_LLM_BASE_URL` | Base URL for any OpenAI-compatible endpoint (LM Studio, llama-server, TGI, OpenAI, etc.). No default. Used only when `extraction.backend` is `"openai-compatible"` or `"auto"`. |
 | `MIND_MEM_LLM_API_KEY` | Optional API key for the `openai-compatible` backend. Sent as `Authorization: Bearer <key>`. Not required for local endpoints. |
-| `MIND_MEM_ENCRYPTION_PASSPHRASE` | Passphrase for the `encrypted` block store backend. Required when `block_store.backend` is `"encrypted"`. Never put this value in the config file — always use an environment variable or a secret manager. |
+| `MIND_MEM_ENCRYPTION_PASSPHRASE` | Passphrase for the `encrypted` block store backend. Required when `block_store.backend` is `"encrypted"`; set on its own, it selects the encrypted store for the Markdown corpus too. Spaces at its ends are removed. Never put this value in the config file — always use an environment variable or a secret manager. |
 
 ---
 
@@ -796,10 +920,10 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "4.4.0",
+  "version": "5.0.7",
   "governance_mode": "detect_only",
   "recall": {
-    "backend": "scan"
+    "backend": "bm25"
   }
 }
 ```
@@ -808,7 +932,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "4.4.0",
+  "version": "5.0.7",
   "governance_mode": "propose",
   "recall": {
     "backend": "hybrid",
@@ -828,7 +952,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "4.4.0",
+  "version": "5.0.7",
   "governance_mode": "enforce",
   "recall": {
     "backend": "hybrid",
@@ -850,7 +974,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "4.4.0",
+  "version": "5.0.7",
   "recall": {
     "backend": "vector",
     "provider": "qdrant",
@@ -865,7 +989,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "4.4.0",
+  "version": "5.0.7",
   "auto_capture": true,
   "auto_ingest": {
     "enabled": true,
@@ -880,7 +1004,7 @@ Kernel parameters override in-code defaults when present. The `get_mind_kernel` 
 
 ```json
 {
-  "version": "4.4.0",
+  "version": "5.0.7",
   "governance_mode": "propose",
   "categories": {
     "enabled": true,
@@ -910,13 +1034,24 @@ unreachable (fail-open).
 | --- | --- | --- | --- |
 | `cache.enabled` | boolean | `true` | Set to `false` to bypass the cache entirely (useful for debugging recall changes). |
 | `cache.redis_url` | string \| null | `null` | Optional Redis connection URL (e.g. `"redis://localhost:6379/0"`). When `null`, cache entries stay in the in-process LRU; Redis is not required for cache correctness. |
-| `cache.ttl_seconds` | integer | `300` | How long an entry keeps occupying a slot. A **memory** bound, not a freshness one: freshness comes from the governed-ledger head in the cache key (below), which retires an entry the moment the corpus it was computed against moves. |
-| `cache.lru_max_entries` | integer | `1024` | Max entries in the in-process LRU. Each entry is the serialized recall payload (~2-20KB typical). |
+| `cache.ttl_seconds` | integer | `3600` | How long an entry keeps occupying a slot. The constant is `_DEFAULT_TTL_SECONDS` in `recall_cache.py`, and the MCP recall path uses the same number when the key is missing. A **memory** bound, not a freshness one: freshness comes from the governed-ledger head in the cache key (below), which retires an entry the moment the corpus it was computed against moves. `int()` raises `ValueError` on a non-numeric value. A value `<= 0` stores the entry with no expiry. |
+| `cache.lru_max_entries` | integer | not read yet | Nothing reads this key. The in-process cap is the hardcoded `_LRU_MAX_ENTRIES` of 1024 in `recall_cache.py`. Listed under code owed. |
 | `cache.anticipation.enabled` | boolean | `false` | Group J anticipation cache: answer a recall from the local bundle store, with no store round-trip, when the novel-term gate says the local bundles can plausibly answer it. Off by default — an anticipation-served recall reads a bundle rather than the corpus, so it carries **no `RECALL_ATTEST`**; it may carry a V2 local serving receipt bound to the captured request context. |
 | `cache.anticipation.novel_ratio_threshold` | float | `0.45` | Suppress the local hit above this share of query stems the bundles do not hold. Strict: a ratio exactly at the threshold is served. |
 | `cache.anticipation.min_corpus_stems` | integer | `200` | Distinct cached stems required before the ratio is trusted at all. Below this floor every query falls through to the store, so a cold cache resolves in the safe direction. |
 
-**Cache key format:** `mindmem:recall:v3:<namespace>:<digest-prefix>`.
+**Checked entries.** Each value that goes to Redis carries an HMAC-SHA256 over
+its cache key and its text, made with a local key file. A value with no MAC or a
+wrong one is a miss: recall runs again and the value does not reach the
+in-process LRU. The file is created with mode 0600 at
+`~/.mind-mem/recall-cache.key`; `MIND_MEM_RECALL_CACHE_KEY_FILE` (an absolute
+path, read from the environment only) names another one. Hosts or containers
+that are to hit each other's entries need the same key file. A key file that
+cannot be made or read, that others can read, that is a link, or that is shorter
+than 32 bytes turns the Redis tier off with the warning
+`recall_cache_key_unusable`; the LRU stays on.
+
+**Cache key format:** `mindmem:recall:v4:<namespace>:<digest-prefix>`.
 The digest binds the canonical local workspace path, versioned raw non-cache
 configuration, MCP schema, query, namespace, limit, backend, active-only flag,
 scoring instant, governed index anchor and selected filters. A workspace with
@@ -961,6 +1096,8 @@ now frees memory promptly; it is no longer what makes the cache correct.
 }
 ```
 
+The `ttl_seconds` value 300 in that example is an explicit override of the 3600 default. `lru_max_entries` in the example is not read.
+
 The REDIS_URL can also be supplied via the `MIND_MEM_REDIS_URL`
 environment variable, which takes precedence over the config file
 so deployments can inject the URL via Kubernetes secrets without
@@ -970,8 +1107,22 @@ mutating the workspace.
 
 ## Redaction Detectors (`v4.redaction`)
 
-Redaction is off unless the flag is explicitly enabled. The shipped detector
-pack is selected by `detectors` (all eight when omitted). A workspace may name
+Redaction is off unless the flag is explicitly enabled. It covers
+`propose_update`, slot proposals, the reasons of a rollback and a rejection, and
+each door that stores text without a proposal: `mm send`, the inbox folder,
+`mm ingest-serve` (before its log), `mm import`, truth page evidence, entity
+observations, `mm tool-run`, session summaries and the dream cycle. With
+`reject` such a door stores nothing and names the detectors; with `redact` it
+stores `[REDACTED:<detector>]` in place of the value, but refuses a sender, a
+recipient or an entity name that holds a finding.
+
+The shipped detector pack is selected by `detectors` (all of them when omitted):
+`email`, `credit_card`, `secret_key_prefix` and one for each credential shape of
+`mind_mem.secret_shapes` (vendor tokens of AWS, GitHub, GitLab, Google, npm,
+Slack, SendGrid, Stripe, xAI, model hubs, age and mind-mem itself, private key
+blocks, signed web tokens, `bearer_token`, `url_credentials`, `password_value`
+and `secret_value` for a value after a name such as `DB_PASSWORD=` or
+`api_key:`). A workspace may name
 an external zero-argument `Detector` subclass explicitly with `plugins`:
 
 ```json
@@ -1142,8 +1293,8 @@ Notes:
   pinned off here and is deliberately not configurable: recall is a pure
   function of (corpus, config, scoring instant), and a model call on the scored
   path would break it.
-- **Blank lines are reconstructed.** The block format drops blank lines inside
-  a field, so a statement read back from the corpus has no paragraph gaps left.
+- **Blank lines are reconstructed.** A hand-written continuation drops blank
+  lines inside a field, so such a statement has no paragraph gaps left.
   The gap in front of each markdown header is restored before chunking —
   without it the structure-aware split would never fire at all.
 - **Header-less text is unaffected.** When no structural boundary is found, the
@@ -1333,8 +1484,8 @@ Requires the optional `otel` extra: `pip install "mind-mem[otel]"`.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `observability.otel_endpoint` | string \| null | `null` | OTLP gRPC endpoint for OpenTelemetry traces (e.g. `"http://jaeger:4317"`). When `null`, a NoOp tracer is used (zero overhead). |
-| `observability.prom_port` | integer | `9090` | TCP port for the Prometheus metrics HTTP server started by `init_prometheus()`. Set to `0` to disable. |
+| `observability.otel_endpoint` | string \| null | not read yet | Nothing reads this key from `mind-mem.json`. `telemetry.init_tracing` takes an `endpoint` argument. Listed under code owed. |
+| `observability.prom_port` | integer | not read yet | Nothing reads this key from `mind-mem.json`. `telemetry.init_prometheus` takes a `port` argument and its own default is 9090. Listed under code owed. |
 
 ### Enabling Tracing at Runtime
 
@@ -1585,6 +1736,12 @@ curl -X POST http://127.0.0.1:8788/ingest \
   -d '{"text": "the deploy was rolled back at 14:02", "source": "ci"}'
 ```
 
+**Who may post.** When a credential is configured, each request sends it as
+`X-MindMem-Token` or as `Authorization: Bearer`, on a loopback bind too; any
+other request gets `401`. When none is configured the door listens on loopback
+only and serves requests addressed to its own loopback name and port; a request
+with another `Host`, or with the `Origin` of another page, gets `403`.
+
 **What arrives is quarantined.** The drain consumer admits every event through
 `GovernanceGate.admit_block(tier=EXTERNAL_INGEST)` before a byte lands, and
 that tier mints `Status: quarantined`: the block is on disk, it is in the audit
@@ -1596,8 +1753,8 @@ status — the gate refuses any tier that mints a servable one.
 | Flag / option | Default | Notes |
 | --- | --- | --- |
 | `v4.ingest_serve.enabled` | `false` | Off means off: no socket is bound, no WAL is created, and the probe that reads this key logs nothing. |
-| `--port` / `--host` | `8788` / `127.0.0.1` | Loopback by default. There is **no authentication on this endpoint** — put it behind a reverse proxy or an SSH tunnel before binding a routable address. |
-| `--wal` | `<workspace>/memory/ingest-wal.jsonl` | Every accepted event is fsynced here *before* it is queued. |
+| `--port` / `--host` | `8788` / `127.0.0.1` | Loopback by default. A routable address needs a credential: without `MIND_MEM_TOKEN`, `MIND_MEM_TOKENS` or `MIND_MEM_ADMIN_TOKEN` the command refuses to start on it. |
+| `--wal` | `<workspace>/memory/ingest-wal.jsonl` | Every accepted event is fsynced here before the `202`. An event that is answered `503` is not in it. The log holds at most 256 MiB, and applied records leave it once it is larger than 8 MiB. |
 | `--no-wal` | off | At-most-once: a kill loses whatever has not been drained. |
 | `--interval` | `1.0` | Seconds between drain passes. |
 | `--capacity` | `1024` | Queue depth before the endpoint answers `503` instead of `202`. |
@@ -1623,3 +1780,71 @@ and are flattened to a single line (a newline in one would otherwise forge a
 block field). An event with no usable text, or with text over 1 MiB, is
 refused and counted rather than written. Invisible-Unicode codepoints are
 stripped on the way in (`ingest.sanitize_codepoints`, on by default).
+
+---
+
+## Other v4 flags
+
+A v4 flag is on only when `v4.<name>` is an object and `enabled` is the literal boolean `true` (`feature_flags._flag_is_on`). A bare `true`, a truthy string, or any other shape reads as off. Absence is off. The kill-switch set is empty, so none of these rows are default-on. Enabling an unimplemented flag raises `UnimplementedCapabilityError`. A flag that ships ungated still refuses when enabled, and the capability it names already runs with no flag in the path. That refusal is not a claim that the capability is absent.
+
+These rows are the declared flags that do not already have a section on this page. `redaction`, `compliance_export`, `provenance`, `backpressure`, `multi_modal`, `llm_noise_profile`, and `ingest_serve` stay in those sections. `tenant_kms` stays in the encryption backup text.
+
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `v4.cognitive_kernel.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.surprise_retrieval.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.block_kinds.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.lint.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.world_staleness.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.maintenance_layout.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.bootstrap_corpus.enabled` | bool | `false` | Wired. Absent is off. `mind-mem-bootstrap` exits 2 when this is off. |
+| `v4.pq.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.hnsw_kind_index.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.federation.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.embedding_pipeline.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.kind_summaries.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.self_editing.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.granularity_align.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.observability.enabled` | bool | `false` | Wired. This is the v4 flag, not `observability.otel_endpoint`. Absent is off. |
+| `v4.logging_context.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.block_metadata.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.circuit_breaker.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.vocabulary.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.entity_observations.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.core_export.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.mind_kernels.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.trajectory.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.context_budget.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.retrieval_metrics.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.online_training.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.health.enabled` | bool | `false` | Wired. Absent is off. |
+| `v4.long_context_recall.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.fusion.enabled` | bool | `false` | Unimplemented, and the capability ships ungated in `hybrid_recall.py`. Enabling the key refuses. It does not turn fusion off. |
+| `v4.streaming_recall.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.chat.enabled` | bool | `false` | Unimplemented, and the capability ships ungated in `chat_memory.py`. Enabling the key refuses. It does not turn chat off. |
+| `v4.prompt_schema.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.idle_ingest.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.contradiction_states.enabled` | bool | `false` | Unimplemented, and the capability ships ungated in `contradiction_detector.py`. Enabling the key refuses. |
+| `v4.self_heal.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.viewer.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.contradiction_stream.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.rust_hot_path.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.embedding_fallback.enabled` | bool | `false` | Unimplemented, and the capability ships ungated in `v4/embedding_pipeline.py`. Enabling the key refuses. |
+| `v4.time_bounded_recall.enabled` | bool | `false` | Unimplemented, and the capability ships ungated in `_recall_temporal.py`. Enabling the key refuses. Setting it false does not lift the bound. |
+| `v4.evidence.enabled` | bool | `false` | Unimplemented, and the capability ships ungated in `evidence_objects.py`. Enabling the key refuses. |
+| `v4.tenant_chains.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.contraindicates_edges.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+| `v4.typed_edges.enabled` | bool | `false` | Unimplemented. Enabling it refuses. |
+
+---
+
+## code owed
+
+These keys are named on this page and nothing reads them. The rows stay. Do not treat a value here as a change in behaviour.
+
+- `cache.lru_max_entries`
+- `prompts.observation_compress`
+- `prompts.entity_extract`
+- `prompts.category_distill`
+- `observability.otel_endpoint`
+- `observability.prom_port`

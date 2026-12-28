@@ -18,7 +18,7 @@ What these tests pin:
 * **The two refusals, kept distinct.** An entity with no page returns a
   ``No compiled truth page found`` error plus a hint pointing at
   ``compiled_truth_add_evidence``; a page that exists but will not parse
-  returns ``Failed to load truth page: ...``. Collapsing those two into one
+  returns ``Failed to load truth page (...)``. Collapsing those two into one
   message would turn "you have not written this yet" into "your evidence trail
   is corrupt" -- indistinguishable to an agent, and the corrupt case is the one
   that needs a human.
@@ -277,7 +277,7 @@ class TestRefusals:
         """
         (ws / "entities" / "compiled" / "PRJ-corrupt.md").write_text("this file has no frontmatter\n", encoding="utf-8")
         out = _load(ws, "PRJ-corrupt")
-        assert out["error"].startswith("Failed to load truth page:")
+        assert out["error"] == "Failed to load truth page (ValueError); the server log holds the cause"
         assert "No compiled truth page found" not in out["error"]
         assert "hint" not in out, "a parse failure is not fixed by adding evidence"
 
@@ -288,7 +288,7 @@ class TestRefusals:
             encoding="utf-8",
         )
         out = _load(ws, "PRJ-badver")
-        assert out["error"].startswith("Failed to load truth page:")
+        assert out["error"] == "Failed to load truth page (ValueError); the server log holds the cause"
 
     def test_a_missing_workspace_reports_a_missing_page_not_a_missing_workspace(self, tmp_path):
         """This tool skips ``_check_workspace`` -- pinned because it is the odd one.

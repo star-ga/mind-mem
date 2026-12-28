@@ -30,6 +30,8 @@ if TYPE_CHECKING:
 
 from .capture import CONFIDENCE_TO_PRIORITY, append_signals, extract_structure
 from .observability import get_logger, metrics
+from .secret_text import privacy_filter
+from .storage.corpus_files import cli_door
 
 _log = get_logger("transcript_capture")
 
@@ -265,7 +267,7 @@ def scan_messages(messages: list[dict], jsonl_path: str, role_filter: str | None
             continue
 
         # Split content into lines for per-line scanning
-        lines = msg["content"].split("\n")
+        lines = privacy_filter(msg["content"]).split("\n")
         for line_offset, text in enumerate(lines):
             text = text.strip()
             if not text or len(text) < 15:
@@ -303,12 +305,15 @@ def _walk_error(error: OSError) -> None:
         raise error
 
 
+#: What a run of ``--scan-recent`` says before it reads.
+SCAN_NOTE = "Reading the Claude Code transcripts of every project of this user below ~/.claude/projects/."
+
+
 def find_recent_transcripts(days: int = 3) -> list[str]:
     """Find recent Claude Code transcript JSONL files.
 
     Looks in common locations:
     - ~/.claude/projects/*/
-    - Current directory
 
     Returns list of .jsonl file paths sorted by modification time (newest first).
     """
@@ -346,43 +351,43 @@ def main() -> None:
     parser.add_argument("--days", type=int, default=3, help="Days to look back (default: 3)")
     parser.add_argument("--role", choices=["user", "assistant"], default=None, help="Only scan messages from this role")
     parser.add_argument("--dry-run", action="store_true", help="Show signals without writing")
-    args = parser.parse_args()
+    with cli_door((args := parser.parse_args()).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
+        ws = os.path.abspath(args.workspace)
+        today = datetime.now().strftime("%Y-%m-%d")
 
-    ws = os.path.abspath(args.workspace)
-    today = datetime.now().strftime("%Y-%m-%d")
-
-    if args.transcript:
-        transcripts = [args.transcript]
-    elif args.scan_recent:
-        transcripts = find_recent_transcripts(days=args.days)
-        if not transcripts:
-            print(f"No transcripts found in last {args.days} day(s)")
+        if args.transcript:
+            transcripts = [args.transcript]
+        elif args.scan_recent:
+            print(SCAN_NOTE)
+            transcripts = find_recent_transcripts(days=args.days)
+            if not transcripts:
+                print(f"No transcripts found in last {args.days} day(s)")
+                return
+            print(f"Found {len(transcripts)} recent transcript(s)")
+        else:
+            parser.print_help()
             return
-        print(f"Found {len(transcripts)} recent transcript(s)")
-    else:
-        parser.print_help()
-        return
 
-    total_detected = 0
-    total_written = 0
+        total_detected = 0
+        total_written = 0
 
-    for t_path in transcripts:
-        signals = scan_transcript(t_path, role_filter=args.role)
-        total_detected += len(signals)
+        for t_path in transcripts:
+            signals = scan_transcript(t_path, role_filter=args.role)
+            total_detected += len(signals)
 
-        if signals and not args.dry_run:
-            written = append_signals(ws, signals, today)
-            total_written += written
+            if signals and not args.dry_run:
+                written = append_signals(ws, signals, today)
+                total_written += written
 
-        if signals:
-            print(f"\n{encodable_text(t_path)}:")
-            for sig in signals[:5]:  # Show first 5
-                role_tag = f" [{sig.get('source_role', '?')}]" if sig.get("source_role") else ""
-                print(f"  [{sig['confidence']}] {sig['type']}{role_tag}: {sig['text'][:80]}...")
-            if len(signals) > 5:
-                print(f"  ... and {len(signals) - 5} more")
+            if signals:
+                print(f"\n{encodable_text(t_path)}:")
+                for sig in signals[:5]:  # Show first 5
+                    role_tag = f" [{sig.get('source_role', '?')}]" if sig.get("source_role") else ""
+                    print(f"  [{sig['confidence']}] {sig['type']}{role_tag}: {sig['text'][:80]}...")
+                if len(signals) > 5:
+                    print(f"  ... and {len(signals) - 5} more")
 
-    print(f"\nTotal: {total_detected} signal(s) detected, {total_written} new signal(s) written")
+        print(f"\nTotal: {total_detected} signal(s) detected, {total_written} new signal(s) written")
 
 
 if __name__ == "__main__":

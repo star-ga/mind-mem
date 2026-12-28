@@ -27,6 +27,7 @@ import json
 from typing import Any
 
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import caller_text
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import get_logger
 
@@ -101,7 +102,7 @@ def compile_truth_walkthrough(
             agent_id=authenticated_agent_id(),
         )
     except ValueError as exc:
-        return json.dumps({"error": str(exc)})
+        return json.dumps({"error": caller_text("compile_truth_walkthrough_refused", exc)})
 
     return json.dumps(
         {

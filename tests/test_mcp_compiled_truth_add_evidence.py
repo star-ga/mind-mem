@@ -233,7 +233,7 @@ class TestRefusals:
         out = _add(ws, entity_id="E", observation=123)
 
         assert set(out) == {"_schema_version", "error"}
-        assert "Failed to add evidence:" in out["error"]
+        assert out["error"] == "Failed to add evidence (AttributeError); the server log holds the cause"
 
 
 class TestAclAndReachability:

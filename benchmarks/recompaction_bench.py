@@ -54,6 +54,7 @@ from mind_mem.recompaction import (
     RecompactionConfig,
     recompact_cluster,
 )
+from mind_mem.vector_sqlite_generation import live_table
 
 _log = get_logger("recompaction_bench")
 
@@ -190,7 +191,7 @@ def _vec_table_has_extension(conn: sqlite3.Connection) -> bool:
         conn.enable_load_extension(True)
         sqlite_vec.load(conn)
         conn.enable_load_extension(False)
-        conn.execute("SELECT block_id FROM vec_blocks LIMIT 1")
+        conn.execute(f"SELECT block_id FROM {live_table(conn)} LIMIT 1")
         return True
     except Exception:  # noqa: BLE001 - any failure means "no vector path", by design
         return False
@@ -255,8 +256,9 @@ def _cluster_via_vectors(conn: sqlite3.Connection, k: int, min_size: int) -> lis
     means what its comment says regardless of whether the embedding
     provider normalises.
     """
-    all_ids = [r[0] for r in conn.execute("SELECT block_id FROM vec_blocks ORDER BY block_id")]
-    embeddings: dict[str, bytes] = dict(conn.execute("SELECT block_id, embedding FROM vec_blocks"))
+    table = live_table(conn)  # one of two fixed names: a rebuild switches between them
+    all_ids = [r[0] for r in conn.execute(f"SELECT block_id FROM {table} ORDER BY block_id")]
+    embeddings: dict[str, bytes] = dict(conn.execute(f"SELECT block_id, embedding FROM {table}"))
     decoded: dict[str, list[float]] = {bid: _decode_embedding(blob) for bid, blob in embeddings.items()}
 
     assigned: set[str] = set()
@@ -265,7 +267,7 @@ def _cluster_via_vectors(conn: sqlite3.Connection, k: int, min_size: int) -> lis
         if anchor in assigned:
             continue
         neighbor_rows = conn.execute(
-            "SELECT block_id, distance FROM vec_blocks WHERE embedding MATCH ? AND k = ? ORDER BY distance",
+            f"SELECT block_id, distance FROM {table} WHERE embedding MATCH ? AND k = ? ORDER BY distance",
             (embeddings[anchor], k + 1),
         ).fetchall()
         # sqlite-vec only allows a single `ORDER BY distance` clause — break

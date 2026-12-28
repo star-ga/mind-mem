@@ -19,6 +19,9 @@ hand before (rules in ``public_text_rules.py``), and also checks:
 * **G-8, file names.** A tracked file name that holds an assistant or tool name.
 * **G-12, tracked data.** A tracked ``.db``, ``.sqlite``, ``.so``, ``.log`` file
   or a run ledger.
+* **G-13, compiled code.** A tracked file that is a library, an object file, a
+  program, byte code or an archive, by its name or by its first bytes. No pin can
+  allow one.
 
 ``ALLOW`` pins a rule on a path pattern with a maximum hit count and a reason.
 A pin whose hits drop to 0 is stale and fails: pins only go down.
@@ -35,6 +38,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # shortcut: sibling import, tests load this file by path
+from native_code import HEAD, is_native  # noqa: E402
 from public_text_allow import ALLOW, ALLOW_NAMES, ALLOW_TRACKED  # noqa: E402
 from public_text_rules import ASSISTANT_NAME, scan_lines  # noqa: E402
 
@@ -54,6 +58,7 @@ _ENTRY = re.compile(r"^## .*\((?P<date>20\d\d-\d\d-\d\d)\b")
 _STATUS_ANY = re.compile(r"Status:")
 STATUS_FROM = "2026-11-28"
 _BACKTICK_PATH = re.compile(r"`((?:[A-Za-z0-9_.-]+/)+[A-Za-z0-9_.-]+\.(?:py|md|mind|sh|toml|yml|yaml))`")
+NATIVE = "tracked-native-code"
 TRACKED_DATA = re.compile(r"\.(?:db|sqlite|sqlite3|so|log)$|(?:^|/)\.?run-ledger[^/]*$")
 
 Finding = tuple[str, int, str, str, str]  # path, line, rule, what, text
@@ -160,6 +165,26 @@ def name_findings(files: list[str]) -> list[Finding]:
     return rows
 
 
+def native_findings(root: Path, files: list[str]) -> list[Finding]:
+    """Each tracked file that is compiled code or an archive; one that can not be read counts too, so the gate fails closed."""
+    rows: list[Finding] = []
+    for p in files:
+        full = root / p
+        if not full.is_symlink() and not full.exists():
+            continue  # a file that a change removed holds nothing
+        try:
+            head = b""  # a link holds only a path: its name decides
+            if not full.is_symlink():
+                with open(full, "rb") as fh:
+                    head = fh.read(HEAD)
+        except OSError:
+            rows.append((p, 0, NATIVE, "a tracked file that can not be read", p))
+            continue
+        if is_native(p, head):
+            rows.append((p, 0, NATIVE, "a tracked file that is compiled code or an archive", p))
+    return rows
+
+
 def scan_text(path: str, text: str, files: frozenset[str], deny: list[tuple[str, re.Pattern[str]]] = ()) -> list[Finding]:
     lines = text.splitlines()
     rows: list[Finding] = [(path, n, rid, what, line) for n, rid, what, line in scan_lines(path, lines)]
@@ -182,6 +207,8 @@ def apply_allow(rows: list[Finding], list_loaded: bool = True) -> tuple[list[Fin
     for _, table in tables:
         for (glob, rid), (limit, reason) in table.items():
             assert reason.strip(), f"pin {glob} {rid} has no reason"
+            if rid == NATIVE:
+                raise ValueError(f"pin {glob}: compiled code has no pin")
             hit = [r for r in rows if r[2] == rid and fnmatch.fnmatchcase(r[0], glob)]
             used[(glob, rid)] = len(hit)
             if len(hit) <= limit:
@@ -205,7 +232,7 @@ def run(
     if names is None and require_list:
         problems.append("the private-name list is missing (set MM_PUBLIC_TEXT_DENY_FILE); the gate fails closed")
     deny = deny_patterns(names or [])
-    rows = name_findings(files)
+    rows = name_findings(files) + native_findings(root, files)
     for p in files:
         full = root / p
         if not is_scanned(p) or not full.is_file() or full.stat().st_size > MAX_BYTES:

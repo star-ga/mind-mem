@@ -53,7 +53,6 @@ from __future__ import annotations
 
 import json
 import os
-import tempfile
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -66,7 +65,9 @@ from .cognitive_forget import estimate_tokens
 # Re-exported, not defined here: the recall scoring path catches this and
 # must not load this ledger to do so. See error_codes.DailyTokenCapExceeded.
 from .error_codes import DailyTokenCapExceeded
+from .file_share import create_beside, read_text, replace_file
 from .observability import get_logger
+from .private_files import make_dirs
 
 _log = get_logger("usage_meter")
 
@@ -261,8 +262,7 @@ def load_ledger(workspace: str) -> tuple[dict[str, DayUsage], Optional[str]]:
     if not os.path.isfile(path):
         return {}, None
     try:
-        with open(path, encoding="utf-8") as fh:
-            data = json.load(fh)
+        data = json.loads(read_text(path))
     except (OSError, ValueError) as exc:
         _log.warning("usage_ledger_unreadable", error=type(exc).__name__)
         return {}, type(exc).__name__
@@ -278,12 +278,12 @@ def _write_ledger(workspace: str, days: Mapping[str, DayUsage]) -> str:
     path = ledger_path(workspace)
     kept = dict(sorted(days.items())[-RETENTION_DAYS:])
     payload = {"version": LEDGER_VERSION, "days": {d: u.as_dict() for d, u in kept.items()}}
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".usage-", suffix=".tmp")
+    make_dirs(os.path.dirname(path))
+    fd, tmp = create_beside(path)
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump(payload, fh, indent=2, sort_keys=True)
-        os.replace(tmp, path)
+        replace_file(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -307,8 +307,7 @@ def load_daily_cap(workspace: str) -> Optional[int]:
     if not os.path.isfile(cfg_path):
         return None
     try:
-        with open(cfg_path, encoding="utf-8") as fh:
-            cfg = json.load(fh)
+        cfg = json.loads(read_text(cfg_path))
     except (OSError, ValueError) as exc:
         _log.warning("usage_config_unreadable", error=type(exc).__name__)
         return None

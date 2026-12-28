@@ -19,6 +19,7 @@ import json
 from typing import Any
 
 from ..infra.observability import mcp_tool_observe
+from ..infra.replies import caller_text
 from ..infra.workspace import _check_workspace, _workspace
 from ._helpers import _read_scope_or_denied, get_logger
 
@@ -79,7 +80,7 @@ def block_lineage(
             visible=scope.allows if scope.restricted else None,
         )
     except ValueError as exc:
-        return json.dumps({"error": str(exc)})
+        return json.dumps({"error": caller_text("block_lineage_refused", exc)})
     if not walkable:
         result = dataclasses.replace(result, root=str(block_id), edges=[], truncated=False)
 
@@ -109,7 +110,7 @@ def add_block_edge(
     try:
         _write(ws, str(src), str(dst), str(kind), weight=float(weight))
     except ValueError as exc:
-        return json.dumps({"error": str(exc)})
+        return json.dumps({"error": caller_text("add_block_edge_refused", exc)})
 
     return json.dumps({"ok": True, "src": src, "dst": dst, "kind": kind})
 

@@ -71,7 +71,7 @@ class EvidencePanel:
 
 
 def gather(workspace: str, item: ReviewItem) -> EvidencePanel:
-    """Assemble the evidence panel for *item*. Never raises."""
+    """Assemble the evidence panel for *item*. Raises only a store refusal (a failed encrypted start), before any read."""
     root = os.path.realpath(workspace)
     notes: list[str] = []
 
@@ -99,11 +99,14 @@ def _excerpt(root: str, block_id: str, notes: list[str]) -> str:
     """The target block's own text, bounded, whitespace preserved."""
     if not block_id:
         return ""
-    try:
-        from .block_store import MarkdownBlockStore
+    from .storage import corpus_store
+    from .storage.corpus_files import is_refusal
 
-        block = MarkdownBlockStore(root).get_by_id(block_id)
-    except Exception as exc:  # noqa: BLE001 — a missing target is a note, not a crash
+    try:
+        block = corpus_store(root).get_by_id(block_id)
+    except Exception as exc:  # noqa: BLE001 — a missing target is a note, not a crash; a store refusal is not a note
+        if is_refusal(exc):
+            raise
         notes.append(f"target block unreadable: {type(exc).__name__}: {exc}")
         return ""
     if not block:

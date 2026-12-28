@@ -11,7 +11,7 @@ LLM, wired into every supported CLI. Three tiers: **Quick** (working in
 
 ```bash
 pip install mind-mem
-mm install-all --force      # auto-wires every detected AI CLI
+mm install-all              # auto-wires every detected AI CLI
 mm install-model            # downloads mind-mem-4b GGUF + imports to Ollama
 ```
 
@@ -28,7 +28,7 @@ search, governance, MCP server. No local LLM.
 
 ```bash
 pip install mind-mem
-mm install-all --force
+mm install-all
 ```
 
 **Verify**:
@@ -54,7 +54,7 @@ running locally for extraction + governance.
 
 ```bash
 pip install mind-mem
-mm install-all --force
+mm install-all
 mm install-model
 ```
 
@@ -186,7 +186,7 @@ mm install-all [--agent NAME]... [--dry-run] [--force] [--no-mcp]
 |---|---|
 | `--agent NAME` | Restrict to specific agents. Repeat for multiple. Default = auto-detect every installed client. |
 | `--dry-run` | Show what would change, write nothing. |
-| `--force` | Overwrite existing config files. Without `--force`, existing files are left alone. |
+| `--force` | Replace the mind-mem block or entry of an earlier install. Your own text and settings stay with and without it. |
 | `--no-mcp` | Skip native MCP server registration. Default = write both the text hook AND the MCP entry for every MCP-aware client. |
 
 **What it writes per client**:
@@ -199,13 +199,16 @@ mm install-all [--agent NAME]... [--dry-run] [--force] [--no-mcp]
   `MIND_MEM_WORKSPACE` set. Goes into the right format for each client
   (Codex TOML, Gemini/Cursor/Windsurf JSON, etc.).
 
-Re-run anytime with `--force` to upgrade the snippet (e.g. after a
-mind-mem version bump that improves the protocol text).
+After a mind-mem version bump that improves the protocol text, add `--force`
+to replace the earlier snippet; the rest of each file stays. A snippet that
+you changed yourself stays as it is, and the command says so.
 
 ### `mm install-model`
 
-Downloads `mind-mem-4b-Q4_K_M.gguf` from HuggingFace and imports it
-into Ollama. Idempotent — safe to re-run.
+Downloads `mind-mem-4b-Q4_K_M.gguf` from HuggingFace at a pinned revision,
+compares its SHA-256 with the one that ships in the package, and imports it
+into Ollama. Another file is refused and never imported. Idempotent — safe to
+re-run.
 
 ```bash
 mm install-model [--model NAME] [--name TAG] [--dest PATH] [--keep-alive VAL] [--dry-run]
@@ -213,7 +216,7 @@ mm install-model [--model NAME] [--name TAG] [--dest PATH] [--keep-alive VAL] [-
 
 | Flag | Default | Meaning |
 |---|---|---|
-| `--model` | `mind-mem-4b-Q4_K_M.gguf` | Which GGUF file on HF to fetch. |
+| `--model` | `mind-mem-4b-Q4_K_M.gguf` | Which GGUF file on HF to fetch: one whose SHA-256 ships in this version. |
 | `--name` | `mind-mem:4b` | Ollama tag to register the model under. |
 | `--dest` | `~/.cache/mind-mem/mind-mem-4b-Q4_K_M.gguf` | Local download path. |
 | `--keep-alive` | `-1` | Ollama keep-alive value. `-1` = forever, `30m` = 30 minutes, etc. |
@@ -267,7 +270,7 @@ Direct CLI for memory queries.
 | Var | Default | Use |
 |---|---|---|
 | `MIND_MEM_WORKSPACE` | `~/.openclaw/workspace` | workspace dir override |
-| `MIND_MEM_TOKEN` | unset | bearer token for `mm http-serve` |
+| `MIND_MEM_TOKEN` | unset | bearer token for the server doors (`mm http-serve`, REST, MCP HTTP); `MIND_MEM_TOKENS` replaces it during a rotation |
 | `MIND_MEM_ENCRYPTION_PASSPHRASE` | unset | enables at-rest encryption (SQLite backend only) |
 | `OLLAMA_KEEP_ALIVE` | `-1` after `mm install-model` | how long Ollama keeps `mind-mem:4b` in VRAM |
 | `OLLAMA_HOST` | `http://localhost:11434` | use a remote Ollama box |
@@ -277,7 +280,7 @@ Direct CLI for memory queries.
 
 ## Multi-CLI setup notes
 
-After `mm install-all --force`, **all detected CLIs share one
+After `mm install-all`, **all detected CLIs share one
 workspace by default** so a fact captured in one tool is immediately
 visible to every other.
 
@@ -309,7 +312,7 @@ config dir (`~/.codex`, `~/.gemini`, etc.). If your CLI is installed
 under a non-standard path, force it:
 
 ```bash
-mm install-all --agent codex --force
+mm install-all --agent codex
 ```
 
 ### `mm install-model` says `ollama not found on PATH`
@@ -333,7 +336,7 @@ auto-migrate covers fresh databases, but ones created before 2026-04 can miss
 it. Check, then add the missing columns (`intent_type`, `stage_counts`):
 
 ```bash
-mm doctor                       # read-only: reports the drift
+mm doctor                       # reports the drift; changes no data, only closes files that other accounts can open
 mm doctor --migrate-recall-log  # adds the missing columns; no-op on fresh DBs
 ```
 
@@ -345,7 +348,7 @@ Restart the CLI. Most clients only re-read MCP config at startup.
 
 ## Versions
 
-- mind-mem source version: 5.0.4 (release candidate). Published package versions are listed on [PyPI](https://pypi.org/project/mind-mem/#history).
+- mind-mem source version: 5.0.7. Published package versions are listed on [PyPI](https://pypi.org/project/mind-mem/#history).
 - mind-mem-4b model: v4.1.1 weights (full fine-tune of Qwen3.5-4B), **reported 133/133** — 111 main probes plus 22 held-out paraphrases, two using inference-time anchors. This is the published evaluation, not a new independent run; see the [model card on Hugging Face](https://huggingface.co/star-ga/mind-mem-4b) for the breakdown and known limitations.
 - Postgres: 16+ recommended, 14+ supported
 - Postgres pgvector: 0.6.0+

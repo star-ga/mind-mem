@@ -46,6 +46,8 @@ import re
 import sqlite3
 from typing import Any
 
+from .private_files import connect_private
+
 __all__ = [
     "compile_walkthrough",
     "Step",
@@ -106,7 +108,7 @@ def _co_retrieval_edges(workspace: str, ids: set[str]) -> dict[tuple[str, str], 
         return {}
     edges: dict[tuple[str, str], float] = {}
     try:
-        conn = sqlite3.connect(db_path)
+        conn = connect_private(db_path)
         conn.row_factory = sqlite3.Row
         try:
             for row in conn.execute("SELECT mem1_id, mem2_id, weight FROM co_retrieval WHERE weight > 0"):

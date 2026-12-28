@@ -89,20 +89,18 @@ Minimal config:
 
 ```json
 {
-  "version": "4.4.0",
-  "workspace_path": ".",
+  "version": "5.0.7",
   "auto_capture": true,
   "auto_recall": true,
   "governance_mode": "detect_only"
 }
 ```
 
-### Full config with every knob
+### Example config
 
 ```json
 {
-  "version": "4.4.0",
-  "workspace_path": ".",
+  "version": "5.0.7",
   "governance_mode": "detect_only",
   "recall": {
     "backend": "hybrid",
@@ -121,31 +119,27 @@ Minimal config:
   "context_core": {
     "cores_dir": "memory/cores"
   },
-  "vault": {
-    "path": "/path/to/obsidian/vault",
-    "sync_dirs": ["decisions", "entities", "projects", "daily"],
-    "exclude": [".obsidian", ".trash", "templates"],
-    "reverse_sync": true,
-    "conflict_policy": "vault_wins",
-    "sync_interval_minutes": 5
-  },
   "memory_mesh": {
     "enabled": false,
     "peers": []
   },
   "extraction": {
-    "enabled": true,
-    "model": "mind-mem:4b",
-    "backend": "ollama"
+    "enabled": false,
+    "model": "qwen3.5:9b",
+    "backend": "auto"
   }
 }
 ```
 
+`mm vault scan <vault_root>` prints parsed notes. `mm vault write` writes one note. A `vault` object in `mind-mem.json` is not read.
+
 ### LLM backend selection (v3.1.0)
 
-`extraction.backend` accepts `ollama` (default), `vllm`,
-`openai-compatible`, `llama-cpp`, `transformers`, or `auto`. The
-`auto` mode probes each in order until one responds.
+`extraction.backend` missing-key default is `auto`. It tries `ollama`, then
+each local model server that answers (`vllm` and `openai-compatible` among
+them), then `llama-cpp`, then `transformers`. `extraction.model` missing-key default is `qwen3.5:9b`.
+`mind-mem:4b` with `backend` `ollama` is the recommended local tag, and
+`extraction.enabled` stays `false` until you turn it on.
 
 For vLLM or any OpenAI-compatible endpoint, set environment overrides:
 
@@ -287,7 +281,57 @@ mind-mem-verify ./demo --json
 The verifier opens ledgers read-only (`mode=ro`) so running it on a
 production workspace is safe.
 
-## 10. Upgrading from 1.9.x
+## 10. Upgrading
+
+### To 5.0.7
+
+Coming from 5.0.5 or older, read [To 5.0.6](#to-506) first. The changelog names each step with its reason.
+
+- **Do not rewind a snapshot or restore one with 5.0.6 or older.** On a PostgreSQL store the rewind of a snapshot that
+  never finished removed every row. Update first.
+- **Update every program of a workspace together.** 5.0.6 cannot open a sealed file that 5.0.7 wrote.
+- **Run `mm doctor` once in each workspace.** It closes files that other accounts of the machine can open, and lists API
+  keys that no server accepts any more.
+- **Rebuild the search index once:** `python3 -m mind_mem.sqlite_index build -w <workspace> --full`. An earlier version
+  could miss a block that landed while its file was being indexed.
+- **Run `mm install-all` once** when you use the openclaw hook: an update of the package does not change its copy.
+- **After `mm token rotate`:** clients of REST and MCP HTTP send the new token. While `MIND_MEM_TOKENS` is set,
+  `MIND_MEM_TOKEN` opens nothing.
+- **`mm http-serve` with a token:** set `MIND_MEM_HTTP_WHOLE_CORPUS=0` to give a token the blocks of `shared` only. That is
+  the default from 5.0.8 on.
+- **A proxy on the same machine in front of REST or MCP HTTP:** set `FORWARDED_ALLOW_IPS` to its address.
+- **An endpoint that answers with a redirect** is refused: set its final URL.
+- **A corpus file that you edit by hand:** `mind-mem-verify` reports it (exit code 12). `mm anchor --accept-changed` takes
+  the text that is there.
+- **A sealed file that you change, link, rename or remove by hand:** run `mm seal accept` after it.
+- **`audit_pinned_models`:** `verify` needs `pubkey`, the public key file of the signer.
+
+### To 5.0.6
+
+Coming from 5.0.4 or older, read [To 5.0.5](#to-505) first.
+
+- **A PostgreSQL store that several programs share:** update all of them. One program of 5.0.5 or older that
+  starts while a read transaction is open stops the searches of every other program until that read ends.
+- **Workspace in the current folder:** a command without `MIND_MEM_WORKSPACE` serves the current folder only
+  when you took it as yours. Run `mm trust` once in a folder that is there already, or set `MIND_MEM_WORKSPACE`
+  to its absolute path.
+- **`mm http-serve` with one token:** the admin routes need `MIND_MEM_ADMIN_TOKEN`. Set it, or set
+  `MIND_MEM_HTTP_SINGLE_TIER=1` to give the one token full access.
+- **`mm ingest-serve`:** when a credential is configured, producers send it as `X-MindMem-Token` or as a bearer.
+- **Two-party approval with API keys:** issue the keys of approvers with `python3 -m mind_mem.api.issue_key`.
+- **Web console:** it asks for `MIND_MEM_CONSOLE_TOKEN` on every bind.
+- **An index built by another embedding model** is reported as `index_model_mismatch`, and the vector part of a
+  search rests until the index is built again: `python3 -m mind_mem.recall_vector --index`. For a PostgreSQL
+  store set `recall.model` to the model that made its vectors.
+
+### To 5.0.5
+
+Stop all programs of 5.0.4 and older that use a workspace before the first start with 5.0.5:
+when a 5.0.5 program is killed while it holds a lock, an older program cannot write there, or cannot
+start, for up to 300 seconds, and a passphrase rotation beside an older program that writes can leave a
+sealed file that does not open.
+
+### From 1.9.x
 
 v2.0.0 was the first stable 2.x; no breaking config changes. Run:
 

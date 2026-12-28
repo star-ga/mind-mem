@@ -12,7 +12,9 @@ Two backends:
   Used for multi-process / multi-host deployments so all mind-mem
   processes pointing at the same cache see each other's writes.
   Fails open (treats a Redis outage as a cache miss) so recall
-  stays available even when Redis is unavailable.
+  stays available even when Redis is unavailable. Each stored value carries
+  an HMAC with a local key file (:mod:`mind_mem.recall_cache_mac`); a value
+  without a good one is a miss, and only a checked value reaches the LRU.
 * **In-process LRU** — default fallback. Pure-Python, stdlib
   ``collections.OrderedDict`` with LRU eviction. Used when Redis
   isn't configured or the ``redis`` package isn't installed.
@@ -54,7 +56,9 @@ from collections import OrderedDict
 from typing import Any
 
 from .observability import get_logger, metrics
+from .operator_text import redact_dsn, redact_one_dsn
 from .recall_attestation import INDEX_ANCHOR_UNRESOLVED
+from .recall_cache_mac import load_key, open_sealed, seal
 
 _log = get_logger("recall_cache")
 
@@ -77,8 +81,9 @@ _LRU_MAX_ENTRIES = 1024
 
 #: Cache-key contract version. Entries produced before workspace, retrieval
 #: projection, schema, and filter coordinates were all bound must never be
-#: adopted into the stronger contract.
-_KEY_FORMAT = "v3"
+#: adopted into the stronger contract. v4 values carry a MAC; an older process
+#: that shares the Redis would serve the MAC as part of the answer.
+_KEY_FORMAT = "v4"
 
 
 def canonical_workspace_id(workspace: str | None) -> str:
@@ -191,10 +196,14 @@ def corpus_stamp(workspace: str, config: dict | None = None) -> str | None:
     import os
 
     from .corpus_registry import discover_corpus_files
+    from .database_stamp import database_stamp
 
     root = str(workspace)
     now_ns = time.time_ns()
-    parts: list[str] = []
+    rows_state = database_stamp(root)
+    if rows_state is None:
+        return None
+    parts: list[str] = [rows_state] if rows_state else []
 
     def _add(label: str, path: str) -> bool:
         try:
@@ -447,27 +456,51 @@ class LRUCache:
 
 
 class _RedisCache:
-    """Thin wrapper around ``redis.Redis`` with fail-open semantics."""
+    """Thin wrapper around ``redis.Redis``: fail-open, and every value checked with the local key."""
 
     def __init__(self, url: str):
         import redis  # type: ignore
 
         self._client = redis.from_url(url, decode_responses=True, socket_timeout=1.0)
+        self._mac_key: bytes | None = None
+        self._key_refused = False
+
+    def _key(self) -> bytes | None:
+        """The local MAC key, or ``None``: then Redis is neither read nor written."""
+        if self._mac_key is None:
+            try:
+                self._mac_key = load_key()
+            except OSError as exc:
+                if not self._key_refused:
+                    _log.warning("recall_cache_key_unusable", error=str(exc))
+                    self._key_refused = True
+        return self._mac_key
 
     def get(self, key: str) -> str | None:
+        mac_key = self._key()
+        if mac_key is None:
+            return None
         try:
             val = self._client.get(key)
-            return val if isinstance(val, str) else None
         except Exception as exc:
             _log.debug("redis_get_failed", error=str(exc))
             return None
+        if not isinstance(val, str):
+            return None
+        value = open_sealed(mac_key, key, val)
+        if value is None:
+            _log.warning("recall_cache_entry_refused", key=key)
+        return value
 
     def set(self, key: str, value: str, ttl_seconds: int = _DEFAULT_TTL_SECONDS) -> None:
+        mac_key = self._key()
+        if mac_key is None:
+            return
         try:
             if ttl_seconds > 0:
-                self._client.setex(key, ttl_seconds, value)
+                self._client.setex(key, ttl_seconds, seal(mac_key, key, value))
             else:
-                self._client.set(key, value)
+                self._client.set(key, seal(mac_key, key, value))
         except Exception as exc:
             _log.debug("redis_set_failed", error=str(exc))
 
@@ -520,8 +553,7 @@ class RecallCache:
                 self._redis = _RedisCache(redis_url)
                 self._backend_label = "redis"
             except Exception as exc:
-                _log.warning("redis_init_failed", url=redis_url, error=str(exc))
-                self._redis = None
+                _log.warning("redis_init_failed", url=redact_one_dsn(redis_url), error=redact_dsn(str(exc), dsns=[redis_url]))
 
     @property
     def backend_label(self) -> str:

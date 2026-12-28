@@ -17,24 +17,31 @@ RESTORE admission scope with the plan's ids, execute, close.
   the apply locks belongs to a dead apply. Its proposal status line is the
   commit point: ``applied`` seals the journal with no undo, any other value
   undoes the apply.
-* :func:`rollback_applied` (``all_or_none``): an operator rollback. If any
+* :func:`mind_mem.apply_rollback.rollback_applied` (``all_or_none``): an operator rollback. If any
   record the apply wrote changed since, also to the same content, it is
   refused, names the records and changes nothing. Its journal stays pending
   until :mod:`mind_mem.rollback_finish` has written the receipt and the proposal.
+
+``restore_snapshot`` retries a pending undo through :mod:`mind_mem.apply_restore`.
 """
 
 from __future__ import annotations
 
 import json
 import os
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import AbstractContextManager, contextmanager
 from typing import Any
 
 from . import undo_journal
+from ._fault_points import fire
+from .admission import GovernanceBypassError, current_admission
+from .journal_check import close_hint, why_refused
+from .landed_text import note_settled
 from .observability import get_logger
-from .record_undo import ALL_OR_NONE, BEST_EFFORT, UndoResult, UndoWindowBusy, undo_records
-from .undo_journal import COMMITTED, RUNNING, UNDO_PENDING, UNDONE, Journal
+from .path_redact import public_cause
+from .record_undo import BEST_EFFORT, UndoResult, UndoWindowBusy, undo_records
+from .undo_journal import COMMITTED, RUNNING, UNDO_PENDING, UNDONE, Journal, Record
 
 _log = get_logger("apply_undo")
 _MAX_NAMED = 20
@@ -109,11 +116,28 @@ def _scope(
 def _undo(
     ws: str, journal: Journal, snap_dir: str, mode: str, action: str, actor: str, metadata: dict[str, Any] | None = None
 ) -> UndoResult:
-    from .apply_writes import note_kept
+    from .apply_writes import digest_of, note_kept
 
-    result = undo_records(ws, _with_rows(ws, journal), mode, target=_target(ws), scope=_scope(ws, snap_dir, action, actor, metadata))
+    if refused := why_refused(ws, journal):
+        raise UndoWindowBusy(f"{refused}; {close_hint(journal.path)}")
+    full, base = _with_rows(ws, journal), _scope(ws, snap_dir, action, actor, metadata)
+
+    @contextmanager
+    def scope(plan: UndoResult) -> Iterator[None]:
+        with base(plan):
+            if journal.status == UNDO_PENDING:  # an undo that ran before and ended before its record: what it put back is named now
+                note_settled(ws, [(r.where, r.block_id, digest_of(r.block_id, r.before), None) for r in _records(full, plan.done)])
+            yield
+
+    result = undo_records(ws, full, mode, target=_target(ws), scope=scope)
     note_kept(result.kept)  # the failed apply's reply names them (apply_writes.with_kept_note)
     return result
+
+
+def _records(journal: Journal, ids: Iterable[str]) -> list[Record]:
+    """The Markdown records of *journal* under *ids*."""
+    wanted = set(ids)
+    return [rec for rec in journal.records.values() if rec.where and rec.block_id in wanted]
 
 
 def busy_reply(snap_dir: str, busy: Exception) -> str:
@@ -134,6 +158,8 @@ def _close(journal_path: str, snap_dir: str, status: str) -> None:
         set_status(target, os.path.basename(os.path.normpath(snap_dir)), status)
     if status in (UNDONE, COMMITTED) and os.path.isdir(snap_dir):
         undo_journal.seal(journal_path, snap_dir)
+        if status == UNDONE or current_admission() is None:  # a commit inside its scope is shelved when the scope has closed
+            undo_journal.shelve(journal_path, snap_dir)
 
 
 def _snap_dir(ws: str, snap_id: str) -> str:
@@ -143,7 +169,7 @@ def _snap_dir(ws: str, snap_id: str) -> str:
 def _finish(ws: str, path: str, journal: Journal, result: UndoResult | None) -> str:
     """The one close step of an undone pending journal: receipt and proposal ``rolled_back`` first, the journal last.
 
-    A crashed apply's journal (``running``) only closes."""
+    The proposal of a crashed apply (journal ``running``) stays staged: only its receipt says that it was undone."""
     from .apply_engine import update_receipt
     from .proposal_status import _mark_proposal_status
     from .rollback_finish import AFTER_CRASH, finish
@@ -154,16 +180,19 @@ def _finish(ws: str, path: str, journal: Journal, result: UndoResult | None) -> 
     if journal.header.get("door") == "rollback":
         if journal.status != UNDONE:
             undo_journal.set_status(path, UNDONE)  # the undo ran; finish writes receipt and proposal, then closes it
-        ok = finish(ws, snap_dir, AFTER_CRASH + named)
+        given = str(journal.header.get("reason") or "").strip()
+        ok = finish(ws, snap_dir, AFTER_CRASH + named + (f"\nThe reason given: {given}" if given else ""))
         return f"rollback of {journal.snap_id} completed{named}" + ("" if ok else "; its receipt or proposal is not written yet")
-    if journal.status == UNDO_PENDING and result is not None:
-        why = "failed apply undone by retry"
-        receipt = os.path.join(snap_dir, "APPLY_RECEIPT.md")
-        if os.path.isfile(receipt):
-            update_receipt(receipt, [f"UNDO COMPLETED ({why}): {len(result.ids)} record(s){named}"], {}, "rolled_back")
+    retried = journal.status == UNDO_PENDING
+    why = "failed apply undone by retry" if retried else "the apply ended before its commit"
+    receipt = os.path.join(snap_dir, "APPLY_RECEIPT.md")
+    if result is not None and os.path.isfile(receipt):
+        update_receipt(receipt, [f"UNDO COMPLETED ({why}): {len(result.ids)} record(s){named}"], {}, "rolled_back")
+    if retried and result is not None:
         header = journal.header
         if header.get("source_file") and header.get("proposal_id"):
-            _mark_proposal_status(str(header["source_file"]), str(header["proposal_id"]), "rolled_back", reason=why)
+            if not _mark_proposal_status(str(header["source_file"]), str(header["proposal_id"]), "rolled_back", reason=why):
+                named += "; the status of its proposal is not written"
     _close(path, snap_dir, UNDONE)
     return f"undo of {journal.snap_id} done{named}"
 
@@ -174,33 +203,24 @@ class RestoreRefused(ValueError):
 
 def commit_apply(snap_dir: str) -> None:
     """At the commit point (the proposal's ``applied`` status line was written): journal ``committed``, sealed into the snapshot."""
-    from .rollback_rows import _APPLY
-
-    path = str((_APPLY.get() or {}).get("journal") or "")
-    if path and os.path.isfile(path):
+    if path := _running_journal():
         _close(path, snap_dir, COMMITTED)
 
 
-def restore_snapshot_journal(ws: str, snap_dir: str) -> None:
-    """``restore_snapshot``, under both apply locks: retry a pending undo of *snap_dir*; otherwise refuse and name the door."""
-    from .wal_resolve import _locked
+def _running_journal() -> str:
+    from .rollback_rows import _APPLY
 
-    ok, why = _locked(ws, lambda: _restore_snapshot_locked(ws, snap_dir))
-    if not ok:
-        raise RestoreRefused(str(why))
+    path = str((_APPLY.get() or {}).get("journal") or "")
+    return path if path and os.path.isfile(path) else ""
 
 
-def _restore_snapshot_locked(ws: str, snap_dir: str) -> None:
-    snap_id = os.path.basename(os.path.normpath(snap_dir))
-    if _journal_of(ws, snap_id) is not None:  # loaded after the locks are held: a second retry finds it closed
-        ok, message = retry_undo(ws, snap_id)
-        if not ok:
-            raise RestoreRefused(message)
-        return
-    journal, why = undo_journal.load_sealed(snap_dir)
-    if journal is not None and journal.status == COMMITTED:
-        raise RestoreRefused(f"the apply of {snap_id} is committed; undo it with rollback (all or nothing, per record)")
-    raise RestoreRefused(f"{why}; for an explicit rewind of the whole snapshot call apply_engine.rewind_snapshot")
+def shelve_committed(snap_dir: str) -> None:
+    """After the scope of the apply closed: the evidence names what it left, so its journal leaves the WAL folder."""
+    try:
+        if path := _running_journal():
+            undo_journal.shelve(path, snap_dir)
+    except OSError as exc:  # the apply stands: the next settling step takes the journal
+        _log.warning("journal_not_shelved", reason=public_cause(exc))
 
 
 def undo_failed_apply(
@@ -225,27 +245,31 @@ def undo_failed_apply(
         why = f"its failed apply's undo is pending; run mm apply-undo <workspace> {os.path.basename(snap_dir)}"
         _mark_proposal_status(str(state.get("source_file") or ""), str(state.get("proposal_id") or ""), "deferred", reason=why)
         return False, busy_reply(snap_dir, busy)
-    _close(path, snap_dir, UNDONE)
+    fire("undo_receipt")
     if receipt_path:
         update_receipt(receipt_path, report, delta, "rolled_back")
+    _close(path, snap_dir, UNDONE)  # last: until here a replay writes the receipt
     return True, message
 
 
-def _journal_of(ws: str, snap_id: str) -> str | None:
-    for path in undo_journal.pending(ws):
-        journal = undo_journal.load(path)
-        if journal is not None and journal.snap_id == snap_id:
-            return path
-    return None
+def _journal_of(ws: str, snap_id: str) -> tuple[str, Journal, str] | None:
+    """``(path, journal, why it is refused)`` of the pending journal of *snap_id*; one that is not refused comes first."""
+    found = [(path, journal) for path in undo_journal.pending(ws) if (journal := undo_journal.load(path)) and journal.snap_id == snap_id]
+    named = sorted(((path, journal, why_refused(ws, journal)) for path, journal in found), key=lambda row: bool(row[2]))
+    return named[0] if named else None
 
 
 def retry_undo(ws: str, snap_id: str) -> tuple[bool, str]:
     """``mm apply-undo <snap_id>``: retry the pending undo of a failed apply or a crashed rollback (the caller holds the apply locks)."""
-    path = _journal_of(ws, snap_id)
-    journal = undo_journal.load(path) if path else None
-    if path is not None and journal is not None and journal.header.get("door") == "rollback" and journal.status == UNDONE:
+    found = _journal_of(ws, snap_id)
+    if found is None:
+        return False, f"no pending undo for snapshot {snap_id}"
+    path, journal, refused = found
+    if refused:
+        return False, f"{refused}; {close_hint(path)}"
+    if journal.header.get("door") == "rollback" and journal.status == UNDONE:
         return True, _finish(ws, path, journal, None)  # the rollback's undo ran, its receipt or proposal did not
-    if path is None or journal is None or journal.status != UNDO_PENDING:
+    if journal.status != UNDO_PENDING:
         return False, f"no pending undo for snapshot {snap_id}"
     action, actor = ("ROLLBACK", "rollback") if journal.header.get("door") == "rollback" else ("RESTORE", "apply_undo.retry")
     try:
@@ -258,35 +282,81 @@ def retry_undo(ws: str, snap_id: str) -> tuple[bool, str]:
 APPLIED, NOT_APPLIED, UNKNOWN = "applied", "not_applied", "unknown"
 
 
-def _commit_point(header: dict[str, Any]) -> tuple[str, str]:
+def _commit_point(header: dict[str, Any], ws: str) -> tuple[str, str]:
     """The commit point, the proposal's ``Status: applied`` line: ``(applied | not_applied | unknown, why)`` (never guessed)."""
-    from .block_parser import get_by_id, parse_file
+    from .block_parser import get_by_id
+    from .storage.corpus_files import start_reader
 
     source, pid = str(header.get("source_file") or ""), str(header.get("proposal_id") or "")
     if not source or not pid:
         return UNKNOWN, "the journal names no proposal, so its commit point cannot be read"
     if not os.path.isfile(source):
         return UNKNOWN, f"the proposal source {source} is missing, so the commit point cannot be read"
+    read = start_reader(ws)  # a failed encrypted start refuses here, outside the handler below
     try:
-        block = get_by_id(parse_file(source), pid)
+        block = get_by_id(read(source), pid)
     except (OSError, ValueError) as exc:
-        return UNKNOWN, f"the proposal source {source} cannot be read ({exc})"
+        return UNKNOWN, f"the proposal source {source} cannot be read ({public_cause(exc)})"
     if block is None:
         return UNKNOWN, f"proposal {pid} is not in {source}, so the commit point cannot be read"
     return (APPLIED, "") if str(block.get("Status", "")).strip() == "applied" else (NOT_APPLIED, "")
 
 
+def _close_committed(ws: str, path: str, journal: Journal) -> str | None:
+    """Close the journal of an apply that died after its commit point, and record what it landed: its own scope never closed."""
+    from .admission import require_admission
+    from .enums import IngestTier
+    from .governance_gate import get_gate
+    from .record_gaps import is_gap
+    from .rollback_finish import receipt_applied
+
+    full, snap_dir = _with_rows(ws, journal), _snap_dir(ws, journal.snap_id)
+    records = [rec for rec in full.records.values() if not is_gap(rec.block_id)]
+    ids = sorted({rec.block_id for rec in records})
+    if not ids:
+        receipt_applied(ws, snap_dir)
+        _close(path, snap_dir, COMMITTED)
+        return None
+    try:
+        with get_gate(ws).admit_batch(
+            action="WRITE",
+            batch_id=f"replay:{journal.snap_id}",
+            block_ids=ids,
+            content="\n".join(ids),
+            tier=IngestTier.RESTAMP,
+            actor="apply_undo.replay",
+            target_file=_snapshot_target(ws, snap_dir),
+            metadata={"door": "apply_undo.replay", "snapshot": journal.snap_id},
+        ):
+            for bid in ids:
+                require_admission(bid)
+            note_settled(ws, [(rec.where, rec.block_id, rec.wrote, rec.wrote_wid) for rec in records if rec.where])
+            receipt_applied(ws, snap_dir)
+            _close(path, snap_dir, COMMITTED)
+    except GovernanceBypassError as exc:  # the gate refuses now: the journal stays, and the next replay records it
+        return f"its commit cannot be recorded ({public_cause(exc)})"
+    if os.path.isdir(snap_dir):
+        undo_journal.shelve(path, snap_dir)
+    return None
+
+
+def _snapshot_target(ws: str, snap_dir: str) -> str:
+    from .apply_engine import _snapshot_target_file
+
+    return str(_snapshot_target_file(ws, snap_dir))
+
+
 def _replay_one(ws: str, path: str, journal: Journal, notes: list[str]) -> str | None:
     """Settle one journal of a dead apply or a crashed rollback; ``None`` when settled, else why it stays pending."""
-    if journal.header.get("ws") and os.path.realpath(str(journal.header["ws"])) != os.path.realpath(ws):
-        return "journal of another workspace folder"
     if journal.header.get("door") == "rollback" and journal.status == UNDONE:  # crashed after its undo, before its close
         notes.append(_finish(ws, path, journal, None))
         return None
-    point, why = (APPLIED, "") if journal.status == COMMITTED else _commit_point(journal.header)
+    point, why = (APPLIED, "") if journal.status == COMMITTED else _commit_point(journal.header, ws)
     if journal.status in (COMMITTED, UNDONE) or (journal.status == RUNNING and point == APPLIED):
-        _close(path, _snap_dir(ws, journal.snap_id), COMMITTED if journal.status != UNDONE else UNDONE)
-        return None
+        if journal.status == UNDONE:
+            _close(path, _snap_dir(ws, journal.snap_id), UNDONE)
+            return None
+        return _close_committed(ws, path, journal)
     if journal.status == RUNNING and point == UNKNOWN:
         return why  # kept pending, named; settle with mm wal-resolve --keep-live after a check
     rollback = journal.header.get("door") == "rollback"
@@ -299,8 +369,8 @@ def _replay_one(ws: str, path: str, journal: Journal, notes: list[str]) -> str |
     except Exception as exc:  # one journal that cannot be undone is named and kept; it never blocks the others
         _log.error("undo_journal_failed", journal=os.path.basename(path), reason=f"{exc.__class__.__name__}: {exc}")
         if journal.status != UNDO_PENDING:
-            undo_journal.set_status(path, UNDO_PENDING, reason=str(exc))
-        return f"the undo failed ({exc.__class__.__name__}: {exc})"
+            undo_journal.set_status(path, UNDO_PENDING, reason=public_cause(exc))
+        return f"the undo failed ({public_cause(exc)})"
     notes.append(_finish(ws, path, journal, result))  # names each record the undo kept
     return None
 
@@ -317,44 +387,12 @@ def replay_pending(ws: str, notes: list[str] | None = None) -> tuple[int, list[s
         if journal is None:
             pending.append(f"{os.path.basename(path)}: unreadable header")
             continue
+        if refused := why_refused(ws, journal):  # data from disk: nothing is written on its word, not even its own status
+            pending.append(f"{os.path.basename(path)}: {refused}")
+            continue
         why = _replay_one(ws, path, journal, notes)
         if why is None:
             settled += 1
         else:
             pending.append(f"{journal.snap_id}: {why}")
     return settled, pending
-
-
-def rollback_applied(ws: str, snap_dir: str, metadata: dict[str, Any]) -> str | None:
-    """The operator rollback of the applied apply of *snap_dir*: ``None`` when done, else the refusal (nothing changed)."""
-    from .apply_writes import note_kept
-
-    journal, why = undo_journal.load_sealed(snap_dir)
-    if journal is None:
-        return why + "; restore by hand with store.restore under a RESTORE admission"
-    if journal.status != COMMITTED:
-        return f"the apply of this snapshot is {journal.status}, not committed; nothing to roll back"
-    full = _with_rows(ws, journal)
-    if not full.records:
-        return "the apply changed no record, so a rollback would change nothing"
-    base, opened = _scope(ws, snap_dir, "ROLLBACK", "rollback", metadata), []
-
-    @contextmanager
-    def scope(plan: UndoResult) -> Iterator[None]:
-        with base(plan):
-            opened.append(undo_journal.reopen(ws, journal, "rollback"))  # before the first write, fsynced
-            yield
-
-    try:
-        result = undo_records(ws, full, ALL_OR_NONE, target=_target(ws), scope=scope)
-    except UndoWindowBusy as busy:
-        for path in opened:  # nothing was written (the Postgres transaction runs first and rolled back)
-            undo_journal.close_rollback(path, snap_dir, "refused")
-        return f"no undo is pending and the apply stays committed, because {busy}; run the rollback again later"
-    note_kept(result.kept)
-    if result.refused:
-        named = _named([f"{bid} ({reason})" for bid, reason in sorted(result.kept.items())])
-        return f"records changed after this apply (later writes); a rollback would undo them: {named}"
-    for path in opened:  # pending until rollback_finish has written the receipt and the proposal status
-        undo_journal.set_status(path, UNDONE)
-    return None
