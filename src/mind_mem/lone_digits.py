@@ -2,20 +2,18 @@
 """When a one-digit word of a question names a thing and when it only counts.
 
 "phase 3 gateway" names a phase, "give me 3 facts" counts. The question alone does not say which, but a block does: the
-digit of a name stands beside the same neighbour word there. So a digit counts for a block only where one of the
-neighbours that it has in the question stands beside it.
+digit of a name stands beside the same neighbour word there. So the full-text index is asked for the digit with its
+neighbour, as a phrase. The walk without an index asks for each word alone: there the phrase found one name less.
 """
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
 from itertools import pairwise
 
 from ._recall_constants import _STOPWORDS
-from ._recall_tokenization import tokenize
 from .word_split import runs
 
-__all__ = ["digit_neighbours", "terms_for"]
+__all__ = ["digit_neighbours"]
 
 Pairs = frozenset[tuple[str, str]]
 
@@ -39,12 +37,3 @@ def digit_neighbours(question: str) -> dict[str, Pairs]:
             if word in found and other not in _STOPWORDS:
                 found[word].add(pair)
     return {word: frozenset(pairs) for word, pairs in found.items()}
-
-
-def terms_for(terms: list[str], neighbours: dict[str, Pairs], fields: Iterable[Sequence[str]]) -> list[str]:
-    """*terms* without each digit that stands in no field beside a neighbour of the question. *fields* are stemmed words."""
-    if not neighbours:
-        return terms
-    there = {pair for field in fields for pair in pairwise(field) if _is_digit(pair[0]) or _is_digit(pair[1])}
-    named = {word for word, pairs in neighbours.items() if any(tuple(tokenize(" ".join(pair))) in there for pair in pairs)}
-    return [term for term in terms if term not in neighbours or term in named]

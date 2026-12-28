@@ -74,7 +74,6 @@ from .error_codes import DailyTokenCapExceeded
 from .file_share import read_watched
 from .guardrail_surface import apply_guardrail_surfacing
 from .guardrails import GuardrailContext, GuardrailPolicy
-from .lone_digits import digit_neighbours, terms_for
 from .namespace_retrieval import declared_custom_namespaces, filter_search_hits, namespace_search_allowed
 from .observability import get_logger, metrics
 from .path_redact import config_number
@@ -2387,7 +2386,6 @@ def recall(
 
     # Pre-compute query bigrams for phrase matching
     query_bigrams = get_bigrams(query_tokens)
-    digits = digit_neighbours(query)
 
     # Pre-compute IDF per query token (constant across all docs)
     _idf_cache = {}
@@ -2412,8 +2410,7 @@ def recall(
 
         # --- BM25F: field-weighted term frequency ---
         weighted_tf, wdl = compute_weighted_tf(ft, _fw)
-        doc_terms = terms_for(query_tokens, digits, ft.values())
-        score = bm25f_score_terms(doc_terms, weighted_tf, wdl, _idf_cache, avg_wdl, k1=_k1, b=_b)
+        score = bm25f_score_terms(query_tokens, weighted_tf, wdl, _idf_cache, avg_wdl, k1=_k1, b=_b)
 
         if score <= 0:
             continue
@@ -2437,7 +2434,7 @@ def recall(
                     ctf = Counter(ctokens)
                     cdl = len(ctokens)
                     cs = bm25f_score_terms(
-                        doc_terms,
+                        query_tokens,
                         ctf,
                         cdl,
                         _idf_cache,
