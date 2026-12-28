@@ -22,13 +22,13 @@ from __future__ import annotations
 import hashlib
 import json
 import re
-import struct
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from .path_redact import public_cause
 from .pickle_scan import problems_of
+from .safetensors_header import problems_of as header_problems
 from .terminal_text import styled
 
 UNSAFE_WEIGHT_SUFFIXES = {".bin", ".pt", ".pth", ".ckpt", ".pkl", ".pickle"}
@@ -253,28 +253,13 @@ def check_tokenizer_injection(root: Path) -> CheckResult:
 
 
 def check_safetensors_header(root: Path) -> CheckResult:
-    """Validate that every .safetensors has a well-formed header and no '__metadata__.code' key."""
+    """Every .safetensors has a well-formed header (:mod:`mind_mem.safetensors_header`) and no metadata key that names code."""
     bad: list[str] = []
     count = 0
     for st in root.rglob("*.safetensors"):
         count += 1
         try:
-            with st.open("rb") as f:
-                hdr_len_bytes = f.read(8)
-                if len(hdr_len_bytes) != 8:
-                    bad.append(f"{st.name}: truncated header length")
-                    continue
-                (hdr_len,) = struct.unpack("<Q", hdr_len_bytes)
-                if hdr_len > 100 * 1024 * 1024:
-                    bad.append(f"{st.name}: header size {hdr_len} bytes (suspicious, >100MB)")
-                    continue
-                hdr_raw = f.read(hdr_len)
-                hdr = json.loads(hdr_raw)
-                meta = hdr.get("__metadata__", {})
-                # Flag any metadata key that looks executable-intent.
-                for key in meta:
-                    if any(tok in key.lower() for tok in ("code", "script", "exec", "eval", "python")):
-                        bad.append(f"{st.name}: suspicious metadata key {key}")
+            bad += [f"{st.name}: {problem}" for problem in header_problems(st)]
         except Exception as exc:
             bad.append(f"{st.name}: header parse failed ({public_cause(exc)})")
     return CheckResult(

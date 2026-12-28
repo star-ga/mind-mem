@@ -60,8 +60,10 @@ from pathlib import Path
 from typing import Any
 
 from .file_share import read_text, replace_file
+from .ledger_file import changing
 from .observability import get_logger
 from .private_files import make_dirs
+from .promotion_report import promotion_events, promotion_stats  # noqa: F401 — re-exported
 
 _log = get_logger("model_gate")
 
@@ -154,6 +156,12 @@ def _save_registry(reg: dict[str, dict[str, Any]]) -> None:
     _atomic_write_json(_registry_path(), reg)
 
 
+def _record_entry(root: Path, entry: dict[str, Any]) -> None:
+    """Write *entry* for *root*; what other processes recorded since this one read the registry stays."""
+    with changing(_registry_path()):
+        _save_registry({**_load_registry(), str(root): entry})
+
+
 def _now_iso() -> str:
     """Timezone-aware UTC ISO timestamp; the ``Z`` suffix matches the
     rest of the mind-mem evidence chain."""
@@ -242,8 +250,7 @@ def gate_check(
         current_sha = _compute_manifest_sha256(root)
     except ValueError as e:  # an entry a manifest cannot hold (a link to a folder, a pipe, a control character)
         return GateDecision(passed=False, reason=getattr(e, "kind", "unsupported_entry"), path=str(root), manifest_sha256="", detail=str(e))
-    reg = _load_registry()
-    entry = reg.get(str(root))
+    entry = _load_registry().get(str(root))
 
     # ``trust_without_audit`` is in this condition on purpose: an entry
     # written by the override path has no audit behind it, so serving
@@ -283,9 +290,8 @@ def gate_check(
             "audit_report_summary": summary,
             "trust_without_audit": False,
         }
-        reg[str(root)] = new_entry
         try:
-            _save_registry(reg)
+            _record_entry(root, new_entry)
         except OSError as exc:  # the audit stands; with no entry the next load audits again
             _log.warning("gate_registry_not_written", error=type(exc).__name__)
         if passed:
@@ -327,14 +333,14 @@ def gate_check(
         audit_passed = None
         summary = {}
 
-    reg[str(root)] = {
+    override_entry = {
         "audited_at": _now_iso(),
         "manifest_sha256": current_sha,
         "audit_passed": audit_passed,
         "audit_report_summary": summary,
         "trust_without_audit": True,
     }
-    _save_registry(reg)
+    _record_entry(root, override_entry)
     return GateDecision(
         passed=True,
         reason=reason,
@@ -354,11 +360,13 @@ def gate_list() -> list[dict[str, Any]]:
 def gate_remove(path: str | Path) -> bool:
     """Remove ``path`` from the registry. Return True iff something was removed."""
     root = str(Path(path).expanduser().resolve())
-    reg = _load_registry()
-    if root not in reg:
+    if root not in _load_registry():
         return False
-    del reg[root]
-    _save_registry(reg)
+    with changing(_registry_path()):
+        reg = _load_registry()
+        if reg.pop(root, None) is None:
+            return False
+        _save_registry(reg)
     return True
 
 
@@ -571,9 +579,10 @@ def _append_event(ledger: dict[str, Any], event: dict[str, Any]) -> None:
 
 def register_candidate(ref: WeightRef, *, ledger_path: str | Path | None = None) -> None:
     """Record *ref* as the candidate for its model. Persisted immediately."""
-    ledger = load_promotion_ledger(ledger_path)
-    _slot(ledger, ref.model_id)["candidate"] = ref.as_dict()
-    _save_promotion_ledger(ledger, ledger_path)
+    with changing(_promotion_ledger_path(ledger_path)):
+        ledger = load_promotion_ledger(ledger_path)
+        _slot(ledger, ref.model_id)["candidate"] = ref.as_dict()
+        _save_promotion_ledger(ledger, ledger_path)
 
 
 def set_active_weights(ref: WeightRef, *, ledger_path: str | Path | None = None) -> None:
@@ -584,9 +593,10 @@ def set_active_weights(ref: WeightRef, *, ledger_path: str | Path | None = None)
     and it is the only path that consults :func:`evaluate_promotion` or the
     load gate.
     """
-    ledger = load_promotion_ledger(ledger_path)
-    _slot(ledger, ref.model_id)["active"] = ref.as_dict()
-    _save_promotion_ledger(ledger, ledger_path)
+    with changing(_promotion_ledger_path(ledger_path)):
+        ledger = load_promotion_ledger(ledger_path)
+        _slot(ledger, ref.model_id)["active"] = ref.as_dict()
+        _save_promotion_ledger(ledger, ledger_path)
 
 
 def active_weights(model_id: str, *, ledger_path: str | Path | None = None) -> WeightRef | None:
@@ -620,6 +630,27 @@ def promote_weights(
 
     ``now`` is injected. The ledger is an operator surface, not the scored recall path, but a caller that wants a
     reproducible ledger (a test, a replay) must be able to get one without patching the clock.
+    """
+    gated: dict[str, GateDecision] = {}
+    while True:  # the load gate hashes a whole checkpoint: it runs outside of the lock, once for each path that is a candidate
+        with changing(_promotion_ledger_path(ledger_path)):
+            decision = _promote_locked(model_id, candidate_mrr, min_improvement, gated if verify_load_gate else None, now, ledger_path)
+        if isinstance(decision, PromotionDecision):
+            return decision
+        gated[decision] = gate_check(decision)
+
+
+def _promote_locked(
+    model_id: str,
+    candidate_mrr: float,
+    min_improvement: float,
+    gated: dict[str, GateDecision] | None,
+    now: str | None,
+    ledger_path: str | Path | None,
+) -> PromotionDecision | str:
+    """Decide and record the promotion under the ledger lock, or return the path that the load gate has to see first.
+
+    *gated* holds the gate decision of each path seen so far; ``None`` asks for no load gate.
     """
     stamp = now or _now_iso()
     ledger = load_promotion_ledger(ledger_path)
@@ -659,8 +690,10 @@ def promote_weights(
             f"candidate={candidate_mrr:.4f} baseline={baseline:.4f} needs >= {(baseline or 0.0) + min_improvement:.4f}",
         )
 
-    if verify_load_gate:
-        gate = gate_check(cand.path)
+    if gated is not None:
+        if cand.path not in gated:
+            return cand.path
+        gate = gated[cand.path]
         if not gate.passed:
             return _refuse(REASON_LOAD_GATE_REFUSED, f"load gate refused {cand.path}: {gate.reason}")
 
@@ -715,60 +748,17 @@ def revert_weights(
         screened = screen_reason(str(_promotion_ledger_path(ledger_path).parent), reason, target="model_revert.reason", late=late)
         if screened.refusal is not None:
             return PromotionDecision(ok=False, reason=screened.refusal.key, model_id=model_id, detail=screened.refusal.message)
-        stamp = now or _now_iso()
-        ledger = load_promotion_ledger(ledger_path)
-        slot = _slot(ledger, model_id)
-        rb = WeightRef.from_dict(slot.get("rollback"))
-
-        if rb is None:
-            decision = PromotionDecision(ok=False, reason=REASON_NO_ROLLBACK, model_id=model_id, detail=screened.text)
-            _append_event(ledger, {"event": EVENT_REVERT_REFUSED, "at": stamp, **decision.as_dict()})
+        with changing(_promotion_ledger_path(ledger_path)):
+            ledger = load_promotion_ledger(ledger_path)
+            slot = _slot(ledger, model_id)
+            rb = WeightRef.from_dict(slot.get("rollback"))
+            if rb is None:
+                decision = PromotionDecision(ok=False, reason=REASON_NO_ROLLBACK, model_id=model_id, detail=screened.text)
+                event = EVENT_REVERT_REFUSED
+            else:
+                slot.update(active=rb.as_dict(), rollback=None)
+                detail, event = screened.text, EVENT_REVERTED
+                decision = PromotionDecision(ok=True, reason=REASON_REVERTED, model_id=model_id, baseline_mrr=rb.base_mrr, detail=detail)
+            _append_event(ledger, {"event": event, "at": now or _now_iso(), **decision.as_dict()})
             _save_promotion_ledger(ledger, ledger_path)
-            return decision
-
-        slot["active"] = rb.as_dict()
-        slot["rollback"] = None
-        decision = PromotionDecision(ok=True, reason=REASON_REVERTED, model_id=model_id, baseline_mrr=rb.base_mrr, detail=screened.text)
-        _append_event(ledger, {"event": EVENT_REVERTED, "at": stamp, **decision.as_dict()})
-        _save_promotion_ledger(ledger, ledger_path)
         return decision
-
-
-def promotion_events(
-    *,
-    limit: int = 50,
-    model_id: str | None = None,
-    ledger_path: str | Path | None = None,
-) -> list[dict[str, Any]]:
-    """The most recent persisted promotion / revert events, oldest first."""
-    events = load_promotion_ledger(ledger_path).get("events", [])
-    if model_id is not None:
-        events = [e for e in events if e.get("model_id") == model_id]
-    return events[-max(0, int(limit)) :] if limit else []
-
-
-def promotion_stats(ledger_path: str | Path | None = None) -> dict[str, Any]:
-    """Ledger snapshot for MCP observability.
-
-    Deliberately counts-and-ids only: model ids, versions, baselines and
-    per-kind event counts. No checkpoint contents, no metadata blobs.
-    """
-    ledger = load_promotion_ledger(ledger_path)
-    models = ledger.get("models", {})
-    events = ledger.get("events", [])
-    counts: dict[str, int] = {}
-    for event in events:
-        kind = str(event.get("event", "?"))
-        counts[kind] = counts.get(kind, 0) + 1
-    return {
-        "models": sorted(models.keys()),
-        "active": {
-            m: ref.as_dict()
-            for m, slot in sorted(models.items())
-            if isinstance(slot, dict) and (ref := WeightRef.from_dict(slot.get("active"))) is not None
-        },
-        "candidate_pending": sorted(m for m, slot in models.items() if isinstance(slot, dict) and slot.get("candidate")),
-        "rollback_available": sorted(m for m, slot in models.items() if isinstance(slot, dict) and slot.get("rollback")),
-        "events": len(events),
-        "events_by_kind": dict(sorted(counts.items())),
-    }

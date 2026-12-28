@@ -49,8 +49,8 @@ REGISTRY = {
     "src/mind_mem/rollback_finish.py::_proposal_marked::_mark_proposal_status": ("delegate", "the reason finish was given"),
     "src/mind_mem/evidence_recovery.py::recover_chain::_anchor_metadata": ("operator-screened", "mm chain recover --reason"),
     "src/mind_mem/model_gate.py::revert_weights::PromotionDecision": ("operator-screened", "the reason of a model revert"),
-    "src/mind_mem/model_gate.py::promote_weights._refuse::PromotionDecision": ("program", "fixed words, MRR numbers, a gate refusal"),
-    "src/mind_mem/model_gate.py::promote_weights::PromotionDecision": ("program", "the promoted version and fixed words"),
+    "src/mind_mem/model_gate.py::_promote_locked._refuse::PromotionDecision": ("program", "fixed words, MRR numbers, a gate refusal"),
+    "src/mind_mem/model_gate.py::_promote_locked::PromotionDecision": ("program", "the promoted version and fixed words"),
 }
 
 
