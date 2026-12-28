@@ -862,10 +862,10 @@ def run_import(
             )
 
     # A block that was there before this run: the run that wrote it can have ended before its record.
-    kept = {block_id_for(record) for record in records}.difference(written)
-    if kept and store is not None:
+    there = {block_id_for(record) for record in records}.difference(written)
+    if there and store is not None:
         held = existing or batches_in(store.get_all(active_only=False))
-        record_missing(workspace, system=resolved, source_path=source_label, corpus_file=IMPORTED_CORPUS_FILE, kept=kept, held=held)
+        record_missing(workspace, system=resolved, source_path=source_label, corpus_file=IMPORTED_CORPUS_FILE, kept=there, held=held)
 
     result = ImportResult(
         system=resolved,
