@@ -145,12 +145,10 @@ def test_a_revocation_of_a_scan_lands_on_an_unchanged_decision(ws: str) -> None:
 
 
 def test_a_scan_of_a_database_reads_the_decision_there_and_not_in_an_older_file(ws: str) -> None:
-    from mind_mem.intel_scan import load_all
-
-    read = [{**block, "Statement": "An older text."} if block["_id"] == OLD else block for block in load_all(ws)["decisions"]]
-    in_a_file = _backend_name(ws) == "markdown"  # there the text that the scan read is the store
-    done, message = _approve(ws, _by_scan(ws, read))
-    assert done is not in_a_file, message
+    """The text that the scan read is the source in a folder of files. In a database it can be an older copy."""
+    older = {"_id": OLD, "Status": "active", "Statement": "An older text."}
+    done, message = _approve(ws, _by_scan(ws, [older]))
+    assert done is (_backend_name(ws) == "postgres"), message
 
 
 @pytest.mark.parametrize("second", ["superseded", "revoked"])
