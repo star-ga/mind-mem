@@ -19,7 +19,7 @@ from _f6_sweep import call_child, copy, everything, fill
 from test_encrypted_start_entry_sweep import ENTRIES
 
 #: The measured size of each list at this head. A list only goes down.
-MAX_ANSWERS_WITHOUT_STORE = 29
+MAX_ANSWERS_WITHOUT_STORE = 30  # 29, and ``mm trace-diff``: a new command that compares two trace files and takes no workspace
 MAX_NO_ENTRY_PATH = 28
 CLASS_1 = sorted(e for e, c in ANSWER_CLASS.items() if c == 1)
 
