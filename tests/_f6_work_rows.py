@@ -54,7 +54,7 @@ WORK: dict[str, Row] = {
     "mcp:approve_edge": Row(1, "approved: EP-", {"proposal_id": "$EDGE"}, "full", "reviewer"),
     "mcp:approve_entity_merge": Row(1, "status: applied", {"proposal_id": "$MERGE"}, "full", "reviewer"),
     "mcp:audit_model_tool": Row(1, "ok: true", {"path": "$WS/model"}, "full"),
-    "mcp:block_lineage": Row(1, "kind: cites", {"block_id": SECOND}, "full"),
+    "mcp:block_lineage": Row(2, "kind: cites", {"block_id": SECOND}, "full"),
     "mcp:build_core": Row(3, "block_count: 2"),
     "mcp:calibration_feedback": Row(1, "recorded: 1", {"query_id": "q-1", "block_ids_useful": [FIRST]}),
     "mcp:calibration_stats": Row(1, "total_feedback: 1", on="full"),
