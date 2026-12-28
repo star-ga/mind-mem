@@ -100,6 +100,17 @@ def _workspace(tmp_path: Path, **v4: object) -> str:
 # ---------------------------------------------------------------------------
 
 
+@pytest.mark.parametrize("stamp", ["20261205-123407", "20261205123407", "20261205 123407"])
+def test_the_date_and_time_of_a_snapshot_is_no_card_and_hides_none(stamp: str) -> None:
+    from mind_mem.compliance.detectors import get_detector
+
+    card = get_detector("credit_card")
+    for text in (f"{stamp} 4111 1111 1111 1111", f"{stamp}-4111111111111111", f"4111-1111-1111-1111 {stamp}"):
+        assert ["4111" in text[found.start : found.end] for found in card.scan(text)] == [True], text
+    minutes = [f"20261205-1234{second:02d}" for second in range(60)]
+    assert [name for name in minutes if card.scan(name)] == []
+
+
 class TestRegistrationCannotBeForgotten:
     def test_the_shipped_pack_is_all_present(self) -> None:
         assert set(SHIPPED_DETECTORS) <= set(detector_names())
