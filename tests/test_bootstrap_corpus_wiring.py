@@ -49,6 +49,7 @@ from mind_mem.bootstrap_corpus import (
 from mind_mem.enums import INITIAL_STATUS, is_servable
 from mind_mem.init_workspace import init
 from mind_mem.mm_cli import config_set
+from scripts.doc_join import document_text
 
 #: Improbable token planted through the door. Any hit is this content.
 CANARY = "qvhzlarkspurmoss"
@@ -208,7 +209,7 @@ def test_the_door_is_documented() -> None:
     plan = (REPO_ROOT / "docs" / "plans" / "RESTORE-44-WIRING-PLAN.md").read_text(encoding="utf-8")
     assert "mind-mem-bootstrap" in plan
 
-    cli = (REPO_ROOT / "docs" / "cli-reference.md").read_text(encoding="utf-8")
+    cli = document_text(REPO_ROOT, "docs/cli-reference.md")
     assert "mind-mem-bootstrap" in cli, "the console script has no user-facing documentation"
     # The two facts an operator must not have to discover by experiment.
     assert f'"{FLAG}"' in cli, "the docs do not name the flag that turns the door on"

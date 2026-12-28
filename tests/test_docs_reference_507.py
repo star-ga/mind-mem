@@ -10,8 +10,10 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+from scripts.doc_join import document_text
+
 ROOT = Path(__file__).resolve().parents[1]
-CONFIG = ROOT / "docs" / "configuration.md"
+CONFIG = "docs/configuration.md"
 
 UNREAD = (
     "cache.lru_max_entries",
@@ -63,12 +65,12 @@ def _cells(text: str) -> dict[str, tuple[str, str]]:
 def test_ttl_cell_matches_the_cache_constant() -> None:
     from mind_mem.recall_cache import _DEFAULT_TTL_SECONDS
 
-    default, _desc = _cells(CONFIG.read_text(encoding="utf-8"))["cache.ttl_seconds"]
+    default, _desc = _cells(document_text(ROOT, CONFIG))["cache.ttl_seconds"]
     assert default == f"`{_DEFAULT_TTL_SECONDS}`"
 
 
 def test_unread_keys_are_marked_and_owed() -> None:
-    text = CONFIG.read_text(encoding="utf-8")
+    text = document_text(ROOT, CONFIG)
     rows = _cells(text)
     owed = text.split("## code owed", 1)[1]
     for name in UNREAD:
@@ -77,7 +79,7 @@ def test_unread_keys_are_marked_and_owed() -> None:
 
 
 def test_code_read_settings_have_rows() -> None:
-    rows = _cells(CONFIG.read_text(encoding="utf-8"))
+    rows = _cells(document_text(ROOT, CONFIG))
     missing = [name for name in READ_ADDED if name not in rows]
     assert not missing, missing
 
@@ -85,14 +87,14 @@ def test_code_read_settings_have_rows() -> None:
 def test_onnx_row_names_the_selecting_literal() -> None:
     source = (ROOT / "src" / "mind_mem" / "recall_vector.py").read_text(encoding="utf-8")
     assert 'get("onnx_backend", True)' in source
-    _default, desc = _cells(CONFIG.read_text(encoding="utf-8"))["recall.onnx_backend"]
+    _default, desc = _cells(document_text(ROOT, CONFIG))["recall.onnx_backend"]
     assert "llama_cpp" in desc
 
 
 def test_declared_flags_except_the_encryption_key_are_named() -> None:
     from mind_mem.v4.feature_flags import ALL_V4_FLAGS
 
-    text = CONFIG.read_text(encoding="utf-8")
+    text = document_text(ROOT, CONFIG)
     missing = [name for name in ALL_V4_FLAGS if name != "tenant_kms" and f"v4.{name}" not in text]
     assert not missing, missing
 
@@ -148,7 +150,7 @@ def test_subcommand_help_lists_every_child() -> None:
 
 
 def test_chain_section_names_every_child() -> None:
-    doc = (ROOT / "docs" / "cli-reference.md").read_text(encoding="utf-8")
+    doc = document_text(ROOT, "docs/cli-reference.md")
     section = doc.split("## Evidence-chain subcommands", 1)[1].split("\n## ", 1)[0]
     children = [kids for name, _help, kids in _parsers_with_children() if name == "chain"][0]
     missing = [name for name in children if name not in section]

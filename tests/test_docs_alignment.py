@@ -46,6 +46,7 @@ import pytest
 from scripts import alignment_authorities as aa
 from scripts import check_docs_alignment as cda
 from scripts import count_mcp_tools as cmt
+from scripts.doc_join import document_text
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -2241,11 +2242,7 @@ class TestServedLedgerDefault:
         assert ledger_enabled(str(tmp_path)) is False
 
     def test_the_configuration_table_cell_matches_the_function(self, tmp_path: Path) -> None:
-        rows = [
-            line
-            for line in (ROOT / "docs" / "configuration.md").read_text(encoding="utf-8").splitlines()
-            if line.startswith("| `served_ledger.enabled`")
-        ]
+        rows = [line for line in document_text(ROOT, "docs/configuration.md").splitlines() if line.startswith("| `served_ledger.enabled`")]
         assert len(rows) == 1, f"expected exactly one config row for served_ledger.enabled, found {len(rows)}"
         expected = "`true`" if self.default_is_on(tmp_path) else "`false`"
         cells = [c.strip() for c in rows[0].strip("|").split("|")]

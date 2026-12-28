@@ -197,6 +197,11 @@ def scan_text(path: str, text: str, files: frozenset[str], deny: list[tuple[str,
     return rows
 
 
+def _pinned_as(path: str) -> str:
+    """The name under which a pin counts ``path``: the changelog and its release files are one history."""
+    return "CHANGELOG.md" if path.startswith("changelog/") else path
+
+
 def apply_allow(rows: list[Finding], list_loaded: bool = True) -> tuple[list[Finding], list[str]]:
     """Return ``(findings left, problems with the pins)``.
 
@@ -209,7 +214,7 @@ def apply_allow(rows: list[Finding], list_loaded: bool = True) -> tuple[list[Fin
             assert reason.strip(), f"pin {glob} {rid} has no reason"
             if rid == NATIVE:
                 raise ValueError(f"pin {glob}: compiled code has no pin")
-            hit = [r for r in rows if r[2] == rid and fnmatch.fnmatchcase(r[0], glob)]
+            hit = [r for r in rows if r[2] == rid and fnmatch.fnmatchcase(_pinned_as(r[0]), glob)]
             used[(glob, rid)] = len(hit)
             if len(hit) <= limit:
                 kept = [r for r in kept if r not in hit]

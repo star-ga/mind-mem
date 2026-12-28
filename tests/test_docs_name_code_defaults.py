@@ -9,11 +9,13 @@ from pathlib import Path
 
 import tomllib
 
+from scripts.doc_join import document_text
+
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def read(rel: str) -> str:
-    return (ROOT / rel).read_text(encoding="utf-8")
+    return document_text(ROOT, rel)
 
 
 VERSION = tomllib.loads(read("pyproject.toml"))["project"]["version"]

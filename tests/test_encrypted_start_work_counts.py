@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import shutil
+from pathlib import Path
 
 import pytest
 from _f6_counts import COUNTS
@@ -22,6 +23,8 @@ from _f6_work import build, missing_words, recorded, run_row
 from _f6_work_rows import DOOR_ONLY, SEALED_DONE, WORK
 from test_encrypted_start_entry_sweep import ENTRIES
 from test_encrypted_start_refuses_doors import GOOD
+
+from scripts.doc_join import document_text
 
 
 def _entry(row: str) -> str:
@@ -100,9 +103,8 @@ _CHANGELOG_COST = {
 
 
 def test_the_changelog_cost_line_gives_the_largest_row_of_each_call_it_names() -> None:
-    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "CHANGELOG.md")
-    with open(path, encoding="utf-8") as fh:
-        text = " ".join(fh.read().split())
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    text = " ".join(document_text(Path(root), "CHANGELOG.md").split())
     line = text.split("one call can derive the key", 1)[1].split("A plain workspace", 1)[0]
     assert "we measured up to" in line and "at most" not in line
     largest = {words: max(WORK[row].count for row in rows) for words, rows in _CHANGELOG_COST.items()}

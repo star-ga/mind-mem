@@ -10,3 +10,5 @@
 9979b58a69b908ac7ce16fd44eabad36a3cc5980:tests/test_query_expansion.py:generic-api-key:206
 d7dd3c055a1ef441bfc11c5b74bcf0037aef5bc5:benchmarks/.cache/locomo10.json:jwt:1
 e4720dce1af044c90eb4f6aed1a1a1d460b1aa37:tests/test_v28_completion.py:generic-api-key:166
+# The same made-up words where the changelog split puts them; a file of a release is not edited.
+changelog/v3.4.0.md:generic-api-key:81

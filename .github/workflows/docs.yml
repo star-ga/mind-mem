@@ -8,12 +8,14 @@ on:
       - 'README.md'
       - 'CONTRIBUTING.md'
       - 'CHANGELOG.md'
+      - 'changelog/**'
   pull_request:
     paths:
       - 'docs/**'
       - 'README.md'
       - 'CONTRIBUTING.md'
       - 'CHANGELOG.md'
+      - 'changelog/**'
   workflow_dispatch:
 
 permissions:

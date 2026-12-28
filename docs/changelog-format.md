@@ -4,6 +4,22 @@
 
 MIND-Mem follows [Keep a Changelog](https://keepachangelog.com/) format.
 
+## Where an entry goes
+
+1. Add one new file: `changelog/unreleased/<category>-<slug>.md`, with the category in lower case.
+2. Line 1 is `### <Category> — <title>`; then a blank line, then the entry. A link starts at that folder (`../../docs/`).
+3. The category is one of the six below (the closed list is `CATEGORIES` in `scripts/changelog_layout.py`).
+4. Run `python3 scripts/changelog_index.py`: it lists the file in `changelog/unreleased/README.md`.
+5. Do not edit `CHANGELOG.md` (the script writes it) or a file of a tagged release.
+
+A release moves the files to `changelog/v<version>/` and writes its heading there:
+
+```bash
+python3 scripts/changelog_index.py --release 5.1.0 --date 2026-12-31
+```
+
+No file of the changelog has more than 400 lines; `tests/test_doc_layout.py` checks it.
+
 ### Version Header
 
 ```markdown

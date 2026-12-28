@@ -22,8 +22,9 @@ from _reply_sweep import replies_of
 from mind_mem import init_workspace
 from mind_mem.governance_gate import evict_gate
 from mind_mem.path_redact import VALUE_NOT_SHOWN, config_value
+from scripts.doc_join import document_text
 
-DOCS = Path(__file__).resolve().parents[1] / "docs" / "configuration.md"
+ROOT = Path(__file__).resolve().parents[1]
 _ROW = re.compile(r"^\| `([a-z_0-9]+(?:\.[a-z_0-9<>]+)*)` \| (string|int|integer|float|bool|boolean|object|number)\b", re.MULTILINE)
 
 PASSWORD = "canary-" + "pw" * 6
@@ -78,7 +79,7 @@ BESIDE: dict[str, Any] = {
 
 
 def documented_fields() -> list[str]:
-    found = [name.replace("<agent_id>", "agent-alice") for name, _kind in _ROW.findall(DOCS.read_text(encoding="utf-8"))]
+    found = [name.replace("<agent_id>", "agent-alice") for name, _kind in _ROW.findall(document_text(ROOT, "docs/configuration.md"))]
     top = {"auto_capture", "auto_recall", "governance_mode", "schema_version", "version"}
     return sorted({name for name in found if "." in name or name in top})
 
