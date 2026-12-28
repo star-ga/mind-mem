@@ -58,6 +58,7 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Iterable, Optional, Sequence
 
 from .graph_schema import version_of as schema_version_of
+from .graph_sources import admitted_source_ids
 from .knowledge_graph import Corroboration, Edge, KnowledgeGraph, Predicate, _parse_iso8601, edge_id
 from .knowledge_graph import _is_live as _window_contains
 from .semantic_capability import (
@@ -338,7 +339,7 @@ def build_context(
 
     gaps: list[Gap] = []
     seed_id = kg.entities.lookup(seed)
-    if seed_id is None:
+    if seed_id is None or kg.hides(seed_id):
         gaps.append(Gap(GAP_UNKNOWN_ENTITY, f"the registry has no entity for {seed!r}"))
         return EdgeGroundedContext(seed=seed, seed_entity_id=None, hops=hops, triples=(), gaps=tuple(gaps))
 
@@ -588,16 +589,13 @@ def answer(
 
 
 def corpus_block_ids(workspace: str) -> frozenset[str]:
-    """Block ids the workspace corpus actually holds.
+    """Block ids that the workspace serves to its operator, in the root and in every namespace.
 
     Fed to ``build_context(known_block_ids=...)`` so a citation whose
     provenance document has been deleted is reported instead of quietly
-    standing. Goes through the graph-ingest corpus loader, which is the
-    same view the extraction side reads.
+    standing.
     """
-    from .graph_ingest import _load_corpus
-
-    return frozenset(str(b.get("_id") or "").strip() for b in _load_corpus(workspace) if str(b.get("_id") or "").strip())
+    return admitted_source_ids(workspace, None)
 
 
 __all__ = [

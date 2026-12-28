@@ -65,6 +65,7 @@ def build_core(namespace: str, version: str, filename: str = "") -> str:
         JSON envelope with the bundle path and manifest summary.
     """
     from mind_mem.context_core import build_core as _build_core
+    from mind_mem.graph_sources import GraphSources
     from mind_mem.knowledge_graph import KnowledgeGraph
 
     ws = _workspace()
@@ -92,14 +93,14 @@ def build_core(namespace: str, version: str, filename: str = "") -> str:
     kg_file = _kg_path(ws)
     if os.path.isfile(kg_file):
         kg = KnowledgeGraph(kg_file)
+        sources = GraphSources(ws)  # a bundle ships the edges that a read may show, as it ships the blocks
         try:
-            fallback_edges: list[Any] = []
-            for e in kg.edges_from("__all__") if False else fallback_edges:
-                edges.append(e.as_dict())
             rows = kg._conn.execute(
                 "SELECT subject, predicate, object, source_block_id, confidence, valid_from, valid_until, metadata FROM edges"
             ).fetchall()
             for row in rows:
+                if not sources.shows(kg, row["subject"], row["predicate"], row["object"], row["source_block_id"]):
+                    continue
                 edges.append(
                     {
                         "subject": row["subject"],

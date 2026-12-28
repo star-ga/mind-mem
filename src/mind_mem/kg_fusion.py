@@ -186,6 +186,10 @@ def kg_expand(
         for edge in edges:
             if walked >= max_neighbors_per_hop or len(appended) >= max_total_added:
                 break
+            if edge.source_block_id not in id_to_block and edge.predicate.value != "same_as":
+                # Not walked either: what only a withheld or deleted block says leads nowhere.
+                count_unresolved()
+                continue
             other = edge.object if edge.subject == entity else edge.subject
             if other not in seen_entities:
                 seen_entities.add(other)

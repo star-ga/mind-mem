@@ -339,10 +339,20 @@ def _admitted_graph_blocks(workspace: str, agent_id: str | None) -> dict[str, di
     """Return the canonical admitted source projection for graph reads.
 
     Bound callers use the namespace resolver, which carries principal ACL and
-    source identity. Operator/unbound callers still go through the configured
-    backend and the ordinary admission gate; the graph must never use the
-    raw markdown loader as a second, source-less authority.
+    source identity. The operator reads the root and every namespace through
+    the same resolver, as each other door of the graph does
+    (:mod:`mind_mem.graph_sources`).
     """
+    bound = _admitted_blocks_for_agent(workspace, agent_id)
+    if bound is not None:
+        return bound
+    from .namespace_retrieval import operator_blocks
+
+    return operator_blocks(workspace)[0]
+
+
+def _admitted_session_blocks(workspace: str, agent_id: str | None) -> dict[str, dict[str, Any]]:
+    """The admitted blocks that a session expansion may draw from: what recall reads for the same caller."""
     bound = _admitted_blocks_for_agent(workspace, agent_id)
     if bound is not None:
         return bound
@@ -808,7 +818,7 @@ def chat_with_memory(
         from .session_expansion import expand_sessions
 
         expanded = expand_sessions(
-            asked, [h for h in hits if isinstance(h, dict)], _admitted_graph_blocks(workspace, agent_id), session_expansion_chars
+            asked, [h for h in hits if isinstance(h, dict)], _admitted_session_blocks(workspace, agent_id), session_expansion_chars
         )
         if expanded:
             hits = expanded
@@ -966,11 +976,10 @@ def chat_with_memory(
                 graph_evidence=changed_payload,
             )
 
-    active_resolver = resolver or make_workspace_resolver(
-        workspace,
-        agent_id=agent_id,
-        servable_ids=None if allowed_blocks is None else set(allowed_blocks),
-    )
+    servable_ids = None if allowed_blocks is None else set(allowed_blocks)
+    if servable_ids is None and graph_context is not None:
+        servable_ids = {str(hit["_id"]) for hit in latest_support}  # read again just now, over every namespace
+    active_resolver = resolver or make_workspace_resolver(workspace, agent_id=agent_id, servable_ids=servable_ids)
     from .storage.corpus_files import one_search
 
     with one_search(workspace):  # each citation is looked up in the files again, through one store

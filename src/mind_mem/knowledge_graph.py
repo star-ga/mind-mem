@@ -52,7 +52,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any, Iterable, Mapping, Optional
+from typing import TYPE_CHECKING, Any, Iterable, Mapping, Optional
 from urllib.parse import quote
 
 from .admission import require_admission
@@ -63,6 +63,9 @@ from .graph_schema import version_of as schema_version_of
 from .observability import get_logger
 from .preimage import checked_join
 from .private_files import connect_private, make_dirs
+
+if TYPE_CHECKING:
+    from .graph_sources import GraphSources
 
 # ---------------------------------------------------------------------------
 # Predicate registry
@@ -433,12 +436,20 @@ class EntityRegistry:
         when it already existed (no-op). Deterministic — no clock / rand.
         """
         with self._lock:
-            cols = {row[1] for row in self._conn.execute("PRAGMA table_info(entities)").fetchall()}
-            if "observations" in cols:
+            if self._has_observations():
                 return False
-            self._conn.execute("ALTER TABLE entities ADD COLUMN observations TEXT NOT NULL DEFAULT '[]'")
-            self._conn.commit()
-        return True
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                if added := not self._has_observations():  # another process can have added it since
+                    self._conn.execute("ALTER TABLE entities ADD COLUMN observations TEXT NOT NULL DEFAULT '[]'")
+                self._conn.commit()
+            except BaseException:
+                self._conn.rollback()
+                raise
+        return added
+
+    def _has_observations(self) -> bool:
+        return any(row[1] == "observations" for row in self._conn.execute("PRAGMA table_info(entities)"))
 
     def migrate_entity_type(self) -> bool:
         """Add the nullable ``entity_type`` column. Idempotent, no clock, no rand.
@@ -508,14 +519,19 @@ class EntityRegistry:
         self._require_observations()
         entity_id = self.resolve(surface)
         with self._lock:
-            row = self._conn.execute("SELECT observations FROM entities WHERE id = ?", (entity_id,)).fetchone()
-            current = _decode_observations(row["observations"] if row is not None else "[]")
-            merged = sorted(set(current) | {text})
-            self._conn.execute(
-                "UPDATE entities SET observations = ? WHERE id = ?",
-                (_json.dumps(merged, separators=(",", ":"), ensure_ascii=False), entity_id),
-            )
-            self._conn.commit()
+            self._conn.execute("BEGIN IMMEDIATE")  # the read and the write are one step: another process waits here
+            try:
+                row = self._conn.execute("SELECT observations FROM entities WHERE id = ?", (entity_id,)).fetchone()
+                current = _decode_observations(row["observations"] if row is not None else "[]")
+                merged = sorted(set(current) | {text})
+                self._conn.execute(
+                    "UPDATE entities SET observations = ? WHERE id = ?",
+                    (_json.dumps(merged, separators=(",", ":"), ensure_ascii=False), entity_id),
+                )
+                self._conn.commit()
+            except BaseException:
+                self._conn.rollback()
+                raise
         return merged
 
     def observations(self, surface: str) -> list[str]:
@@ -850,6 +866,12 @@ class KnowledgeGraph:
         # costs one string compare and never touches disk.
         self._ontology_mode: str = "off"
         self._ontology = None
+        #: The filter of a read door (:class:`~mind_mem.graph_sources.GraphSources`); ``None`` for a writer and an audit.
+        self.sources: Optional["GraphSources"] = None
+
+    def hides(self, entity_id: str) -> bool:
+        """True when :attr:`sources` is set and shows no edge of an entity that has some."""
+        return self.sources is not None and self.sources.hides_entity(self, entity_id)
 
     @classmethod
     def open_read_only(cls, db_path: str) -> "KnowledgeGraph":
@@ -888,6 +910,7 @@ class KnowledgeGraph:
         graph.entities = EntityRegistry(graph._conn, graph._lock)
         graph._ontology_mode = "off"
         graph._ontology = None
+        graph.sources = None
         return graph
 
     # ------------------------------------------------------------------
@@ -1597,7 +1620,7 @@ class KnowledgeGraph:
             if start is None and isinstance(entity, str):
                 row = self._conn.execute("SELECT id FROM entities WHERE id = ?", (entity,)).fetchone()
                 start = None if row is None else str(row["id"])
-            if start is None:
+            if start is None or self.hides(start):
                 return ()
             seen = {start}
             queue = deque([start])
@@ -1609,7 +1632,7 @@ class KnowledgeGraph:
                 ).fetchall()
                 for row in rows:
                     other = row["object"] if row["subject"] == node else row["subject"]
-                    if other not in seen:
+                    if other not in seen and not self.hides(other):
                         seen.add(other)
                         queue.append(other)
             return tuple(sorted(seen))
@@ -1675,7 +1698,7 @@ class KnowledgeGraph:
                     metadata=meta if isinstance(meta, dict) else {},
                 )
             )
-        return out
+        return out if self.sources is None else self.sources.keep(self, out)
 
     # ------------------------------------------------------------------
     # Traversal
@@ -1819,7 +1842,8 @@ class KnowledgeGraph:
         """
         allowed = None if source_block_ids is None else frozenset(str(item) for item in source_block_ids)
         every = self._all_edges()
-        derived = block_derivation_pairs(self.workspace, allowed)
+        served = allowed if allowed is not None or self.sources is None else self.sources.ids
+        derived = block_derivation_pairs(self.workspace, served)
         lineage = source_lineage(every, entity_key=self._entity_key, allowed=allowed, block_pairs=derived)
         grouped: dict[tuple[str, str, str], list[Edge]] = {}
         for edge in every:
@@ -1937,6 +1961,9 @@ class KnowledgeGraph:
     # ------------------------------------------------------------------
 
     def stats(self) -> GraphStats:
+        if self.sources is not None:
+            entities, predicates, orphans = self.sources.counts(self)
+            return GraphStats(entities=entities, edges=sum(predicates.values()), predicates=predicates, orphan_entities=orphans)
         with self._lock:
             entity_count = self._conn.execute("SELECT COUNT(*) AS c FROM entities").fetchone()["c"]
             edge_count = self._conn.execute("SELECT COUNT(*) AS c FROM edges").fetchone()["c"]

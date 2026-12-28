@@ -265,6 +265,7 @@ class ViewerHandler(TimedRequests):
                 HTTPStatus.NOT_IMPLEMENTED,
             )
             return
+        from .graph_sources import GraphSources
         from .knowledge_graph import KnowledgeGraph
         from .mcp.tools._helpers import _kg_path
 
@@ -275,8 +276,9 @@ class ViewerHandler(TimedRequests):
         kg = None
         try:
             kg = KnowledgeGraph.open_read_only(path)
+            kg.sources = GraphSources(self.state.workspace)
             canonical = kg.entities.lookup(entity)
-            if canonical is None:
+            if canonical is None or kg.hides(canonical):
                 self._send_json({"entity": entity, "neighbors": [], "available": True, "reason": "entity is unknown"})
                 return
             neighbors = kg.neighbors(canonical, depth=depth, direction="both", max_results=MAX_LIMIT)

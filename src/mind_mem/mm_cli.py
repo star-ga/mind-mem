@@ -1485,15 +1485,15 @@ def _c(text: str, *codes: str) -> str:
 
 def _build_provenance(workspace: str, block_id: str) -> dict[str, Any]:
     """Gather edges + causal chains for a block from the CausalGraph."""
-    from mind_mem.causal_graph import CausalGraph
+    from mind_mem.causal_walk import Walk
 
-    graph = CausalGraph(workspace)
-    deps = [e.to_dict() for e in graph.dependencies(block_id)]
-    chains = graph.causal_chain(block_id, max_depth=3)
+    walk = Walk(workspace)
+    deps = walk.dependencies(block_id)
+    chains = walk.chains(block_id, 3)
     contradiction_types = {"contradicts", "supersedes"}
-    all_edges = deps + [e.to_dict() for e in graph.dependents(block_id)]
-    contradictions = [e for e in all_edges if e.get("edge_type") in contradiction_types]
+    contradictions = [e for e in deps + walk.dependents(block_id) if e.get("edge_type") in contradiction_types]
     return {
+        **walk.report(),
         "block_id": block_id,
         "dependencies": deps,
         "causal_chains": chains,
@@ -1538,6 +1538,8 @@ def _render_inspect_text(block: dict[str, Any], provenance: dict[str, Any]) -> s
         lines.append(_c("  Contradictions / supersessions:", _C_BOLD))
         for edge in contradictions:
             lines.append(f"  {_c(edge['source_id'], _C_RED)} [{edge['edge_type']}] {_c(edge['target_id'], _C_RED)}")
+    for name, most in provenance.get("limits_met", {}).items():
+        lines.append(f"  Not the whole graph: the limit of {most} {name.replace('_', ' ')} was met.")
     return "\n".join(lines)
 
 
@@ -2139,7 +2141,8 @@ def _cmd_graph_answer(args: argparse.Namespace) -> int:
     """Answer about an entity using ONLY the governed edges, with citations."""
     import os as _os
 
-    from mind_mem.edge_grounded_answer import answer, corpus_block_ids
+    from mind_mem.edge_grounded_answer import answer
+    from mind_mem.graph_sources import GraphSources
     from mind_mem.knowledge_graph import KnowledgeGraph, default_db_path
 
     ws = _workspace()
@@ -2150,6 +2153,7 @@ def _cmd_graph_answer(args: argparse.Namespace) -> int:
         print(f"no knowledge graph at {db_path}; run `mm graph-backfill --write` first")
         return 1
     kg = KnowledgeGraph(db_path)
+    kg.sources = GraphSources(ws)
     try:
         result = answer(
             kg,
@@ -2160,7 +2164,7 @@ def _cmd_graph_answer(args: argparse.Namespace) -> int:
             max_triples=args.max_triples,
             include_expired=args.include_expired,
             as_of=args.as_of or None,
-            known_block_ids=corpus_block_ids(ws),
+            known_block_ids=kg.sources.ids,
             semantic_required=getattr(args, "semantic_required", False),
         )
         context = result.context

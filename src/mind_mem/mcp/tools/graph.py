@@ -726,7 +726,12 @@ def graph_query(
     limit: int = 64,
     resolve_same_as: bool = False,
 ) -> str:
-    """N-hop traversal from *entity*."""
+    """N-hop traversal from *entity*, over the edges whose source block is served now.
+
+    An edge of a block that was deleted, quarantined or revoked is not shown and
+    not walked; an entity that only such edges name is not shown either.
+    """
+    from mind_mem.graph_sources import GraphSources
     from mind_mem.knowledge_graph import KnowledgeGraph, Predicate
 
     ws = _workspace()
@@ -735,7 +740,8 @@ def graph_query(
         return ws_err
     # The entity graph is built from every namespace and its rows are not
     # namespace-attributed: only a caller whose view is the workspace may read it.
-    denied = _workspace_view_denied(ws)
+    scope, denied = _read_scope_or_denied(ws)
+    denied = denied or _workspace_view_denied(ws, scope)
     if denied is not None:
         return denied
 
@@ -765,6 +771,7 @@ def graph_query(
     neighbours: list = []
     if os.path.isfile(kg_file):
         kg = KnowledgeGraph(kg_file)
+        kg.sources = GraphSources.of_scope(scope)
         try:
             if kg.entities.lookup(entity) is not None:
                 neighbours = kg.neighbors(
@@ -794,7 +801,8 @@ def graph_query(
 
 @mcp_tool_observe
 def graph_stats() -> str:
-    """Aggregated knowledge-graph stats for the active workspace."""
+    """Aggregated knowledge-graph stats for the active workspace, over what ``graph_query`` can show."""
+    from mind_mem.graph_sources import GraphSources
     from mind_mem.knowledge_graph import KnowledgeGraph
 
     ws = _workspace()
@@ -803,7 +811,8 @@ def graph_stats() -> str:
         return ws_err
     # The entity graph is built from every namespace and its rows are not
     # namespace-attributed: only a caller whose view is the workspace may read it.
-    denied = _workspace_view_denied(ws)
+    scope, denied = _read_scope_or_denied(ws)
+    denied = denied or _workspace_view_denied(ws, scope)
     if denied is not None:
         return denied
 
@@ -814,25 +823,12 @@ def graph_stats() -> str:
             indent=2,
         )
     kg = KnowledgeGraph(kg_file)
+    kg.sources = GraphSources.of_scope(scope)
     try:
         stats = kg.stats().as_dict()
     finally:
         kg.close()
     return json.dumps({**stats, "_schema_version": "1.0"}, indent=2)
-
-
-def _visible_chains(chains: list[list[str]], scope: Any, root: str) -> list[list[str]]:
-    """Cut each causal chain at its first unreadable block, dropping duplicates."""
-    cut: list[list[str]] = []
-    for chain in chains:
-        kept: list[str] = []
-        for node in chain:
-            if not scope.allows(node):
-                break
-            kept.append(node)
-        if kept and kept not in cut:
-            cut.append(kept)
-    return cut or [[root]]
 
 
 @mcp_tool_observe
@@ -845,6 +841,11 @@ def traverse_graph(block_id: str, depth: int = 2, direction: str = "both") -> st
     and a ``confidence`` field on each ``downstream.reachable_nodes``
     entry. Both are purely additive — with the flag off the response is
     byte-for-byte what it has always been.
+
+    A dense graph gives a cut answer: at most 256 chains, 1,000 blocks in a
+    list, 20,000 edges read and 262,144 characters. ``limits_met`` then names
+    each limit that cut it; a whole answer has no such field. A block that was
+    deleted or withdrawn is in no list.
     """
     if not _re_mod.match(r"^[A-Z]+-[a-zA-Z0-9_.-]+$", block_id):
         return json.dumps(
@@ -869,17 +870,21 @@ def traverse_graph(block_id: str, depth: int = 2, direction: str = "both") -> st
     if denied is not None:
         return denied
     try:
-        from mind_mem.causal_graph import CausalGraph
+        from mind_mem.causal_walk import Walk, fit
         from mind_mem.graph_recall import is_uncertainty_enabled, resolve_chain_decay
 
         from ..infra.config import _load_config
 
-        cg = CausalGraph(ws)
+        # A root the caller cannot read is walked as a root with no edges, so a
+        # denied id and a missing id answer alike. For a readable root every
+        # edge, chain and node that touches an unreadable block is dropped
+        # before it is walked, not after.
+        view = Walk(ws, scope.allows if scope.restricted else None)
 
         cfg = _load_config(ws)
         propagate_uncertainty = is_uncertainty_enabled(cfg)
         chain_decay = resolve_chain_decay(cfg)
-        edge_weights: dict[tuple[str, str], float] = _causal.edge_weights(cg) if propagate_uncertainty else {}
+        edge_weights: dict[tuple[str, str], float] = _causal.edge_weights(view.graph) if propagate_uncertainty else {}
 
         result: dict[str, Any] = {
             "_schema_version": MCP_SCHEMA_VERSION,
@@ -888,25 +893,11 @@ def traverse_graph(block_id: str, depth: int = 2, direction: str = "both") -> st
             "depth": depth,
         }
 
-        # A root the caller cannot read is walked as a root with no edges, so a
-        # denied id and a missing id answer alike. For a readable root every
-        # edge, chain and node that touches an unreadable block is dropped
-        # before it is walked, not after.
-        walk = scope.allows(block_id)
         if direction in ("upstream", "both"):
-            chains = cg.causal_chain(block_id, max_depth=depth) if walk else [[block_id]]
-            deps = cg.dependencies(block_id) if walk else []
-            if scope.restricted:
-                chains = _visible_chains(chains, scope, block_id)
-                deps = scope.keep(deps, key=lambda e: e.target_id)
+            chains = view.chains(block_id, depth)
             result["upstream"] = {
                 "direct_dependencies": [
-                    {
-                        "target": e.target_id,
-                        "edge_type": e.edge_type,
-                        "weight": e.weight,
-                    }
-                    for e in deps
+                    {"target": e["target_id"], "edge_type": e["edge_type"], "weight": e["weight"]} for e in view.dependencies(block_id)
                 ],
                 "causal_chains": chains,
             }
@@ -914,30 +905,7 @@ def traverse_graph(block_id: str, depth: int = 2, direction: str = "both") -> st
                 result["upstream"]["chain_confidence"] = _causal.chain_confidences(chains, edge_weights, chain_decay)
 
         if direction in ("downstream", "both"):
-            dependents = scope.keep(cg.dependents(block_id), key=lambda e: e.source_id) if walk else []
-            downstream_nodes: list[dict] = []
-            visited: set[str] = {block_id}
-            current_layer = [block_id]
-            for d in range(depth):
-                next_layer: list[str] = []
-                for node_id in current_layer:
-                    node_deps = scope.keep(cg.dependents(node_id), key=lambda e: e.source_id) if walk else []
-                    for e in node_deps:
-                        if e.source_id not in visited:
-                            visited.add(e.source_id)
-                            next_layer.append(e.source_id)
-                            downstream_nodes.append(
-                                {
-                                    "block_id": e.source_id,
-                                    "depends_on": node_id,
-                                    "edge_type": e.edge_type,
-                                    "depth": d + 1,
-                                }
-                            )
-                current_layer = next_layer
-                if not current_layer:
-                    break
-
+            downstream_nodes = view.reachable(block_id, depth)
             if propagate_uncertainty and downstream_nodes:
                 conf_by_id = _causal.downstream_confidences(block_id, downstream_nodes, edge_weights, chain_decay)
                 for node in downstream_nodes:
@@ -945,23 +913,19 @@ def traverse_graph(block_id: str, depth: int = 2, direction: str = "both") -> st
 
             result["downstream"] = {
                 "direct_dependents": [
-                    {
-                        "source": e.source_id,
-                        "edge_type": e.edge_type,
-                        "weight": e.weight,
-                    }
-                    for e in dependents
+                    {"source": e["source_id"], "edge_type": e["edge_type"], "weight": e["weight"]} for e in view.dependents(block_id)
                 ],
                 "reachable_nodes": downstream_nodes,
             }
 
         if scope.whole:
             # edge / node / stale totals span every namespace
-            result["graph_summary"] = cg.summary()
+            result["graph_summary"] = view.graph.summary()
+        result.update(view.report())
 
         metrics.inc("mcp_traverse_graph")
         _log.info("mcp_traverse_graph", block_id=block_id, direction=direction, depth=depth)
-        return json.dumps(result, indent=2, default=str)
+        return fit(result)
 
     except ImportError:
         return json.dumps(

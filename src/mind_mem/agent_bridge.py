@@ -373,7 +373,10 @@ def _build_links_section(block_id: str, kg_path: Optional[str], workspace: Optio
         return ""
 
     try:
+        from mind_mem.graph_sources import GraphSources
+
         with KnowledgeGraph(kg_path) as kg:
+            kg.sources = GraphSources(workspace) if workspace else None
             edges = kg.edges_from(block_id)
     except Exception:
         logging.getLogger(__name__).warning("KG query failed for %r; skipping links", block_id, exc_info=True)

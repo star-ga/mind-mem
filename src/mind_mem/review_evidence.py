@@ -128,12 +128,13 @@ def _provenance(root: str, block_id: str, notes: list[str]) -> tuple[tuple[str, 
     if not block_id:
         return (), (), ()
     try:
-        from .causal_graph import CausalGraph
+        from .causal_walk import Walk
 
-        graph = CausalGraph(root)
-        outgoing = [edge.to_dict() for edge in graph.dependencies(block_id)]
-        incoming = [edge.to_dict() for edge in graph.dependents(block_id)]
-        chains = graph.causal_chain(block_id, max_depth=CHAIN_DEPTH)
+        walk = Walk(root)
+        outgoing, incoming = walk.dependencies(block_id), walk.dependents(block_id)
+        chains = walk.chains(block_id, CHAIN_DEPTH)
+        for name, most in walk.report().get("limits_met", {}).items():
+            notes.append(f"provenance is cut at the limit of {most} {name.replace('_', ' ')}")
     except Exception as exc:  # noqa: BLE001
         notes.append(f"provenance unavailable: {type(exc).__name__}: {exc}")
         return (), (), ()
