@@ -225,14 +225,8 @@ class TestInvalidOntologyRefusals:
         assert out["error"] == "invalid ontology: property cannot be both required and optional: ['x']"
 
     def test_scalar_in_place_of_a_type_body_is_refused(self, ws):
-        """A string where a type declaration belongs raises TypeError, caught."""
         out = json.loads(ontology_load('{"version": "v", "types": {"FOO": "not-a-type-body"}}'))
-        # Assert the CONTRACT (a structured refusal naming the cause), not
-        # CPython's exact wording: 3.10 says "string indices must be integers"
-        # and 3.11+ appends ", not 'str'". Pinning the full string made this
-        # test assert the interpreter version rather than the tool.
-        assert out["error"].startswith("invalid ontology: ")
-        assert "string indices must be integers" in out["error"]
+        assert out["error"] == "invalid ontology: types.FOO must be an object, got str"
 
     def test_a_refused_spec_does_not_reach_the_registry(self, ws):
         """Refusal means refusal -- nothing half-loaded is left behind."""
@@ -242,29 +236,13 @@ class TestInvalidOntologyRefusals:
         assert "poison-1.0" not in _helpers._ontology_registry().versions()
 
 
-class TestNonMappingTypesEscapesTheEnvelope:
-    """A JSON array under ``types`` is the one bad spec that is NOT an envelope.
+class TestTypesThatAreNoObject:
+    """An array or a text under ``types`` is refused in the envelope, as each other wrong form."""
 
-    ``from_dict`` calls ``data.get("types", {}).items()``, and the ``except``
-    arm lists ValueError/KeyError/TypeError -- not AttributeError. So
-    ``{"version": "v", "types": []}`` propagates out of the tool instead of
-    returning the documented ``{"error": ...}`` string, and (not being a
-    database error) the decorator's backstop re-raises it too.
-
-    Pinned as observed, not as preferred. Widening the ``except`` is a one-word
-    src change and this test is what would then have to be updated deliberately
-    -- which is the point of writing it down rather than leaving the tool's only
-    uncaught input path undiscovered. It is a crash on hostile input, so it is
-    worth fixing; the shape of the fix is a maintainer's call, not a test's.
-    """
-
-    def test_types_as_array_raises_instead_of_returning_an_error_envelope(self, ws):
-        with pytest.raises(AttributeError, match="'list' object has no attribute 'items'"):
-            ontology_load('{"version": "v", "types": []}')
-
-    def test_types_as_string_raises_the_same_way(self, ws):
-        with pytest.raises(AttributeError):
-            ontology_load('{"version": "v", "types": "WIDGET"}')
+    @pytest.mark.parametrize(("types", "name"), [("[]", "list"), ('"WIDGET"', "str")])
+    def test_it_is_refused(self, ws, types, name):
+        out = json.loads(ontology_load(f'{{"version": "v", "types": {types}}}'))
+        assert out["error"] == f"invalid ontology: types must be an object, got {name}"
 
 
 class TestSuccessEnvelope:
@@ -288,11 +266,10 @@ class TestSuccessEnvelope:
         out = json.loads(ontology_load(_spec("test-1.0", WIDGET=WIDGET, ANVIL=ANVIL)))
         assert out["types"] == ["ANVIL", "WIDGET"]
 
-    def test_an_ontology_with_no_types_still_loads(self, ws):
-        """Empty is legal -- ``Ontology`` only requires a version."""
-        out = json.loads(ontology_load('{"version": "empty-1.0", "types": {}}'))
-        assert out["loaded"] is True
-        assert out["types"] == []
+    def test_an_ontology_with_no_types_is_refused(self, ws):
+        """It would replace the active one with rules for nothing."""
+        out = json.loads(ontology_load('{"version": "empty-1.0", "types": {}}', make_active=True))
+        assert out["error"] == "invalid ontology: types must declare at least one entity type"
 
     def test_loaded_ontology_is_retrievable_by_version(self, ws):
         """``loaded: true`` is a claim about the registry; check the registry."""

@@ -10,7 +10,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping
 from typing import Any
 
-__all__ = ["check_spec"]
+__all__ = ["check_relations", "check_spec"]
 
 _TOP = ("version", "types", "predicates")
 _TYPE = ("name", "required", "optional", "parent", "property_types")
@@ -37,7 +37,7 @@ def check_spec(data: Mapping[str, Any], labels: Iterable[str]) -> None:
 
     Raises:
         KeyError: no ``version``.
-        ValueError: an unknown key, a value of the wrong type, no entity type, an unknown relation or type name.
+        ValueError: an unknown key, a value of the wrong type, no entity type, an unknown type name.
     """
     data["version"]
     _object(data, "the ontology", _TOP)
@@ -66,17 +66,29 @@ def _check_type(place: str, raw: Any, labels: frozenset[str]) -> None:
             raise ValueError(f"{place}.property_types.{prop} must be one of {sorted(labels)}")
 
 
-def _check_predicate(name: str, raw: Any, known: set[str]) -> None:
+def check_relations(data: Mapping[str, Any]) -> None:
+    """Refuse a constraint for a relation that the graph does not know: no edge could ever meet it.
+
+    For the door that makes an ontology active. The library reads one with other relations, because a program can
+    register its own (``Predicate.register``) after it read the ontology.
+
+    Raises:
+        ValueError: it names the relation and the known ones.
+    """
     from .knowledge_graph import Predicate
 
+    for name in data.get("predicates", {}):
+        try:
+            Predicate.from_str(name)
+        except ValueError as exc:
+            raise ValueError(f"predicates.{name}: {exc}") from None
+
+
+def _check_predicate(name: str, raw: Any, known: set[str]) -> None:
     place = f"predicates.{name}"
     _object(raw, place, _PREDICATE)
     if raw.get("predicate", name) != name:
         raise ValueError(f"{place} does not match its predicate {raw['predicate']!r}")
-    try:
-        Predicate.from_str(name)
-    except ValueError as exc:
-        raise ValueError(f"{place}: {exc}") from None
     for side in ("domain", "range"):
         _texts(raw.get(side, ()), f"{place}.{side}")
         if strange := sorted(set(raw.get(side, ())) - known):

@@ -25,9 +25,11 @@ def ontology_load(spec: str, make_active: bool = False) -> str:
     The spec must be a JSON object with ``version`` and ``types``
     fields (see ``Ontology.from_dict``). Pass ``make_active=True`` to
     promote the loaded ontology to the default used by
-    ``ontology_validate``.
+    ``ontology_validate``. A spec with no entity type, an unknown key, relation
+    or type name, or a text in place of a list is refused with its place.
     """
     from mind_mem.ontology import Ontology
+    from mind_mem.ontology_spec import check_relations
 
     ws = _workspace()
     ws_err = _check_workspace(ws)
@@ -46,6 +48,7 @@ def ontology_load(spec: str, make_active: bool = False) -> str:
         return json.dumps({"error": "spec must decode to a JSON object"})
     try:
         ont = Ontology.from_dict(data)
+        check_relations(data)
     except (ValueError, KeyError, TypeError) as exc:
         return json.dumps({"error": f"invalid ontology: {exc}"})
 

@@ -38,11 +38,8 @@ class TestTokenize(unittest.TestCase):
         self.assertIn("database", tokens)
         self.assertIn("query", tokens)  # stemmer reduces "queries" -> "query"
 
-    def test_single_char_filtered(self):
-        tokens = tokenize("a b c database")
-        self.assertNotIn("a", tokens)
-        self.assertNotIn("b", tokens)
-        self.assertEqual(tokens, ["database"])
+    def test_a_single_letter_counts_and_an_article_does_not(self):
+        self.assertEqual(tokenize("a b c database"), ["b", "c", "database"])
 
 
 class TestExtractText(unittest.TestCase):

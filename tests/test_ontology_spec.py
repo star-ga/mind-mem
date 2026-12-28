@@ -29,7 +29,6 @@ def _spec(**parts) -> dict:
         (_spec(types={"A": {"name": "A", "parent": "B"}, "B": {"name": "B", "parent": "A"}}), "its own ancestor"),
         (_spec(predicates={"owned_by": {"domain": "PERSON"}}), "predicates.owned_by.domain must be a list"),
         (_spec(predicates={"owned_by": {"max_object": 1}}), "unknown keys ['max_object']"),
-        (_spec(predicates={"part_off": {}}), "Unknown predicate: 'part_off'"),
         (_spec(predicates={"owned_by": {"range": ["PERSONS"]}}), "unknown types ['PERSONS']"),
         (_spec(predicates={"owned_by": {"predicate": "part_of"}}), "does not match"),
         (_spec(version=1), "version must be a text"),
@@ -63,6 +62,8 @@ def test_the_tool_refuses_an_empty_one_and_keeps_the_active_one(tmp_path, monkey
         for types in ("{}", "[]"):
             reply = json.loads(ontology_load(f'{{"version": "v2", "types": {types}}}', make_active=True))
             assert reply["error"].startswith("invalid ontology: types")
+        reply = json.loads(ontology_load(json.dumps(_spec(predicates={"part_off": {}})), make_active=True))
+        assert "Unknown predicate: 'part_off'" in reply["error"]
     assert _helpers._ontology_registry().active().version == active
 
 

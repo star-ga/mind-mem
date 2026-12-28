@@ -29,7 +29,9 @@ from mind_mem.mcp.tools.graph import (
 def ws(tmp_path, monkeypatch):
     workspace = tmp_path / "workspace"
     (workspace / "decisions").mkdir(parents=True)
-    (workspace / "decisions" / "DECISIONS.md").write_text("# decisions\n", encoding="utf-8")
+    # The blocks that the edges come from: an edge is shown while its block is served.
+    sources = "".join(f"[{name}]\nStatus: active\nStatement: a source\n\n" for name in ("SRC-L", "SRC-W", "SRC-AB", "SRC-CD"))
+    (workspace / "decisions" / "DECISIONS.md").write_text("# decisions\n\n" + sources, encoding="utf-8")
     # These tests exercise merge governance, not the namespace ACL: the fixture
     # principals are granted every namespace so they hold a whole view of the corpus.
     every = ["shared", "agents", "decisions", "tasks", "entities", "intelligence", "memory"]

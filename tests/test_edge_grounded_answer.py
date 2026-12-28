@@ -398,6 +398,12 @@ def chain_ids(kg: KnowledgeGraph) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
+def _hold(workspace: str, block_id: str) -> None:
+    """Put a served block with *block_id* in the corpus: an edge is shown while its block is served."""
+    with (Path(workspace) / "decisions" / "DECISIONS.md").open("a", encoding="utf-8") as corpus:
+        corpus.write(f"\n[{block_id}]\nDate: 2026-01-01\nStatus: active\nStatement: a source\n")
+
+
 class TestCliWiring:
     def test_command_is_registered(self) -> None:
         from mind_mem.mm_cli import build_parser
@@ -423,6 +429,7 @@ class TestCliWiring:
         from mind_mem import mm_cli
         from mind_mem.knowledge_graph import default_db_path
 
+        _hold(workspace, BLOCK_A)
         with KnowledgeGraph(default_db_path(workspace)) as kg:
             kg.add_edge("starga", "depends_on", "mindc", source_block_id=BLOCK_A)
 
@@ -432,14 +439,24 @@ class TestCliWiring:
         payload = json.loads(capsys.readouterr().out)
         assert payload["grounded"] is True
         assert payload["citations"] == [edge_id("starga", "depends_on", "mindc", BLOCK_A)]
-        # BLOCK_A is not a real block in this workspace corpus, so the
-        # provenance gap must be reported rather than assumed away.
-        assert GAP_PROVENANCE_MISSING in [g["kind"] for g in payload["context"]["gaps"]]
+        assert GAP_PROVENANCE_MISSING not in [g["kind"] for g in payload["context"]["gaps"]]
+
+    def test_an_edge_whose_block_is_not_in_the_corpus_is_not_served(self, workspace: str, capsys, monkeypatch, admitted) -> None:
+        from mind_mem import mm_cli
+        from mind_mem.knowledge_graph import default_db_path
+
+        with KnowledgeGraph(default_db_path(workspace)) as kg:
+            kg.add_edge("starga", "depends_on", "mindc", source_block_id=BLOCK_A)
+        monkeypatch.setattr(mm_cli, "_workspace", lambda: workspace)
+        args = mm_cli.build_parser().parse_args(["graph-answer", "starga", "--json"])
+        assert args.func(args) == 0
+        assert json.loads(capsys.readouterr().out)["context"]["triples"] == []
 
     def test_context_mode_prints_the_serialised_triples(self, workspace: str, capsys, monkeypatch, admitted) -> None:
         from mind_mem import mm_cli
         from mind_mem.knowledge_graph import default_db_path
 
+        _hold(workspace, BLOCK_A)
         with KnowledgeGraph(default_db_path(workspace)) as kg:
             kg.add_edge("starga", "depends_on", "mindc", source_block_id=BLOCK_A)
         monkeypatch.setattr(mm_cli, "_workspace", lambda: workspace)

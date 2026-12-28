@@ -133,10 +133,10 @@ class TestTextTokens(unittest.TestCase):
     def test_empty_string(self):
         self.assertEqual(_text_tokens(""), [])
 
-    def test_single_char_filtered(self):
+    def test_a_single_letter_counts_and_an_article_does_not(self):
         tokens = _text_tokens("a b c dd ee")
         self.assertNotIn("a", tokens)
-        self.assertNotIn("b", tokens)
+        self.assertIn("b", tokens)
         self.assertIn("dd", tokens)
         self.assertIn("ee", tokens)
 

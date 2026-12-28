@@ -451,6 +451,8 @@ class TestGovernedEdges:
         with KnowledgeGraph(default_db_path(workspace)) as kg:
             with get_gate(workspace).admit_proposal(proposal_id="TEST-EDGE-SERVED", content="[]", actor="pytest"):
                 kg.add_edge(SUBJECT, Predicate.DEPENDS_ON, OBJECT, source_block_id=SOURCE_BLOCK)
+        with open(os.path.join(workspace, "decisions", "DECISIONS.md"), "a", encoding="utf-8") as corpus:
+            corpus.write(f"\n[{SOURCE_BLOCK}]\nStatus: active\nStatement: the source of the edge\n")  # shown while it is served
 
         out = json.loads(graph_query(SUBJECT, depth=1))
         assert "error" not in out, out
