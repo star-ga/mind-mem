@@ -53,10 +53,12 @@ COMMAND: Final = "mm anchor --removals"
 
 @dataclass(frozen=True)
 class Unrecorded:
-    """An admitted delete with no removal row, and the journal entries of what it is proven to have removed."""
+    """An admitted delete with no removal row, the journal entries of what it is proven to have removed, and how many
+    entries of it prove nothing."""
 
     row: Any
     entries: tuple[Deleted, ...]
+    unclear: int = 0
 
     @property
     def block_ids(self) -> tuple[str, ...]:
@@ -146,16 +148,17 @@ def find(workspace: str, make_store: Callable[[], Any], rows: Iterable[Any], ids
         return seen[0]
 
     proven: dict[str, list[Deleted]] = {}
+    unclear: dict[str, list[Deleted]] = {}
     for entry in entries:
-        if entry.admission in own and _is_proven(entry, store, live):
-            proven.setdefault(entry.admission, []).append(entry)
-    found = tuple(Unrecorded(own[key], tuple(of_one)) for key, of_one in proven.items())
+        if entry.admission in own:
+            (proven if _is_proven(entry, store, live) else unclear).setdefault(entry.admission, []).append(entry)
+    found = tuple(Unrecorded(own[key], tuple(of_one), len(unclear.get(key, ()))) for key, of_one in proven.items())
     if ids is not None:
         return RemovalReport(found, running=running)
     last = {entry.block_id: entry.at for entry in entries}
     older = [row for row in ended if not _names_admission(row) and _meta(row).get("covers_count") == 1]
-    unclear = [e for e in entries if e.admission in own and not _is_proven(e, store, live) and e.at == last[e.block_id]]
-    not_known = [e for e in unclear if e.block_id not in live()]  # a block that is there was not removed
+    # a block that is there, or that a later delete took, was not removed by this one
+    not_known = [e for of_one in unclear.values() for e in of_one if e.at == last[e.block_id] and e.block_id not in live()]
     not_known += [e for e in entries if not e.admission and _of_an_older_delete(e, older, removals)]
     known = {row.evidence_id for row in unfinished} | {str(_meta(row).get("admission_evidence_id")) for row in removals}
     others = sum(entry.admission not in known for entry in entries) - sum(not entry.admission for entry in not_known)
@@ -224,6 +227,7 @@ def _late_metadata(item: Unrecorded, root: str) -> dict[str, Any]:
         "recorded_late": True,
         "removed_at": first,
         **({"removed_until": last} if last != first else {}),
+        **({"removed_not_known": item.unclear} if item.unclear else {}),
     }
 
 

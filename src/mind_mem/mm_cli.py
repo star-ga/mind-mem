@@ -3408,6 +3408,7 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
     from mind_mem.anchoring import restamp_unanchored, unanchored_report
     from mind_mem.landed_text import accept_command, listing
     from mind_mem.landed_text import report as text_report
+    from mind_mem.lifecycle_pending import not_known
     from mind_mem.removal_rows import listing as removal_listing
     from mind_mem.removal_rows import remove_command, report_or_error
 
@@ -3425,6 +3426,7 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
         # walk the corpus a second time to reach the same answer.
         planned = restamp_unanchored(ws, ids=report.unanchored, limit=limit, dry_run=True)
         removals, unread = report_or_error(ws)
+        archived = not_known(ws)
         payload = {
             "applied": False,
             "unanchored": len(report.unanchored),
@@ -3437,6 +3439,7 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
             "altered_states": list(texts.altered_states),
             "removals_without_row": [list(item.block_ids) for item in removals.unrecorded],
             "removals_not_known": [entry.block_id for entry in removals.not_known],
+            "archived_not_known": archived,
             **({"removals_error": unread} if unread else {}),
         }
         if args.json:
@@ -3455,6 +3458,10 @@ def _cmd_anchor(args: argparse.Namespace) -> int:
             print("\nre-run with --apply to admit them under a restamp batch")
             for line in listing(texts) + removal_listing(removals, unread):
                 print(line)
+            if archived:
+                print(
+                    f"\n{len(archived)} archived block(s) with no lifecycle row, of which it is not known what moved them: {archived[:20]}"
+                )
         return 0
 
     result = restamp_unanchored(ws, actor=args.actor, limit=limit)

@@ -5,9 +5,10 @@ A step that writes more than once leaves the first write with a mark of the proc
 reader that finds the first write and not the last asks :func:`has_ended`. "No" means that the step is at work now, in
 this process or in another one of this machine: its last write is on the way and is not to be written twice.
 
-The mark names the machine by a digest, never by its name, then the process by its number and start time
-(:mod:`mind_mem.lock_owner`). A step of another machine, one with no mark (written by 5.0.7 or older) and one of a
-process that lives on count as ended after :data:`LONGEST_STEP`.
+The mark names the place of the process by a digest, then the process by its number and start time
+(:mod:`mind_mem.lock_owner`). The place is the machine, its present run and the process namespace: a process number says
+nothing outside of it. A step of another place (another machine or container, or before a restart), one with no mark
+(written by 5.0.7 or older) and one of a process that lives on count as ended after :data:`LONGEST_STEP`.
 """
 
 from __future__ import annotations
@@ -34,7 +35,11 @@ _RUNNING: set[str] = set()  # the steps of this process, by a key of their own
 
 @functools.lru_cache(maxsize=1)
 def _machine() -> str:
-    return hashlib.sha256(platform.node().encode("utf-8", "replace")).hexdigest()[:12]
+    try:
+        namespace = str(os.stat("/proc/self/ns/pid").st_ino)
+    except OSError:  # a system with none
+        namespace = ""
+    return hashlib.sha256("\n".join((platform.node(), lock_owner._boot(), namespace)).encode("utf-8", "replace")).hexdigest()[:12]
 
 
 def mark() -> str:
@@ -80,4 +85,5 @@ def has_ended(owner: object, key: str, since: datetime) -> bool:
         pid, started = lock_owner.read_claim(claim)
     except ValueError:
         return False
-    return pid == os.getpid() or not _lives(pid, started)
+    here = pid == os.getpid() and not lock_owner.is_another(pid, started)
+    return here or not _lives(pid, started)

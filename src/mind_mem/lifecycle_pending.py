@@ -8,6 +8,10 @@ nothing that says so. So the change is noted before its receipt is due, and the 
 * the tier ladder notes it in its own database, in the transaction of the change (:func:`note`);
 * an archive run writes one file with all of its changes before it moves a block (:func:`begin_run`).
 
+Only a change that is known to have happened gets a receipt later. The note of a tier change is in the transaction of the
+change. The file of an archive run names the blocks that left their file, once they did. A block that is in the archive and
+not in its file, and that the run does not name, can have been taken out by another hand: it is kept as not known.
+
 The next sweep looks for notes of a process that ended (:func:`settle_tiers`, :func:`settle_runs`). Each change has an
 id that both rows carry, so a sweep writes only the row that is missing. Such a row says ``recorded_late``, with the
 time of the change in ``changed_at`` (``late_for`` in the audit chain).
@@ -38,11 +42,12 @@ if TYPE_CHECKING:
     from .connection_manager import ConnectionManager
     from .lifecycle_evidence import LifecycleRecorder
 
-__all__ = ["ArchiveRun", "Change", "begin_run", "note", "record_tier", "settle_runs", "settle_tiers"]
+__all__ = ["ArchiveRun", "Change", "begin_run", "not_known", "note", "record_tier", "settle_runs", "settle_tiers"]
 
 _log = get_logger("lifecycle_pending")
 
 _SCHEMA: Final = "CREATE TABLE IF NOT EXISTS lifecycle_pending (change_id TEXT PRIMARY KEY, change TEXT NOT NULL)"
+_NOT_KNOWN: Final = ".not_known"
 _RUNS: Final = os.path.join("memory", "lifecycle_pending")
 
 
@@ -137,7 +142,12 @@ def _noted(db: ConnectionManager) -> list[Change]:
         conn = db.get_write_connection()
         conn.execute(_SCHEMA)
         conn.commit()
-        return [Change(**json.loads(row[0])) for row in conn.execute("SELECT change FROM lifecycle_pending ORDER BY rowid").fetchall()]
+        rows = [row[0] for row in conn.execute("SELECT change FROM lifecycle_pending ORDER BY rowid").fetchall()]
+    out = []
+    for row in rows:
+        with _kept_for_later("tier change"):  # one note that does not parse stops no other one
+            out.append(Change(**json.loads(row)))
+    return out
 
 
 def settle_tiers(workspace: str, recorder: LifecycleRecorder, db: ConnectionManager) -> None:
@@ -161,12 +171,19 @@ class ArchiveRun:
         self._workspace, self._recorder = workspace, recorder
         self._changes = {change.block_id: change for change in changes}
         self._complete = True
+        self._moved: list[str] = []
         self._path = os.path.join(workspace, _RUNS, f"{uuid.uuid4().hex}.json")
         make_dirs(os.path.dirname(self._path))
-        atomic_write(self._path, json.dumps([asdict(change) for change in self._changes.values()]))
+        self._write()
 
-    def moved(self, block_ids: Iterable[str]) -> None:
-        """*block_ids* left their file: a receipt for each."""
+    def _write(self) -> None:
+        atomic_write(self._path, json.dumps({"changes": [asdict(c) for c in self._changes.values()], "moved": self._moved}))
+
+    def moved(self, block_ids: list[str]) -> None:
+        """*block_ids* left their file: the run says so first, then a receipt for each."""
+        self._moved += block_ids
+        with _kept_for_later("archive run"):
+            self._write()
         for block_id in block_ids:
             self._complete &= _record(self._workspace, self._recorder, self._changes[block_id], late=False)
 
@@ -203,15 +220,31 @@ def settle_runs(workspace: str, recorder: Callable[[], LifecycleRecorder | None]
     with _kept_for_later("archive runs"), _one_sweep(workspace):
         for name in names:
             path = os.path.join(folder, name)
-            if os.path.isfile(path) and _settle_run(workspace, writer, path, ids_of):  # another sweep can have done it
-                os.unlink(path)
+            with _kept_for_later("archive run"):  # one file that does not parse stops no other one
+                if os.path.isfile(path) and _settle_run(workspace, writer, path, ids_of):  # another sweep can have done it
+                    os.unlink(path)
 
 
 def _settle_run(workspace: str, writer: LifecycleRecorder, path: str, ids_of: Callable[[str], set[str]]) -> bool:
     """True when the run at *path* ended and each block that it moved has its receipt."""
-    changes = [Change(**row) for row in json.loads(read_text(path))]
+    run = json.loads(read_text(path))
+    changes = [Change(**row) for row in run["changes"]]
     if changes and not changes[0].has_ended:
         return False
+    moved = [change for change in changes if change.block_id in run["moved"]]
     held = {rel: ids_of(rel) for change in changes for rel in (change.detail["from_file"], change.detail["to_file"])}
-    moved = [c for c in changes if c.block_id in held[c.detail["to_file"]] - held[c.detail["from_file"]]]
+    gone = [c for c in changes if c not in moved and c.block_id in held[c.detail["to_file"]] - held[c.detail["from_file"]]]
+    if gone:
+        atomic_write(f"{path}{_NOT_KNOWN}", json.dumps([[change.block_id, change.at] for change in gone]))
     return all([_record(workspace, writer, change, late=True) for change in moved])
+
+
+def not_known(workspace: str) -> list[str]:
+    """The archived blocks of which no run says that it took them out of their file, for ``mm anchor``."""
+    folder = os.path.join(workspace, _RUNS)
+    out: list[str] = []
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if name.endswith(_NOT_KNOWN):
+            with _kept_for_later("archive run"):
+                out += [str(block_id) for block_id, _at in json.loads(read_text(os.path.join(folder, name)))]
+    return out

@@ -23,6 +23,7 @@ Usage::
 
 from __future__ import annotations
 
+import contextlib
 import enum
 import sqlite3
 import threading
@@ -524,6 +525,7 @@ class TierManager:
                         note(conn, change if evicted else None)
                         conn.commit()
                 except sqlite3.Error as exc:
+                    self._take_back()
                     _log.warning("evict_failed", block_id=block_id, error=str(exc))
                     return False
             if evicted:
@@ -566,6 +568,11 @@ class TierManager:
             except sqlite3.Error as exc:
                 _log.error("schema_init_failed", error=str(exc))
 
+    def _take_back(self) -> None:
+        """A change whose note failed is not left open, or the next write would commit it with no note."""
+        with contextlib.suppress(sqlite3.Error), self._conn_mgr.write_lock:
+            self._conn_mgr.get_write_connection().rollback()
+
     def _write_tier(self, block_id: str, tier: MemoryTier, *, demotion_reason: str | None, change: Change | None = None) -> bool:
         now = datetime.now(timezone.utc).isoformat()
         with self._lock:
@@ -593,6 +600,7 @@ class TierManager:
                     conn.commit()
                     return True
             except sqlite3.Error as exc:
+                self._take_back()
                 _log.error("write_tier_failed", block_id=block_id, error=str(exc))
                 return False
 
