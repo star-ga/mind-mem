@@ -5,8 +5,8 @@
 The deferred line of a failed apply (P2) names the snapshot folder, the retry
 (P1) writes fixed words, and the completion of a crashed rollback (P3) writes
 fixed words and record ids. A snapshot id has 14 digits, and some ids pass the
-``credit_card`` check: an operator who quotes one is refused under ``reject``
-(the control), while the program line that names it is written.
+Luhn check: a date and a time are no card number, so an operator may quote one.
+A real card form in the same words is refused under ``reject`` (the control).
 """
 
 from __future__ import annotations
@@ -62,9 +62,10 @@ def test_the_deferred_and_retry_lines_are_written_under_reject_and_the_journal_c
     found = apply_engine.find_proposal(ws, pid)[0] or {}
     assert snap in str(found.get("Reason", "")), found.get("Reason")
     why = f"its failed apply's undo is pending; run mm apply-undo <workspace> {snap}"
-    assert [f.detector for f in scan_text(why)] == ["credit_card"], "the snapshot id is not of card form"
-    control = screen_reason(ws, why, target="rollback.reason")  # the seam R1 and J1 call
-    assert control.refusal is not None and control.refusal.key == REFUSED, "control: the same words as an operator reason"
+    assert scan_text(why) == [], "the date and time of a snapshot read as a card number"
+    assert screen_reason(ws, why, target="rollback.reason").refusal is None  # an operator may quote it too
+    control = screen_reason(ws, f"{why} 4111 1111 1111 1111", target="rollback.reason")  # the seam R1 and J1 call
+    assert control.refusal is not None and control.refusal.key == REFUSED, "control: a real card form is refused"
     retry = _mm("apply-undo", ws, snap)
     assert retry.returncode == 0 and f"undo of {snap} done" in retry.stdout, retry.stdout + retry.stderr[-1500:]
     assert _status(ws, pid) == "rolled_back", "P1: the retry line was not written"
