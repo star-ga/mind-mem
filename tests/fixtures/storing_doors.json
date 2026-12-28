@@ -4,7 +4,7 @@
  "content:the signals of every reader of logs and transcripts": ["text"],
  "grpc:approve": "the same tool body as on MCP, which the walk drives there",
  "grpc:propose": ["text"],
- "grpc:recall": ["text"],
+ "grpc:recall": "a search of the index, which keeps no question: the same body as the recall tool, driven here too",
  "grpc:rollback": "the same tool body as on MCP, which the walk drives there",
  "grpc:scan": "the same tool body as on MCP, which the walk drives there",
  "header:X-MindMem-Actor": ["text"],
