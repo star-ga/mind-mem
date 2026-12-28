@@ -24,9 +24,9 @@ import sys
 from datetime import datetime, timezone
 
 from .corpus_registry import VALIDATE_DIRS
-from .derivation_closure import is_tombstoned
 from .derivation_sources import lines_without_tombstones
 from .enums import TaskStatus
+from .field_forms import ids_or_none, one_of, status_ok, tags_of
 from .path_redact import public_cause
 from .private_files import make_dirs, owner_only
 
@@ -240,7 +240,7 @@ class Validator:
 
         # Status values (an erase can write its tombstone in every corpus)
         if status_values:
-            bad = [b["_id"] for b in blocks if b.get("Status") and not is_tombstoned(b["Status"]) and b["Status"] not in status_values]
+            bad = [b["_id"] for b in blocks if not status_ok(b.get("Status"), status_values)]
             if not bad:
                 self.pass_(f"{label}: all Status values valid ({len(blocks)})")
             else:
@@ -267,15 +267,15 @@ class Validator:
         if blocks:
             # Scope validation
             scope_re = re.compile(r"^(global|project:\S+|channel:\S+)$")
-            bad_scope = [b["_id"] for b in blocks if b.get("Scope") and not scope_re.match(b["Scope"])]
+            bad_scope = [b["_id"] for b in blocks if b.get("Scope") and not (isinstance(b["Scope"], str) and scope_re.match(b["Scope"]))]
             if not bad_scope:
                 self.pass_(f"Decisions: all Scope values valid ({len(blocks)})")
             else:
                 self.fail(f"Decisions: invalid Scope in {bad_scope}")
 
             # Supersedes validation
-            sup_re = re.compile(r"^(none|D-\d{8}-\d{3})$")
-            bad_sup = [b["_id"] for b in blocks if b.get("Supersedes") and not sup_re.match(b["Supersedes"])]
+            sup_re = re.compile(r"^D-\d{8}-\d{3}$")
+            bad_sup = [b["_id"] for b in blocks if b.get("Supersedes") and not ids_or_none(b["Supersedes"], sup_re)]
             if not bad_sup:
                 self.pass_(f"Decisions: all Supersedes values valid ({len(blocks)})")
             else:
@@ -288,14 +288,14 @@ class Validator:
 
         def extra(blocks):
             # Priority
-            bad_pri = [b["_id"] for b in blocks if b.get("Priority") and b["Priority"] not in {"P0", "P1", "P2", "P3"}]
+            bad_pri = [b["_id"] for b in blocks if b.get("Priority") and not one_of(b["Priority"], {"P0", "P1", "P2", "P3"})]
             if not bad_pri:
                 self.pass_(f"Tasks: all Priority values valid ({len(blocks)})")
             else:
                 self.fail(f"Tasks: invalid Priority in {bad_pri}")
 
             # Owner
-            bad_own = [b["_id"] for b in blocks if b.get("Owner") and b["Owner"] not in {"user", "bot"}]
+            bad_own = [b["_id"] for b in blocks if b.get("Owner") and not one_of(b["Owner"], {"user", "bot"})]
             if not bad_own:
                 self.pass_(f"Tasks: all Owner values valid ({len(blocks)})")
             else:
@@ -476,8 +476,7 @@ class Validator:
         for b in blocks:
             if b.get("Status") != "active":
                 continue
-            tags_raw = b.get("Tags", "") or ""
-            tags = {t.strip() for t in tags_raw.split(",") if t.strip()}
+            tags = tags_of(b.get("Tags"))
             bid = b.get("_id", "<no-id>")
             sigs = b.get("ConstraintSignatures", []) or []
 
