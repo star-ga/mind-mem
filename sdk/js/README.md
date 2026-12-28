@@ -76,7 +76,8 @@ interface RecallOptions {
 
 ## Errors
 
-All errors extend `MindMemError` and carry `.statusCode` and `.responseBody`.
+All errors extend `MindMemError` and carry `.statusCode` and `.responseBody`. A time limit or a lost connection is a
+`MindMemError` with `statusCode` 0, before the response and while its body is read.
 
 | Class | Status | Extra field |
 |-------|--------|-------------|

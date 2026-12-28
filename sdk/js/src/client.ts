@@ -151,9 +151,13 @@ export class MindMemClient {
     }
 
     let response: Response;
+    let body: unknown = null;
     try {
       response = await fetch(url, init);
+      // The time limit and a lost connection can also stop the read of the body.
+      body = await this.readBody(response, signal);
     } catch (cause) {
+      if (cause instanceof MindMemError) throw cause;
       throw new MindMemError(
         `Network error reaching ${url}: ${(cause as Error).message}`,
         0,
@@ -162,21 +166,26 @@ export class MindMemClient {
     }
 
     if (response.ok) {
-      return (await response.json()) as T;
+      return body as T;
     }
-
-    await this.throwForStatus(response);
-    // Unreachable — throwForStatus always throws; satisfies TS control-flow.
-    throw new MindMemError("Unexpected error", response.status);
+    return this.throwForStatus(response, body);
   }
 
-  private async throwForStatus(response: Response): Promise<never> {
-    let body: unknown;
+  /** The JSON body. The body of an error status may be no JSON, or cut: it is then null, and the status names the error. */
+  private async readBody(response: Response, signal: AbortSignal): Promise<unknown> {
     try {
-      body = await response.json();
-    } catch {
-      body = null;
+      return await response.json();
+    } catch (cause) {
+      if (signal.aborted) throw signal.reason;
+      if (!response.ok) return null;
+      if (cause instanceof SyntaxError) {
+        throw new MindMemError(`The response is not JSON: ${cause.message}`, response.status, null);
+      }
+      throw cause;
     }
+  }
+
+  private throwForStatus(response: Response, body: unknown): never {
 
     const message =
       typeof body === "object" && body !== null && "error" in body

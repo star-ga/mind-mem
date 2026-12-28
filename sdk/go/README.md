@@ -80,7 +80,8 @@ client := mindmem.NewClient("http://localhost:8080",
 
 ### Error handling
 
-All API errors are returned as `*APIError`. Use the provided sentinels with
+A time limit is the same error before the response and while its body is read: `errors.Is(err, context.DeadlineExceeded)`
+holds, and the text starts with `mind-mem: request failed`. All API errors are returned as `*APIError`. Use the provided sentinels with
 `errors.Is`:
 
 ```go

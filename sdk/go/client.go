@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -137,11 +138,15 @@ func (c *Client) do(ctx context.Context, method, path string, params map[string]
 	}
 	defer resp.Body.Close()
 
-	if resp.StatusCode >= 200 && resp.StatusCode < 300 {
-		var raw json.RawMessage
-		if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-			return fmt.Errorf("mind-mem: decode response: %w", err)
-		}
+	ok := resp.StatusCode >= 200 && resp.StatusCode < 300
+	raw, err := io.ReadAll(resp.Body)
+	// The body of an error status may be cut: the status still names the error. The time limit is an error of the request.
+	if err != nil && (ok || errors.Is(err, context.DeadlineExceeded) || errors.Is(err, context.Canceled)) {
+		return fmt.Errorf("mind-mem: request failed: %w", err)
+	}
+
+	if ok {
+		raw = bytes.TrimSpace(raw)
 		if err := json.Unmarshal(raw, dst); err != nil {
 			return fmt.Errorf("mind-mem: decode response: %w", err)
 		}
@@ -151,13 +156,11 @@ func (c *Client) do(ctx context.Context, method, path string, params map[string]
 		return nil
 	}
 
-	return c.errorFromResponse(resp)
+	return errorFromResponse(resp, raw)
 }
 
 // errorFromResponse converts a non-2xx response into a typed *APIError.
-func (c *Client) errorFromResponse(resp *http.Response) error {
-	body, _ := io.ReadAll(resp.Body)
-
+func errorFromResponse(resp *http.Response, body []byte) error {
 	message := fmt.Sprintf("HTTP %d", resp.StatusCode)
 	var envelope struct {
 		Error string `json:"error"`
