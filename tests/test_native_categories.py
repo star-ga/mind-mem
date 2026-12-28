@@ -20,7 +20,11 @@ def _build(source: Path, target: Path) -> Path:
     if compiler is None:
         pytest.skip("no C compiler on this machine")
     built = subprocess.run(
-        [compiler, "-std=c99", "-O2", "-shared", "-fPIC", "-o", str(target), str(source), "-lm"], capture_output=True, text=True, timeout=60
+        [compiler, "-std=c99", "-O2", "-shared", "-fPIC", "-o", str(target), str(source), "-lm"],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        timeout=60,
     )
     if built.returncode != 0 and "windows" in built.stderr.lower():
         pytest.skip("this C compiler builds no such library here")

@@ -234,15 +234,30 @@
   "count": 1,
   "reason": "snapshot manifest inside the snapshot folder"
  },
+ "src/mind_mem/category_distiller.py::CategoryDistiller._distill::atomic_write": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "derived category summaries under categories/"
+ },
  "src/mind_mem/category_distiller.py::CategoryDistiller._write_category_file::atomic_write": {
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "derived category summaries under categories/"
  },
- "src/mind_mem/category_distiller.py::CategoryDistiller.distill::atomic_write": {
+ "src/mind_mem/category_pages.py::forget::atomic_write": {
   "class": "NON_CORPUS",
   "count": 1,
-  "reason": "derived category summaries under categories/"
+  "reason": "derived category summaries under categories/: the page without a block that went, or its count"
+ },
+ "src/mind_mem/category_pages.py::forget::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "derived category summaries under categories/: a page whose category is empty is removed"
+ },
+ "src/mind_mem/category_pages.py::remove_unwritten::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "derived category summaries under categories/: a page whose category is empty is removed"
  },
  "src/mind_mem/client_config_io.py::atomic_write_text::os.fdopen": {
   "class": "NON_CORPUS",

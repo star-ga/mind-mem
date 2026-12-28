@@ -309,8 +309,8 @@ All 107 registered tools, generated from the live registry. `[param]` is optiona
 | `governance_health_bench` | admin | `benchmark` | - | Run the governance health benchmark suite. |
 | `graph` | user | `public` | `action`, `[subject]`, `[predicate]`, `[object]`, `[source_block_id]`, `[confidence]`, `[entity]`, `[depth]`, `[direction]`, `[limit]`, `[block_id]` | Unified knowledge/causal graph entry point. |
 | `graph_add_edge` | admin | `graph` | `subject`, `predicate`, `object`, `source_block_id`, `[confidence]` | Record a typed relationship in the knowledge graph — DIRECT admin write. |
-| `graph_query` | user | `graph` | `entity`, `[depth]`, `[predicate]`, `[direction]`, `[limit]`, `[resolve_same_as]` | N-hop traversal from *entity*. |
-| `graph_stats` | user | `graph` | - | Aggregated knowledge-graph stats for the active workspace. |
+| `graph_query` | user | `graph` | `entity`, `[depth]`, `[predicate]`, `[direction]`, `[limit]`, `[resolve_same_as]` | N-hop traversal from *entity*, over the edges whose source block is served now. |
+| `graph_stats` | user | `graph` | - | Aggregated knowledge-graph stats for the active workspace, over what ``graph_query`` can show. |
 | `hybrid_search` | user | `recall` | `query`, `[limit]`, `[active_only]`, `[explain]`, `[scoring_instant]`, `[intended_use]` | Hybrid BM25+Vector recall with RRF fusion. |
 | `index_stats` | user | `memory_ops` | - | Block counts, index staleness, vector coverage, and MIND kernel status. |
 | `intent_classify` | user | `recall` | `query` | Show the routing strategy for a query. |

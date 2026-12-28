@@ -19,6 +19,7 @@ import json
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 
@@ -326,17 +327,23 @@ def test_core_listing_is_filtered_to_cores_the_caller_may_read(cores: None, call
 # --- 7. category_summary withheld_count ----------------------------------------
 
 
-def test_category_summary_counts_withholding_only_within_readable_sources(ws: Path, call: Callable[..., str]) -> None:
+def _old_pages(ws: Path) -> None:
+    """The category pages as an older release wrote them: a withheld block is in them too."""
     from mind_mem.category_distiller import CategoryDistiller
 
+    with patch("mind_mem.admissibility.admit_corpus", lambda blocks, **_kwargs: list(blocks)):
+        CategoryDistiller().distill(str(ws))
+
+
+def test_category_summary_counts_withholding_only_within_readable_sources(ws: Path, call: Callable[..., str]) -> None:
     def quar(i: str) -> str:
         return _quarantined(i)
 
     _w(ws, "decisions/DECISIONS.md", quar("D-ROOT-QUA") + quar("D-ROOT-QUB"))
     _w(ws, "agents/bob/decisions/DECISIONS.md", quar("D-BOB-QUA"))
     _w(ws, "shared/decisions/DECISIONS.md", quar("D-SHARED-QUA"))
-    CategoryDistiller().distill(str(ws))
-    # the distiller derives its category files from the root corpus: two withheld blocks live there
+    _old_pages(ws)
+    # the pages come from the root corpus: two withheld blocks live there
     for who in (None, "alice"):  # positive controls: callers who may read the root see the count
         assert json.loads(call("category_summary", who, topic="architecture"))["withheld_count"] == 2
     eve = json.loads(call("category_summary", "eve", topic="architecture"))
@@ -467,10 +474,8 @@ def test_mutation_verify_gate(ws: Path, monkeypatch: pytest.MonkeyPatch, call: C
 
 
 def test_mutation_category_readability(ws: Path, monkeypatch: pytest.MonkeyPatch, call: Callable[..., str]) -> None:
-    from mind_mem.category_distiller import CategoryDistiller
-
     _w(ws, "decisions/DECISIONS.md", _quarantined("D-ROOT-QUA"))
-    CategoryDistiller().distill(str(ws))
+    _old_pages(ws)
     assert json.loads(call("category_summary", "eve", topic="architecture"))["withheld_count"] == 0
     monkeypatch.setattr(read_authz, "source_readable", lambda *a, **k: True)
     assert json.loads(call("category_summary", "eve", topic="architecture"))["withheld_count"] >= 1, "mutation had no effect"

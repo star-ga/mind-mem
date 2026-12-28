@@ -36,6 +36,7 @@ import os
 import shutil
 import tempfile
 from typing import Any
+from unittest.mock import patch
 
 import pytest
 from test_read_surface_classification import (
@@ -122,14 +123,15 @@ def _seed(workspace: str) -> None:
 
     sqlite_index.build_index(workspace)
 
-    # Derived artifacts are part of the read surface. ``reindex`` runs the
-    # category distiller, which copies every block's statement -- withheld ones
-    # included -- into ``categories/<name>.md``, and ``category_summary``
-    # serves those files. A seed without them sweeps a workspace where that
-    # whole path is inert.
+    # Derived artifacts are part of the read surface: ``category_summary``
+    # serves the pages of the category distiller. The pages are seeded as an
+    # older release wrote them, with the statement of every block, withheld
+    # ones included. A seed without them sweeps a workspace where that whole
+    # path is inert.
     from mind_mem.category_distiller import CategoryDistiller
 
-    CategoryDistiller().distill(workspace)
+    with patch("mind_mem.admissibility.admit_corpus", lambda blocks, **_kwargs: list(blocks)):
+        CategoryDistiller().distill(workspace)
 
 
 @pytest.fixture(scope="module")
@@ -186,10 +188,9 @@ def test_the_withheld_canaries_really_are_in_the_corpus(seed_template: str) -> N
 def test_the_derived_category_files_carry_the_withheld_canaries(seed_template: str) -> None:
     """Positive control for the derived-artifact leg of the sweep.
 
-    ``category_summary`` reads ``categories/*.md``, not the corpus. If the
-    distiller had filed these blocks somewhere the topic match never reaches
-    -- or had filtered them itself -- the category sweep would be green over a
-    file with nothing in it to leak.
+    ``category_summary`` reads ``categories/*.md``, not the corpus. Without
+    the withheld blocks in the seeded page, the category sweep would be green
+    over a file with nothing in it to leak.
     """
     path = os.path.join(seed_template, "categories", "architecture.md")
     assert os.path.isfile(path), f"seed failed: no architecture category file in {os.listdir(os.path.join(seed_template, 'categories'))}"
