@@ -5,7 +5,8 @@ Every reader of ``CHANGELOG.md``, ``docs/cli-reference.md`` or
 ``docs/configuration.md`` that wants the words uses :func:`document_text` (the
 command reference of the skill reads the same way, without its blank lines
 between blocks). It gives the file as it is while the document is one file. In a joined text each
-relative link reads from the place of the document again.
+relative link reads from the place of the document again. A heading of a page that the
+document does not link raises: a reader must not pass over its text in silence.
 """
 
 from __future__ import annotations
@@ -86,6 +87,11 @@ def _joined_pages(tree: Tree, spec: pages.Layout) -> str:
             raise ValueError(f"{spec.source}:{i + 2}: {path}#{anchor} does not hold the heading above the link")
         out.append(rebase(chunk, path, spec.source, back))
         skip = i + 1
+    linked = set(stubs.values())
+    for path in (f"{spec.folder}/{name}" for name in tree.names(spec.folder) if name.endswith(".md")):
+        unread = [a for a, text in _page_chunks(tree, path).items() if not text.startswith("# ") and (path, a) not in linked]
+        if unread:
+            raise ValueError(f"{spec.source}: no heading with a link to {path}#{unread[0]}, so its text would not be read")
     return "".join(out)
 
 

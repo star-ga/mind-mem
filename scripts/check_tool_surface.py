@@ -121,7 +121,7 @@ def ghost_tool_names(real: set[str]) -> dict[str, list[str]]:
     comma-separated run of >= 6 tool-shaped names, which is the shape these
     lists actually take.
     """
-    docs = [ROOT / "PROJECT.md", ROOT / "README.md"] + sorted((ROOT / "docs").glob("*.md"))
+    docs = [ROOT / "PROJECT.md", ROOT / "README.md"] + sorted((ROOT / "docs").rglob("*.md"))
     out: dict[str, list[str]] = {}
 
     # Scoped to lists under an explicit "MCP Tools" heading -- NOT a heuristic

@@ -390,14 +390,14 @@ def _shipped_configs() -> list[tuple[str, dict]]:
         if isinstance(data, dict):
             found.append((example.name, data))
     fence = re.compile(r"```json\n(.*?)```", re.S)
-    for doc in sorted((REPO_ROOT / "docs").glob("*.md")):
+    for doc in sorted((REPO_ROOT / "docs").rglob("*.md")):
         for index, block in enumerate(fence.findall(doc.read_text(encoding="utf-8"))):
             try:
                 data = json.loads(block)
             except ValueError:
                 continue
             if isinstance(data, dict):
-                found.append((f"{doc.name}#json{index}", data))
+                found.append((f"{doc.relative_to(REPO_ROOT).as_posix()}#json{index}", data))
     return found
 
 

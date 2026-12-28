@@ -386,12 +386,23 @@ def _harvest_changelog() -> Iterator[dict]:
 # ---------------------------------------------------------------------------
 
 
+def _docs_texts() -> Iterator[tuple[Path, str]]:
+    """Each document of docs/ with its text; a document that is split into pages is one text, read at its index."""
+    __import__("sys").path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+    join = __import__("doc_join")
+    folders = {spec.source: spec.folder for spec in join.pages.LAYOUTS if (REPO / spec.folder).is_dir()}
+    for md in sorted((REPO / "docs").rglob("*.md")):
+        rel = md.relative_to(REPO).as_posix()
+        if rel in folders:
+            yield md, join.document_text(REPO, rel)
+        elif not rel.startswith(tuple(f"{folder}/" for folder in folders.values())):
+            yield md, md.read_text(encoding="utf-8", errors="replace")
+
+
 def _harvest_docs() -> Iterator[dict]:
-    docs = REPO / "docs"
-    if not docs.is_dir():
+    if not (REPO / "docs").is_dir():
         return
-    for md in sorted(docs.rglob("*.md")):
-        text = md.read_text(encoding="utf-8", errors="replace")
+    for md, text in _docs_texts():
         for section in _split_sections(text):
             heading, body = section
             if not body.strip() or len(body) < 80:
