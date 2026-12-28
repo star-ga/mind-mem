@@ -57,6 +57,7 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import IO, Optional
 
+from .bootstrap_limit import TranscriptLimit
 from .capture import append_signals, find_all_logs, scan_log
 from .entity_ingest import entities_to_signals, extract_entities, filter_new_entities, load_existing_entities
 from .enums import IngestTier
@@ -172,20 +173,22 @@ def _phase_transcripts(
     """Phase 1 — mine every JSONL transcript. Returns (found, detected, written, summaries)."""
     print("Phase 1: Scanning JSONL transcripts...", file=out)
     transcripts = find_recent_transcripts(days=_ALL_TIME_DAYS)
-    if max_transcripts > 0:
-        transcripts = transcripts[:max_transcripts]
-    print(f"  Found {len(transcripts)} transcript(s)", file=out)
+    limit = TranscriptLimit(workspace, max_transcripts)
+    print(f"  Found {len(transcripts)} transcript(s){limit.note}", file=out)
 
     detected = written = summaries = 0
-    for i, t_path in enumerate(transcripts, 1):
+    for i, t_path in enumerate(limit.over(transcripts), 1):
         if i % 10 == 0 or i == 1:
             print(f"  Processing transcript {i}/{len(transcripts)}...", file=out)
 
         messages, digest = read_transcript(t_path)  # the one read: signals, entities and summary
+        if limit.finished(digest):
+            continue
         signals = scan_messages(messages, t_path)
         detected += len(signals)
-        if signals and not dry_run:
-            written += append_signals(workspace, signals, today)
+        landed = append_signals(workspace, signals, today) if signals and not dry_run else 0
+        written += landed
+        sess_id = None
 
         if messages:
             entity_text.append(" ".join(str(m.get("content", "")) for m in messages[:50]))
@@ -193,12 +196,12 @@ def _phase_transcripts(
                 sess_id = write_summary(workspace, t_path, messages, dry_run=True, transcript_hash=digest)
             else:
                 sess_id = _write_summary_admitted(workspace, t_path, messages, digest)
-            if sess_id:
-                summaries += 1
+            summaries += bool(sess_id)
+        limit.count(bool(landed or sess_id), signals, dry_run)
 
     print(f"  Transcripts done: {detected} signals detected, {written} written, {summaries} summaries", file=out)
     print(file=out)
-    return len(transcripts), detected, written, summaries
+    return (limit.read if limit.on else len(transcripts)), detected, written, summaries
 
 
 def _phase_logs(
@@ -388,7 +391,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="mind-mem-bootstrap", description="mind-mem Bootstrap Corpus Backfill")
     parser.add_argument("workspace", help="Path to mind-mem workspace")
     parser.add_argument("--dry-run", action="store_true", help="Show what would be written without writing")
-    parser.add_argument("--max-transcripts", type=int, default=0, help="Limit number of transcripts to process (0 = unlimited)")
+    parser.add_argument("--max-transcripts", type=int, default=0, help="Stop after N transcripts that bring something new (0 = no limit)")
     with cli_door((args := parser.parse_args(argv)).workspace):  # a failed start: ERROR, the cause and the workspace on stderr, exit 1
         # The flag check comes BEFORE anything is read, so an OFF run touches no transcript, opens no workspace, and creates no gate.
         if not flag_enabled(args.workspace):

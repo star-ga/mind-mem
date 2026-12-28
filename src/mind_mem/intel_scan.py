@@ -14,7 +14,6 @@ Exit code: 0 = clean, 1 = critical issues found
 """
 
 import hashlib
-import io
 import json
 import logging
 import os
@@ -34,7 +33,8 @@ from .mind_filelock import FileLock
 from .path_redact import public_cause
 from .private_files import make_dirs, owner_only
 from .proposal_fingerprint import compute as compute_fingerprint
-from .proposal_fingerprint import staged_already
+from .proposal_fingerprint import compute_legacy, prints_in
+from .proposal_ids import LAST_OF_DAY, last_number, staged_text
 from .proposal_sink import stage_proposal_block
 from .sealed_text import blocks_reader, text_of
 from .storage.corpus_files import refusal_line, start_reader
@@ -1241,20 +1241,21 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
     proposals: list[dict] = []
     proposal_date = datetime.now().strftime("%Y%m%d")
 
-    # Find highest existing proposal index for today to avoid ID collisions
-    existing_max_idx = 0
-    proposed_dir = os.path.join(ws, "intelligence/proposed")
-    if os.path.isdir(proposed_dir):
-        for fname in os.listdir(proposed_dir):
-            fpath = os.path.join(proposed_dir, fname)
-            if os.path.isfile(fpath):
-                for line in io.StringIO(text_of(fpath)):  # the lines as the file reader gives them; a sealed file opened with its key
-                    if line.startswith(f"ProposalId: P-{proposal_date}-"):
-                        try:
-                            idx = int(line.strip().rsplit("-", 1)[1])
-                            existing_max_idx = max(existing_max_idx, idx)
-                        except (ValueError, IndexError):
-                            pass
+    existing = staged_text(ws)
+    existing_max_idx = last_number(existing, proposal_date)
+    remaining = min(remaining, LAST_OF_DAY - existing_max_idx)
+    made = set(prints_in(existing))  # staged, applied, rejected or deferred before: such a one takes no place of the limit
+
+    def propose(target: str, risk: str, evidence: str) -> bool:
+        op = {"op": "set_status", "file": "decisions/DECISIONS.md", "target": target, "status": "revoked"}
+        staged_form = {"Type": "edit", "TargetBlock": target, "Ops": [op]}
+        fp = compute_fingerprint(staged_form)
+        if fp in made or compute_legacy(staged_form) in made:
+            return False
+        made.add(fp)
+        pid = f"P-{proposal_date}-{existing_max_idx + len(proposals) + 1:03d}"
+        proposals.append({"id": pid, "type": "edit", "target": target, "risk": risk, "evidence": evidence, "ops": [op], "fingerprint": fp})
+        return True
 
     # Generate proposals from contradictions (supersede the lower-priority one)
     for c in contradictions:
@@ -1279,39 +1280,18 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
         else:
             continue  # Both candidates are invariants
 
-        pid = f"P-{proposal_date}-{existing_max_idx + len(proposals) + 1:03d}"
-        proposals.append(
-            {
-                "id": pid,
-                "type": "edit",
-                "target": target_dec,
-                "risk": "high",
-                "evidence": c["reason"],
-                "ops": [{"op": "set_status", "file": "decisions/DECISIONS.md", "target": target_dec, "status": "revoked"}],
-                "rollback": "restore_snapshot",
-            }
-        )
+        propose(target_dec, "high", c["reason"])
 
     # Generate proposals from drift signals (dead decisions)
     for s in drift_signals:
         if len(proposals) >= remaining:
             break
         if s["signal"] == "dead_decisions":
-            for did in s.get("evidence", [])[:2]:
-                if len(proposals) >= remaining:
+            new_ones = 0
+            for did in s.get("evidence", []):
+                if len(proposals) >= remaining or new_ones == 2:
                     break
-                pid = f"P-{proposal_date}-{existing_max_idx + len(proposals) + 1:03d}"
-                proposals.append(
-                    {
-                        "id": pid,
-                        "type": "edit",
-                        "target": did,
-                        "risk": "medium",
-                        "evidence": "Decision not referenced by any active task",
-                        "ops": [{"op": "set_status", "file": "decisions/DECISIONS.md", "target": did, "status": "revoked"}],
-                        "rollback": "restore_snapshot",
-                    }
-                )
+                new_ones += propose(did, "medium", "Decision not referenced by any active task")
 
     # Route proposals to correct file based on Type
     TYPE_TO_FILE = {
@@ -1333,21 +1313,13 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
         new_blocks_total = 0
         for target_file, file_proposals in by_file.items():
             proposed_path = os.path.join(ws, target_file)
-            existing = ""
-            if os.path.isfile(proposed_path):
-                existing = text_of(proposed_path)  # a sealed file is opened with its key
-
             new_blocks = []
-            batch_fingerprints = set()
             for p in file_proposals:
                 ops_lines = "\n".join(
                     f"- op: {op['op']}\n  file: {op['file']}\n  target: {op.get('target', '')}"
                     + (f"\n  status: {op['status']}" if "status" in op else "")
                     for op in p.get("ops", [])
                 )
-                rendered = [{k: op[k] for k in ("op", "file", "target", "status") if k in op} for op in p.get("ops", [])]
-                staged = {"Type": p.get("type", ""), "TargetBlock": p.get("target", ""), "Ops": rendered}
-                fp = compute_fingerprint(staged)
                 block = (
                     f"\n[{p['id']}]\n"
                     f"ProposalId: {p['id']}\n"
@@ -1355,17 +1327,13 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
                     f"TargetBlock: {p['target']}\n"
                     f"Risk: {p['risk']}\n"
                     f"Evidence:\n- {p['evidence']}\n"
-                    f"Rollback: {p.get('rollback', 'restore_snapshot')}\n"
+                    "Rollback: restore_snapshot\n"
                     f"Ops:\n{ops_lines}\n"
-                    f"Fingerprint: {fp}\n"
+                    f"Fingerprint: {p['fingerprint']}\n"
                     f"Status: staged\n"
                     f"Sources:\n"
                     f"- maintenance/intel-report.txt\n"
                 )
-                # Skip if same fingerprint already exists in proposed file or current batch
-                if staged_already(existing, staged) or fp in batch_fingerprints:
-                    continue
-                batch_fingerprints.add(fp)
                 new_blocks.append(block)
 
             if new_blocks:

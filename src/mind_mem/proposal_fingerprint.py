@@ -76,6 +76,11 @@ def expected_for(stored: Any, proposal: Mapping[str, Any]) -> str:
     return compute_legacy(proposal) if is_legacy(stored) else compute(proposal)
 
 
+def prints_in(text: str) -> frozenset[str]:
+    """Every fingerprint that the proposal file *text* holds, of a proposal in any status."""
+    return frozenset(re.findall(r"^Fingerprint: (\S+)", text, re.MULTILINE))
+
+
 def staged_already(text: str, proposal: Mapping[str, Any]) -> bool:
     """Whether the proposal file *text* holds a proposal with the ops of *proposal*, staged by this or an older release."""
     return any(f"Fingerprint: {fp}\n" in text + "\n" for fp in (compute(proposal), compute_legacy(proposal)))
