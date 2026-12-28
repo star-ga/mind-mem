@@ -93,7 +93,7 @@ def test_the_recall_tokenizer_keeps_numbers_and_other_scripts() -> None:
 def test_a_block_id_a_date_and_an_article_name_nothing() -> None:
     from mind_mem.word_split import name_words
 
-    assert name_words("[D-20260101-001] decided on 2026-01-02 10:30 by a team, A good plan") == frozenset()
+    assert name_words("[D-20260101-001] decided on 2026-01-02 10:30 by a team, A good plan", frozenset("a")) == frozenset()
     assert name_words("Plan A, node 3b") == {"A", "3b"}
 
 
