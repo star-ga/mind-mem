@@ -30,6 +30,8 @@ The sections below this index cover the frequently-used verbs in depth.
 | `mm wal-status` | Show pending entries |
 | `mm wal-resolve` | Settle one refused WAL entry |
 | `mm apply-undo` | Retry the pending undo of a failed apply |
+| `mm trace-run` | Recall stage trace: run a query set through hybrid recall and write its trace. |
+| `mm trace-diff` | Recall stage trace: print the first differing stage of two traces (exit 0, 1 or 2). |
 | `mm status` | Print workspace status as JSON. |
 | `mm trust` | Take a folder as a workspace of yours, so that mm serves it as the current folder. |
 | `mm index` | Regenerate index.md (hierarchical, by category/kind) + log.md (chronological) from the block corpus. |
