@@ -15,7 +15,7 @@ from pathlib import Path
 import pytest
 from _stage_trace_fixture import diff, first_stages, make, stages, trace
 
-from mind_mem import hybrid_recall, sqlite_index, stage_trace, stage_trace_run
+from mind_mem import hybrid_recall, search_exits, sqlite_index, stage_trace, stage_trace_run
 from mind_mem.stage_trace import STAGES
 
 pytestmark = pytest.mark.timeout(240)
@@ -59,12 +59,31 @@ def test_fusion_weight_mutation_shows_first_at_fuse(fixture, tmp_path, monkeypat
     assert not any(line.startswith("stage final: 0 ") for line in lines), lines
 
 
+def _legs_give_their_index_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Each leg gives its index rows as they are, so a withheld block reaches the admission filter.
+
+    A leg drops a withheld block itself (``search_exits.current_rows``). The filter after it is for a block that
+    is withheld later than the leg read it, and only this state shows that the trace sees the filter work.
+    """
+    monkeypatch.setattr(search_exits, "current_rows", lambda rows, workspace, **_: rows)
+
+
+def test_a_leg_gives_no_withheld_block_on_its_own(tmp_path) -> None:
+    ws, queries = make(tmp_path / "stale", stale=True)
+    doc = trace(ws, queries, tmp_path / "a.json")
+    assert {q["status"] for q in doc["queries"]} == {"ok"}
+    for q in doc["queries"]:
+        for stage in ("retrieve.bm25", "retrieve.vector"):
+            assert not {"D-20260101-009", "D-20260101-010"} & set(stages(doc, q["qid"])[stage]["ids"]), (q["qid"], stage)
+
+
 def test_admission_identity_shows_first_at_admit_bm25(tmp_path, monkeypatch) -> None:
     ws, queries = make(tmp_path / "stale", stale=True)
+    _legs_give_their_index_rows(monkeypatch)
     base = tmp_path / "a.json"
     a = trace(ws, queries, base)
     reached = [q["qid"] for q in a["queries"] if "D-20260101-009" in stages(a, q["qid"])["retrieve.bm25"]["ids"]]
-    assert reached, "the stale index must hand the lexical leg the withheld D-09"
+    assert reached, "the stale index must give the lexical leg the withheld D-09"
     assert all("D-20260101-009" not in stages(a, qid)["admit.bm25"]["ids"] for qid in reached)
     monkeypatch.setattr(hybrid_recall.HybridBackend, "_admit", lambda self, results, *a, **k: results)
     out = tmp_path / "b.json"
@@ -78,6 +97,11 @@ def test_admission_identity_shows_first_at_admit_bm25(tmp_path, monkeypatch) -> 
 
 
 def test_admission_identity_twin_shows_first_at_admit_vector(fixture, tmp_path, monkeypatch) -> None:
+    ws, queries, base = fixture
+    _legs_give_their_index_rows(monkeypatch)
+    a = trace(ws, queries, base)
+    assert "D-20260101-010" in stages(a, "q05")["retrieve.vector"]["ids"]
+    assert "D-20260101-010" not in stages(a, "q05")["admit.vector"]["ids"]
     monkeypatch.setattr(hybrid_recall.HybridBackend, "_admit", lambda self, results, *a, **k: results)
     code, lines, doc = _mutated(fixture, tmp_path)
     assert code == 1, lines

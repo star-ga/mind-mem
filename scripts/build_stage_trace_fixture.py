@@ -59,6 +59,9 @@ QUERIES: tuple[tuple[str, str, int], ...] = (
     ("q08", "camera tripod policy", 1),
 )
 
+#: The index and the configuration name the same model: a search refuses an index of another one.
+MODEL = "stage-trace-fixture"
+
 # (qid, text, near seed, far seed). Each vector leans toward the block of its
 # near seed and shares 9 of 16 signs with the other, so the two tied lexical
 # hits D-01 and D-02 come first and second in the dense leg, in the order that
@@ -108,6 +111,7 @@ def _config(lexical: str) -> dict:
             "backend": "scan",
             "vector_enabled": True,
             "provider": "local",
+            "model": MODEL,
             "auto_build_index": lexical == "fts5",
             "query_expansion": dict(off),
             "cross_encoder": dict(off),
@@ -132,7 +136,7 @@ def build(out: str, lexical: str = "fts5") -> tuple[str, str]:
         fh.write("\n")
     index = {
         "schema": 1,
-        "model": "stage-trace-fixture",
+        "model": MODEL,
         "dimension": DIM,
         "blocks": [
             {"_id": b, "type": "decision", "excerpt": t, "file": "decisions/DECISIONS.md", "line": 1, "status": s, "date": d}

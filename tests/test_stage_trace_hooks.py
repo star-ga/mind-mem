@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""Recall stage trace: every hook is load-bearing, costs nothing unbound, and grows no shared file.
+"""Recall stage trace: every hook is load-bearing, costs nothing unbound, and adds no line of its own.
 
 The hook-removal mutants copy the package, delete one hook from the copy and
 run the trace in a subprocess against it, so the mutant is the real source
@@ -51,12 +51,15 @@ HOOKS: tuple[tuple[str, str, str, str, str], ...] = (
 )
 FAN_OUT = ("hybrid_recall.py", "stage_trace.fan_out(queries)", "len(queries)")
 
-# Line counts of the shared files before the trace hooks were added.
-SHARED_BASE = {
-    "_recall_core.py": 3469,
-    "hybrid_recall.py": 2318,
-    "sqlite_index.py": 3295,
-    "mm_cli.py": 6114,
+# Each shared file, and the lines that name the trace outside of a hook: the import, and in the CLI the registration.
+SHARED: dict[str, tuple[str, ...]] = {
+    "_recall_core.py": ("from . import stage_trace",),
+    "hybrid_recall.py": ("from . import stage_trace, vector_inertness",),
+    "sqlite_index.py": ("from . import stage_trace",),
+    "mm_cli.py": (
+        "from mind_mem.mm_cli_stage_trace import add_stage_trace_parser  # trace-run, trace-diff (recall stage trace)",
+        "for _register in (add_review_parser, add_seal_parser, add_integrity_parser, add_mm_commands, add_stage_trace_parser):",
+    ),
 }
 
 
@@ -112,7 +115,7 @@ def test_removing_the_fan_out_hook_loses_the_fan_out_mark(tmp_path: Path) -> Non
 @pytest.mark.parametrize("lexical", ["fts5", "scan"])
 def test_unbound_recall_output_is_identical_to_the_pipeline_with_no_hooks(lexical: str, tmp_path: Path) -> None:
     base = _mutant(tmp_path, [(n, o, w) for n, o, w, *_ in HOOKS] + [FAN_OUT])
-    assert all("stage_trace." not in (base / "mind_mem" / n).read_text(encoding="utf-8") for n in SHARED_BASE)
+    assert all("stage_trace." not in (base / "mind_mem" / n).read_text(encoding="utf-8") for n in SHARED)
     assert _run(SRC.parent, tmp_path, "serve", lexical) == _run(base, tmp_path, "serve", lexical)
 
 
@@ -151,8 +154,31 @@ def test_two_processes_with_different_hash_seeds_trace_equal(lexical: str, tmp_p
     assert [p["probe"] for p in doc["probes"]] == (["probe.log", "probe.cosine"] if lexical == "scan" else ["probe.cosine"])
 
 
-@pytest.mark.parametrize("name", sorted(SHARED_BASE))
+def _lines_of_the_trace(name: str, text: str) -> list[str]:
+    """The lines of *text* that name the trace once each hook is taken out; a hook that takes a line of its own is an error."""
+    for path, old, new, *_ in (*HOOKS, FAN_OUT):
+        if path == name:
+            assert text.count(old) == 1 and "\n" not in old, (name, old)
+            before = text
+            text = text.replace(old, new)
+            (line,) = [n for o, n in zip(before.splitlines(), text.splitlines()) if o != n]
+            assert line.strip() not in ("", new), f"{name}: the hook {old!r} takes a line of its own"
+    return [line.strip() for line in text.splitlines() if "stage_trace" in line]
+
+
+@pytest.mark.parametrize("name", sorted(SHARED))
 def test_no_shared_file_grows_for_a_hook(name: str) -> None:
-    text = (SRC / name).read_text(encoding="utf-8")
-    lines = SHARED_BASE[name]
-    assert text.count("\n") <= lines, f"{name} grew past {lines} lines"
+    """A hook is a call inside of a line that was there: the trace adds the listed lines to a shared file and no other."""
+    assert tuple(_lines_of_the_trace(name, (SRC / name).read_text(encoding="utf-8"))) == SHARED[name]
+
+
+def test_control_a_line_that_the_trace_adds_is_red() -> None:
+    text = (SRC / "hybrid_recall.py").read_text(encoding="utf-8")
+    place = "            _live = live_statuses(workspace)\n"
+    assert text.count(place) == 1
+    more = text.replace(place, place + "            stage_trace.fan_out([])\n")
+    assert tuple(_lines_of_the_trace("hybrid_recall.py", more)) != SHARED["hybrid_recall.py"]
+    hook = 'stage_trace.seen("fuse", fused)'
+    alone = text.replace(hook, "fused").replace(place, f"{place}            {hook}\n")
+    with pytest.raises(AssertionError, match="a line of its own"):
+        _lines_of_the_trace("hybrid_recall.py", alone)

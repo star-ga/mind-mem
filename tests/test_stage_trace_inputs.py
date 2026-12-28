@@ -211,7 +211,7 @@ def test_a_workspace_with_no_external_input_keeps_its_config_fingerprint(tmp_pat
     assert doc["inputs"]["config_sha256"] == stage_trace_run._sha256_bytes(config)
 
 
-@pytest.mark.parametrize("provider", ["qdrant", "pinecone"])
+@pytest.mark.parametrize("provider", ["qdrant", "pinecone", "postgres"])
 def test_a_remote_vector_store_makes_the_run_unverified(tmp_path: Path, provider: str) -> None:
     ws, queries = make(tmp_path / "fx")
     _edit_config(ws, lambda r: r.__setitem__("provider", provider))
