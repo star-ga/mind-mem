@@ -32,10 +32,19 @@ import re
 from collections.abc import Mapping
 from typing import Any, Final
 
-from ..v4.feature_flags import is_enabled_quiet
+from ..v4.feature_flags import flag_section_for_workspace
 from .detectors import DetectorSpecError, resolve_detectors
 from .reason_screen import CONFIG_INVALID, REFUSED
-from .redaction import MODE_FLAG, MODE_REDACT, REDACTION_FLAG, RedactionConfigError, redact, redaction_chain_for_workspace, resolve_mode
+from .redaction import (
+    MODE_FLAG,
+    MODE_OFF,
+    MODE_REDACT,
+    REDACTION_FLAG,
+    RedactionConfigError,
+    mode_of,
+    redact,
+    redaction_chain_for_workspace,
+)
 from .text_screen import TextRefused, TextScreen, _texts_in, _with_texts
 
 __all__ = ["FREE_TEXTS", "OWN_SCREEN", "WRITES_NO_MEMORY", "kept_question", "screened"]
@@ -105,15 +114,10 @@ def kept_question(workspace: str, question: str, config: Mapping[str, Any]) -> s
     A search is answered in each mode. A policy that does not parse, or a detector that fails, keeps no text.
     """
     block = config.get("v4") if isinstance(config, Mapping) else None
-    if isinstance(block, Mapping) and REDACTION_FLAG in block:
-        section = block[REDACTION_FLAG]
-        on = isinstance(section, Mapping) and section.get("enabled") is True
-    else:
-        on = is_enabled_quiet(REDACTION_FLAG)
-    if not on:
-        return question
+    here = isinstance(block, Mapping) and REDACTION_FLAG in block
     try:
-        if resolve_mode(workspace) == MODE_FLAG:
+        mode = mode_of(block[REDACTION_FLAG] if here else flag_section_for_workspace("", REDACTION_FLAG))
+        if mode in (MODE_OFF, MODE_FLAG):
             return question
         return redact(question, mode=MODE_REDACT, detectors=redaction_chain_for_workspace(workspace)).text
     except (RedactionConfigError, DetectorSpecError):

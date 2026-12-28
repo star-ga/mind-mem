@@ -337,8 +337,14 @@ class TestFlagWiring:
         ws = _workspace(tmp_path, redaction={"enabled": True, "mode": MODE_REJECT})
         assert resolve_mode(ws) == MODE_REJECT
 
-    def test_a_bare_true_cannot_switch_it_on(self, tmp_path: Path) -> None:
-        assert resolve_mode(_workspace(tmp_path, redaction=True)) == MODE_OFF
+    @pytest.mark.parametrize("section", [True, "redact", 1, [], {"enabled": "yes"}, {"enabled": 1, "mode": "reject"}])
+    def test_a_section_of_a_wrong_type_is_refused_and_not_off(self, tmp_path: Path, section: object) -> None:
+        with pytest.raises(RedactionConfigError, match="v4.redaction"):
+            resolve_mode(_workspace(tmp_path, redaction=section))
+
+    @pytest.mark.parametrize("section", [None, False, {}, {"enabled": False}, {"mode": "reject"}])
+    def test_a_section_that_says_off_is_off(self, tmp_path: Path, section: object) -> None:
+        assert resolve_mode(_workspace(tmp_path, redaction=section)) == MODE_OFF
 
     def test_an_unknown_mode_in_config_refuses(self, tmp_path: Path) -> None:
         ws = _workspace(tmp_path, redaction={"enabled": True, "mode": "sometimes"})

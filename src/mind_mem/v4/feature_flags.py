@@ -571,6 +571,29 @@ def flag_config_for_workspace(workspace: str, flag: str) -> dict:
     return flag_config(flag, quiet=True)
 
 
+def flag_section_for_workspace(workspace: str, flag: str) -> object:
+    """The value under *flag* as the config holds it, workspace-first and quiet; ``None`` when no config names it.
+
+    For a policy that has to tell "not set" from "set to something that is no section": the two readers above answer
+    "off" for both.
+    """
+    if flag not in ALL_V4_FLAGS:
+        return None
+    if workspace:
+        try:
+            block = json.loads(read_text(Path(workspace) / "mind-mem.json"))["v4"]
+            if flag in block:
+                return block[flag]
+        except (OSError, ValueError, TypeError, KeyError):
+            pass
+    try:
+        path = _config_path()
+        st = path.stat()
+        return _quiet_block(path, st.st_mtime_ns, st.st_size).get(flag)
+    except Exception:  # as in is_enabled_quiet: no config, or one that does not parse
+        return None
+
+
 def config_error() -> str:
     """Describe why the active config could not be read — ``""`` when it can.
 
@@ -601,6 +624,7 @@ __all__ = [
     "state_of",
     "flag_config",
     "flag_config_for_workspace",
+    "flag_section_for_workspace",
     "is_enabled_for_workspace",
     "require_enabled_for_workspace",
 ]

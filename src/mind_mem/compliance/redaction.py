@@ -40,11 +40,12 @@ Copyright STARGA, Inc.
 from __future__ import annotations
 
 import hashlib
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Sequence
 
 from ..path_redact import config_value
-from ..v4.feature_flags import flag_config_for_workspace, is_enabled_for_workspace
+from ..v4.feature_flags import flag_config_for_workspace, flag_section_for_workspace
 from .detectors import Detector, DetectorSpecError, Finding, load_external_detector, resolve_detectors, scan_text
 
 __all__ = [
@@ -56,6 +57,7 @@ __all__ = [
     "RedactionConfigError",
     "RedactionRefused",
     "RedactionResult",
+    "mode_of",
     "redact",
     "redaction_chain_for_workspace",
     "resolve_mode",
@@ -149,9 +151,25 @@ def resolve_mode(workspace: str) -> str:
     once per block: the probe reads a config file, and a per-item read on
     an off path is a cost the unwired build never paid.
     """
-    if not is_enabled_for_workspace(workspace, REDACTION_FLAG):
+    return mode_of(flag_section_for_workspace(workspace, REDACTION_FLAG))
+
+
+def mode_of(section: object) -> str:
+    """The mode that the ``v4.redaction`` *section* asks for; ``None`` is a config that does not name it.
+
+    A section that is no object (``true``) and an ``enabled`` that is not true or false (``"yes"``) are refused:
+    somebody wanted the policy, and "off" would store what they wanted to keep out.
+    """
+    if section is None or section is False:
         return MODE_OFF
-    raw = flag_config_for_workspace(workspace, REDACTION_FLAG).get("mode", MODE_REDACT)
+    if not isinstance(section, Mapping):
+        raise RedactionConfigError(f"v4.redaction must be an object with 'enabled' and 'mode', not {config_value(section)!r}")
+    enabled = section.get("enabled", False)
+    if not isinstance(enabled, bool):
+        raise RedactionConfigError(f"v4.redaction.enabled must be true or false, not {config_value(enabled)!r}")
+    if not enabled:
+        return MODE_OFF
+    raw = section.get("mode", MODE_REDACT)
     if raw not in _SETTABLE_MODES:
         raise RedactionConfigError(f"v4.redaction.mode is {config_value(raw)!r}; expected one of {list(_SETTABLE_MODES)}")
     return str(raw)
