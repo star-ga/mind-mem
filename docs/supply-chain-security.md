@@ -32,7 +32,7 @@ anybody, so both commands below name it.
 Set the version once. The tag in the identity must be the tag of the file:
 
 ```bash
-VERSION=5.0.7
+VERSION=5.0.8
 FILE=mind_mem-${VERSION}-py3-none-any.whl
 IDENTITY=https://github.com/star-ga/mind-mem/.github/workflows/release.yml@refs/tags/v${VERSION}
 ISSUER=https://token.actions.githubusercontent.com

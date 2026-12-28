@@ -12,9 +12,9 @@
 
 ## Current source and publication
 
-**Source: v5.0.7.** Published versions are listed on
+**Source: v5.0.8.** Published versions are listed on
 [PyPI](https://pypi.org/project/mind-mem/#history). The version before this
-source is v5.0.6 (2026-12-25, `CHANGELOG.md`). Publication of this source is a
+source is v5.0.7 (2026-12-27, `CHANGELOG.md`). Publication of this source is a
 separate release check (`docs/status.md`). Published tags and archives remain
 immutable. See `CHANGELOG.md` for the per-version record.
 

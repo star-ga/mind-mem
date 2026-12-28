@@ -9,12 +9,12 @@
 > layer, compliance primitives) is in
 > [`./roadmap-v4.md`](./roadmap-v4.md).
 
-## Current source status — v5.0.7
+## Current source status — v5.0.8
 
-The current source version is 5.0.7. The published versions are listed on
-[PyPI](https://pypi.org/project/mind-mem/#history). The [5.0.7 changelog](../CHANGELOG.md#507---2026-12-27)
+The current source version is 5.0.8. The published versions are listed on
+[PyPI](https://pypi.org/project/mind-mem/#history). The [5.0.8 changelog](../CHANGELOG.md#508---2026-12-28)
 records its changes; they are not included in the archives of
-**[v5.0.6](https://pypi.org/project/mind-mem/5.0.6/)**. The published `mind-mem-4b`
+**[v5.0.7](https://pypi.org/project/mind-mem/5.0.7/)**. The published `mind-mem-4b`
 checkpoint remains **v4.1.1**, with a reported **133/133** result (111 main and
 22 held-out probes, two using inference-time anchors). This is not a new
 independent evaluation. The weights were trained on 83 MCP tools.

@@ -32,7 +32,7 @@
 </p>
 
 <p align="center"><sub>
-  <strong>Current source version:</strong> <code>v5.0.7</code> &mdash; refuses a sealed file that somebody else changed, applies a proposal only as it was reviewed, and checks each door against one set of tokens &mdash;
+  <strong>Current source version:</strong> <code>v5.0.8</code> &mdash; finds the memories of sealed files, finishes a step that was stopped between two of its writes, and holds the redaction policy at every door &mdash;
   <a href="CHANGELOG.md">see CHANGELOG</a>
   (single source of truth; per-version detail tables below may lag the changelog)
 </sub></p>
@@ -68,7 +68,7 @@ Output:
         decisions/DECISIONS.md:20
 ```
 
-<sub>Current source version: **v5.0.7** — refuses a sealed file that somebody else changed, applies a proposal only as it was reviewed, and checks each door against one set of tokens. See [CHANGELOG.md](CHANGELOG.md) for the changes of each version and [PyPI](https://pypi.org/project/mind-mem/#history) for the published versions.</sub>
+<sub>Current source version: **v5.0.8** — finds the memories of sealed files, finishes a step that was stopped between two of its writes, and holds the redaction policy at every door. See [CHANGELOG.md](CHANGELOG.md) for the changes of each version and [PyPI](https://pypi.org/project/mind-mem/#history) for the published versions.</sub>
 
 ### Substrate Properties
 
@@ -1532,7 +1532,7 @@ All settings in `mind-mem.json` (created by `init_workspace.py`):
 
 ```json
 {
-  "version": "5.0.7",
+  "version": "5.0.8",
   "auto_capture": true,
   "auto_recall": true,
   "governance_mode": "detect_only",

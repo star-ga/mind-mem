@@ -2,7 +2,11 @@
 
 All notable changes to MIND-Mem are documented in this file.
 
-## [Unreleased]
+## [5.0.8] - 2026-12-28
+
+A search finds the memories of sealed files, a step that was stopped between two of its writes is finished by a later run,
+and the redaction policy holds at every door that stores text. Read the entries with **Action** before you update. The
+short list is in [To 5.0.8](docs/setup.md#to-508).
 
 ### Added
 
