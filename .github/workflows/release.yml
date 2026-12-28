@@ -396,14 +396,29 @@ jobs:
     environment: pypi
     permissions:
       id-token: write
+      contents: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v6
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts
+
       - name: Download dist artifacts (wheel + sdist only)
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
           name: dist
           path: dist/
 
+      # After an upload that stopped between two files, "Re-run failed jobs"
+      # comes back here with the same artifacts. The files that the index has
+      # with the same sha256 leave dist/, and the action sends the others. A
+      # file with other bytes, a yanked one or a strange one stops the job.
+      - name: Keep only the files that the index does not have
+        id: pending
+        run: python3 scripts/pending_uploads.py --version "${GITHUB_REF#refs/tags/v}" --dist dist --done dist-on-index
+
       - name: Publish to PyPI
+        if: steps.pending.outputs.missing != '0'
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086  # release/v1
         with:
           print-hash: true
@@ -413,8 +428,8 @@ jobs:
           # that uploaded nothing. That is exactly the shape a re-pushed v5.1.0
           # would have had -- green badge, yanked version still yanked, every
           # consumer pinned >=5.1.0 still broken. A collision must be loud.
-          # Gate (d) in release-preflight should make this unreachable; this is
-          # the second line of defence, not the first.
+          # Gate (d) in release-preflight and the step above should make this
+          # unreachable; this is the last line of defence, not the first.
           skip-existing: false
           # Attestations (PEP 740) are generated automatically by pypi-publish
           # when id-token: write is present and the package is uploaded from

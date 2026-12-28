@@ -7,7 +7,9 @@ editable-style package report ``checked == 0``.  This gate inspects the bytes
 that will be uploaded.  It requires exactly one wheel and one sdist, exactly
 one canonical manifest in each, complete coverage of the current source
 package's ``_CRITICAL_MODULES``, and equality between source, manifest, and
-archived critical-module bytes.
+archived critical-module bytes.  Then it compares every member of both archives
+with the source tree (``built_members.py``): one that differs, one that is
+missing and one that is not expected are each a refusal.
 
 Usage::
 
@@ -28,6 +30,7 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Iterable, Mapping
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # shortcut: sibling import, tests load this file by path
+from built_members import sdist_problems, wheel_problems  # noqa: E402
 from native_code import HEAD, is_native  # noqa: E402
 
 _MANIFEST = "_integrity_manifest.json"
@@ -282,7 +285,19 @@ def _verify_archive(
         if archived_digest != source_digest:
             raise IntegrityGateError(f"{archive.name}: archived critical bytes differ from source: {rel}")
         checked += 1
-    return {"archive": archive.name, "manifest": f"{package_prefix}/{_MANIFEST}", "checked": checked}
+    _verify_members(archive, entries, source_package.parent.parent)
+    return {"archive": archive.name, "manifest": f"{package_prefix}/{_MANIFEST}", "checked": checked, "members": len(entries)}
+
+
+def _verify_members(archive: Path, entries: Mapping[str, bytes], source_root: Path) -> None:
+    """Every member of *archive* is one that the source tree at *source_root* gives, and none is missing."""
+    try:
+        problems = (wheel_problems if archive.name.endswith(".whl") else sdist_problems)(entries, source_root)
+    except (OSError, ValueError, KeyError) as exc:  # a source tree that cannot be read proves nothing
+        raise IntegrityGateError(f"{archive.name}: the source tree cannot be read for the comparison: {type(exc).__name__}: {exc}") from exc
+    if problems:
+        shown = "; ".join(problems[:20]) + (f"; and {len(problems) - 20} more" if len(problems) > 20 else "")
+        raise IntegrityGateError(f"{archive.name}: does not match the source tree in {len(problems)} place(s): {shown}")
 
 
 def verify_dist(
