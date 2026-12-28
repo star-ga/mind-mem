@@ -81,11 +81,11 @@ def _walk(path: str, rel: str, above: tuple[str, ...]) -> Iterator[tuple[str, st
 
 def copy(source: str, target: str) -> None:
     """Copy the content of *source* into the new folder *target*; links become what they point to."""
-    os.makedirs(target)
+    os.makedirs(target, mode=0o700)
     for rel, kind, real in walk(source):
         dest = os.path.join(target, *rel.split("/"))
         if kind == "dir":
-            os.makedirs(dest, exist_ok=True)
+            os.makedirs(dest, mode=0o700, exist_ok=True)
         else:
             shutil.copyfile(real, dest)
 

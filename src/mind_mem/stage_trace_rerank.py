@@ -23,8 +23,12 @@ from .stage_trace_inputs import reranker_folder
 
 def _problem(backend: Any, active: bool, gave_order: bool) -> str | None:
     """Why the order that the reranker step of *backend* gave cannot be compared, or None."""
+    from .cross_encoder_reranker import CrossEncoderReranker
+
     if not active and not backend._cross_encoder_config().get("enabled", False):
-        return None  # no reranker is due for this query
+        if reranker_folder(backend._config) is None or CrossEncoderReranker.is_available():
+            return None  # no reranker is due for this query
+        return "the package of the reranker is absent, so its model cannot start by itself for a query that needs it"
     if active and backend._reranker_ensemble_enabled():
         return "a reranker ensemble is on, whose models the run does not fingerprint"
     if not gave_order:

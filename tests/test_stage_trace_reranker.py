@@ -159,5 +159,11 @@ def test_a_query_for_which_no_reranker_is_due_counts(tmp_path: Path, installed: 
     assert _verdict(*_fixture(tmp_path, {"model": "a-reranker"})) == ("ok", "")
 
 
+def test_a_reranker_folder_with_no_package_is_named(tmp_path: Path, absent: None) -> None:
+    config = {"model": str(_model_folder(tmp_path / "models" / "reranker"))}
+    status, reason = _verdict(*_fixture(tmp_path, config, text=TEMPORAL))
+    assert status == "unverified" and "the package of the reranker is absent" in reason, reason
+
+
 def test_a_reranker_that_would_start_by_itself_and_is_not_installed_changes_nothing(tmp_path: Path, absent: None) -> None:
     assert _verdict(*_fixture(tmp_path, {}, text=TEMPORAL)) == ("ok", "")
