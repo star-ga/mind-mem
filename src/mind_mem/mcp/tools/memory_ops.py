@@ -1617,6 +1617,15 @@ def stale_blocks(limit: int = 20, clear_block_id: str = "") -> str:
         # caller's own servable blocks, filtered BEFORE the limit so a hidden
         # flag cannot shorten or reorder what is shown.
         stale = scope.keep(cg.get_stale_blocks(), key=lambda row: row.get("block_id"))
+        if stale and not scope.restricted:
+            from mind_mem.graph_sources import withdrawn_ids
+
+            withdrawn = withdrawn_ids(ws)
+            stale = [
+                {**row, "source_id": None if row.get("source_id") in withdrawn else row.get("source_id")}
+                for row in stale
+                if row.get("block_id") not in withdrawn
+            ]
         if scope.restricted:
             # the block that CAUSED the staleness may live in a namespace the caller cannot read
             stale = [{**row, "source_id": row.get("source_id") if scope.allows(row.get("source_id")) else None} for row in stale]

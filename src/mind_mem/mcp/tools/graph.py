@@ -66,7 +66,8 @@ def graph_add_edge(
     admin write and distinguishable from an ``approve_edge`` (HITL-reviewed)
     edge. Operators who want review-gated typed-edge writes use ``propose_edge``
     → ``approve_edge`` instead; user-scope ingestion routes through the
-    ``graph_ingest`` signal-staging + approval path. The origin marker is forced
+    ``graph_ingest`` signal-staging + approval path. The reply says ``shown``
+    false with the reason when *source_block_id* names no served block. The origin marker is forced
     here and cannot be overridden by the caller.
 
     Governed since 5.0.2: one ``admit_edge`` scope per edge, keyed on
@@ -132,7 +133,15 @@ def graph_add_edge(
         return governance_refusal("mcp_graph_add_edge_refused", "edge", exc, edge_id=eid)
     finally:
         kg.close()
-    return json.dumps({**edge.as_dict(), "_schema_version": "1.0"}, indent=2)
+    return json.dumps({**edge.as_dict(), **_shown_note(ws, edge.source_block_id), "_schema_version": "1.0"}, indent=2)
+
+
+def _shown_note(ws: str, source_block_id: str) -> dict[str, Any]:
+    """What a reply adds for an edge that no door shows: the view is that of the caller, so an unreadable id answers as an absent one."""
+    from mind_mem.graph_sources import GraphSources
+
+    scope, denied = _read_scope_or_denied(ws)
+    return {} if denied is not None else GraphSources.of_scope(scope).note(source_block_id)
 
 
 @mcp_tool_observe
@@ -189,7 +198,7 @@ def propose_edge(
     finally:
         kg.close()
     written = {"subject": subject, "predicate": pred.value, "object": object, "confidence": float(confidence)}
-    return json.dumps(edge_reply(proposal, created, **written), indent=2)
+    return json.dumps({**edge_reply(proposal, created, **written), **_shown_note(ws, proposal.source_block_id)}, indent=2)
 
 
 @mcp_tool_observe
@@ -828,13 +837,15 @@ def graph_stats() -> str:
     kg_file = _kg_path(ws)
     if not os.path.isfile(kg_file):
         return json.dumps(
-            {"entities": 0, "edges": 0, "predicates": {}, "orphan_entities": 0, "_schema_version": "1.0"},
+            {"entities": 0, "edges": 0, "predicates": {}, "orphan_entities": 0, "edges_not_shown": 0, "_schema_version": "1.0"},
             indent=2,
         )
     kg = KnowledgeGraph(kg_file)
     kg.sources = GraphSources.of_scope(scope)
     try:
         stats = kg.stats().as_dict()
+        kg.sources = None
+        stats["edges_not_shown"] = kg.stats().edges - stats["edges"]  # their source id names no block that is served now
     finally:
         kg.close()
     return json.dumps({**stats, "_schema_version": "1.0"}, indent=2)

@@ -57,6 +57,7 @@ def block_lineage(
         return ws_err
 
     from mind_mem.block_lineage import block_lineage as _read
+    from mind_mem.graph_sources import withdrawn_ids
 
     scope, denied = _read_scope_or_denied(ws)
     if denied is not None:
@@ -66,7 +67,13 @@ def block_lineage(
     # visible block reachable only via a hidden one is absent and every
     # distance is one the caller could derive from blocks they may read. A root
     # the caller cannot read answers exactly like a root with no edges.
-    walkable = (not scope.restricted) or scope.allows(block_id)
+    # The operator walks past each block that was deleted or withdrawn in the same way.
+    if scope.restricted:
+        visible = scope.allows
+    else:
+        withdrawn = withdrawn_ids(ws)
+        visible = lambda bid: bid not in withdrawn  # noqa: E731
+    walkable = visible(block_id)
     # An unreadable root walks a surrogate id that carries no edges, so the
     # work (and latency) of a denied root is that of an edgeless/missing one.
     walk_root = str(block_id) if walkable else "\x01-unreadable-root"
@@ -77,7 +84,7 @@ def block_lineage(
             max_depth=int(max_depth),
             kind_filter=kind_filter,
             node_cap=int(node_cap),
-            visible=scope.allows if scope.restricted else None,
+            visible=visible,
         )
     except ValueError as exc:
         return json.dumps({"error": caller_text("block_lineage_refused", exc)})

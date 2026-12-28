@@ -103,7 +103,7 @@ def resolve_query_entities(query: str, registry: EntityRegistry) -> list[str]:
     wins); unknown terms resolve to nothing and are never minted into
     the registry.
     """
-    tokens = [t for t in _WORD_RE.findall(query.lower()) if len(t) > 1]
+    tokens = [t for t in _WORD_RE.findall(query.lower()) if t.strip(".-")]
     candidates: list[str] = []
     for i, tok in enumerate(tokens):
         if i + 1 < len(tokens):

@@ -17,13 +17,11 @@ it follows its two entities.
 
 from __future__ import annotations
 
-import json
-import os
 from collections.abc import Iterable
 from functools import cached_property
 from typing import TYPE_CHECKING, Any
 
-from .file_share import open_text
+from .block_parser import BLOCK_HEADER_RE
 
 if TYPE_CHECKING:
     from .knowledge_graph import Edge, KnowledgeGraph
@@ -71,6 +69,15 @@ class GraphSources:
         """May an edge that cites *source_block_id* be shown? One that cites nothing may."""
         source = str(source_block_id or "").strip()
         return not source or source in self.ids
+
+    def note(self, source_block_id: str) -> dict[str, Any]:
+        """The reply fields of a write of an edge that no door shows, empty for one that is shown."""
+        if self.served(source_block_id):
+            return {}
+        why = f"no door shows this edge: {source_block_id!r} names no block that is served to you"
+        if not BLOCK_HEADER_RE.match(f"[{str(source_block_id).strip()}]"):
+            why += ", and no block can have this id. Cite the id of a block"
+        return {"shown": False, "shown_reason": why}
 
     def shows(self, graph: KnowledgeGraph, subject: str, predicate: str, object_: str, source_block_id: object) -> bool:
         """May this edge be shown?"""
@@ -124,7 +131,7 @@ class ReviewSources(GraphSources):
 def withdrawn_ids(workspace: str) -> frozenset[str]:
     """The ids of blocks that the corpus holds and does not serve, or that a delete took away.
 
-    The deletion journal of a Markdown workspace names the deleted ones; one that is back in the corpus counts as it is there.
+    The deletion journal of the store names the deleted ones; one that is back in the corpus counts as it is there.
     """
     from .namespace_retrieval import operator_blocks
 
@@ -133,17 +140,9 @@ def withdrawn_ids(workspace: str) -> frozenset[str]:
 
 
 def _deleted_ids(workspace: str) -> set[str]:
-    """The ids that ``memory/deleted_blocks.jsonl`` names. A line that is cut is left out."""
-    ids: set[str] = set()
-    try:
-        with open_text(os.path.join(workspace, "memory", "deleted_blocks.jsonl"), errors="replace") as journal:
-            for line in journal:
-                try:
-                    entry = json.loads(line)
-                except ValueError:
-                    continue
-                if isinstance(entry, dict) and isinstance(entry.get("block_id"), str):
-                    ids.add(entry["block_id"])
-    except FileNotFoundError:
-        pass
-    return ids
+    """The ids that the deletion journal of the store names: a file beside a Markdown corpus, a table of PostgreSQL."""
+    from .deletion_journal import EVER, read_journal
+    from .storage import _MARKDOWN_BACKENDS, _backend_name, get_block_store
+
+    store = None if _backend_name(workspace) in _MARKDOWN_BACKENDS else get_block_store(workspace)
+    return {entry.block_id for entry in read_journal(workspace, store, since=EVER)}

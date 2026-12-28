@@ -40,7 +40,7 @@ class Walk:
     def __init__(self, workspace: str, allows: Callable[[str], bool] | None = None) -> None:
         self.graph = CausalGraph(workspace)
         self._allows = allows
-        self._steps = 0
+        self._steps = {"source_id": 0, "target_id": 0}  # one budget for each direction
         self._seen: dict[tuple[str, str], list[CausalEdge]] = {}
         self._met: dict[str, int] = {}
 
@@ -59,7 +59,7 @@ class Walk:
         """The edges whose *near* end is *block_id* and whose *far* end the reader may see. The steps are counted here."""
         key = (near, block_id)
         if key not in self._seen:
-            left = MAX_STEPS - self._steps
+            left = MAX_STEPS - self._steps[near]
             conn = _connect(self.graph.workspace)
             try:
                 rows: list[sqlite3.Row] = conn.execute(
@@ -71,7 +71,7 @@ class Walk:
             if len(rows) > left:
                 self._met["steps"] = MAX_STEPS
                 rows = rows[:left]
-            self._steps += len(rows)
+            self._steps[near] += len(rows)
             names = ("source_id", "target_id", "edge_type", "weight", "created_at", "updated_at")
             self._seen[key] = [CausalEdge(*(row[name] for name in names)) for row in rows if self.allows(row[far])]
         return self._seen[key]

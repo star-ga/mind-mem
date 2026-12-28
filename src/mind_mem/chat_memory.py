@@ -62,7 +62,7 @@ import os
 import re
 import sqlite3
 from dataclasses import dataclass
-from typing import Any, Callable, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from ._recall_detection import get_excerpt
 from .answer_quality import classify_question_category, prompt_for_category
@@ -506,6 +506,7 @@ def _graph_context_for_chat(
     seed: str,
     *,
     agent_id: str | None,
+    admitted: Mapping[str, dict[str, Any]] | None = None,
 ) -> tuple[Any | None, dict[str, Any]]:
     """Read a graph context and bind provenance to the live chat corpus."""
     if not isinstance(seed, str) or not seed.strip():
@@ -519,7 +520,7 @@ def _graph_context_for_chat(
     if not os.path.isfile(db_path):
         return None, _graph_evidence_payload(None, error="knowledge graph is unavailable")
     try:
-        admitted_blocks = _admitted_graph_blocks(workspace, agent_id)
+        admitted_blocks = _admitted_graph_blocks(workspace, agent_id) if admitted is None else admitted
         admitted_ids = set(admitted_blocks)
     except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
         return None, _graph_evidence_payload(None, error=f"graph provenance unavailable: {public_cause(exc)}")
@@ -549,7 +550,7 @@ def _graph_context_for_chat(
     provenance_ids = _graph_provenance_ids(context)
     support_ids = {
         str(hit.get("_id"))
-        for hit in _graph_supporting_hits(workspace, context, agent_id=agent_id)
+        for hit in _graph_supporting_hits(workspace, context, agent_id=agent_id, admitted=admitted_blocks)
         if isinstance(hit, dict) and isinstance(hit.get("_id"), str)
     }
     if provenance_ids - support_ids:
@@ -580,13 +581,14 @@ def _graph_supporting_hits(
     context: Any,
     *,
     agent_id: str | None,
+    admitted: Mapping[str, dict[str, Any]] | None = None,
 ) -> list[dict[str, Any]]:
     """Load only canonical admitted documents named by served graph edges."""
     source_ids = _graph_provenance_ids(context)
     if not source_ids:
         return []
     try:
-        allowed = _admitted_graph_blocks(workspace, agent_id)
+        allowed = _admitted_graph_blocks(workspace, agent_id) if admitted is None else admitted
     except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
         # No partial evidence may survive a failed recheck. Every caller
         # requires the complete source set or an unchanged fingerprint.
@@ -604,6 +606,19 @@ def _graph_supporting_hits(
         hit["excerpt"] = str(block.get("excerpt") or block.get("content") or get_excerpt(block, None))
         hits.append(hit)
     return hits
+
+
+def _graph_check(workspace: str, seed: str, agent_id: str | None) -> tuple[Any | None, dict[str, Any], list[dict[str, Any]], set[str]]:
+    """``(context, payload, supporting hits, admitted ids)`` of one read of the corpus."""
+    from .knowledge_graph import default_db_path
+
+    try:
+        admitted = _admitted_graph_blocks(workspace, agent_id) if os.path.isfile(default_db_path(workspace)) else {}
+    except (OSError, ValueError, TypeError, sqlite3.Error) as exc:
+        return None, _graph_evidence_payload(None, error=f"graph provenance unavailable: {public_cause(exc)}"), [], set()
+    context, payload = _graph_context_for_chat(workspace, seed, agent_id=agent_id, admitted=admitted)
+    hits = [] if context is None else _graph_supporting_hits(workspace, context, agent_id=agent_id, admitted=admitted)
+    return context, payload, hits, set(admitted)
 
 
 # ---------------------------------------------------------------------------
@@ -767,7 +782,7 @@ def chat_with_memory(
     # the graph projection only after it returns, so traversal, corroboration,
     # and source support all use the same current admitted snapshot.
     if graph_seed is not None:
-        graph_context, graph_payload = _graph_context_for_chat(workspace, graph_seed, agent_id=agent_id)
+        graph_context, graph_payload, support_hits, _ids = _graph_check(workspace, graph_seed, agent_id)
         if graph_context is None or not graph_context.triples:
             detail = "graph evidence unavailable; answer withheld"
             if graph_payload.get("error"):
@@ -790,7 +805,6 @@ def chat_with_memory(
         # Replace every caller-supplied hit for a graph provenance id with
         # the canonical admitted document. An extension may not relabel a
         # valid id while changing the excerpt that the generator sees.
-        support_hits = _graph_supporting_hits(workspace, graph_context, agent_id=agent_id)
         graph_support_snapshot = _graph_support_fingerprint(support_hits)
         support_by_id = {str(hit["_id"]): hit for hit in support_hits}
         base_hits = tuple(hit for hit in hits if not (isinstance(hit, dict) and str(hit.get("_id") or "") in graph_source_ids))
@@ -888,8 +902,7 @@ def chat_with_memory(
             warnings.append("chain-of-note produced no anchored notes; used raw evidence")
 
     if graph_context is not None:
-        latest_context, _latest_payload = _graph_context_for_chat(workspace, graph_seed or "", agent_id=agent_id)
-        latest_support = _graph_supporting_hits(workspace, latest_context, agent_id=agent_id) if latest_context is not None else []
+        latest_context, _latest_payload, latest_support, _ids = _graph_check(workspace, graph_seed or "", agent_id)
         if (
             latest_context is None
             or latest_context != graph_context
@@ -946,8 +959,7 @@ def chat_with_memory(
                 answer = retried.strip()
 
     if graph_context is not None:
-        latest_context, latest_payload = _graph_context_for_chat(workspace, graph_seed or "", agent_id=agent_id)
-        latest_support = _graph_supporting_hits(workspace, latest_context, agent_id=agent_id) if latest_context is not None else []
+        latest_context, latest_payload, latest_support, latest_ids = _graph_check(workspace, graph_seed or "", agent_id)
         if (
             latest_context is None
             or latest_context != graph_context
@@ -978,7 +990,7 @@ def chat_with_memory(
 
     servable_ids = None if allowed_blocks is None else set(allowed_blocks)
     if servable_ids is None and graph_context is not None:
-        servable_ids = {str(hit["_id"]) for hit in latest_support}  # read again just now, over every namespace
+        servable_ids = latest_ids  # read again just now, over every namespace
     active_resolver = resolver or make_workspace_resolver(workspace, agent_id=agent_id, servable_ids=servable_ids)
     from .storage.corpus_files import one_search
 
