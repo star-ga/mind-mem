@@ -58,7 +58,7 @@ _WALK_LIMIT = 100_000
 _PAGES = "entities/compiled/"
 
 #: The tables of ``recall.db`` that a search fills in a folder with no memory in it.
-_STATISTICS = frozenset({"retrieval_log", "calibration_feedback", "recall_outcome", "co_retrieval", "hard_negatives"})
+_STATISTICS = frozenset({"retrieval_log", "calibration_feedback", "recall_outcome", "outcome_open_folds", "co_retrieval", "hard_negatives"})
 
 
 #: The current folders that this process uses as its workspace with nobody naming them.

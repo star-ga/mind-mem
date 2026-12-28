@@ -16,7 +16,6 @@ from typing import Any, Final
 __all__ = ["JOURNAL", "Deleted", "in_database", "parse_time", "read_journal"]
 
 JOURNAL: Final = os.path.join("memory", "deleted_blocks.jsonl")
-_CONNECT_SECONDS: Final = 5
 
 
 @dataclass(frozen=True)
@@ -58,11 +57,11 @@ def _rows_of(database: Any, since: datetime) -> list[Deleted]:
     query = pgsql.SQL("SELECT block_id, deleted_at, content FROM {} WHERE deleted_at >= %s").format(
         pgsql.Identifier(database._schema, "deleted_blocks")
     )
-    with psycopg.connect(database._dsn, connect_timeout=_CONNECT_SECONDS, autocommit=True) as conn:
-        try:
+    try:
+        with database._get_pool().connection() as conn:
             found = conn.execute(query, (since,)).fetchall()
-        except psycopg.errors.UndefinedTable:  # no store was made there yet, so nothing was deleted
-            return []
+    except psycopg.errors.UndefinedTable:  # no store was made there yet, so nothing was deleted
+        return []
     return [Deleted(str(bid), at, str(content or "")) for bid, stamp, content in found if (at := parse_time(stamp))]
 
 

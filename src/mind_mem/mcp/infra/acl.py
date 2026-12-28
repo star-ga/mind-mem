@@ -547,6 +547,7 @@ STAGING_STORE_READERS: dict[str, dict[str, StoreReader]] = {
         "mind_mem.outcome_actors.init_outcome_schema": _S,
         "mind_mem.outcome_actors._has_verified_column": _S,
         "mind_mem.outcome_store.record_outcome": _W,
+        "mind_mem.outcome_folds.open_fold": _W,  # in the transaction of record_outcome: whether the report is new
         "mind_mem.calibration.CalibrationManager.record_outcome": _W,
         "mind_mem.outcome_attribution.report_outcome": _W,
         "mind_mem.mcp.tools.calibration.report_outcome": _W,
