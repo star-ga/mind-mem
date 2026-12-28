@@ -16,6 +16,7 @@ from datetime import date
 from typing import TYPE_CHECKING, Any, Callable, Mapping, cast
 
 from ._recall_constants import (
+    _REPLACED_STATUSES,
     _STOPWORDS,
     _VALID_RECALL_KEYS,
     ADVERSARIAL_NEGATION_BOOST,
@@ -40,7 +41,6 @@ from ._recall_constants import (
     RM3_BLEND_WEIGHT,
     STATUS_BOOST_ACTIVE,
     STATUS_BOOST_WIP,
-    VALIDITY_STATUS_DEAD,
 )
 from ._recall_context import context_pack
 from ._recall_detection import (
@@ -88,7 +88,8 @@ from .retrieval_graph import (
     record_hard_negatives,
 )
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
-from .storage.corpus_files import start_reader
+from .storage import _backend_name
+from .storage.corpus_files import holds_sealed, one_search, search_reader
 from .telemetry import traced as _traced
 from .validity_gate import apply_validity_gate
 
@@ -1242,9 +1243,6 @@ def _apply_validity_and_resort(
     return hits
 
 
-_REPLACED_STATUSES = VALIDITY_STATUS_DEAD | {"revoked"}
-
-
 def _is_replaced(hit: Mapping[str, Any]) -> bool:
     """True when *hit* carries a superseded/revoked/dead status (either key case)."""
     return str(hit.get("status") or hit.get("Status") or "").strip().lower() in _REPLACED_STATUSES
@@ -1582,7 +1580,9 @@ def recall(
             fixed number of ranked hits.  ``None`` (default) skips the
             whole path — output is unchanged, byte for byte.
     """
-    read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read or index open
+    _store_backend = _backend_name(workspace, _get_config(workspace))
+    # The store starts first: a failed encrypted start refuses before any read or index open.
+    read = search_reader(workspace, _store_backend)
     _validate_recall_agent_id(agent_id)
 
     # THE clock boundary. Resolved once, before any ranking work, and threaded
@@ -2205,7 +2205,7 @@ def recall(
     # Pass the complete custom source set so encrypted-reader selection sees
     # ciphertext even when the root corpus is still plaintext.
     if custom_files:
-        from .storage import _backend_name, _corpus_parse_fn
+        from .storage import _corpus_parse_fn
 
         custom_config = _get_config(workspace)
         custom_backend = _backend_name(workspace, custom_config)
@@ -3095,6 +3095,7 @@ def recall(
             _stage_counts["sufficiency_effective_hits"] = _suff["effective_hits"]
             _stage_counts["sufficiency_demand"] = _suff["demand"]
 
+    _noted_query = "" if holds_sealed(workspace, _store_backend) else query
     # --- A-MEM: record access and evolve keywords for returned blocks ---
     if meta_mgr and top:
         try:
@@ -3107,8 +3108,8 @@ def recall(
             # never written and the consolidation planner's recency half was
             # inert. ``_scoring_moment`` is already ``as_utc_datetime`` of the
             # resolved instant — no new read, no new resolution.
-            meta_mgr.record_access(returned_ids, query=query, now=_scoring_moment)
-            for r in top:
+            meta_mgr.record_access(returned_ids, query=_noted_query, now=_scoring_moment)
+            for r in top if _noted_query else []:
                 meta_mgr.evolve_keywords(r["_id"], query_tokens, r.get("excerpt", ""))
         except Exception as e:
             _log.warning("amem_access_record_failed", error=str(e))
@@ -3143,7 +3144,7 @@ def recall(
     try:
         log_retrieval(
             workspace,
-            query,
+            _noted_query,
             top,
             intent_type=_intent_type,
             stage_counts=_stage_counts,
@@ -3253,8 +3254,6 @@ def _load_backend(workspace: str) -> str | RecallBackend | None:
     # keep the default BM25 Markdown scan (None) — the zero-config path is
     # byte-for-byte unchanged.
     try:
-        from .storage import _backend_name
-
         # Preserve a captured empty dict. ``cfg or None`` would discard a valid snapshot and make
         # this selector reread the mutable workspace file, allowing a backend/corpus switch mid-run.
         block_backend = _backend_name(workspace, cfg)
@@ -3501,7 +3500,7 @@ def main():
             index_anchor=_snap_anchor,
         )
 
-        with bind_request_context(_request_context), serving_scope():
+        with bind_request_context(_request_context), serving_scope(), one_search(workspace):
             # Resolve backend: CLI flag > config > default scan
             backend = args.backend
             if backend == "auto":

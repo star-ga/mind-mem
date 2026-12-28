@@ -72,7 +72,7 @@ from .recall_conditions import ACTIVE_ONLY_STATUSES, READ_ON_CAP, RecallConditio
 from .recall_supersede import supersede_targets
 from .scoring_instant import as_utc_datetime, resolve_scoring_instant
 from .status_cell import status_cell
-from .storage.corpus_files import Reader, cli_door, start_reader, starts_once
+from .storage.corpus_files import Reader, cli_door, holds_sealed, one_search, start_reader
 
 _log = get_logger("sqlite_index")
 
@@ -2257,8 +2257,12 @@ def _query_index_impl(
         finally:
             _active.discard(workspace)
 
+    from ._recall_core import _get_config
+    from .storage import _backend_name
+
     db_path = _db_path(workspace)
-    if not os.path.isfile(db_path):
+    # The index holds no word of a sealed file: the walk opens it.
+    if not os.path.isfile(db_path) or holds_sealed(workspace, _backend_name(workspace, _get_config(workspace))):
         _log.info("index_missing_fallback", db=db_path)
         return fallback()
 
@@ -3325,7 +3329,7 @@ def main():
 
             ws = os.path.abspath(args.workspace)
             ranking = {"graph_boost": args.graph, "rerank": not args.no_rerank, "rerank_debug": args.rerank_debug}
-            with starts_once(ws if read else None):
+            with one_search(ws if read else None):
                 results = current_rows(
                     query_index(ws, args.query, limit=args.limit, active_only=args.active_only, **ranking), ws, active_only=args.active_only
                 )

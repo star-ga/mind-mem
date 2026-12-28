@@ -60,7 +60,7 @@ def test_each_entry_of_the_sealed_table_is_in_one_list() -> None:
 
 
 def test_control_a_call_that_does_no_work_is_red(templates, tmp_path, monkeypatch) -> None:
-    """The call of the old ceiling: a recall on the sealed workspace finds nothing, with fewer derivations than the row."""
+    """A question that no block answers takes no more derivations than the row, and its answer has not the words of the row."""
     from mind_mem.block_store_encrypted import encrypt_workspace
 
     row = WORK["mcp:recall no index"]
@@ -68,8 +68,11 @@ def test_control_a_call_that_does_no_work_is_red(templates, tmp_path, monkeypatc
     shutil.copytree(templates(row.on)["ws"], sealed["ws"], symlinks=True)
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", GOOD)
     assert encrypt_workspace(sealed["ws"])["failed"] == 0
-    answer, seen = run_row(ENTRIES["mcp:recall"], row, sealed, tmp_path, monkeypatch)
+    nothing = row._replace(args={"query": "zeppelin moratorium"})
+    answer, seen = run_row(ENTRIES["mcp:recall"], nothing, sealed, tmp_path / "nothing", monkeypatch)
     assert missing_words(row.done, answer) and seen["kdf"] <= row.count
+    answer, seen = run_row(ENTRIES["mcp:recall"], row, sealed, tmp_path / "found", monkeypatch)
+    assert not missing_words(row.done, answer) and seen["kdf"] <= row.count, "a search on the sealed files does the same work"
 
 
 #: The words of the cost line of the changelog for each call it names, with the rows behind the number before them.

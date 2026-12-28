@@ -378,6 +378,7 @@ def make_workspace_resolver(
     """
     from .admission import admit_read_one
     from .storage import get_block_store
+    from .storage.corpus_files import opened_store
 
     cache: dict[str, bool] = {}
     store_box: list[Any] = []
@@ -385,7 +386,7 @@ def make_workspace_resolver(
 
     def _store() -> Any:
         if not store_box:
-            store_box.append(get_block_store(workspace))
+            store_box.append(opened_store(workspace, lambda: get_block_store(workspace)))
         return store_box[0]
 
     def _resolve(block_id: str) -> bool:
@@ -969,15 +970,18 @@ def chat_with_memory(
         agent_id=agent_id,
         servable_ids=None if allowed_blocks is None else set(allowed_blocks),
     )
-    report = validate_answer(
-        answer,
-        resolver=active_resolver,
-        # In graph mode the only admissible citation set is the provenance
-        # document set behind the served edges. This prevents a generator
-        # from answering a graph question with an unrelated recalled block.
-        evidence_ids=graph_source_ids or request.evidence_ids(),
-        require_in_evidence=True if graph_context is not None else require_in_evidence,
-    )
+    from .storage.corpus_files import one_search
+
+    with one_search(workspace):  # each citation is looked up in the files again, through one store
+        report = validate_answer(
+            answer,
+            resolver=active_resolver,
+            # In graph mode the only admissible citation set is the provenance
+            # document set behind the served edges. This prevents a generator
+            # from answering a graph question with an unrelated recalled block.
+            evidence_ids=graph_source_ids or request.evidence_ids(),
+            require_in_evidence=True if graph_context is not None else require_in_evidence,
+        )
 
     if not report.ok:
         _log.warning("chat_answer_rejected", reason=report.summary())

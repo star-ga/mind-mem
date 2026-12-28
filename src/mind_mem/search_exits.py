@@ -19,7 +19,7 @@ from typing import Any
 
 from .observability import get_logger, metrics
 from .recall_conditions import is_active_status
-from .storage.corpus_files import starts_once
+from .storage.corpus_files import one_search
 
 __all__ = ["current_rows"]
 
@@ -32,7 +32,7 @@ _PLACE = "_search_exit_place"
 _SOURCE_FIELDS = ("_source_file", "_source", "file")
 
 
-@starts_once()
+@one_search()
 def current_rows(
     rows: list[dict[str, Any]],
     workspace: str,

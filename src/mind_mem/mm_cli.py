@@ -2314,6 +2314,7 @@ def _cmd_ingest_serve(args: argparse.Namespace) -> int:
         open_ingest_door,
         replay_wal,
     )
+    from mind_mem.mind_filelock import LockTimeout
 
     ws = _workspace()
     if not flag_enabled(ws):
@@ -2329,9 +2330,15 @@ def _cmd_ingest_serve(args: argparse.Namespace) -> int:
     # Content-addressed ids make this idempotent, so replaying a record that
     # WAS applied rewrites the identical block rather than duplicating it.
     if wal_path:
-        replayed = replay_wal(ws, WriteAheadLog(wal_path))
-        if replayed.processed or args.replay_only:
-            print(json.dumps({"replayed": replayed.as_dict()}, sort_keys=True))
+        try:
+            replayed = replay_wal(ws, WriteAheadLog(wal_path))
+        except LockTimeout:
+            print("mm ingest-serve: another program applies this ingest log now; nothing is lost.", file=sys.stderr)
+            if args.replay_only:
+                return 1
+        else:
+            if replayed.processed or args.replay_only:
+                print(json.dumps({"replayed": replayed.as_dict()}, sort_keys=True))
     elif args.replay_only:
         print("error: --replay-only needs a WAL; --no-wal leaves nothing to replay.", file=sys.stderr)
         return 2

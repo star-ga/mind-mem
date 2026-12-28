@@ -299,10 +299,12 @@ def _corpus_parse_fn(workspace: str, backend: str, *, sources: Iterable[str] | N
 
     if backend not in _MARKDOWN_BACKENDS:
         return parse_file
-    from .corpus_files import encryption_selected, reader_of, start_backend
+    from .corpus_files import encryption_selected, opened_store, reader_of, start_backend
 
     start_backend(workspace)  # a malformed section of the workspace refuses here too, also on the plain path
-    return reader_of(_local_store(workspace, backend)) if encryption_selected(backend) else parse_file
+    if not encryption_selected(backend):
+        return parse_file
+    return reader_of(opened_store(workspace, lambda: _local_store(workspace, backend)))
 
 
 def _iter_markdown_active_blocks(

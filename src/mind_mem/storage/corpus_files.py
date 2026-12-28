@@ -26,10 +26,14 @@ __all__ = [
     "corpus_files",
     "encryption_selected",
     "has_seal",
+    "holds_sealed",
     "is_refusal",
     "is_workspace",
+    "one_search",
+    "opened_store",
     "pass_refusal",
     "reader_of",
+    "search_reader",
     "refusal_line",
     "start_backend",
     "start_reader",
@@ -43,12 +47,51 @@ __all__ = [
 _STARTED: contextvars.ContextVar[set[tuple[str, str | None]] | None] = contextvars.ContextVar("corpus_starts", default=None)
 
 
+#: The store that opens the sealed files of a workspace in the open :func:`one_search`; None outside one.
+_OPENED: contextvars.ContextVar[dict[str, BlockStore] | None] = contextvars.ContextVar("corpus_opened", default=None)
+
+
+@contextlib.contextmanager
+def one_search(started: str | None = None, store: BlockStore | None = None) -> Iterator[None]:
+    """:func:`starts_once` for a search, which reads and never writes: its readers share the one store that opens sealed files.
+
+    To start that store derives the key, which is slow on purpose. The store and the key are gone when the block ends.
+
+    Args:
+        started: A workspace whose store the caller started right before the block.
+        store: That store.
+    """
+    token = _OPENED.set({}) if _OPENED.get() is None else None
+    try:
+        held = _OPENED.get()
+        if held is not None and started is not None and store is not None:
+            held.setdefault(started, store)
+        with starts_once(started):
+            yield
+    finally:
+        if token is not None:
+            _OPENED.reset(token)
+
+
+def opened_store(workspace: str, start: Callable[[], BlockStore]) -> BlockStore:
+    """The store that opens the sealed files of *workspace*: the one of the open search, else a new one from *start*."""
+    held = _OPENED.get()
+    if held is None:
+        return start()
+    if workspace not in held:
+        held[workspace] = start()
+        if (started := _STARTED.get()) is not None:
+            started.add((workspace, None))
+    return held[workspace]
+
+
 @contextlib.contextmanager
 def starts_once(started: str | None = None) -> Iterator[None]:
     """In this block :func:`start_reader` starts the store of a workspace one time: one search asks one time if it can open.
 
     It keeps the name of a workspace whose store started, and no store and no key. A start that fails is not kept, so
-    each later one refuses too. A block inside another shares its starts. A store that decrypts always starts for itself.
+    each later one refuses too. A block inside another shares its starts. A store that decrypts starts for itself, except
+    in a search (:func:`one_search`).
 
     Args:
         started: A workspace whose store the caller started right before the block.
@@ -155,10 +198,47 @@ def start_reader(workspace: str, *, root: str | None = None) -> Reader:
 
     started = _STARTED.get()
     if started is None or (workspace, root) not in started:
-        corpus_store(workspace, root=root)
+        store = corpus_store(workspace, root=root)
+        if root is None and (held := _OPENED.get()) is not None:
+            held.setdefault(workspace, store)
         if started is not None:
             started.add((workspace, root))
     return parse_file
+
+
+def search_reader(workspace: str, backend: str) -> Reader:
+    """Start the store as :func:`start_reader` does, and give the reader of a search: it opens a sealed file too.
+
+    The opened text stays in memory and goes into the answer. A walk that writes what it reads takes :func:`start_reader`.
+    The store that decrypts starts at the first sealed file, so a workspace with none pays one look at each file.
+
+    Raises:
+        BlockStoreError: the encrypted store is selected and cannot start, or a sealed file is not what its list says.
+    """
+    from . import corpus_store
+
+    plain = start_reader(workspace)
+    if not encryption_selected(backend):
+        return plain
+    opened: list[Reader] = []
+
+    def read(path: str) -> list[dict[str, Any]]:
+        if not opened and has_seal(path):
+            opened.append(reader_of(opened_store(workspace, lambda: corpus_store(workspace))))
+        return (opened[0] if opened else plain)(path)
+
+    return read
+
+
+def holds_sealed(workspace: str, backend: str) -> bool:
+    """True when the encrypted store is selected and a corpus file is sealed.
+
+    No index holds the words of that file, and what a search writes down holds no word of the question: beside the id of a
+    memory it would say what the sealed file is about.
+    """
+    from . import _corpus_has_ciphertext
+
+    return encryption_selected(backend) and _corpus_has_ciphertext(workspace)
 
 
 def is_workspace(path: str) -> bool:

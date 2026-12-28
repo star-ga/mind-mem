@@ -104,6 +104,37 @@ def test_a_block_keeps_no_store(tmp_path, monkeypatch) -> None:
         assert [ref() for ref in made] == [None]
 
 
+def test_a_search_shares_the_store_that_opens_sealed_files_and_forgets_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    class Store:
+        pass
+
+    made: list[weakref.ref[Store]] = []
+
+    def start(_workspace: str = "a", *, root: str | None = None) -> Store:
+        store = Store()
+        made.append(weakref.ref(store))
+        return store
+
+    monkeypatch.setattr(storage, "corpus_store", start)
+    with seam.one_search():
+        seam.start_reader("a")
+        with seam.one_search():
+            assert seam.opened_store("a", start) is seam.opened_store("a", start) is made[0]()
+        assert seam.opened_store("b", start) is not made[0]()
+        assert len(made) == 2
+    gc.collect()
+    assert [ref() for ref in made] == [None, None], "no store and no key outlives the search"
+    assert seam.opened_store("a", start) is not seam.opened_store("a", start), "and outside of one each reader starts its own"
+
+
+def test_a_search_takes_the_store_that_its_door_started(starts) -> None:
+    door = storage.corpus_store("a")
+    with seam.one_search("a", door):
+        seam.start_reader("a")
+        assert seam.opened_store("a", lambda: storage.corpus_store("a")) is door
+    assert starts == [("a", None)]
+
+
 def test_a_store_that_stops_opening_refuses_the_next_search(tmp_path, monkeypatch) -> None:
     from mind_mem.block_store_encrypted import EncryptedBlockStore
     from mind_mem.recall import recall

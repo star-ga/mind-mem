@@ -69,13 +69,14 @@ import queue
 import threading
 from dataclasses import dataclass
 from http.server import HTTPServer
-from typing import Any, Callable, Final, Iterable, Mapping, Optional
+from typing import Any, Callable, Final, Iterable, Iterator, Mapping, Optional
 
 from .credentials import say_ignored_token
 from .door_limits import BoundedThreadingMixIn
 from .file_share import atomic_write, read_text, replace_file, stage_file
 from .ingest_landing import collect_duplicates, land_once
 from .ingest_webhook import WebhookSetup, build_webhook_handler, require_safe_bind
+from .mind_filelock import FileLock, LockTimeout
 from .path_redact import public_cause
 from .private_files import line_break, make_dirs, owner_only
 
@@ -191,6 +192,11 @@ class WriteAheadLog:
     The file is bounded: ``append`` raises :class:`OSError` rather than grow
     it past :attr:`max_bytes`, and :meth:`compact` drops the applied records
     once it is larger than :attr:`compact_bytes`.
+
+    Several programs can have the same log open. Each change of the file is
+    made under one lock file, and one consumer at a time applies it
+    (:meth:`one_consumer`): the offset is a count, so two that count from the
+    same place would pass by what nobody applied.
     """
 
     max_bytes = 256 * 1_048_576
@@ -200,14 +206,41 @@ class WriteAheadLog:
         self._path = os.path.abspath(path)
         make_dirs(os.path.dirname(self._path))
         self._lock = threading.RLock()
+        self._turn = threading.RLock()
+        self._consumers = 0
 
     @property
     def path(self) -> str:
         return self._path
 
+    @contextlib.contextmanager
+    def one_consumer(self, timeout: float = 30.0) -> Iterator[None]:
+        """From the read of the offset to its write, no other consumer in any program works on this log.
+
+        Raises:
+            LockTimeout: another one is still at work after *timeout* seconds.
+        """
+        with self._turn, contextlib.ExitStack() as held:
+            if not self._consumers:
+                held.enter_context(FileLock(self._path + ".consumer", timeout=timeout))
+            self._consumers += 1
+            try:
+                yield
+            finally:
+                self._consumers -= 1
+
+    @contextlib.contextmanager
+    def _file(self) -> Iterator[None]:
+        """No other program adds to the file or replaces it in this block."""
+        try:
+            with self._lock, FileLock(self._path):
+                yield
+        except LockTimeout as exc:
+            raise OSError(errno.EAGAIN, "another program holds the ingest log") from exc
+
     def append(self, event: Mapping[str, Any]) -> None:
         line = json.dumps(event, separators=(",", ":"), default=str) + "\n"  # ASCII: one byte for each character
-        with self._lock:
+        with self._file():
             if self._size() + len(line) > self.max_bytes:
                 raise OSError(errno.EFBIG, "the ingest log is at its size limit until a drain pass applies it")
             with open(self._path, "a", encoding="utf-8", opener=owner_only) as fh:
@@ -228,7 +261,7 @@ class WriteAheadLog:
         a kill between the two applies the old records again, which writes the
         same blocks. The other order could skip records that nobody applied.
         """
-        with self._lock:
+        with self.one_consumer(), self._file():
             if not self.applied_count() or self._size() <= self.compact_bytes:
                 return
             pending = self.pending()
@@ -295,7 +328,7 @@ class WriteAheadLog:
 
     def advance(self, count: int) -> int:
         """Mark *count* further records applied. Returns the new offset."""
-        with self._lock:
+        with self.one_consumer():
             return self._set_applied(self.applied_count() + max(0, int(count)))
 
     def _set_applied(self, offset: int) -> int:
@@ -303,7 +336,7 @@ class WriteAheadLog:
         return offset
 
     def truncate(self) -> None:
-        with self._lock:
+        with self.one_consumer(), self._file():
             # The checkpoint is an offset INTO this file. Leaving it
             # behind after emptying the log would make ``pending()``
             # skip the next N records written — silent data loss, the
@@ -686,8 +719,16 @@ def replay_wal(
     order, and it advances in a ``finally`` — so an unexpected failure on
     record *k* leaves the offset at *k*, and the next run resumes exactly
     there rather than skipping it.
+
+    Raises:
+        LockTimeout: another program applies this log at the moment.
     """
     require_ingest_serve_enabled(workspace)
+    with wal.one_consumer():
+        return _replay_as_the_one_consumer(workspace, wal, actor=actor, max_items=max_items)
+
+
+def _replay_as_the_one_consumer(workspace: str, wal: WriteAheadLog, *, actor: str, max_items: Optional[int]) -> DrainOutcome:
     pending = wal.pending()
     if max_items is not None:
         pending = pending[: max(0, int(max_items))]
@@ -727,11 +768,18 @@ def drain_once(
     """
     require_ingest_serve_enabled(workspace)
     if wal is not None:
-        outcome = replay_wal(workspace, wal, actor=actor, max_items=max_items)
+        waiting = ingestion.depth
+        try:
+            outcome = replay_wal(workspace, wal, actor=actor, max_items=max_items)
+        except LockTimeout:  # another program applies it: the next pass takes what is left
+            return DrainOutcome((), ())
         if outcome.processed:
             ingestion.drain(outcome.processed)
             ingestion.mark_applied(len(outcome.written))
-            wal.compact()
+            with contextlib.suppress(LockTimeout):  # the log is only longer until the next pass
+                wal.compact()
+        else:  # the log holds nothing more: what still has a place here was applied by another program
+            ingestion.drain(waiting)
         return outcome
     outcome = write_events(workspace, ingestion.drain(max_items), actor=actor)
     ingestion.mark_applied(len(outcome.written))

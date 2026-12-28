@@ -90,6 +90,7 @@ __all__ = [
     "PROJECT_KEY_MAX_LEN",
     "PROJECT_KEY_UNKNOWN",
     "clear_project_key_cache",
+    "marks_a_project",
     "resolve_project_key",
 ]
 
@@ -109,7 +110,10 @@ _DIGEST_CHARS: Final = 32
 
 def _child_env() -> dict[str, str]:
     """Environment that forbids prompting, network auth and lock-taking."""
-    env = dict(os.environ)
+    # Inside a git hook these name the repository of the hook, whatever folder is asked about.
+    env = {
+        name: value for name, value in os.environ.items() if name not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE")
+    }
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["GIT_OPTIONAL_LOCKS"] = "0"
     env["GIT_ASKPASS"] = ""
@@ -200,6 +204,11 @@ _PROJECT_MARKERS = (
     "pom.xml",
     "build.gradle",
 )
+
+
+def marks_a_project(directory: str) -> bool:
+    """Whether *directory* itself holds a file that marks the root of a project: the key of a plain folder looks the same."""
+    return any(os.path.lexists(os.path.join(directory, marker)) for marker in _PROJECT_MARKERS)
 
 
 def _git_common_dir_from_filesystem(directory: str) -> str | None:

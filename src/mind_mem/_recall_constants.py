@@ -428,6 +428,8 @@ VALIDITY_DEMOTION = 0.5
 # outside these two sets (including missing/unknown) defaults to 1.0.
 VALIDITY_STATUS_WIP = frozenset({"wip", "in-progress", "in_progress"})
 VALIDITY_STATUS_DEAD = frozenset({"deprecated", "archived", "rejected", "superseded"})
+#: A block with one of these is in no way what is decided today.
+_REPLACED_STATUSES = VALIDITY_STATUS_DEAD | {"revoked"}
 
 # Feedback-quality credit (Group I, flag-gated): lifecycle retention
 # weights for the `retained` component. Missing/unknown lifecycle is

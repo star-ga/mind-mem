@@ -337,6 +337,7 @@ SHARED = {
     "undo_journal.py::mark_sealed",
     "usage_meter.py::_write_ledger",
     "vault_target_guard.py::write_note",
+    "vector_sent.py::SentIds._write",
     "wal_legacy.py::_rewrite",
     "write_ids.py::stamp",
 }

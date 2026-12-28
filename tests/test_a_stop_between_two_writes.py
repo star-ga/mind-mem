@@ -238,7 +238,9 @@ def test_an_ingest_log_that_was_not_emptied_keeps_no_offset_past_its_end(tmp_pat
     log.append({"id": "old"})
     log._set_applied(1)
     with monkeypatch.context() as patch, pytest.raises(OSError):
-        patch.setattr(os, "unlink", _refuse)
+        real = os.unlink
+        # Only the offset can not be removed; the lock files of the log go as always.
+        patch.setattr(os, "unlink", lambda path, *a, **k: _refuse(path) if str(path).endswith(".applied") else real(path, *a, **k))
         log.truncate()
     log.append({"id": "new"})
     assert {"id": "new"} in log.pending()
@@ -283,13 +285,13 @@ def test_a_rewind_never_writes_the_settings_of_the_snapshot(manifest: bool, ws: 
         assert json.load(handle) == changed
 
 
-def test_the_scan_of_transcripts_says_whose_it_reads(ws: str, tmp_path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
+def test_the_scan_of_transcripts_reads_named_projects_only_and_says_so(ws: str, tmp_path, monkeypatch: pytest.MonkeyPatch, capsys) -> None:
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.chdir(tmp_path)
     for module in (transcript_capture, session_summarizer):
         monkeypatch.setattr("sys.argv", ["scan", ws, "--scan-recent"])
         module.main()
-        assert "every project of this user" in capsys.readouterr().out.splitlines()[0]
+        assert "No project is named" in capsys.readouterr().out.splitlines()[0]
 
 
 def test_a_summary_that_a_full_disk_cut_is_written_again(ws: str, tmp_path, monkeypatch: pytest.MonkeyPatch) -> None:

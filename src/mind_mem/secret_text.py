@@ -7,13 +7,14 @@ The readers also run it on a whole message, before they cut a line or an excerpt
 
 from __future__ import annotations
 
+import hashlib
 import re
 from collections.abc import Mapping
 from typing import Any
 
 from .secret_shapes import SECRET_SHAPES
 
-__all__ = ["privacy_filter", "scrubbed"]
+__all__ = ["FILTER_NAME", "filtered", "privacy_filter", "scrubbed"]
 
 _MARK = "[REDACTED]"
 #: The parts a writer marked as private, and every shape of a credential.
@@ -21,6 +22,10 @@ _SECRET_PATTERNS: tuple[re.Pattern[str], ...] = (
     re.compile(r"<private>[\s\S]*?(?:(?P<need></private>)|\Z)"),
     *SECRET_SHAPES.values(),
 )
+
+
+#: The version of the filter: it changes with each pattern, so a text that an older filter passed can be filtered again.
+FILTER_NAME = hashlib.sha256(repr([(pattern.pattern, pattern.flags) for pattern in _SECRET_PATTERNS]).encode()).hexdigest()[:16]
 
 
 def _marked(found: re.Match[str]) -> str:
@@ -36,6 +41,12 @@ def privacy_filter(text: str) -> str:
     for pattern in _SECRET_PATTERNS if text else ():
         text = pattern.sub(_marked, text)
     return text
+
+
+def filtered(text: str) -> tuple[str, int]:
+    """:func:`privacy_filter` of *text*, and how many parts it took out. A mark that the text had before is not counted."""
+    clean = privacy_filter(text)
+    return clean, max(0, clean.count(_MARK) - text.count(_MARK)) if clean != text else 0
 
 
 def scrubbed(value: Any) -> Any:

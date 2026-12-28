@@ -15,10 +15,17 @@ from __future__ import annotations
 
 import re
 
-#: Where a key with a short prefix begins: behind no letter or digit ("task-..." is a word), or behind a written escape of a line end.
-_START = r"(?:(?<![A-Za-z0-9])|(?<=\\[nrt]))"
-#: What stands between a name and its value: ``NAME=``, ``name: ``, ``"name": "``.
-_IS = r"[\"']?\s{0,4}[=:]\s{0,4}"
+#: Where a name or a key with a short prefix begins: behind no letter or digit ("task-..." is a word), or behind a character that
+#: a program wrote as letters or digits: ``\n``, ``\x0a``, ``\u000a``, ``\012``, ``%0A`` and a colour of a terminal (``[1;32m``).
+_START = (
+    r"(?:(?<![A-Za-z0-9])|(?<=\\[abefnrtv])|(?<=\\x[0-9A-Fa-f]{2})|(?<=\\u00[0-9A-Fa-f]{2})|(?<=\\[01][0-7]{2})"
+    r"|(?<=%[0-9A-Fa-f]{2})|(?<=\[m)|(?<=[\[;]\dm)|(?<=[\[;]\d\dm))"
+)
+#: A quote and a space, plain or as JSON, a web address or a web page write them.
+_QUOTE = r"(?:\\{0,3}[\"'`]|\\u00(?:22|27|60)|\\x2[27]|%(?:25)?2[27]|&quot;|&apos;|&#0?3[49];|&#x2[27];)"
+_SPACE = r"(?:\s|\\[nrt]|\\u0020|%20|&nbsp;)"
+#: What stands between a name and its value: ``NAME=``, ``name: ``, ``"name": "``, ``name => ``, ``name%3D``.
+_IS = rf"{_QUOTE}?{_SPACE}{{0,4}}(?:[=:]{{1,2}}>?|\\u003[ADad]|\\x3[ADad]|%(?:25)?3[ADad]|&#(?:58|61);|&#x3[ADad];){_SPACE}{{0,4}}"
 #: A token without a known prefix: 16 signs or more with a digit and a run of 12 letters and digits, so that a path, a
 #: date and words joined by hyphens are none.
 _RUN = r"[A-Za-z0-9_\-./+=~]"
@@ -45,13 +52,13 @@ SECRET_SHAPES: dict[str, re.Pattern[str]] = {
     "mind_mem_api_key": re.compile(_START + r"mmk_(?:live|test)_[0-9a-f]{32,}"),
     "signed_web_token": re.compile(_START + r"eyJ[A-Za-z0-9_\-]{10,}(?P<need>\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,})?"),
     "url_credentials": re.compile(r"(?<=://)[^\s:/@]{0,255}:[^\s/@]{1,255}(?=@)"),
-    "bearer_token": re.compile(r"(?i)(?P<keep>(?<![A-Za-z0-9])bearer\s{1,4})" + _TOKEN),
+    "bearer_token": re.compile(r"(?i)(?P<keep>" + _START + rf"bearer(?:{_SPACE}|\+){{1,4}})" + _TOKEN),
     # a password after its name, also DB_PASSWORD: 8 signs or more with a letter and a digit, so that prose about passwords stays
     "password_value": re.compile(
-        rf"(?i)(?P<keep>(?<![A-Za-z0-9])(?:password|passwd|passphrase|pwd){_IS})(?=\S{{0,64}}\d)(?=\S{{0,64}}[a-z])\S{{8,}}"
+        rf"(?i)(?P<keep>{_START}(?:password|passwd|passphrase|pwd){_IS})(?=\S{{0,64}}\d)(?=\S{{0,64}}[a-z])\S{{8,}}"
     ),
     "secret_value": re.compile(
-        rf"(?i)(?P<keep>(?<![A-Za-z0-9])(?:secret|tokens?|api[_\-]?key|(?:secret[_\-]?)?access[_\-]?key|private[_\-]?key){_IS}[\"']?)"
+        rf"(?i)(?P<keep>{_START}(?:secret|tokens?|api[_\-]?key|(?:secret[_\-]?)?access[_\-]?key|private[_\-]?key){_IS}{_QUOTE}?)"
         + _TOKEN
         + r"(?:[,|][^\s\"']*)?"  # a list of tokens is masked to its end
     ),
