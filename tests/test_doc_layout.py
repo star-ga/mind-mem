@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import subprocess
 import sys
-from collections import Counter
 from pathlib import Path
 
 import pytest
@@ -159,6 +158,13 @@ class TestTheSplit:
         _put(scratch, path, "".join(lines[:words] + lines[words + 1 :]))
         assert _lost(scratch, before) or changelog_index.stale(Tree(scratch))
 
+    def test_a_page_heading_that_the_index_does_not_link_is_refused(self, scratch: Path) -> None:
+        _split(scratch)
+        page = scratch / "docs/configuration/examples.md"
+        _put(scratch, "docs/configuration/examples.md", page.read_text(encoding="utf-8") + "\n### A later key\n\nLater words.\n")
+        with pytest.raises(ValueError, match="no heading with a link to docs/configuration/examples.md#a-later-key"):
+            doc_join.document_text(scratch, CONFIG)
+
     def test_a_split_tree_is_not_split_again(self, scratch: Path) -> None:
         _split(scratch)
         with pytest.raises(SystemExit, match="already split"):
@@ -183,8 +189,8 @@ FAULTS = {
     "a word of a page": ("docs/configuration/examples.md", "An example.", "", f"{CONFIG}: its pages joined again differ"),
     "a word of a command": (f"{gen.PAGES}/recall.md", "mm recall", "mm", f"{gen.INDEX}: its pages joined again differ"),
     "an old anchor": (layout.CHANGELOG, "## Pre-fork history\n", "", "the anchor #pre-fork-history is gone"),
-    "the line limit": ("docs/configuration/examples.md", "An example.\n", "An example.\n" + "\n" * MAX_LINES, f"over {MAX_LINES}"),
-    "a dead link": ("docs/configuration/examples.md", "](../cli-reference.md", "](../gone.md", "(no file)"),
+    "the line limit": ("docs/configuration/examples.md", "---\n", "---\n" + "\n" * MAX_LINES, f"over {MAX_LINES}"),
+    "a dead link": ("docs/configuration/examples.md", "](../cli/core.md", "](../cli/gone.md", "(no file)"),
 }
 
 
@@ -313,11 +319,12 @@ def test_the_training_corpus_is_the_same_before_and_after_the_split(scratch: Pat
     from train import build_corpus
 
     monkeypatch.setattr(build_corpus, "REPO", scratch)
-    answers = lambda: Counter(masked(row["messages"][-1]["content"]) for row in build_corpus._harvest_docs())  # noqa: E731
-    before = answers()
+    rows = lambda: [[m["content"] for m in row["messages"]] for row in build_corpus._harvest_docs()]  # noqa: E731
+    entries = lambda: sorted((question, masked(answer)) for _, question, answer in rows())  # noqa: E731
+    before = entries()
     assert len(before) >= 40, "positive control: almost no section found"
     _split(scratch)
-    assert answers() == before
+    assert entries() == before
 
 
 class TestThisTree:
