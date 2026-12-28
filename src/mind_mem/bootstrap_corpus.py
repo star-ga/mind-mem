@@ -64,7 +64,7 @@ from .enums import IngestTier
 from .observability import get_logger
 from .session_summarizer import write_summary
 from .storage.corpus_files import cli_door
-from .transcript_capture import encodable_text, find_recent_transcripts, read_transcript, scan_messages
+from .transcript_capture import encodable_text, find_recent_transcripts, read_listed, read_transcript, scan_messages
 
 __all__ = [
     "FLAG",
@@ -167,7 +167,10 @@ def _phase_transcripts(
         if i % 10 == 0 or i == 1:
             print(f"  Processing transcript {i}/{len(transcripts)}...", file=out)
 
-        messages, digest = read_transcript(t_path)  # the one read: signals, entities and summary
+        read = read_listed(lambda: read_transcript(t_path), t_path, out=out)  # the one read: signals, entities and summary
+        if read is None:
+            continue
+        messages, digest = read
         summarised = limit.finished(digest)
         signals = scan_messages(messages, t_path)
         detected += len(signals)

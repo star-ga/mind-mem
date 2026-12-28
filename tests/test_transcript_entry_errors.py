@@ -130,13 +130,13 @@ def _run(entry: str, workspace: str, paths: list[str], monkeypatch: pytest.Monke
         monkeypatch.setattr(sys, "argv", ["transcript_capture", workspace, *source])
         transcript_capture.main()
     else:
-        bootstrap_corpus.run_bootstrap(workspace, dry_run=dry, out=io.StringIO())
+        bootstrap_corpus.run_bootstrap(workspace, dry_run=dry, out=sys.stdout)
 
 
 @pytest.mark.parametrize("among_others", [False, True])
 @pytest.mark.parametrize("fault", _FAULTS)
 @pytest.mark.parametrize("entry", _ENTRIES)
-def test_an_unreadable_transcript_raises(entry, fault, among_others, tmp_path, monkeypatch) -> None:
+def test_an_unreadable_transcript_raises(entry, fault, among_others, tmp_path, monkeypatch, capsys) -> None:
     workspace = str(tmp_path / "ws")
     init(workspace)
     monkeypatch.setenv("HOME", str(tmp_path))
@@ -148,6 +148,11 @@ def test_an_unreadable_transcript_raises(entry, fault, among_others, tmp_path, m
         _good(first, "First")
         _good(last, "Last")
         paths = [first, bad, last]
+    if fault in ("missing", "not_a_folder") and (among_others or entry.startswith("bootstrap")):
+        # A scan listed it and it is gone: named, and the others are read. Only a file that the user names must be there.
+        _run(entry, workspace, paths, monkeypatch)
+        assert f"Gone since it was listed: {bad}" in capsys.readouterr().out
+        return
     with pytest.raises(error) as caught:
         _run(entry, workspace, paths, monkeypatch)
     assert type(caught.value) is (OSError if fault.startswith("read_error") else error), caught.value

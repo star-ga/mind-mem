@@ -43,7 +43,7 @@ from .private_files import make_dirs
 from .sealed_text import append_text, blocks_reader, text_of
 from .secret_text import privacy_filter
 from .storage.corpus_files import cli_door, start_reader
-from .transcript_capture import SCAN_NOTE, TRANSCRIPT_PATTERNS, encodable_text, find_recent_transcripts, read_transcript
+from .transcript_capture import SCAN_NOTE, TRANSCRIPT_PATTERNS, encodable_text, find_recent_transcripts, read_listed, read_transcript
 
 _log = get_logger("session_summarizer")
 
@@ -481,7 +481,10 @@ def main() -> None:
         skipped = 0
 
         for t_path in transcripts:
-            messages, t_hash = read_transcript(t_path)
+            read = read_listed(lambda: read_transcript(t_path), t_path, bool(args.transcript))
+            if read is None:
+                continue
+            messages, t_hash = read
             if not messages:
                 continue
             sess_id = write_summary(ws, t_path, messages, dry_run=args.dry_run, transcript_hash=t_hash)

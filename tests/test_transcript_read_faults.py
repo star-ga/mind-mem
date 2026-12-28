@@ -255,12 +255,12 @@ def test_a_pipe_that_pauses_before_byte_65536_gives_the_64_kb_digest(reader, tmp
 # -- callers never skip a transcript they cannot read -------------------------------------------
 
 
-def _bootstrap(tmp_path, monkeypatch, transcripts: list[str]) -> tuple[int, int, int, int]:
+def _bootstrap(tmp_path, monkeypatch, transcripts: list[str], out: io.StringIO | None = None) -> tuple[int, int, int, int]:
     workspace = str(tmp_path / "ws")
     init(workspace)
     monkeypatch.setattr(bootstrap_corpus, "find_recent_transcripts", lambda days: list(transcripts))
     return bootstrap_corpus._phase_transcripts(
-        workspace, dry_run=False, max_transcripts=0, today="2026-01-01", entity_text=[], out=io.StringIO()
+        workspace, dry_run=False, max_transcripts=0, today="2026-01-01", entity_text=[], out=out or io.StringIO()
     )
 
 
@@ -287,9 +287,11 @@ def test_the_bootstrap_raises_on_a_read_error(fail_at, scripted, tmp_path, monke
     assert caught.value.errno == errno.EIO
 
 
-def test_the_bootstrap_raises_on_a_missing_transcript(tmp_path, monkeypatch) -> None:
-    with pytest.raises(FileNotFoundError):
-        _bootstrap(tmp_path, monkeypatch, [str(tmp_path / "gone.jsonl")])
+def test_the_bootstrap_names_a_transcript_that_is_gone_since_the_listing(tmp_path, monkeypatch) -> None:
+    gone, good, out = str(tmp_path / "gone.jsonl"), _write(tmp_path, "good.jsonl", _big_transcript()), io.StringIO()
+    alone = _bootstrap(tmp_path / "a", monkeypatch, [good])
+    assert _bootstrap(tmp_path / "b", monkeypatch, [gone, good], out)[1:] == alone[1:]
+    assert f"Gone since it was listed: {gone}" in out.getvalue()
 
 
 @pytest.mark.parametrize("module", [session_summarizer, transcript_capture])

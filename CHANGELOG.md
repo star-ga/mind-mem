@@ -79,6 +79,7 @@ All notable changes to MIND-Mem are documented in this file.
   `2025/03/02 (Sun) 20:18`. Before, such a memory had no date there.
 - Two programs that apply one ingest log, such as a running `mm ingest-serve` and `mm ingest-serve --replay-only`, pass by
   no accepted event, and an event that arrives while the log is shortened stays in it. One of them works at a time.
+- A scan of transcripts names a file that is gone since it was listed, and reads the others. It ended there before.
 - Credentials are recognised in more written forms: behind a line end, a quote or a separator as JSON, a web address,
   a web page, a log or a terminal writes them.
 

@@ -21,9 +21,9 @@ import io
 import json
 import os
 import re
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import datetime, timedelta, timezone
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TextIO, TypeVar
 
 if TYPE_CHECKING:
     from _typeshed import WriteableBuffer
@@ -309,6 +309,23 @@ def _walk_error(error: OSError) -> None:
 SCAN_NOTE = "Reading the Claude Code transcripts of every project of this user below ~/.claude/projects/."
 
 
+_Read = TypeVar("_Read")
+
+
+def read_listed(read: Callable[[], _Read], path: str, named: bool = False, out: TextIO | None = None) -> _Read | None:
+    """What *read* gives for the transcript *path* of a scan. ``None``, with a line that names it, when it is gone since the listing.
+
+    A file that the user *named* must be there, and every other error reaches the caller.
+    """
+    try:
+        return read()
+    except (FileNotFoundError, NotADirectoryError):  # Windows gives the first one for both
+        if named:
+            raise
+        print(f"  Gone since it was listed: {path}", file=out)
+        return None
+
+
 def find_recent_transcripts(days: int = 3) -> list[str]:
     """Find recent Claude Code transcript JSONL files.
 
@@ -372,7 +389,9 @@ def main() -> None:
         total_written = 0
 
         for t_path in transcripts:
-            signals = scan_transcript(t_path, role_filter=args.role)
+            signals = read_listed(lambda: scan_transcript(t_path, role_filter=args.role), t_path, bool(args.transcript))
+            if signals is None:
+                continue
             total_detected += len(signals)
 
             if signals and not args.dry_run:
