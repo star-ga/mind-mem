@@ -146,7 +146,7 @@ def test_no_document_pulls_the_model_by_a_name_that_is_not_ours() -> None:
         for folder in ("docs", "train", "benchmarks", "examples")
         for path in (ROOT / folder).rglob("*.md")
         for line in path.read_text(encoding="utf-8").splitlines()
-        if re.search(r"ollama pull mind-mem\b", line)
+        if re.search(r"ollama (?:pull|run) (?:mind-mem\b(?!:4b)|[\w.-]+/mind-mem)", line)
     ]
     assert found == []
 
