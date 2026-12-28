@@ -32,6 +32,7 @@ from typing import Final
 from ..file_share import read_text
 from ..observability import get_logger
 from ..path_redact import public_cause, workspace_label
+from ..settings_text import settings_text
 from .flag_registry import (
     FLAG_STATES,
     KILL_SWITCH,

@@ -22,7 +22,7 @@ from typing import Any, cast
 
 from ..block_store import BlockStore, MarkdownBlockStore
 from ..config_types import typed
-from ..file_share import open_bytes, read_text
+from ..file_share import open_bytes
 from ..observability import get_logger
 from ..path_redact import config_value
 from ..settings_text import settings_text

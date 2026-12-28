@@ -124,6 +124,7 @@ from .private_files import line_break, make_dirs, owner_only
 # ``__all__``: a name that moved silently is a break for every caller that
 # already spells it this way.
 from .recall_digests import RUN_TAG, hex64, run_id, served_set_digest
+from .settings_text import settings_text
 
 #: Domain tag for the row-chain link.
 ROW_TAG = "MM_LEDGER_ROW_v1"
