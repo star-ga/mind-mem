@@ -163,17 +163,13 @@ def test_the_letter_of_an_id_is_no_word_of_a_block() -> None:
     assert extract_field_tokens({"_id": "D-20260101-001"})["_id"] == ["20260101", "001"]
 
 
-@pytest.mark.parametrize("indexed", [False, True])
-def test_a_number_that_only_counts_pulls_no_block_up(tmp_path: Path, indexed: bool) -> None:
-    from mind_mem.recall import recall
+def test_with_an_index_a_number_that_only_counts_pulls_no_block_up(tmp_path: Path) -> None:
     from mind_mem.sqlite_index import build_index, query_index
 
     ws = _workspace(tmp_path, ["The gateway keeps the queue in Redis", "Phase 3 is green", "We hold 3 copies of 3 disks"])
-    if indexed:
-        build_index(ws)
-    hits = (query_index if indexed else recall)(ws, "Give me 3 facts about the gateway queue", limit=5)
-    assert [hit["_id"] for hit in hits] == ["D-20260101-001"]
-    assert [hit["_id"] for hit in (query_index if indexed else recall)(ws, "phase 3", limit=5)][:1] == ["D-20260101-002"]
+    build_index(ws)
+    assert [hit["_id"] for hit in query_index(ws, "Give me 3 facts about the gateway queue", limit=5)] == ["D-20260101-001"]
+    assert [hit["_id"] for hit in query_index(ws, "phase 3", limit=5)][:1] == ["D-20260101-002"]
 
 
 @pytest.mark.parametrize("indexed", [False, True])

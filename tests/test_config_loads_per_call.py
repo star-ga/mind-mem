@@ -166,7 +166,8 @@ def test_a_feature_that_starts_by_itself_is_off_with_its_section(tmp_path: Path)
 
 
 @pytest.mark.parametrize(
-    ("section", "on"), [("false", False), ('"false"', False), ("5", True), ('{"enabled": "False"}', False), ("{}", True)]
+    ("section", "on"),
+    [("false", False), ('"false"', True), ("5", True), ('{"enabled": false}', False), ('{"enabled": "False"}', True), ("{}", True)],
 )
 def test_only_false_turns_the_served_ledger_off(tmp_path: Path, section: str, on: bool) -> None:
     from mind_mem.served_ledger import ledger_enabled

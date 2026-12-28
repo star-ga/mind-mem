@@ -189,7 +189,9 @@ def test_a_question_reaches_no_file_when_the_settings_do_not_parse_and_the_works
         pytest.skip("this user reads each file")
     _broken(ws, how)
     assert recall(str(ws), f"frost gauge {MAIL}", limit=5), "a search is answered"
-    assert _held(ws) == [] and policy_is_on({}, str(ws)) is True
+    assert policy_is_on({}, str(ws)) is True
+    (ws / "mind-mem.json").chmod(0o600)
+    assert _held(ws) == []
 
 
 def test_a_read_that_fails_one_time_is_no_malformed_policy_the_next_time(ws: Path, monkeypatch: pytest.MonkeyPatch) -> None:

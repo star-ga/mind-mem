@@ -108,7 +108,6 @@ from pathlib import Path
 from types import MappingProxyType
 from typing import Any, Optional
 
-from .config_types import switch
 from .file_share import atomic_write, read_text
 from .mind_filelock import FileLock
 from .path_redact import public_cause
@@ -518,7 +517,7 @@ def ledger_enabled(workspace: str | Path) -> bool:
     if not isinstance(config, dict):
         return False
     section = config.get(CONFIG_SECTION)
-    return switch(section.get("enabled") if isinstance(section, dict) else section) is not False
+    return (section.get("enabled") if isinstance(section, dict) else section) is not False  # a text is no "off" for evidence
 
 
 def read_served_runs(workspace: str | Path) -> tuple[ServedRun | ServedRunV2, ...]:

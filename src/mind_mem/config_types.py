@@ -55,7 +55,7 @@ _SWITCHES: Final = (
     *_below("recall.query_expansion", "enabled auto_enable llm.enabled"),
     *_below("recall.retrieval.query_decomposition", "enabled auto_enable"),
     *("cache.enabled", "cache.anticipation.enabled", "categories.enabled", "extraction.enabled", "extraction.enrich_on_recall"),
-    *("observability.audit_agent_attribution", "retrieval.smart_chunking.enabled", "served_ledger.enabled", "streaming.enabled"),
+    *("observability.audit_agent_attribution", "retrieval.smart_chunking.enabled", "streaming.enabled"),
 )
 _KINDS: Final = {"object": _SECTIONS, "left out": _LEFT_OUT, "named": ("retrieval",), "number": _NUMBERS, "switch": _SWITCHES}
 _TABLE: Final = tuple(
