@@ -53,7 +53,7 @@ def ws(template: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setenv("OLLAMA_HOST", "http://127.0.0.1:9")
     monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("MIND_MEM_ENCRYPTION_PASSPHRASE", PASS)
-    assert "error" not in json.loads(encrypt_file("entities/secret.md"))
+    assert "error" not in json.loads(encrypt_file(str(root / "entities" / "secret.md")))
     monkeypatch.delenv("MIND_MEM_ENCRYPTION_PASSPHRASE")
     return str(root)
 
