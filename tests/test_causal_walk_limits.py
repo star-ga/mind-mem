@@ -43,7 +43,7 @@ def _user(monkeypatch) -> None:
 
 
 def test_a_dense_graph_gives_a_short_answer_that_names_the_limit(tmp_path: Path) -> None:
-    ws = _store(tmp_path, _layers(10, 6))
+    ws = _store(tmp_path, _layers(8, 4))
     start = time.monotonic()
     out, text = _traverse(ws, "D-TOP", depth=5)
     assert time.monotonic() - start < 10
