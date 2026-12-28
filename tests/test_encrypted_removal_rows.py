@@ -10,6 +10,7 @@ from _ended import run_until
 from _sealed_ws import GOOD, make
 from test_removal_rows import DELETE, ROW
 
+from mind_mem import mm_cli
 from mind_mem.erase_door import EraseRequest, erase_block
 from mind_mem.storage import get_block_store
 from mind_mem.verify_cli import verify_workspace
@@ -27,9 +28,11 @@ def test_a_delete_on_the_encrypted_store_is_named_and_recorded(tmp_path: Path, m
     monkeypatch.setenv("MIND_MEM_SCOPE", "admin")
     folder = make(tmp_path / "ws", "first")
     (folder / "mind-mem.json").write_text(json.dumps({"block_store": {"backend": "encrypted"}}), encoding="utf-8")
-    (folder / "tasks" / "TASKS.md").unlink()
-    (folder / "memory" / "2026-01-01.md").unlink()
     ws = str(folder)
+    for other in (("tasks", "TASKS.md"), ("memory", "2026-01-01.md")):  # they hold the same id
+        folder.joinpath(*other).unlink()
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", ws)
+    assert mm_cli.main(["seal", "accept"]) == 0
     assert get_block_store(ws).get_by_id(BID) is not None
     run_until(ROW, DELETE, ws, BID)
     assert get_block_store(ws).get_by_id(BID) is None and _rows(ws) == 0
