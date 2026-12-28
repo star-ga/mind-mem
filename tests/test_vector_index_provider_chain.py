@@ -226,13 +226,90 @@ def test_withheld_text_is_deleted_at_the_remote_index(tmp_path, monkeypatch, all
 
 
 @pytest.mark.parametrize("status, raised", [(404, False), (500, True)])
-def test_a_remote_delete_that_fails_is_not_silent(monkeypatch, status, raised):
+def test_a_remote_delete_that_fails_is_not_silent(monkeypatch, tmp_path, status, raised):
     error = RuntimeError("remote")
     error.status = status
     backend = VectorBackend({"provider": "pinecone"})
     monkeypatch.setattr(backend, "_pinecone_index", lambda: _Remote(error))
     if raised:
         with pytest.raises(RuntimeError):
-            backend._forget_remote(["D-1"])
+            backend._forget_remote(str(tmp_path), ["D-1"])
     else:
-        backend._forget_remote(["D-1"])
+        backend._forget_remote(str(tmp_path), ["D-1"])
+
+
+def test_a_deleted_memory_leaves_the_vector_service(tmp_path, monkeypatch):
+    """An upsert removes nothing, and other workspaces can share the namespace: only the ids that were sent from here are named."""
+    ws = _workspace(tmp_path)
+    from mind_mem.vector_sent import SENT_FILE
+
+    backend = VectorBackend({"provider": "pinecone"})
+    remote = _Remote()
+    monkeypatch.setattr(backend, "_pinecone_index", lambda: remote)
+    backend.index(ws)
+    assert "DEC-20260101-001" in remote.sent and remote.deleted == []
+    decisions = Path(ws) / "decisions" / "DECISIONS.md"
+    text = decisions.read_text(encoding="utf-8")
+    start = text.index("[DEC-20260101-001]")
+    end = text.find("\n[", start)
+    decisions.write_text(text[:start] + (text[end + 1 :] if end > 0 else ""), encoding="utf-8")
+    backend.index(ws)
+    assert remote.deleted == ["DEC-20260101-001"]
+    backend.index(ws)
+    assert remote.deleted == ["DEC-20260101-001"], "it is asked for one time"
+    assert "DEC-20260101-001" not in (Path(ws) / SENT_FILE).read_text(encoding="utf-8")
+
+
+def test_a_stop_while_it_sends_leaves_the_names(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path)
+    backend = VectorBackend({"provider": "pinecone"})
+
+    class Stopped(_Remote):
+        def upsert_records(self, namespace, records):
+            super().upsert_records(namespace, records)
+            raise KeyboardInterrupt
+
+    monkeypatch.setattr(backend, "_pinecone_index", Stopped)
+    with pytest.raises(KeyboardInterrupt):
+        backend.index(ws)
+    assert "DEC-20260101-001" in backend._sent(ws).ids()
+
+
+def test_a_file_that_can_not_be_read_takes_nothing_out_of_the_service(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path)
+    backend, remote = VectorBackend({"provider": "pinecone"}), _Remote()
+    monkeypatch.setattr(backend, "_pinecone_index", lambda: remote)
+    backend.index(ws)
+    backend._sent(ws).add(["DEC-20260101-009"])
+    from mind_mem import recall_vector
+
+    real = recall_vector.start_reader
+
+    def reader(workspace):
+        read = real(workspace)
+
+        def refused(path):
+            if str(path).endswith("TASKS.md"):
+                raise PermissionError(13, "no", str(path))
+            return read(path)
+
+        return refused
+
+    (Path(ws) / "tasks").mkdir(exist_ok=True)
+    (Path(ws) / "tasks" / "TASKS.md").write_text("[T-20260101-001]\nTitle: a task\nStatus: active\n", encoding="utf-8")
+    monkeypatch.setattr(recall_vector, "start_reader", reader)
+    backend.index(ws)
+    assert remote.deleted == []
+
+
+def test_a_broken_list_of_sent_ids_is_named(tmp_path, monkeypatch):
+    ws = _workspace(tmp_path)
+    backend = VectorBackend({"provider": "pinecone"})
+    monkeypatch.setattr(backend, "_pinecone_index", _Remote)
+    from mind_mem.vector_sent import SENT_FILE
+
+    path = Path(ws) / SENT_FILE
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("[]", encoding="utf-8")
+    with pytest.raises(ValueError, match="lists of ids"):
+        backend.index(ws)

@@ -28,6 +28,9 @@ All notable changes to MIND-Mem are documented in this file.
 
 ### Fixed
 
+- With the Pinecone index a deleted memory leaves the service at the next index build, not only a withheld one. The list
+  of what was sent begins with 5.0.8: to take out records of memories that were deleted before, empty the namespace
+  once and build the index again.
 - `replace_range` proposals can be applied: the two ends of the range are read as keys of the range.
 - A block that the size limit of a corpus file cuts is left out. Before, its first part was served, also when the
   part behind the cut withheld it.

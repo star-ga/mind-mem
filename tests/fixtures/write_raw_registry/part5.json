@@ -183,5 +183,23 @@
   "class": "NON_CORPUS",
   "count": 1,
   "reason": "the opener of an export that the user names: a new file gets mode 0600; each open that takes it is listed with its own class"
+<<<<<<< HEAD
+=======
+ },
+ "src/mind_mem/history/projects.py::one_at_a_time::open": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the .gitignore of .mind-mem-history (no corpus file)"
+ },
+ "src/mind_mem/history/projects.py::forget_project::os.remove": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the history database of one project that the user takes out (no corpus file)"
+ },
+ "src/mind_mem/vector_sent.py::SentIds._write::atomic_write": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the ids that were sent to a vector service, below .mind-mem-index (no corpus file)"
+>>>>>>> f96c5fd7 (fix(vector): a deleted memory leaves the vector service at the next build of the index)
  }
 }

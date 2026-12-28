@@ -74,6 +74,7 @@ from .v4.circuit_breaker import CircuitBreaker, CircuitOpenError
 from .vector_guard import guard_rebuild, live_local_blocks
 from .vector_postgres_generation import embed_store_query
 from .vector_provenance import IndexBuildError, VectorIndexStale, embed_all, producer_model, query_vector
+from .vector_sent import SentIds
 
 _log = get_logger("recall_vector")
 
@@ -1091,10 +1092,12 @@ class VectorBackend(RecallBackend):
             read_ids = {str(b["_id"]) for b in all_blocks if b.get("_id")}
             all_blocks = admit_corpus(all_blocks, workspace=workspace)
             withheld = sorted(read_ids - {str(b.get("_id")) for b in all_blocks})
+            if self.provider == "pinecone" and not unread:  # a file that can not be read says nothing about its blocks
+                withheld = sorted({*withheld, *(self._sent(workspace).ids() - read_ids)})  # and those that were deleted here
             if not all_blocks:
                 if unread:
                     raise IndexBuildError(f"no block was read and {unread} corpus files cannot be parsed; the old index is kept")
-                self._forget_remote(withheld)
+                self._forget_remote(workspace, withheld)
                 _log.warning("no_blocks_found", workspace=workspace, withheld=len(withheld))
                 return 0
 
@@ -1127,7 +1130,7 @@ class VectorBackend(RecallBackend):
                 block_metadata.append(meta)
 
             if not texts:
-                self._forget_remote(withheld)
+                self._forget_remote(workspace, withheld)
                 _log.warning("no_searchable_text", workspace=workspace)
                 return 0
 
@@ -1143,7 +1146,7 @@ class VectorBackend(RecallBackend):
             if self.provider == "pinecone":
                 _log.info("pinecone_integrated_inference", count=len(texts))
                 self._index_pinecone_integrated(workspace, block_metadata, texts)
-                self._forget_remote(withheld)
+                self._forget_remote(workspace, withheld)
                 metrics.inc("index_builds")
                 _log.info("indexing_complete", blocks=len(texts), provider=self.provider)
                 return len(texts)
@@ -1197,7 +1200,10 @@ class VectorBackend(RecallBackend):
             _log.info("indexing_complete", blocks=len(texts), provider=self.provider)
             return len(texts)
 
-    def _forget_remote(self, withheld: list[str]) -> None:
+    def _sent(self, workspace: str) -> SentIds:
+        return SentIds(workspace, f"pinecone:{self.pinecone_index_name}/{self.pinecone_namespace}")
+
+    def _forget_remote(self, workspace: str, withheld: list[str]) -> None:
         """Delete the records of *withheld* blocks at Pinecone: an earlier build sent their text, and an upsert removes nothing.
 
         Only the ids of this corpus are named, because several workspaces can share one namespace.
@@ -1211,6 +1217,7 @@ class VectorBackend(RecallBackend):
         except Exception as exc:
             if getattr(exc, "status", None) != 404:  # no such namespace: nothing was ever sent there
                 raise
+        self._sent(workspace).remove(withheld)
         _log.info("pinecone_withheld_deleted", index=self.pinecone_index_name, ids=len(withheld))
 
     def _index_local(self, workspace: str, blocks: list[dict], embeddings: list[list[float]], allow_lesser: bool = False):
@@ -1320,6 +1327,7 @@ class VectorBackend(RecallBackend):
             texts: List of text strings (content to embed)
         """
         index = self._pinecone_index()
+        self._sent(workspace).add(str(block["_id"]) for block in blocks if block.get("_id"))
 
         # Build records with text content for integrated inference
         # The index's fieldMap maps "content" → embedding model
