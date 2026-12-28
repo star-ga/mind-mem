@@ -25,6 +25,7 @@ import hashlib
 import json
 import os
 import re
+import sys
 from collections.abc import Mapping
 from datetime import datetime, timedelta
 from typing import Any
@@ -507,6 +508,27 @@ def land_signals(
     return SignalLanding(tuple(blocks), tuple(duplicates), digests)
 
 
+def _by_policy(workspace: str, signals: list[dict]) -> tuple[list[dict], int]:
+    """The signals as ``v4.redaction`` lets them reach disk, and how many it left out."""
+    from .compliance.text_screen import TextRefused, TextScreen
+
+    if not signals:
+        return signals, 0
+    try:
+        screen = TextScreen(workspace)
+    except TextRefused:
+        return [], len(signals)
+    if screen.is_off:
+        return signals, 0
+    kept = []
+    for signal in signals:
+        try:
+            kept.append(screen.structure(signal, target="signals"))
+        except TextRefused:
+            continue
+    return kept, len(signals) - len(kept)
+
+
 def append_signals(
     workspace: str,
     signals: list[dict],
@@ -520,10 +542,15 @@ def append_signals(
 
     The credentials in every text are masked first, before a hash, an id or a
     receipt is made of it: what lands here was found by a scan, and nobody
-    chose its words. A proposal that names its own text goes to
-    :func:`land_signals` under the redaction policy of the workspace.
+    chose its words. Then the ``v4.redaction`` policy of the workspace decides:
+    ``redact`` masks its findings, and ``reject`` leaves the signal out. A
+    policy that is malformed leaves out every signal. The count goes to stderr,
+    and no error leaves here for it: a hook goes on.
     """
-    signals = [scrubbed(sig) for sig in signals]
+    signals, left_out = _by_policy(workspace, [scrubbed(sig) for sig in signals])
+    if left_out:
+        _log.warning("signals_left_out", count=left_out)
+        print(f"{left_out} signal(s) left out by the v4.redaction policy", file=sys.stderr)
     # The number of blocks that actually landed, not ``len(signals)``: the two
     # differ once the daily cap bites or a signal is already stored.
     return len(land_signals(workspace, signals, date_str, provenance=provenance).landed)
