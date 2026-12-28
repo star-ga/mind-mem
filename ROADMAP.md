@@ -7924,3 +7924,14 @@ Acceptance:
 - Under a fixed memory limit the run ends inside of it, and the result says which leg was left out.
 - A stale or damaged cache is found and not used. Mutation control: a cache read without its check turns this test red.
 - A deleted record is in no result after a restart of the provider.
+
+## Policy check between filter and read during recall (2026-12-27, Proposed)
+
+Status: Proposed; implementation and validation pending. Based on recent research.
+
+**Owned work:** recall filters on metadata first (visibility, end of life, score) and reads the text later. Between the two steps a block can be deleted, compacted or lose its release. Before a text leaves recall, its policy is checked again on the same snapshot rule, and a handle that is no longer valid gives no text. After that, compare rows, columns and blocks for the metadata scan.
+
+**Acceptance:**
+- A test deletes, compacts and withdraws a block between filter and read. Its text is not returned. With the second check off, this test is red.
+- Authorized results, ranking and the order of ties do not change, and the quarantine tests stay green.
+- Bytes read, rebuild cost and p95 recall latency are reported for five selectivities.

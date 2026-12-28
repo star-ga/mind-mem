@@ -41,6 +41,10 @@ All notable changes to MIND-Mem are documented in this file.
 - `mind-mem-verify` reports a snapshot manifest or an attestation of the wrong form as failed, and does not stop.
 - The metadata table of an old version gets its new column and index, and a tag name with a dot is found.
 - A rerank depth below the limit does not shorten the answer, and the settings of the caller stay as they are.
+- The date field of a memory is read in more forms for questions about time, such as `8:18 pm on 2 March, 2025` and
+  `2025/03/02 (Sun) 20:18`. Before, such a memory had no date there.
+- Credentials are recognised in more written forms: behind a line end, a quote or a separator as JSON, a web address,
+  a web page, a log or a terminal writes them.
 
 >>>>>>> c918f236 (feat(http): a token of http-serve reads the blocks of shared unless the operator serves the whole workspace)
 ## [5.0.7] - 2026-12-27

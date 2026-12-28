@@ -129,6 +129,11 @@ def parse_date(text: str) -> date | None:
     return min(found)[1] if found else None
 
 
+def block_day(stamp: str) -> date | None:
+    """The day in the date field of a block: an ISO day or time, ``2025/03/02 (Sun) 20:18``, or ``8:18 pm on 2 March, 2025``."""
+    return parse_date(stamp[:10].replace("/", "-")) or parse_date(stamp)
+
+
 def event_date(text: str, block_day: date | None) -> tuple[date | None, str]:
     """The date the text's event happened, and how it was resolved."""
     explicit = parse_date(text)
@@ -309,8 +314,8 @@ def computed_facts(question: str, evidence: Sequence[Any]) -> str:
     excerpt and an ISO-ish date (EvidenceItem)."""
     items: list[tuple[str, date | None, str]] = []
     for it in evidence:
-        raw = str(getattr(it, "date", "") or "")[:10]
-        items.append((str(getattr(it, "block_id", "")), parse_date(raw), str(getattr(it, "excerpt", ""))))
+        day = block_day(str(getattr(it, "date", "") or ""))
+        items.append((str(getattr(it, "block_id", "")), day, str(getattr(it, "excerpt", ""))))
     found = timeline_facts(question, items)
     if len(items) <= SMALL_EVIDENCE:  # in long evidence, shared capitalised words are mostly noise
         found += bridge_facts(question, items)

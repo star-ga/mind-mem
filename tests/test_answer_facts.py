@@ -7,8 +7,11 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
+from types import SimpleNamespace
 
-from mind_mem.answer_facts import choice_options, computed_facts, event_date, names_an_option, parse_date, timeline_facts
+import pytest
+
+from mind_mem.answer_facts import block_day, choice_options, computed_facts, event_date, names_an_option, parse_date, timeline_facts
 
 
 @dataclass
@@ -227,3 +230,27 @@ def test_bridge_needs_a_block_not_already_about_the_question():
         ("B", None, "Work done at Tolland Motors is guaranteed for 24 months."),
     ]
     assert any("Tolland Motors" in line for line in bridge_facts("For how long is the timing belt covered?", real))
+
+
+@pytest.mark.parametrize(
+    "stamp",
+    [
+        "2025-03-02",
+        "2025-03-02T20:18:00Z",
+        "2025-03-02 20:18",
+        "2025/03/02 (Sun) 20:18",
+        "8:18 pm on 2 March, 2025",
+        "March 2, 2025",
+        "2 March 2025",
+    ],
+)
+def test_the_date_field_of_a_block_is_read_in_each_form(stamp: str) -> None:
+    item = SimpleNamespace(block_id="S-1", date=stamp, excerpt="The lamp was repaired yesterday.")
+    other = SimpleNamespace(block_id="S-2", date="2025-03-10", excerpt="The lamp broke again.")
+    facts = computed_facts("How many days passed between the repair and the day the lamp broke?", [item, other])
+    assert "2025-03-01 (yesterday as of the block date) [[S-1]]" in facts
+
+
+@pytest.mark.parametrize("stamp", ["", "soon", "8:18 pm", "2025/13/40", "0000-00-00"])
+def test_a_date_field_with_no_day_gives_none(stamp: str) -> None:
+    assert block_day(stamp) is None
