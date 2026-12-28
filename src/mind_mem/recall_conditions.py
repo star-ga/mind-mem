@@ -12,6 +12,7 @@ No accept or reject decision is made here: each one is the decision of the share
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Any
@@ -25,6 +26,7 @@ __all__ = [
     "READ_ON_CAP",
     "VECTOR_CANDIDATE_CAP",
     "RecallConditions",
+    "check_dates",
     "is_active_status",
     "next_width",
     "read_bound_marker",
@@ -38,6 +40,21 @@ FILTER_NAMES = ("since", "until", "lifecycle", "event_id", "min_maturity")
 
 #: The statuses, stripped and case-folded, that an ``active_only`` search of an index or a database serves.
 ACTIVE_ONLY_STATUSES: tuple[str, ...] = ("active", TaskStatus.TODO.value, TaskStatus.DOING.value, "open")
+
+
+#: A day, a month, a year or an instant, as the dates of blocks are written.
+_BOUND = re.compile(r"\d{4}(?:-\d{2}(?:-\d{2}(?:[T ]\d{2}.*)?)?)?")
+
+
+def check_dates(since: object, until: object) -> None:
+    """Refuse a bound that is no date: it is compared as text, so a wrong one would silently cut or pass everything.
+
+    Raises:
+        ValueError: it names the argument.
+    """
+    for name, bound in (("since", since), ("until", until)):
+        if bound not in (None, "") and not (isinstance(bound, str) and _BOUND.fullmatch(bound)):
+            raise ValueError(f"{name} must be a date as YYYY-MM-DD")
 
 
 def is_active_status(status: object) -> bool:

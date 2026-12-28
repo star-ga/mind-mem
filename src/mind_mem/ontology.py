@@ -22,6 +22,8 @@ import threading
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Optional
 
+from .ontology_spec import check_spec
+
 # ---------------------------------------------------------------------------
 # Type definitions
 # ---------------------------------------------------------------------------
@@ -135,6 +137,13 @@ class Ontology:
                 raise ValueError(f"Ontology key {name!r} does not match EntityType.name={et.name!r}")
             if et.parent and et.parent not in self.types:
                 raise ValueError(f"EntityType {name!r} references unknown parent {et.parent!r}")
+        for name in self.types:
+            line, parent = {name}, self.types[name].parent
+            while parent:
+                if parent in line:
+                    raise ValueError(f"EntityType {name!r} is its own ancestor")
+                line.add(parent)
+                parent = self.types[parent].parent
 
     def type_names(self) -> list[str]:
         return sorted(self.types.keys())
@@ -290,6 +299,12 @@ class Ontology:
 
     @classmethod
     def from_dict(cls, data: Mapping[str, Any]) -> "Ontology":
+        """Build an ontology from its written form (:func:`to_dict`).
+
+        Raises:
+            KeyError, ValueError: the form is wrong (:func:`~mind_mem.ontology_spec.check_spec`); nothing is built.
+        """
+        check_spec(data, _TYPE_MAP)
         types: dict[str, EntityType] = {}
         for name, raw in data.get("types", {}).items():
             types[name] = EntityType(
