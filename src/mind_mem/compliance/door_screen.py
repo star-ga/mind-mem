@@ -38,7 +38,7 @@ from .reason_screen import CONFIG_INVALID, REFUSED
 from .redaction import MODE_FLAG, MODE_REDACT, REDACTION_FLAG, RedactionConfigError, redact, redaction_chain_for_workspace, resolve_mode
 from .text_screen import TextRefused, TextScreen, _texts_in, _with_texts
 
-__all__ = ["FREE_TEXTS", "OWN_SCREEN", "kept_question", "screened"]
+__all__ = ["FREE_TEXTS", "OWN_SCREEN", "WRITES_NO_MEMORY", "kept_question", "screened"]
 
 #: The arguments that hold words of a person or a model, by name. Every other argument is a name and is never rewritten.
 FREE_TEXTS: Final = frozenset(
@@ -47,6 +47,14 @@ FREE_TEXTS: Final = frozenset(
 
 #: MCP tools that screen each of their texts themselves, with the answer that their callers know.
 OWN_SCREEN: Final = frozenset({"propose_update", "propose_slot_update", "staged_change", "reject_proposal", "rollback_proposal"})
+
+#: Admin tools that put no text into the workspace: they read it, build the index again, run another program or write a folder
+#: that the operator named. Every other storing tool refuses in a workspace with sealed files and no passphrase.
+WRITES_NO_MEMORY: Final = frozenset(
+    {"arch_baseline", "arch_check_rules", "arch_delta", "arch_history", "arch_metric_explain", "arch_session_end", "arch_session_start"}
+    | {"decrypt_file", "encrypt_file", "export_memory", "load_core", "memory_verify", "reindex", "sign_model_tool", "unload_core"}
+    | {"vault_sync", "verify_chain"}
+)
 
 #: The last name of a place that ``_texts_in`` gives: ``.payload.items[2]`` is ``items``.
 _LAST_NAME = re.compile(r"([^.\[\]]+)(?:\[\d+\])*\Z")

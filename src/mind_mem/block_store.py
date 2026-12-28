@@ -52,6 +52,7 @@ from .mind_filelock import FileLock
 from .observability import get_logger
 from .private_files import line_break, make_dirs, owner_only
 from .sealed_window import note_write
+from .sealed_writes import refuse_beside_sealed
 from .value_lines import VALUE_LINE
 
 
@@ -607,6 +608,7 @@ def _render_block(block: dict[str, Any]) -> str:
 def _atomic_write(path: str, text: str, *, stamp: tuple[str, ...] = ()) -> None:
     """Write ``text`` to ``path`` via a same-directory temp file + :func:`replace_file` (atomic on POSIX and NTFS).
     Inside an apply the records this write changes are noted first (:mod:`mind_mem.apply_writes`)."""
+    refuse_beside_sealed(path)
     changes = note_file_write(path, text, stamp)  # every caller holds the file's lock: apply journal line (fsynced), then write ids
     dir_name = os.path.dirname(path) or "."
     make_dirs(dir_name)

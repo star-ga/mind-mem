@@ -187,12 +187,16 @@ class ToolOutputStore:
         than being dropped for a wall clock.
 
         Raises :class:`~mind_mem.compliance.text_screen.TextRefused` when the
-        redaction policy refuses the text; nothing is stored then.
+        redaction policy refuses the text, and ``StoreRefused`` when the workspace
+        holds sealed files and no passphrase is set; nothing is stored then.
         """
         from ..compliance.text_screen import TextScreen
+        from ..sealed_writes import refuse_without_key
 
         # The policy of the workspace that holds the store decides before the handle, the summary and the row are made.
-        screen = TextScreen(os.path.dirname(os.path.abspath(self._sqlite_path)))
+        workspace = os.path.dirname(os.path.abspath(self._sqlite_path))
+        refuse_without_key(workspace)
+        screen = TextScreen(workspace)
         text, source = screen.texts({"output": text, "source": source}, target="tool_output").values()
 
         # Summarize the FULL text FIRST (failures surfaced regardless of store cap),

@@ -106,11 +106,19 @@ def _stores(tool_name: str, signature: inspect.Signature | None, args: tuple[Any
 def _screened_call(
     tool_name: str, signature: inspect.Signature | None, args: tuple[Any, ...], kwargs: dict[str, Any]
 ) -> tuple[tuple[Any, ...], dict[str, Any], str | None]:
-    """The arguments of a storing call as ``v4.redaction`` lets them reach disk, or the refusal."""
-    from ...compliance.door_screen import OWN_SCREEN, screened
+    """The arguments of a storing call as ``v4.redaction`` lets them reach disk, or the refusal: of the policy, or for want of a key."""
+    from ...compliance.door_screen import OWN_SCREEN, WRITES_NO_MEMORY, screened
     from ...compliance.text_screen import TextRefused
+    from ...sealed_writes import refuse_without_key
+    from ...storage.refusal import StoreRefused, refusal_body
     from .workspace import _workspace
 
+    if tool_name not in WRITES_NO_MEMORY:
+        try:
+            refuse_without_key(_workspace())
+        except StoreRefused as exc:
+            _log.error("mcp_tool_store_refused", tool_name=tool_name, error=str(exc))
+            return args, kwargs, json.dumps({**refusal_body(exc), "tool": tool_name, "_schema_version": "1.0"})
     if tool_name in OWN_SCREEN or (bound := _bound(signature, args, kwargs)) is None:
         return args, kwargs, None
     try:

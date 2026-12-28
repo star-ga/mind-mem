@@ -103,7 +103,7 @@ from .preimage import checked_join
 from .protection import AUTH_HEADER
 from .request_text import load_json, query_problem
 from .storage.corpus_files import is_refusal
-from .storage.refusal import refusal_body
+from .storage.refusal import StoreRefused, refusal_body
 from .workspace_registry import late_refusal
 
 
@@ -2263,11 +2263,16 @@ def build_handler(
             if route.mutates:
                 from .compliance.door_screen import screened
                 from .compliance.text_screen import TextRefused
+                from .sealed_writes import refuse_without_key
 
                 try:  # v4.redaction decides what a storing route hands on
+                    refuse_without_key(workspace)
                     given = screened(workspace, f"http.{route.name}", {"payload": payload or {}, "tail": tail})
                 except TextRefused as exc:
                     _write_json(self, 422, {"ok": False, "error": str(exc)})
+                    return
+                except StoreRefused as exc:
+                    _write_json(self, 500, refusal_body(exc))
                     return
                 payload, tail = given["payload"], given["tail"]
                 attribution["actor"] = actor

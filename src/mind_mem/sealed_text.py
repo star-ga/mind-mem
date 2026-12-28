@@ -18,6 +18,7 @@ import os
 from typing import Any
 
 from .private_files import owner_only
+from .sealed_writes import refuse_beside_sealed
 
 __all__ = ["append_text", "blocks_reader", "open_sealed", "removed", "rewrite_text", "sealed_key", "text_of", "write_text"]
 
@@ -167,6 +168,7 @@ def append_text(path: str, text: str, *, seal_with: Any = None, fsync: bool = Fa
     """
     key = sealed_key(path)
     if key is None and seal_with is None:
+        refuse_beside_sealed(path)
         with open(path, "a", encoding="utf-8", opener=owner_only) as handle:
             handle.write(text)
             if fsync:
@@ -189,6 +191,7 @@ def write_text(path: str, text: str) -> None:
     from .mind_filelock import FileLock
 
     if sealed_key(path) is None:
+        refuse_beside_sealed(path)
         with open(path, "w", encoding="utf-8", opener=owner_only) as handle:
             handle.write(text)
         return

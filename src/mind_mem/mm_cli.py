@@ -538,6 +538,7 @@ def _cmd_tool_run(args: argparse.Namespace) -> int:
     deterministic summary + handle. Recall the full text later with
     ``mm tool-recall <handle>``. (mind-mem tool-output offload, §5.)"""
     from mind_mem.compliance.text_screen import TextRefused
+    from mind_mem.storage.refusal import StoreRefused
     from mind_mem.tool_output import ToolOutputStore
 
     cmd = list(args.command or [])
@@ -549,11 +550,12 @@ def _cmd_tool_run(args: argparse.Namespace) -> int:
     import subprocess  # nosec B404 — the command is the operator/agent's own argv
 
     # The command is intentionally caller-supplied (that is the feature); argv list, shell=False, so there is no shell-injection surface.
-    proc = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")  # nosec B603 — no shell, argv list
+    # ``stdin=None`` on purpose: ``cat file | mm tool-run -- grep word`` gives the command the input of the person who starts it.
+    proc = subprocess.run(cmd, stdin=None, capture_output=True, text=True, encoding="utf-8", errors="replace")  # nosec B603 — no shell, argv list
     combined = (proc.stdout or "") + (proc.stderr or "")
     try:
         r = ToolOutputStore().store_and_summarize(combined, source=" ".join(cmd), exit_code=proc.returncode)
-    except TextRefused as exc:
+    except (TextRefused, StoreRefused) as exc:
         print(f"[mm tool-run] the command ran, its output is not stored: {exc}. Without `mm tool-run` it prints here.", file=sys.stderr)
         return proc.returncode
     print(r.summary)
@@ -1002,6 +1004,7 @@ def _cmd_install_model(args: argparse.Namespace) -> int:
     try:
         result = subprocess.run(  # nosec B603 B607 — argv list w/ absolute path from shutil.which, no shell, validated args
             [ollama_bin, "create", args.name, "-f", modelfile],
+            stdin=subprocess.DEVNULL,
             capture_output=True,
             text=True,
             timeout=180,
@@ -1703,7 +1706,12 @@ def _cmd_trace(args: argparse.Namespace) -> int:
             import subprocess  # nosec B404 — subprocess is used with a fixed argument list
 
             proc = subprocess.Popen(
-                ["tail", "-f", "-n", str(last_n), log_file], stdout=subprocess.PIPE, text=True, encoding="utf-8", errors="replace"
+                ["tail", "-f", "-n", str(last_n), log_file],
+                stdin=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
             )  # nosec B603 B607 — fixed arg list; log_file is from MIND_MEM_LOG_FILE env var (operator-controlled), validated isfile above; shell=False (default)
             try:
                 for line in proc.stdout:  # type: ignore[union-attr]
@@ -5944,13 +5952,21 @@ _STORING_VERBS: Final = frozenset(
 )
 
 
+#: The storing verbs whose text goes into the workspace. They refuse beside sealed files with no passphrase. The others write the
+#: settings, a list of the user or a folder that the operator named.
+_MEMORY_VERBS: Final = frozenset({"anchor", "chain", "graph-backfill", "keep", "lineage", "recompact"})
+
+
 def _screen_arguments(args: argparse.Namespace, named: Sequence[str]) -> str | None:
     """Give the texts of a storing verb to ``v4.redaction``: *args* keeps what may be stored, and a refusal is the answer."""
     from .compliance.door_screen import screened
     from .compliance.text_screen import TextRefused
+    from .sealed_writes import refuse_without_key
 
     given = {name: value for name, value in vars(args).items() if name not in ("cmd", "func")}
     workspace = named[0] if named else "" if args.cmd in _NO_STORE_VERBS else _workspace()
+    if args.cmd in _MEMORY_VERBS:
+        refuse_without_key(workspace)
     try:
         vars(args).update(screened(workspace, f"mm.{args.cmd}", given))
     except TextRefused as exc:

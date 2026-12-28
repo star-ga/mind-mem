@@ -41,6 +41,7 @@ from .block_parser import parse_blocks
 from .file_share import atomic_write
 from .private_files import owner_only
 from .sealed_text import open_sealed, rewrite_text, sealed_key
+from .sealed_writes import refuse_beside_sealed
 
 __all__ = ["stage_proposal_block", "stamped_block", "stamped_signal_block", "write_proposal_status"]
 
@@ -125,6 +126,7 @@ def stage_proposal_block(path: str, block_text: str) -> str:
         written = ("\n" if before and before[-1] not in "\n\r" else "") + stamped
         rewrite_text(path, before + written, key)
         return written
+    refuse_beside_sealed(path)
     written = ("\n" if _ends_mid_line(path) else "") + stamped
     with open(path, "a", encoding="utf-8", opener=owner_only) as handle:
         handle.write(written)
@@ -215,6 +217,7 @@ def write_proposal_status(
     if key is not None:
         before = open_sealed(path, key, universal=True)  # line ends as the plain read below gives them
     else:
+        refuse_beside_sealed(path)
         with open(path, encoding="utf-8") as handle:
             before = handle.read()
     lines = before.split("\n")
