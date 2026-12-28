@@ -10,7 +10,7 @@ import pytest
 
 from mind_mem import category_distiller, mind_ffi
 from mind_mem.category_distiller import CategoryDistiller
-from mind_mem.mind_ffi import _FUNCTIONS, MindMemKernel
+from mind_mem.mind_ffi import MindMemKernel
 
 SOURCE = Path(__file__).resolve().parents[1] / "lib" / "kernels.c"
 
@@ -75,5 +75,7 @@ def test_a_library_without_a_function_is_refused_and_the_python_path_runs(tmp_pa
 
 
 def test_each_function_of_the_library_is_declared(kernel: MindMemKernel) -> None:
+    from mind_mem.mind_ffi import _FUNCTIONS
+
     for name, (arguments, _result) in _FUNCTIONS.items():
         assert list(getattr(kernel._lib, name).argtypes) == arguments
