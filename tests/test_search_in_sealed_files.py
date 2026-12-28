@@ -283,10 +283,12 @@ def test_the_member_of_an_ensemble_that_sends_text_is_left_out(sealed: str, monk
     assert asked == [False, True], "the plain workspace is the control"
 
 
-def test_an_ensemble_with_no_other_member_is_none() -> None:
+def test_an_ensemble_with_no_other_member_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import rerank_ensemble
     from mind_mem.rerank_ensemble import create_ensemble
 
-    config = {"retrieval": {"reranker_ensemble": {"enabled": True, "rerankers": ["llm"], "llm": {"base_url": "http://127.0.0.1:9"}}}}
+    monkeypatch.setattr(rerank_ensemble, "_build_llm", lambda _section: object())
+    config = {"retrieval": {"reranker_ensemble": {"enabled": True, "rerankers": ["llm"]}}}
     assert create_ensemble(config) is not None, "the control"
     assert create_ensemble(config, sends_text=False) is None
 
