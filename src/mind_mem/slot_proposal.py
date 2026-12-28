@@ -27,6 +27,8 @@ def render_slot_proposal(proposal: Mapping[str, Any]) -> str:
         ops_lines.extend([f"- op: {op['op']}", f"  file: {op['file']}"])
         if "target" in op:
             ops_lines.append(f"  target: {op['target']}")
+        if "source_digest" in op:
+            ops_lines.append(f"  source_digest: {op['source_digest']}")
         ops_lines.append("  patch: |")
         ops_lines.extend(f"    {line}" for line in str(op["patch"]).splitlines())
     evidence = "\n".join(f"- {line}" for line in proposal["Evidence"])

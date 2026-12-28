@@ -21,6 +21,7 @@ import multiprocessing
 import os
 
 import pytest
+from _older_proposal import without_source_digest
 from _write_workers import inbox_drop_worker, other_delete_worker, other_writer_worker
 from test_apply_rollback_rows import _apply, _decision, _rows, _seed, _stage, folders  # noqa: F401  (a fixture)
 from test_restore_does_not_rewind import restore_rows
@@ -97,6 +98,7 @@ def test_a_stale_refusal_stops_the_apply_before_any_write_and_keeps_the_other_wr
 def test_a_refused_rewrite_of_a_record_the_apply_wrote_keeps_the_other_writers_record(folders, second_process, monkeypatch):
     path = folders[0]
     proposal_id, new_id = _stage(path, TARGET, "alpha")
+    without_source_digest(path, proposal_id)  # older form: what is tested here comes after the check of the source
     real_exec = apply_engine.execute_op
 
     def first_write_then_op(ws, op, *, store=None):  # a two-op proposal: the apply writes TARGET, then rewrites it

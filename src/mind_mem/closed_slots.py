@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Final, Mapping
 
+from . import superseded_source
 from .apply_engine import compute_fingerprint, validate_proposal
 from .apply_text_ops import op_text
 from .block_parser import parse_blocks
@@ -24,8 +25,8 @@ from .file_share import read_text
 from .mind_filelock import FileLock
 from .path_redact import config_value
 from .proposal_fingerprint import staged_already
+from .proposal_ids import next_proposal_id, staged_text
 from .proposal_sink import stage_proposal_block
-from .sealed_text import text_of
 from .slot_proposal import render_slot_proposal
 from .storage import get_block_store
 from .storage.corpus_files import start_reader
@@ -400,7 +401,7 @@ def _pending_slot_proposal(workspace: str, namespace: str, slot: str) -> tuple[d
     return None
 
 
-def _next_block_id(workspace: str, date_compact: str, staged_text: str = "") -> str:
+def _next_block_id(workspace: str, date_compact: str, staged: str = "") -> str:
     """Allocate a collision-free D id under the proposal-file lock."""
 
     highest = 0
@@ -409,19 +410,11 @@ def _next_block_id(workspace: str, date_compact: str, staged_text: str = "") -> 
         match = _BLOCK_ID_RE.fullmatch(str(block.get("_id", "")))
         if match and match.group(1) == date_compact:
             highest = max(highest, int(match.group(2)))
-    for raw in re.findall(rf"D-{re.escape(date_compact)}-(\d{{3}})", staged_text):
+    for raw in re.findall(rf"D-{re.escape(date_compact)}-(\d{{3}})", staged):
         highest = max(highest, int(raw))
     if highest >= 999:
         raise ClosedSlotError(f"decision id space exhausted for {date_compact}")
     return f"D-{date_compact}-{highest + 1:03d}"
-
-
-def _next_proposal_id(existing: str, date_compact: str) -> str:
-    used = [int(raw) for raw in re.findall(rf"P-{re.escape(date_compact)}-(\d{{3}})", existing)]
-    nxt = max(used, default=0) + 1
-    if nxt > 999:
-        raise ClosedSlotError(f"proposal id space exhausted for {date_compact}")
-    return f"P-{date_compact}-{nxt:03d}"
 
 
 def _one_line(text: str) -> str:
@@ -475,7 +468,7 @@ def stage_slot_update(
         raise ClosedSlotError(f"missing proposal file: {PROPOSAL_FILE}")
 
     with FileLock(proposal_path):
-        existing_text = text_of(proposal_path)  # a sealed file is opened with its key
+        existing_text = staged_text(workspace)  # of every proposal file: their ids are of one row
         pending = _pending_slot_proposal(workspace, namespace, slot)
         if pending is not None:
             pending_proposal, pending_block = pending
@@ -527,10 +520,11 @@ def stage_slot_update(
             target = new_id
             action = "created"
         else:
-            operation = {"op": "supersede_decision", "file": DECISION_FILE, "target": occupant["_id"], "patch": patch}
+            made_from = {superseded_source.FIELD: superseded_source.digest_of(occupant)}
+            operation = {"op": "supersede_decision", "file": DECISION_FILE, "target": occupant["_id"], **made_from, "patch": patch}
             target = str(occupant["_id"])
             action = "supersession"
-        proposal_id = _next_proposal_id(existing_text, date_compact)
+        proposal_id = next_proposal_id(existing_text, date_compact, ClosedSlotError)
         proposal: dict[str, Any] = {
             "ProposalId": proposal_id,
             "Type": "edit",

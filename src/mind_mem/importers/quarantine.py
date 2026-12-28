@@ -296,13 +296,13 @@ def _one_line(text: str) -> str:
     return _UNSAFE_RE.sub(" ", text).replace("[", "(").replace("]", ")").strip()[:280]
 
 
-def _next_id(existing: str, prefix: str, date_compact: str) -> str:
-    """Allocate ``<prefix>-<date>-NNN`` one past the highest already used."""
-    used = [int(m) for m in re.findall(rf"{prefix}-{re.escape(date_compact)}-(\d{{3}})", existing)]
+def _next_decision_id(existing: str, date_compact: str) -> str:
+    """Allocate ``D-<date>-NNN`` one past the highest already used."""
+    used = [int(m) for m in re.findall(rf"D-{re.escape(date_compact)}-(\d{{3}})", existing)]
     nxt = (max(used) + 1) if used else 1
     if nxt > 999:
-        raise ImportQuarantineError(f"{prefix} id space exhausted for {date_compact} (999 per day)")
-    return f"{prefix}-{date_compact}-{nxt:03d}"
+        raise ImportQuarantineError(f"D id space exhausted for {date_compact} (999 per day)")
+    return f"D-{date_compact}-{nxt:03d}"
 
 
 def render_release_decision(
@@ -529,17 +529,17 @@ def propose_import_release(
 
     from ..mind_filelock import FileLock
     from ..observability import get_logger, metrics
+    from ..proposal_ids import next_proposal_id, staged_text
     from ..proposal_sink import stage_proposal_block
-    from ..sealed_text import text_of
 
     log = get_logger("import_quarantine")
 
     with FileLock(proposal_path):
-        existing = text_of(proposal_path)  # a sealed file is opened with its key
-        proposal_id = _next_id(existing, "P", date_compact)
+        existing = staged_text(ws)  # of every proposal file: their ids are of one row
+        proposal_id = next_proposal_id(existing, date_compact, ImportQuarantineError)
         # Decision ids must not collide with an id already staged in a
         # pending proposal, so both texts feed the allocator.
-        decision_id = _next_id(decisions_text + existing, "D", date_compact)
+        decision_id = _next_decision_id(decisions_text + existing, date_compact)
         proposal = build_release_proposal(
             proposal_id,
             decision_id,

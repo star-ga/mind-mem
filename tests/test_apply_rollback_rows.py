@@ -17,6 +17,7 @@ import os
 import uuid
 
 import pytest
+from _older_proposal import without_source_digest
 from _write_workers import apply_worker
 
 from mind_mem import apply_engine
@@ -169,6 +170,7 @@ def test_a_rollback_never_removes_a_row_another_writer_landed_during_the_apply(f
 def test_an_op_failure_rollback_keeps_every_row_it_did_not_write(folders) -> None:
     path = folders[0]
     proposal_id, _new_id = _stage(path, "D-20261201-001", "alpha")
+    without_source_digest(path, proposal_id)  # older form: what is tested here comes after the check of the source
     import psycopg
 
     schema = get_block_store(path)._schema

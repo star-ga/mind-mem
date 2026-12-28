@@ -25,7 +25,7 @@ import sys
 from datetime import datetime, timedelta, timezone
 from typing import Any, Final, Optional
 
-from . import contradiction_verdict, proposal_fingerprint
+from . import contradiction_verdict, proposal_fingerprint, superseded_source
 from ._fault_points import fire
 from .admission import GovernanceBypassError, current_admission
 from .apply_gates import gate_refusal
@@ -69,6 +69,7 @@ from .observability import get_logger
 from .path_redact import config_value, public_cause, redacted_cause
 from .preimage import id_set_digest as _id_digest
 from .private_files import make_dirs, owner_only
+from .proposal_ids import PROPOSED_FILES, first_holder, held_twice, next_proposal_id, staged_text
 from .proposal_sink import stage_proposal_block
 from .proposal_status import _mark_proposal_status, _proposal_status_line, _sanitize_reason_for_markdown  # noqa: F401  (moved; re-exported)
 from .read_own_write import get_all_current, get_by_id_current
@@ -192,12 +193,6 @@ class ApplyAborted(Exception):
         self.message = message
 
 
-PROPOSED_FILES = [
-    "intelligence/proposed/DECISIONS_PROPOSED.md",
-    "intelligence/proposed/TASKS_PROPOSED.md",
-    "intelligence/proposed/EDITS_PROPOSED.md",
-]
-
 # SNAPSHOT_FILES imported from block_store (moved in v3.2.0 §1.4 PR-3) SNAPSHOT_DIRS imported from corpus_registry
 
 
@@ -303,18 +298,7 @@ def find_proposal(ws, proposal_id, *, sealed=False):
     """Find a proposal block by ProposalId across all proposed files; with *sealed* a sealed one is opened with its key."""
     read = start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     read = blocks_reader(read) if sealed else read
-    for pfile in PROPOSED_FILES:
-        path = os.path.join(ws, pfile)
-        if not os.path.isfile(path):
-            continue
-        try:
-            blocks = read(path)
-        except (OSError, UnicodeDecodeError, ValueError):
-            continue
-        for b in blocks:
-            if b.get("ProposalId") == proposal_id or b.get("_id") == proposal_id:
-                return b, path
-    return None, None
+    return first_holder(ws, proposal_id, read)
 
 
 def validate_proposal(proposal):
@@ -1071,6 +1055,8 @@ def _op_update_field(filepath, op, ws=None, *, store):
         return False, f"update_field: block {target} not found"
     if field not in block:
         return False, f"update_field: field '{field}' not found in block {target}"
+    if why := superseded_source.moved(op, block):
+        return False, f"update_field: {why}"
     old_value = str(block[field])
     block[field] = value
     write_unchanged(store, block, seen)
@@ -1148,7 +1134,7 @@ def _op_set_status(filepath, op, ws=None, store=None):
     # First update the Status field
     ok, msg = _op_update_field(
         filepath,
-        {"target": target, "field": "Status", "value": status},
+        {"target": target, "field": "Status", "value": status, superseded_source.FIELD: op.get(superseded_source.FIELD)},
         ws=ws,
         store=store,
     )
@@ -1318,6 +1304,8 @@ def _op_supersede_decision(filepath, op, store=None, ws=None):
         old = get_by_id(blocks, target)
     if not old:
         return False, f"supersede_decision: target {target} not found"
+    if why := superseded_source.moved(op, old):
+        return False, f"supersede_decision: {why}"
 
     # Invariant check
     sigs = old.get("ConstraintSignatures", [])
@@ -1422,8 +1410,6 @@ SUPERSEDE_DECISION_FILE: Final = "decisions/DECISIONS.md"
 #: A decision id as the corpus writes it (``D-20261001-001``). Anything else --
 #: spaces, newlines, brackets -- is refused before it can reach a block field.
 _SUPERSEDE_TARGET_RE = re.compile(r"^D-[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
-#: Statuses a supersession may retire: a live decision.
-_SUPERSEDABLE_STATUSES = frozenset({"active", "in_progress", "monitoring", "completed"})
 #: Provenance fields copied onto the staged proposal, in emission order.
 _SUPERSEDE_PROVENANCE_ORDER: Final = ("ActorId", "ActorRole", "SessionId", "ToolId", "Purpose", "ContentSource")
 
@@ -1452,7 +1438,7 @@ def resolve_supersede_target(ws: str, target: str) -> dict[str, Any]:
     if not block:
         raise SupersedeStagingError(f"supersedes target {target} not found")
     status = str(block.get("Status", "")).strip().lower()
-    if status not in _SUPERSEDABLE_STATUSES:
+    if status not in superseded_source.LIVE_STATUSES:
         raise SupersedeStagingError(f"supersedes target {target} is not active (Status: {status or 'none'})")
     return block
 
@@ -1467,7 +1453,7 @@ def _render_supersede_proposal(proposal: dict[str, Any]) -> str:
         f"ProposalId: {proposal['ProposalId']}\nType: {proposal['Type']}\n"
         f"TargetBlock: {proposal['TargetBlock']}\nRisk: {proposal['Risk']}\n"
         f"Evidence:\n{evidence}\nRollback: {proposal['Rollback']}\nOps:\n"
-        f"- op: {op['op']}\n  file: {op['file']}\n  target: {op['target']}\n  patch: |\n{patch}\n"
+        f"- op: {op['op']}\n  file: {op['file']}\n  target: {op['target']}\n  source_digest: {op['source_digest']}\n  patch: |\n{patch}\n"
         f"Fingerprint: {proposal['Fingerprint']}\nStatus: {proposal['Status']}\n"
         f"{provenance}"
         f"FilesTouched:\n- {SUPERSEDE_DECISION_FILE}\nSources:\n- mcp:propose_update\n"
@@ -1524,7 +1510,15 @@ def build_supersede_proposal(
         "Risk": "medium",
         "Evidence": [_one_line(f"Correction of {target} proposed via MCP propose_update(supersedes={target})", 280)],
         "Rollback": "restore_snapshot",
-        "Ops": [{"op": "supersede_decision", "file": SUPERSEDE_DECISION_FILE, "target": target, "patch": patch}],
+        "Ops": [
+            {
+                "op": "supersede_decision",
+                "file": SUPERSEDE_DECISION_FILE,
+                "target": target,
+                superseded_source.FIELD: superseded_source.digest_of(old),
+                "patch": patch,
+            }
+        ],
         "Status": "staged",
         "FilesTouched": [SUPERSEDE_DECISION_FILE],
         "Sources": ["mcp:propose_update"],
@@ -1571,7 +1565,7 @@ def stage_supersede_decision(
     proposal or block id. Raises :class:`SupersedeStagingError` (nothing
     written) when the target is not a live decision or admission refuses.
     """
-    from .closed_slots import ClosedSlotError, _next_block_id, _next_proposal_id
+    from .closed_slots import ClosedSlotError, _next_block_id
 
     start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     stamp = now or datetime.now(timezone.utc)
@@ -1580,14 +1574,10 @@ def stage_supersede_decision(
     path = os.path.join(ws, SUPERSEDE_PROPOSAL_FILE)
     make_dirs(os.path.dirname(path))
     with FileLock(path):
-        staged_text = ""
-        for pfile in PROPOSED_FILES:
-            ppath = os.path.join(ws, pfile)
-            if os.path.isfile(ppath):
-                staged_text += text_of(ppath) + "\n"  # a sealed file is opened with its key
+        staged = staged_text(ws)
         try:
-            new_id = _next_block_id(ws, date_compact, staged_text)
-            proposal_id = _next_proposal_id(staged_text, date_compact)
+            new_id = _next_block_id(ws, date_compact, staged)
+            proposal_id = next_proposal_id(staged, date_compact, ClosedSlotError)
         except ClosedSlotError as exc:
             raise SupersedeStagingError(str(exc)) from exc
         proposal = build_supersede_proposal(
@@ -1843,6 +1833,9 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
         return False, "Proposal not found"
 
     print(f"Found in: {source_file}")
+    if refusal := held_twice(proposal, proposal_id):
+        print(f"ERROR: {refusal}")
+        return False, refusal
     refusal = approval_refusal(proposal, who := resolve_approver(approver, agent_id))
     if refusal:
         print(f"ERROR: {refusal}")
@@ -1914,6 +1907,8 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approve
     fresh_proposal, fresh_source = find_proposal(ws, proposal_id)
     if not fresh_proposal:
         return False, f"Proposal {proposal_id} no longer present (applied or removed by a concurrent apply)"
+    if refusal := held_twice(fresh_proposal, proposal_id):
+        return False, refusal
     if fresh_proposal.get("Status") != "staged":
         return False, f"Proposal {proposal_id} is no longer staged (status: '{fresh_proposal.get('Status')}') — concurrent apply"
     if refusal := stamp_recheck_refusal(proposal, fresh_proposal, approver, proposal_id):  # the stamp may have moved since the first read

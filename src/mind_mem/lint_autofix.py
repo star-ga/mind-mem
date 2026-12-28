@@ -30,6 +30,7 @@ import re
 from datetime import datetime
 from typing import Any, Final, Mapping
 
+from . import superseded_source
 from .apply_engine import compute_fingerprint, validate_proposal
 from .lint import (
     RULE_DUPLICATE_BLOCK,
@@ -43,8 +44,10 @@ from .lint import (
 from .mind_filelock import FileLock
 from .observability import get_logger, metrics
 from .proposal_fingerprint import staged_already
+from .proposal_ids import next_proposal_id, staged_text
 from .proposal_sink import stage_proposal_block
-from .sealed_text import text_of
+from .read_own_write import get_by_id_current
+from .storage import get_block_store
 
 __all__ = [
     "LintAutofixError",
@@ -89,17 +92,8 @@ def _one_line(text: str) -> str:
     return _UNSAFE_RE.sub(" ", text).replace("[", "(").replace("]", ")").strip()[:280]
 
 
-def _next_proposal_id(existing: str, date_compact: str) -> str:
-    """Allocate ``P-<date>-NNN`` one past the highest id already staged."""
-    used = [int(m) for m in re.findall(rf"P-{re.escape(date_compact)}-(\d{{3}})", existing)]
-    nxt = (max(used) + 1) if used else 1
-    if nxt > 999:
-        raise LintAutofixError(f"proposal id space exhausted for {date_compact} (999 per day)")
-    return f"P-{date_compact}-{nxt:03d}"
-
-
-def build_proposal(finding: Finding, proposal_id: str) -> dict[str, Any]:
-    """Build the (unwritten) proposal dict for *finding*.
+def build_proposal(finding: Finding, proposal_id: str, source: Mapping[str, Any] | None = None) -> dict[str, Any]:
+    """Build the (unwritten) proposal dict for *finding*. *source* is the block that a repair supersedes, as stored now.
 
     Pure: no filesystem access, no clock. Exposed so a caller — or a
     golden-diff test — can inspect exactly what would be staged.
@@ -112,6 +106,8 @@ def build_proposal(finding: Finding, proposal_id: str) -> dict[str, Any]:
         raise LintAutofixError(f"invalid proposal id: {proposal_id!r} (expected P-YYYYMMDD-NNN)")
 
     op = finding.repair_op()
+    if source is not None:
+        op[superseded_source.FIELD] = superseded_source.digest_of(source)
     proposal: dict[str, Any] = {
         "ProposalId": proposal_id,
         "Type": "edit",
@@ -132,12 +128,22 @@ def build_proposal(finding: Finding, proposal_id: str) -> dict[str, Any]:
     return proposal
 
 
+def _superseded_by(workspace: str, finding: Finding) -> dict[str, Any] | None:
+    """The block that the repair of *finding* supersedes, as stored now; ``None`` for every other repair."""
+    if finding.repair_op().get("status") != "superseded":
+        return None
+    block = get_by_id_current(get_block_store(workspace), finding.block_id)
+    if block is None:
+        raise UnknownFindingError(f"{finding.block_id} is not in the store any more; run the lint again")
+    return block
+
+
 def render_proposal_block(proposal: Mapping[str, Any]) -> str:
     """Serialise *proposal* to the canonical proposal-block markdown."""
     ops_lines: list[str] = []
     for op in proposal.get("Ops", []):
         ops_lines.append(f"- op: {op['op']}")
-        for key in ("file", "target", "field", "value", "status"):
+        for key in ("file", "target", "field", "value", "status", superseded_source.FIELD):
             if key in op:
                 ops_lines.append(f"  {key}: {op[key]}")
     evidence = "\n".join(f"- {line}" for line in proposal["Evidence"])
@@ -203,9 +209,9 @@ def lint_autofix(workspace: str, finding_id: str, *, now: datetime | None = None
     date_compact = stamp.strftime("%Y%m%d")
 
     with FileLock(proposal_path):
-        existing = text_of(proposal_path)  # a sealed file is opened with its key
-        proposal_id = _next_proposal_id(existing, date_compact)
-        proposal = build_proposal(match, proposal_id)
+        existing = staged_text(ws)  # of every proposal file: their ids are of one row
+        proposal_id = next_proposal_id(existing, date_compact, LintAutofixError)
+        proposal = build_proposal(match, proposal_id, _superseded_by(ws, match))
         fingerprint = str(proposal["Fingerprint"])
         if staged_already(existing, proposal):
             raise LintAutofixError(f"an identical repair is already staged (fingerprint {fingerprint})")

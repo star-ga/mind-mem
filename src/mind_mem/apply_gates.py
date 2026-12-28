@@ -1,5 +1,6 @@
 # Copyright 2026 STARGA, Inc.
-"""The checks that can refuse an apply after its proposal is valid: hidden text, duplicate, backlog, cooldown, pause, contradiction, ACL.
+"""The checks that can refuse an apply after its proposal is valid: hidden text, source, duplicate, backlog, cooldown, pause,
+contradiction, ACL.
 
 :func:`gate_refusal` runs once per apply, inside the apply locks, on the
 proposal that was read inside them. Up to 5.0.6 the checks ran before the lock
@@ -16,7 +17,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from . import hidden_text
+from . import hidden_text, superseded_source
 from .path_redact import public_cause
 from .storage.corpus_files import pass_refusal
 
@@ -28,7 +29,23 @@ def gate_refusal(ws: str, proposal: dict[str, Any], *, dry_run: bool = False, ag
     if refusal := hidden_text.refusal(ws, proposal):
         print(f"  FAIL: {refusal}")
         return refusal
-    return _hardening_refusal(ws, proposal, dry_run) or _contradiction_refusal(ws, proposal) or _acl_refusal(ws, proposal, agent_id)
+    return (
+        _source_refusal(ws, proposal)
+        or _hardening_refusal(ws, proposal, dry_run)
+        or _contradiction_refusal(ws, proposal)
+        or _acl_refusal(ws, proposal, agent_id)
+    )
+
+
+def _source_refusal(ws: str, proposal: dict[str, Any]) -> str | None:
+    """The block that the proposal supersedes is still the one that it was made from. No store is read without a digest."""
+    if not any(isinstance(op, dict) and op.get(superseded_source.FIELD) for op in proposal.get("Ops") or []):
+        return None
+    from .apply_engine import _store_for
+
+    if refusal := superseded_source.refusal(_store_for(ws), proposal):
+        print(f"  FAIL: {refusal}")
+    return refusal
 
 
 def _hardening_refusal(ws: str, proposal: dict[str, Any], dry_run: bool) -> str | None:

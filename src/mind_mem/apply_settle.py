@@ -146,6 +146,7 @@ def _reject_locked(ws: str, proposal_id: str, reason: str) -> Rejection:
     from .apply_engine import _mark_proposal_status, find_proposal
     from .compliance.reason_screen import LateRefusal, screen_reason
     from .live_changes import applied_and_not_undone, landed_changes
+    from .proposal_ids import held_twice
     from .storage.corpus_files import starts_once
 
     settled = _settle(ws, proposal_id)
@@ -160,6 +161,8 @@ def _reject_locked(ws: str, proposal_id: str, reason: str) -> Rejection:
         proposal, source_file = find_proposal(ws, proposal_id)
     if not proposal or not source_file:
         return Rejection(error=f"proposal not found: {proposal_id}", settled=settled.notes)
+    if twice := held_twice(proposal, proposal_id):
+        return Rejection(error=f"rejection refused: {twice}", settled=settled.notes)
     status = str(proposal.get("Status", "")).strip().lower()
     if status in ("applied", "rolled_back"):
         error = f"cannot reject proposal in status '{status}'. Use rollback_proposal for applied proposals."

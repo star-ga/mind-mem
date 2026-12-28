@@ -17,6 +17,7 @@ import os
 import threading
 
 import pytest
+from _older_proposal import without_source_digest
 from test_apply_rollback_rows import _apply, _stage, folders  # noqa: F401  (a fixture)
 
 from mind_mem import apply_engine
@@ -71,6 +72,7 @@ def test_b28_a_failed_apply_keeps_a_door_write_between_the_snapshot_and_its_op(f
 def test_b28_b_an_operator_rollback_keeps_a_door_write_between_the_snapshot_and_its_op(folders, monkeypatch) -> None:
     path = folders[0]
     proposal_id, new_id = _stage(path, TARGET, "alpha")
+    without_source_digest(path, proposal_id)  # older form: what is tested here comes after the check of the source
     _checks(monkeypatch, pre=lambda: _door(path, TARGET, Rationale=DOOR))
     ok, message = _apply(path, proposal_id)
     assert ok, message
@@ -87,6 +89,7 @@ def test_b33_a_postgres_row_of_a_touched_file_takes_its_before_image_at_the_firs
     path = folders[0]
     _door(path, TARGET, _source_file="decisions/DECISIONS.md")  # a migrated row: it carries its file path
     proposal_id, _new_id = _stage(path, TARGET, "alpha")
+    without_source_digest(path, proposal_id)  # older form: what is tested here comes after the check of the source
     _checks(monkeypatch, pre=lambda: _door(path, TARGET, Rationale=DOOR), post_fails=True)
     ok, message = _apply(path, proposal_id)
     assert not ok, message
