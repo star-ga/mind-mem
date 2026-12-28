@@ -547,7 +547,7 @@ Controls how many proposals the intelligence scan generates, preventing overload
 | --- | --- | --- | --- |
 | `proposal_budget.per_run` | int | `3` | Maximum proposals generated per scan run. |
 | `proposal_budget.per_day` | int | `6` | Maximum proposals generated per calendar day. Resets at midnight. |
-| `proposal_budget.backlog_limit` | int | `30` | Pause all proposal generation when the number of pending (unapproved) proposals in `intelligence/proposed/` exceeds this limit. |
+| `proposal_budget.backlog_limit` | int | `30` | Pause all proposal generation when the number of pending (unapproved) proposals in `intelligence/proposed/` exceeds this limit. A scan stops at half of it, so a person always finds a place for a proposal. |
 
 ---
 

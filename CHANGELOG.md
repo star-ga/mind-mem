@@ -18,8 +18,9 @@ All notable changes to MIND-Mem are documented in this file.
 
 - An approval that supersedes a block lands only on the text it was made from. The staged change carries the digest of
   its source, and the approval is refused, with the reason, when the source changed, is not active any more or is
-  superseded by something else. This holds for corrections, closed slots and the duplicate repair of the lint. A
-  proposal that an older release staged has no digest and is approved as before.
+  superseded by something else. This holds for corrections, closed slots, the repairs of the lint and the revocations
+  of a scan. A proposal that an older release staged has no digest: it is approved as before while the decision that it
+  retires is live.
 - The next id of a proposal is counted over all three proposal files at every door. Two proposals could get one id, and
   an approval then took the first one. Where two proposals have one id already, an approval and a rejection are refused
   and name both files: give one of them another id.
@@ -27,12 +28,15 @@ All notable changes to MIND-Mem are documented in this file.
   `Priority` or `Owner` as a finding. One such list stopped the validator, and with it every approval.
 - `mm recompact` joins only blocks of one scope and one namespace, and the proposal names the scope.
 - The limits of a scan (`proposal_budget.per_run`) and of `mind-mem-bootstrap --max-transcripts` count what is new. A
-  finished item took a place, so the later ones never came.
+  finished item took a place, so the later ones never came. A transcript with a stored summary still gives its new
+  signals, and the command says how many summaries it did not write again.
+- A scan stages proposals only while fewer than half of `proposal_budget.backlog_limit` wait, so a person always finds a
+  place for a proposal.
 - A store error in the recompaction of the dream cycle is named in the summary, and the other passes go on.
 - The record of the model checks and the one of the model weights are read and written under one lock. Of two processes
   that wrote at one time, one lost its entry.
 - `mm audit-model` refuses a `.safetensors` header in which a name stands two times, and tensors that do not cover the
-  data of the file one after the other. A second `__metadata__` hid the first one.
+  data of the file one after the other.
 - `mind-mem-bench-ab report` gives no verdict for a run that crashed or whose counts are not those of its rows, and
   `run` and `selfcheck` say in one line that the task set is not in the installed package.
 - The JavaScript and the Go client give one error for a time limit, before the response and while its body is read. In
@@ -49,6 +53,14 @@ All notable changes to MIND-Mem are documented in this file.
   names. See [A step that ended between two of its writes](docs/GOVERNED_WRITES.md#a-step-that-ended-between-two-of-its-writes).
 - On the encrypted store a delete of an id that is not there answers as on the other stores. Before, it could end with an
   error when a second sealed file was there.
+  The check refuses each other file in `dist/`.
+- A step whose process ended between two of its writes is finished by the next run, one time. A second `mm import` writes
+  the audit record that the first one did not. The same delete again, or `mm anchor --apply`, writes the missing removal
+  row from the deletion journal, and `mind-mem-verify` names such a delete on every store (`removal_rows`, exit code 13).
+  A repeated outcome report completes the provider profile and the trajectory. The next `mind-mem-compact` writes the
+  missing lifecycle rows, and the next `mm skill optimize` the signal id of a mutation. A row that is written later
+  says so and gives the time of the step. `mm doctor` lists session summaries that no signal names. See
+  [A step that ended between two of its writes](docs/GOVERNED_WRITES.md#a-step-that-ended-between-two-of-its-writes).
 - `mm serve` with its own TLS certificate counts a connection and starts its time limit before the handshake.
 - With the Pinecone index a deleted memory leaves the service at the next index build, not only a withheld one. The list
   of what was sent begins with 5.0.8: to take out records of memories that were deleted before, empty the namespace

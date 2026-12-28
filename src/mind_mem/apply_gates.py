@@ -24,26 +24,29 @@ from .storage.corpus_files import pass_refusal
 CONTRADICTIONS = "Blocked: contradictions detected"
 
 
-def gate_refusal(ws: str, proposal: dict[str, Any], *, dry_run: bool = False, agent_id: str | None = None) -> str | None:
-    """Why *proposal* may not be applied now, or ``None``. Prints each result, as the apply transcript always did."""
+def gate_refusal(ws: str, proposal: dict[str, Any], *, dry_run: bool = False, agent_id: str | None = None, store: Any = None) -> str | None:
+    """Why *proposal* may not be applied now, or ``None``. Prints each result, as the apply transcript always did.
+
+    *store* is the one that the apply started, so no check starts another one.
+    """
     if refusal := hidden_text.refusal(ws, proposal):
         print(f"  FAIL: {refusal}")
         return refusal
     return (
-        _source_refusal(ws, proposal)
+        _source_refusal(ws, proposal, store)
         or _hardening_refusal(ws, proposal, dry_run)
         or _contradiction_refusal(ws, proposal)
         or _acl_refusal(ws, proposal, agent_id)
     )
 
 
-def _source_refusal(ws: str, proposal: dict[str, Any]) -> str | None:
-    """The block that the proposal supersedes is still the one that it was made from. No store is read without a digest."""
-    if not any(isinstance(op, dict) and op.get(superseded_source.FIELD) for op in proposal.get("Ops") or []):
+def _source_refusal(ws: str, proposal: dict[str, Any], store: Any) -> str | None:
+    """The block that the proposal changes is still the one that it was made from. Read from *store*, only for an op that needs it."""
+    if not any(isinstance(op, dict) and superseded_source.concerns(op) for op in proposal.get("Ops") or []):
         return None
     from .apply_engine import _store_for
 
-    if refusal := superseded_source.refusal(_store_for(ws), proposal):
+    if refusal := superseded_source.refusal(store if store is not None else _store_for(ws), proposal):
         print(f"  FAIL: {refusal}")
     return refusal
 

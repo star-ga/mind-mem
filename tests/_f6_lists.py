@@ -67,6 +67,7 @@ READER_ROWS: dict[str, str] = {
     "apply_engine.py:check_deferred_cooldown": "S",
     "apply_engine.py:check_fingerprint_dedup": "S",
     "apply_engine.py:find_proposal": "S",
+    "proposal_ids.py:first_holder": "S",
     "apply_engine.py:rewind_snapshot": "S",
     "apply_engine.py:stage_supersede_decision": "S",
     "apply_undo.py:_commit_point": "S",

@@ -60,7 +60,7 @@ def _by_import(ws: str) -> str:
 def _by_scan(ws: str) -> str:
     today = f"P-{datetime.now():%Y%m%d}-"
     _other(ws, OTHER_FILES[0], today + "041")
-    found = [{"signal": "dead_decisions", "evidence": ["D-20260107-001"]}]
+    found = [{"signal": "dead_decisions", "evidence": ["D-20260108-001"]}]  # the other proposal waits for D-20260107-001
     assert intel_scan.generate_proposals([], found, ws, {}, intel_scan.IntelReport()) == 1
     return today + staged_text(ws).rsplit(f"ProposalId: {today}", 1)[1][:3]
 

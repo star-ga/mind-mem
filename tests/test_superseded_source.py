@@ -87,6 +87,83 @@ def test_an_approval_of_an_unchanged_source_lands(ws: str) -> None:
     assert (held[OLD]["Status"], held[OLD]["SupersededBy"], held[new_id]["Status"]) == ("superseded", new_id, "active")
 
 
+@pytest.mark.parametrize("how", ["revoked", "superseded"])
+def test_an_older_proposal_does_not_retire_a_decision_that_is_not_live(ws: str, how: str) -> None:
+    pid, new_id = _stage(ws, OLD, "alpha")
+    without_source_digest(ws, pid)
+    change, reason = CHANGES[how]
+    change(ws)
+    before = _records(ws)
+    for dry_run in (True, False):
+        done, message = _approve(ws, pid, dry_run)
+        assert not done and reason in message, message
+    assert _records(ws) == before and new_id not in before
+
+
+def test_an_older_proposal_is_refused_inside_the_op_too(ws: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem import apply_engine
+
+    pid, new_id = _stage(ws, OLD, "alpha")
+    without_source_digest(ws, pid)
+    real = apply_engine.create_snapshot
+
+    def retired_first(*args: Any, **kwargs: Any) -> Any:
+        CHANGES["superseded"][0](ws)
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(apply_engine, "create_snapshot", retired_first)
+    done, message = _approve(ws, pid)
+    held = _records(ws)
+    assert not done and f"{OLD} is superseded by {RECORDS[1]}" in message, message
+    assert held[OLD]["SupersededBy"] == RECORDS[1] and new_id not in held
+
+
+def _by_scan(ws: str, *given: Any) -> str:
+    """The revocation that a scan stages for :data:`OLD`. *given*: the decisions that it read; without them it asks the store."""
+    from mind_mem import intel_scan
+
+    drift = [{"signal": "dead_decisions", "evidence": [OLD]}]
+    assert intel_scan.generate_proposals([], drift, ws, {}, intel_scan.IntelReport(), *given) == 1
+    with open(os.path.join(ws, "intelligence", "proposed", "EDITS_PROPOSED.md"), encoding="utf-8") as handle:
+        return re.findall(r"^ProposalId: (\S+)$", handle.read(), re.MULTILINE)[-1]
+
+
+def test_a_revocation_of_a_scan_lands_only_on_the_text_that_the_scan_read(ws: str) -> None:
+    pid = _by_scan(ws)
+    CHANGES["changed"][0](ws)
+    done, message = _approve(ws, pid)
+    assert not done and f"{OLD} changed after" in message, message
+    assert _records(ws)[OLD]["Status"] == "active"
+
+
+def test_a_revocation_of_a_scan_lands_on_an_unchanged_decision(ws: str) -> None:
+    from mind_mem.intel_scan import load_all
+
+    done, message = _approve(ws, _by_scan(ws, load_all(ws)["decisions"]))
+    assert done, message
+    assert _records(ws)[OLD]["Status"] == "revoked"
+
+
+def test_a_repair_of_a_field_lands_only_on_the_text_that_the_lint_read(tmp_path: Any) -> None:
+    import test_lint_autofix as lint_tests
+
+    from mind_mem.lint import RULE_STALE_DATE, lint
+    from mind_mem.lint_autofix import lint_autofix
+    from mind_mem.mm_cli import config_set
+
+    ws = lint_tests._make_ws()
+    config_set(os.path.join(ws, "mind-mem.json"), "governance_mode", "propose_apply")
+    finding = next(f for f in lint(ws) if f.rule == RULE_STALE_DATE)
+    pid = lint_autofix(ws, finding.finding_id, now=lint_tests.FIXED_NOW)
+    path = os.path.join(ws, "decisions", "DECISIONS.md")
+    text = open(path, encoding="utf-8").read()
+    head, sep, tail = text.partition(f"[{finding.block_id}]\n")
+    with open(path, "w", encoding="utf-8") as handle:
+        handle.write(head + sep + re.sub(r"(?m)^Rationale: .*$", "Rationale: Another reason.", tail, count=1))
+    done, message = _approve(ws, pid, dry_run=True)
+    assert not done and f"{finding.block_id} changed after" in message, message
+
+
 def test_a_proposal_of_an_older_release_goes_on_as_before(ws: str) -> None:
     pid, new_id = _stage(ws, OLD, "alpha")
     without_source_digest(ws, pid)

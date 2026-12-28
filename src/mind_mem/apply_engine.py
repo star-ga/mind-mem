@@ -1134,7 +1134,7 @@ def _op_set_status(filepath, op, ws=None, store=None):
     # First update the Status field
     ok, msg = _op_update_field(
         filepath,
-        {"target": target, "field": "Status", "value": status, superseded_source.FIELD: op.get(superseded_source.FIELD)},
+        {"target": target, "field": "Status", "value": status, "status": status, superseded_source.FIELD: op.get(superseded_source.FIELD)},
         ws=ws,
         store=store,
     )
@@ -1824,7 +1824,7 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
         print("Switch to 'propose' or 'enforce' mode first.")
         return False, "Blocked: detect_only mode does not allow apply"
 
-    _store_for(ws)  # a store that cannot start raises here, before any check reads a corpus file
+    store = _store_for(ws)  # a store that cannot start raises here, before any check reads a corpus file
 
     # 1. Find proposal
     proposal, source_file = find_proposal(ws, proposal_id)
@@ -1862,7 +1862,7 @@ def apply_proposal(ws, proposal_id, dry_run=False, agent_id=None, approver=None)
 
     if dry_run:
         # Dry run: show ops without mutation (skip preconditions to avoid side effects)
-        if refusal := gate_refusal(ws, proposal, dry_run=True):
+        if refusal := gate_refusal(ws, proposal, dry_run=True, store=store):
             return False, refusal
         print("\n--- DRY RUN: would execute these ops ---")
         for i, op in enumerate(proposal.get("Ops", [])):
@@ -1889,12 +1889,13 @@ def _apply_under_lock(ws, proposal, proposal_id, source_file, who, agent_id):
 
     try:
         migrate_for_apply(ws)
-        return run_apply(_store_for(ws), lambda: _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, who, agent_id))
+        store = _store_for(ws)
+        return run_apply(store, lambda: _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, who, agent_id, store))
     finally:
         lock.release()
 
 
-def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approver, agent_id=None):
+def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approver, agent_id=None, store=None):
     """Execute the apply pipeline while holding the workspace lock; *approver* is the identity apply_proposal resolved."""
 
     # 2c. Settle what a dead apply left BEFORE anything below reads the corpus: its half-landed
@@ -1920,7 +1921,7 @@ def _apply_proposal_locked(ws, proposal, proposal_id, source_file, lock, approve
     proposal, source_file = fresh_proposal, fresh_source  # operate on the freshly-read copy and its current source file
 
     # 2e. Duplicate, backlog, cooldown, pause, contradiction, ACL: read under the lock, so each sees what the previous apply landed.
-    if refusal := gate_refusal(ws, proposal, agent_id=agent_id):
+    if refusal := gate_refusal(ws, proposal, agent_id=agent_id, store=store):
         return False, refusal
 
     from .apply_create import taken_new_ids

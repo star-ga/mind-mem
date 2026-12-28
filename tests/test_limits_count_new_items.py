@@ -103,6 +103,43 @@ def test_the_transcript_limit_reaches_every_transcript(ws: str, five: list[str])
     assert all(os.path.basename(path) in _summaries(ws) for path in five[2:])
 
 
+def test_a_transcript_that_the_session_end_summarised_still_gives_its_signals(ws: str, five: list[str]) -> None:
+    from mind_mem.session_summarizer import write_summary
+    from mind_mem.transcript_capture import read_transcript
+
+    for path in five[2:]:
+        messages, digest = read_transcript(path)
+        assert write_summary(ws, path, messages, transcript_hash=digest)
+    before, texts, out = _summaries(ws), [], io.StringIO()
+    done = {"dry_run": False, "max_transcripts": 9, "today": "2026-01-01"}
+    _read, _seen, written, summaries = bootstrap_corpus._phase_transcripts(ws, entity_text=texts, out=out, **done)
+    assert written >= 4 and summaries == 0 and len(texts) == 5
+    assert _summaries(ws) == before
+    assert "3 transcript(s) had a stored summary: it was not written again" in out.getvalue()
+    assert _run(ws, 1)[2:] == (0, 0), "what landed already took a place again"
+
+
+def test_a_scan_leaves_half_of_the_backlog_to_a_person(ws: str) -> None:
+    from mind_mem.apply_engine import stage_supersede_decision
+
+    rows = "Status: active\nScope: global\nStatement: The queue holds ten jobs.\nRationale: r\nSupersedes: none\nTags: q\nSources: s\n"
+    with open(os.path.join(ws, "decisions", "DECISIONS.md"), "a", encoding="utf-8") as handle:
+        handle.write(f"\n[D-20260103-001]\nDate: 2026-01-03\n{rows}")
+    dead = [f"D-20260102-{n:03d}" for n in range(1, 61)]
+    runs = [_scan(ws, [], dead) for _ in range(20)]
+    assert sum(map(len, runs)) == 15 and runs[-1] == []
+    staged = stage_supersede_decision(ws, target="D-20260103-001", statement="It holds nine.", rationale="counted again")
+    assert staged["Status"] == "staged"
+    assert _scan(ws, [], dead) == [], "what waits counts, also what the scan did not stage"
+
+
+def test_a_scan_with_one_place_stages_nothing(ws: str) -> None:
+    from mind_mem.mm_cli import config_set
+
+    config_set(os.path.join(ws, "mind-mem.json"), "proposal_budget", {"per_run": 3, "per_day": 6, "backlog_limit": 1})
+    assert _scan(ws, [], ["D-20260102-001"]) == []
+
+
 def test_a_summary_of_an_earlier_day_is_a_finished_transcript(ws: str, five: list[str]) -> None:
     assert _run(ws, 9)[3] == 3
     folder = Path(ws, "summaries", "daily")

@@ -36,8 +36,10 @@ from .proposal_fingerprint import compute as compute_fingerprint
 from .proposal_fingerprint import compute_legacy, prints_in
 from .proposal_ids import LAST_OF_DAY, last_number, staged_text
 from .proposal_sink import stage_proposal_block
+from .scan_sources import decision_reader, digest_field, revocations_waiting
 from .sealed_text import blocks_reader, text_of
 from .storage.corpus_files import refusal_line, start_reader
+from .superseded_source import FIELD
 from .terminal_text import plain_output
 from .workspace_registry import require_argument
 
@@ -1195,20 +1197,21 @@ def _count_staged_proposals(ws):
     return count
 
 
-def generate_proposals(contradictions, drift_signals, ws, intel_state, report):
+def generate_proposals(contradictions, drift_signals, ws, intel_state, report, decisions=None):
     """Generate fix proposals from scan findings (propose/enforce modes only).
 
-    Respects proposal_budget.per_run and proposal_budget.per_day limits.
+    Respects proposal_budget.per_run and proposal_budget.per_day limits, and stops at half of the backlog limit.
+    *decisions* are the blocks that the scan read: each proposal carries the digest of the one it revokes.
     Runs under the lock every other ``P-`` id door holds on the proposal
     file, so the id it reads as highest is still the highest when it writes.
     """
     proposed_dir = os.path.join(ws, "intelligence/proposed")
     make_dirs(proposed_dir)
     with FileLock(os.path.join(proposed_dir, "EDITS_PROPOSED.md")):
-        return _generate_proposals(contradictions, drift_signals, ws, intel_state, report)
+        return _generate_proposals(contradictions, drift_signals, ws, intel_state, report, decisions)
 
 
-def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
+def _generate_proposals(contradictions, drift_signals, ws, intel_state, report, decisions=None):
     report.section("7. PROPOSAL GENERATION")
     read_back = blocks_reader(start_reader(ws))  # one start for the read-after-writes below (a sealed file opened with its key)
     config = _load_config(ws)
@@ -1219,8 +1222,9 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
 
     # Check backlog limit
     staged = _count_staged_proposals(ws)
-    if staged >= backlog_limit:
-        report.warn(f"Backlog limit reached ({staged}/{backlog_limit}) — skipping proposals.")
+    places = backlog_limit // 2  # the other half is for the proposals of a person
+    if staged >= places:
+        report.warn(f"{staged} proposal(s) wait; a scan stops at {places}, half of the backlog limit — skipping proposals.")
         return 0
 
     # Check daily cap
@@ -1232,7 +1236,7 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
 
     remaining_daily = per_day - daily_count
     remaining_run = per_run
-    remaining = min(remaining_daily, remaining_run, backlog_limit - staged)
+    remaining = min(remaining_daily, remaining_run, places - staged)
 
     if remaining <= 0:
         report.warn(f"Budget exhausted (daily: {daily_count}/{per_day}, run: 0/{per_run})")
@@ -1246,13 +1250,19 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
     remaining = min(remaining, LAST_OF_DAY - existing_max_idx)
     made = set(prints_in(existing))  # staged, applied, rejected or deferred before: such a one takes no place of the limit
 
+    waiting = revocations_waiting(existing)
+    source_of = decision_reader(ws, decisions)
+
     def propose(target: str, risk: str, evidence: str) -> bool:
         op = {"op": "set_status", "file": "decisions/DECISIONS.md", "target": target, "status": "revoked"}
-        staged_form = {"Type": "edit", "TargetBlock": target, "Ops": [op]}
-        fp = compute_fingerprint(staged_form)
-        if fp in made or compute_legacy(staged_form) in made:
+        old_form = {"Type": "edit", "TargetBlock": target, "Ops": [op]}  # as 5.0.7 staged it, with no digest
+        if target in waiting or {compute_fingerprint(old_form), compute_legacy(old_form)} & made:
             return False
-        made.add(fp)
+        op = {**op, **digest_field(source_of(target))}
+        fp = compute_fingerprint({**old_form, "Ops": [op]})
+        if fp in made:
+            return False
+        waiting.add(target)
         pid = f"P-{proposal_date}-{existing_max_idx + len(proposals) + 1:03d}"
         proposals.append({"id": pid, "type": "edit", "target": target, "risk": risk, "evidence": evidence, "ops": [op], "fingerprint": fp})
         return True
@@ -1317,7 +1327,7 @@ def _generate_proposals(contradictions, drift_signals, ws, intel_state, report):
             for p in file_proposals:
                 ops_lines = "\n".join(
                     f"- op: {op['op']}\n  file: {op['file']}\n  target: {op.get('target', '')}"
-                    + (f"\n  status: {op['status']}" if "status" in op else "")
+                    + "".join(f"\n  {name}: {op[name]}" for name in ("status", FIELD) if name in op)
                     for op in p.get("ops", [])
                 )
                 block = (
@@ -1422,7 +1432,7 @@ def _main():
 
         # Mode-aware proposal generation
         if mode in ("propose", "enforce") and (contradictions or drift_signals):
-            generate_proposals(contradictions, drift_signals, ws, intel_state, report)
+            generate_proposals(contradictions, drift_signals, ws, intel_state, report, data["decisions"])
         else:
             if mode == "detect_only" and (contradictions or drift_signals):
                 report.info_msg("Mode is detect_only — skipping proposal generation. Switch to 'propose' to generate fix proposals.")

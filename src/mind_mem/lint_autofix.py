@@ -93,7 +93,7 @@ def _one_line(text: str) -> str:
 
 
 def build_proposal(finding: Finding, proposal_id: str, source: Mapping[str, Any] | None = None) -> dict[str, Any]:
-    """Build the (unwritten) proposal dict for *finding*. *source* is the block that a repair supersedes, as stored now.
+    """Build the (unwritten) proposal dict for *finding*. *source* is the block that the repair changes, as stored now.
 
     Pure: no filesystem access, no clock. Exposed so a caller — or a
     golden-diff test — can inspect exactly what would be staged.
@@ -128,10 +128,8 @@ def build_proposal(finding: Finding, proposal_id: str, source: Mapping[str, Any]
     return proposal
 
 
-def _superseded_by(workspace: str, finding: Finding) -> dict[str, Any] | None:
-    """The block that the repair of *finding* supersedes, as stored now; ``None`` for every other repair."""
-    if finding.repair_op().get("status") != "superseded":
-        return None
+def _source_of(workspace: str, finding: Finding) -> dict[str, Any]:
+    """The block that the repair of *finding* changes, as stored now."""
     block = get_by_id_current(get_block_store(workspace), finding.block_id)
     if block is None:
         raise UnknownFindingError(f"{finding.block_id} is not in the store any more; run the lint again")
@@ -211,7 +209,7 @@ def lint_autofix(workspace: str, finding_id: str, *, now: datetime | None = None
     with FileLock(proposal_path):
         existing = staged_text(ws)  # of every proposal file: their ids are of one row
         proposal_id = next_proposal_id(existing, date_compact, LintAutofixError)
-        proposal = build_proposal(match, proposal_id, _superseded_by(ws, match))
+        proposal = build_proposal(match, proposal_id, _source_of(ws, match))
         fingerprint = str(proposal["Fingerprint"])
         if staged_already(existing, proposal):
             raise LintAutofixError(f"an identical repair is already staged (fingerprint {fingerprint})")

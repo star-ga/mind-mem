@@ -37,6 +37,7 @@ STORE_FRAMES = (
 _VALIDATOR = "validate_py.py:__init__"  # a method of the Validator: the constructor starts the root, one time for the run
 STARTERS: dict[str, str] = {
     "admissibility.py:_parse_statuses": "admissibility.py:live_statuses",
+    "proposal_ids.py:first_holder": "apply_engine.py:find_proposal",
     "sqlite_index.py:_index_file": "sqlite_index.py:build_index",
     "sqlite_index.py:_file_hash": "sqlite_index.py:build_index",
     "file_stamp.py:digest_of": "store",
