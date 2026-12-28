@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import http.client
-import logging
 import socket
 import ssl
 import threading
@@ -156,7 +155,7 @@ def test_an_open_connection_holds_one_place_and_not_two(start: Start, certs: tup
             sock.close()
 
 
-def test_the_app_sees_https_and_the_peer(start: Start, certs: tuple[Path, ...], caplog: pytest.LogCaptureFixture) -> None:
+def test_the_app_sees_https_and_the_peer(start: Start, certs: tuple[Path, ...], capfd: pytest.CaptureFixture[str]) -> None:
     seen: list[tuple[Any, Any]] = []
     from mind_mem.api import rest
 
@@ -174,11 +173,9 @@ def test_the_app_sees_https_and_the_peer(start: Start, certs: tuple[Path, ...], 
 
     rest.create_app, before = spied, rest.create_app
     try:
-        logging.getLogger("uvicorn.error").addHandler(caplog.handler)
         port = start()
     finally:
         rest.create_app = before
-        logging.getLogger("uvicorn.error").removeHandler(caplog.handler)
     assert _status(port, _client(certs)) == 200
     assert set(seen) == {("https", "127.0.0.1")}
-    assert f"https://127.0.0.1:{port}" in caplog.text
+    assert f"https://127.0.0.1:{port}" in capfd.readouterr().err

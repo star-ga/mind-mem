@@ -1,5 +1,5 @@
 # Copyright 2026 STARGA, Inc.
-"""``mm skill-optimize`` stores the id of a signal that is there already in the row of its mutation."""
+"""``mm skill optimize`` stores the id of a signal that is there already in the row of its mutation."""
 
 from __future__ import annotations
 
@@ -51,7 +51,7 @@ COMMAND = (
 for owner, name, value in STUBBED:
     setattr(owner, name, value)
 from mind_mem import mm_cli
-mm_cli.main(["skill-optimize", "skill-a"])
+mm_cli.main(["skill", "optimize", "skill-a"])
 """
 )
 
@@ -80,7 +80,7 @@ def _row(ws: str, mutation: str) -> dict:
 
 
 def _optimize(capsys: pytest.CaptureFixture[str]) -> dict:
-    assert mm_cli.main(["skill-optimize", "skill-a"]) == 0
+    assert mm_cli.main(["skill", "optimize", "skill-a"]) == 0
     return json.loads(capsys.readouterr().out)
 
 

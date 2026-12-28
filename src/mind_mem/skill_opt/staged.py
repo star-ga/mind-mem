@@ -1,7 +1,7 @@
 # Copyright 2026 STARGA, Inc.
 """The link from a mutation row to its governance signal, also when the run that staged the signal ended before it wrote it.
 
-``mm skill-optimize`` lands the signal in the block store, then writes its id into the row of the mutation in the history
+``mm skill optimize`` lands the signal in the block store, then writes its id into the row of the mutation in the history
 database. The signal names its mutation (``Object``) and holds its fingerprint (``ContentHash``), so a later run finds it.
 """
 
