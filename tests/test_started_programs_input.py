@@ -82,6 +82,12 @@ def test_the_arch_tool_leaves_the_input_of_the_server_alone(tmp_path: Path) -> N
     )
     env = {**os.environ, "ARCH_MIND_BIN": str(tool), "PYTHONPATH": str(PACKAGE.parent)}
     done = subprocess.run(
-        [sys.executable, "-c", body], input="a message of the client", capture_output=True, text=True, env=env, timeout=120
+        [sys.executable, "-c", body],
+        input="a message of the client",
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=env,
+        timeout=120,
     )
     assert "READ ''" in done.stdout and "LEFT a message of the client" in done.stdout, done.stdout + done.stderr
