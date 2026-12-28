@@ -304,6 +304,21 @@
   "count": 3,
   "reason": "configuration, state, cache, model, export or report file of this feature (not a corpus record file)"
  },
+ "src/mind_mem/lifecycle_pending.py::ArchiveRun.__init__::atomic_write": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the list of the blocks that an archive run is about to move, memory/lifecycle_pending/<id>.json: state, not a block record"
+ },
+ "src/mind_mem/lifecycle_pending.py::ArchiveRun.end::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the same list, when each moved block has its lifecycle rows"
+ },
+ "src/mind_mem/lifecycle_pending.py::settle_runs::os.unlink": {
+  "class": "NON_CORPUS",
+  "count": 1,
+  "reason": "the list of a run that ended early, when the next sweep wrote its missing rows"
+ },
  "src/mind_mem/restore_files.py::restoring::os.rmdir": {
   "class": "NON_CORPUS",
   "count": 1,

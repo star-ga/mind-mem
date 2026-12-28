@@ -1490,10 +1490,10 @@ class GovernanceGate:
         """:meth:`_delete_scope`, then the removal rows that an earlier scope over the same ids did not write."""
         with running(receipt.evidence_id):
             yield from self._delete_scope(receipt, subject_id, target_file, plan)
-        if receipt.kind == BATCH or not receipt.removals:  # the id is gone before this call: another one can have ended early
-            from .removal_rows import settle
+            if receipt.kind == BATCH or not receipt.removals:  # an id was gone before this call: another one can have ended early
+                from .removal_rows import settle
 
-            settle(self._ws, self._evidence.get_latest(n=len(self._evidence)), receipt.covers, receipt.actor)
+                settle(self._ws, self._evidence.get_latest(n=len(self._evidence)), receipt.covers, receipt.actor)
 
     def _delete_scope(self, receipt: AdmissionReceipt, subject_id: str, target_file: str, plan: ErasePlan) -> Iterator[AdmissionReceipt]:
         """Tombstone the derived blocks of *plan*, publish *receipt*, then record what the store removed under it.
