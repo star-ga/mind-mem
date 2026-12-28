@@ -122,6 +122,7 @@ KEPT_BELOW: dict[str, tuple[int, str]] = {
     "block_store_postgres.py::delete_block": (1, NOTE),
     "block_store_postgres.py::ping": (4, "the MCP workspace check logs the status text and answers with a fixed one; mm doctor prints it"),
     "compliance/reason_screen.py::screen_reason": (6, f"the result object, and {POLICY}"),
+    "compliance/text_screen.py::each": (1, "the result object, for its entry in the ledger"),
     "compliance/text_screen.py::texts": (1, "the result object, for its entry in the ledger"),
     "core_export.py::import_okf_bundle": (1, "EntryRefused.reason is a fixed word"),
     "cross_ledger.py::_archive_matches": (1, "the name of the error type"),

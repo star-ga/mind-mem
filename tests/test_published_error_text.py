@@ -118,7 +118,9 @@ def test_a_feature_that_is_off_for_a_broken_config_names_the_file_and_not_its_fo
     Path(ws, "mind-mem.json").write_text('{"v4": {},}', encoding="utf-8")
     monkeypatch.setenv("MIND_MEM_SCOPE", scope)
     error = json.loads(getattr(graph, tool)("alpha", **({"fact": "seen"} if scope == "admin" else {})))["error"]
-    assert "could not be read (mind-mem.json: JSONDecodeError: " in error, error
+    # A call that stores is refused at its door by the policy, which nobody can read from such a file; a look names the parse error.
+    expected = "compliance_config_invalid: " if scope == "admin" else "could not be read (mind-mem.json: JSONDecodeError: "
+    assert expected in error and "mind-mem.json" in error, error
     _no_path(error, ws)
 
 

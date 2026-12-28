@@ -55,9 +55,17 @@ _SWITCHES: Final = (
     *_below("recall.query_expansion", "enabled auto_enable llm.enabled"),
     *_below("recall.retrieval.query_decomposition", "enabled auto_enable"),
     *("cache.enabled", "cache.anticipation.enabled", "categories.enabled", "extraction.enabled", "extraction.enrich_on_recall"),
-    *("observability.audit_agent_attribution", "retrieval.smart_chunking.enabled", "streaming.enabled"),
+    *("observability.audit_agent_attribution", "streaming.enabled"),
 )
-_KINDS: Final = {"object": _SECTIONS, "left out": _LEFT_OUT, "named": ("retrieval",), "number": _NUMBERS, "switch": _SWITCHES}
+_STRICT_SWITCHES: Final = ("retrieval.smart_chunking.enabled",)
+_KINDS: Final = {
+    "object": _SECTIONS,
+    "left out": _LEFT_OUT,
+    "named": ("retrieval",),
+    "number": _NUMBERS,
+    "switch": _SWITCHES,
+    "strict switch": _STRICT_SWITCHES,
+}
 _TABLE: Final = tuple(
     (tuple(name.split(".")), "starts itself" if name in _STARTS_ITSELF else kind) for kind, names in _KINDS.items() for name in names
 )
@@ -85,6 +93,8 @@ def _right(value: Any, kind: str) -> Any:
         if isinstance(value, dict) or value is None or kind == "left out":
             return value if isinstance(value, dict) else _ABSENT
         return {"enabled": False, "auto_enable": False} if kind == "starts itself" else {"enabled": False}
+    if kind == "strict switch":  # a feature that changes the ranking: only a real true turns it on
+        return value if value is None or isinstance(value, bool) else _ABSENT
     value = switch(value) if kind == "switch" else value
     if kind == "switch":
         return value if value is None or isinstance(value, bool) or (type(value) is int and value in (0, 1)) else _ABSENT
@@ -125,7 +135,7 @@ def typed(config: Any, workspace: str, *, quiet: bool = False) -> dict[str, Any]
         if right is found and not (kind == "named" and not isinstance(found, dict)):
             continue
         out = out if right is found else _with(out, path, right)
-        section = kind not in ("number", "switch")
+        section = kind not in ("number", "switch", "strict switch")
         if found is not None and not (section and found is False) and (section or right is _ABSENT) and not quiet:
             _name_once(workspace, ".".join(path), found)
     return out

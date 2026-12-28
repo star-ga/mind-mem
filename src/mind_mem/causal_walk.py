@@ -14,8 +14,8 @@ from collections.abc import Callable
 from functools import cached_property
 from typing import Any
 
-from . import graph_sources
-from .causal_graph import CausalEdge, CausalGraph, _connect
+from . import causal_graph, graph_sources
+from .causal_graph import CausalEdge
 
 __all__ = ["MAX_ANSWER_CHARS", "MAX_BLOCKS", "MAX_CHAINS", "MAX_STEPS", "Walk", "fit"]
 
@@ -38,7 +38,7 @@ class Walk:
     """
 
     def __init__(self, workspace: str, allows: Callable[[str], bool] | None = None) -> None:
-        self.graph = CausalGraph(workspace)
+        self.graph = causal_graph.CausalGraph(workspace)
         self._allows = allows
         self._steps = {"source_id": 0, "target_id": 0}  # one budget for each direction
         self._seen: dict[tuple[str, str], list[CausalEdge]] = {}
@@ -60,7 +60,7 @@ class Walk:
         key = (near, block_id)
         if key not in self._seen:
             left = MAX_STEPS - self._steps[near]
-            conn = _connect(self.graph.workspace)
+            conn = causal_graph._connect(self.graph.workspace)
             try:
                 rows: list[sqlite3.Row] = conn.execute(
                     f"SELECT * FROM causal_edges WHERE {near} = ? LIMIT ?",  # nosec B608 — one of two fixed column names
@@ -100,7 +100,7 @@ class Walk:
         """
         if self._allows is not None:
             return self._allows(block_id)
-        conn = _connect(self.graph.workspace)
+        conn = causal_graph._connect(self.graph.workspace)
         try:
             held = conn.execute("SELECT 1 FROM causal_edges WHERE source_id = ? OR target_id = ? LIMIT 1", (block_id, block_id)).fetchone()
         finally:

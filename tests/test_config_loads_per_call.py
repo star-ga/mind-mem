@@ -202,3 +202,12 @@ def test_the_look_for_sealed_files_is_kept_for_a_second_of_a_call(tmp_path: Path
         assert [storage._corpus_has_ciphertext(str(tmp_path)) for _ in range(3)] == [False] * 3 and len(looks) == 1
         clock[0] = 11.0
         assert storage._corpus_has_ciphertext(str(tmp_path)) is True
+
+
+def test_a_feature_that_changes_the_ranking_is_on_by_a_real_true_only() -> None:
+    from mind_mem.config_types import typed
+
+    for text in ("true", "True", "yes", 1):
+        assert typed({"retrieval": {"smart_chunking": {"enabled": text}}}, "w", quiet=True)["retrieval"]["smart_chunking"] == {}
+    on = {"retrieval": {"smart_chunking": {"enabled": True}}}
+    assert typed(on, "w") is on

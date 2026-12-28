@@ -61,6 +61,12 @@ FACTORIES: dict[str, Callable[[str], Any]] = {
 #: Each other public name of the three modules, with the reason it builds no store.
 NOT_FACTORIES: dict[str, str] = {
     "corpus_files.Reader": "a type",
+    "corpus_files.at_door": "takes a store that its door started",
+    "corpus_files.has_seals": "a predicate on the first bytes of the files: it reads no text",
+    "corpus_files.in_one_thread": "hands the store of the open search to one thread; builds none (tests/test_starts_once.py)",
+    "corpus_files.one_request": "opens a block in which a search takes the store of its door; builds none (tests/test_starts_once.py)",
+    "corpus_files.refuse_a_gap": "asks the store of the open search whether a sealed file is gone; refuses or returns",
+    "corpus_files.refuse_unread_seals": "a predicate on the first bytes of the files that refuses with no passphrase; builds none",
     "corpus_files.encryption_selected": "the predicate",
     "corpus_files.has_seal": "a predicate on the first bytes of a file: it reads no text",
     "corpus_files.holds_sealed": "a predicate on the first bytes of the files: it reads no text",

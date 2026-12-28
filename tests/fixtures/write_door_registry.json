@@ -256,8 +256,8 @@
  },
  "src/mind_mem/mm_cli.py::main::getattr(?)": {
   "class": "NON_CORPUS",
-  "count": 1,
-  "reason": "a getattr with a computed name that reads a parsed argument (the folder arguments of a verb), never a store door"
+  "count": 2,
+  "reason": "a getattr with a computed name that reads a parsed argument (the folder arguments of a verb, and its sub-verb), never a store door"
  },
  "src/mind_mem/observability.py::StructuredLogger.__init__::getattr(?)": {
   "class": "NON_CORPUS",
