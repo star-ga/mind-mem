@@ -119,7 +119,8 @@ All notable changes to MIND-Mem are documented in this file.
   names it. A dense graph gave an answer of 35 MB. They leave out deleted and withdrawn blocks.
 - "Phase 2" and "Phase 3" are two results: the filter for duplicates and the search count numbers, single letters and
   the words of every script. A Russian question found nothing before. The words of a question and of the blocks change by
-  this, so scores can differ a little. The full-text index needs no new build.
+  this, so scores differ: a question with a number puts the block with that number first, and the answer can be shorter
+  behind such a lead. The full-text index needs no new build.
 - Two processes that add facts to one entity at one time lose none.
 - The drift comparison of `mind-mem-scan` ends in time on a large corpus. It compares at most 1,000,000 pairs of
   decisions and keeps the 20,000 strongest signals, and the report names a limit that it met.

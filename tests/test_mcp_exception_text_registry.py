@@ -89,7 +89,10 @@ UNREAD = (
 )
 
 #: The same for each module below the tools: ``file::function`` -> (uses, reason).
+FIELD = "FieldTypeError.words: the id of the block, the name of the field and its type, no value"
 KEPT_BELOW: dict[str, tuple[int, str]] = {
+    "category_distiller.py::_readable": (1, FIELD),
+    "compaction_select.py::old_blocks": (1, FIELD),
     "sealed_list_whole.py::accept": (1, UNREAD),
     "sealed_list_whole.py::after_restore": (1, UNREAD),
     "sealed_list_whole.py::begin": (1, UNREAD),
