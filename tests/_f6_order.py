@@ -76,10 +76,20 @@ class SharedStarts:
 
 
 def share_starts(tell) -> None:
-    """Install :class:`SharedStarts` in the seam."""
+    """Install :class:`SharedStarts` in the seam, and *tell* too when a reader opens files with the store that its door started."""
     import mind_mem.storage.corpus_files as corpus_files
 
     corpus_files._STARTED = SharedStarts(corpus_files._STARTED, tell)
+    real = corpus_files.opened_store
+
+    def opened_store(workspace, start):
+        made = []
+        store = real(workspace, lambda: made.append(1) or start())
+        if not made:
+            tell(workspace)
+        return store
+
+    corpus_files.opened_store = opened_store
 
 
 def pin_problems(seen: dict[str, Any]) -> list[str]:

@@ -196,7 +196,7 @@ def test_cross_encoder_cut_keeps_the_live_replacement(limit: int, monkeypatch: p
             ranked = sorted(candidates, key=lambda r: r["_id"] != OLD)  # the model loves the dead block
             return ranked[:top_k]
 
-    monkeypatch.setattr(rerank_ensemble, "create_ensemble", lambda cfg: None)
+    monkeypatch.setattr(rerank_ensemble, "create_ensemble", lambda cfg, **_: None)
     monkeypatch.setattr(cross_encoder_reranker, "CrossEncoderReranker", _FakeCE)
     pool = [
         {"_id": OLD, "score": 9.0, "status": "superseded"},
@@ -224,7 +224,7 @@ def test_cross_encoder_request_is_unchanged_without_dead_candidates(monkeypatch:
             asked.append(top_k)
             return list(reversed(candidates))[:top_k]
 
-    monkeypatch.setattr(rerank_ensemble, "create_ensemble", lambda cfg: None)
+    monkeypatch.setattr(rerank_ensemble, "create_ensemble", lambda cfg, **_: None)
     monkeypatch.setattr(cross_encoder_reranker, "CrossEncoderReranker", _FakeCE)
     pool = [{"_id": f"D-{i}", "score": float(10 - i), "status": "active"} for i in range(4)]
     backend = HybridBackend(config={"vector_enabled": False, "cross_encoder": {"top_k": 2}})

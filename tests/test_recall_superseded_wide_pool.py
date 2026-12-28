@@ -103,7 +103,7 @@ def _patch_hybrid_vector(monkeypatch: pytest.MonkeyPatch, dead: list[str], *, li
     from mind_mem import hybrid_recall as hr
 
     monkeypatch.setattr(cross_encoder_reranker, "CrossEncoderReranker", _FakeCE)
-    monkeypatch.setattr(rerank_ensemble, "create_ensemble", lambda cfg: None)
+    monkeypatch.setattr(rerank_ensemble, "create_ensemble", lambda cfg, **_: None)
 
     def fake_vector(self: Any, query: str, workspace: str, limit: int = 200, active_only: bool = False, **kw: Any) -> list[dict]:
         hits = [

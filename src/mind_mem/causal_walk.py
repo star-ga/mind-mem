@@ -14,8 +14,8 @@ from collections.abc import Callable
 from functools import cached_property
 from typing import Any
 
+from . import graph_sources
 from .causal_graph import CausalEdge, CausalGraph, _connect
-from .graph_sources import withdrawn_ids
 
 __all__ = ["MAX_ANSWER_CHARS", "MAX_BLOCKS", "MAX_CHAINS", "MAX_STEPS", "Walk", "fit"]
 
@@ -46,7 +46,7 @@ class Walk:
 
     @cached_property
     def _withdrawn(self) -> frozenset[str]:
-        return withdrawn_ids(self.graph.workspace)
+        return graph_sources.withdrawn_ids(self.graph.workspace)
 
     def allows(self, block_id: str) -> bool:
         return self._allows(block_id) if self._allows is not None else block_id not in self._withdrawn

@@ -255,7 +255,11 @@ def test_the_union_of_the_plain_twin_runs_runs_each_reader_row(templates, tmp_pa
 
 def _rows_of(seen: dict) -> set[str]:
     """The rows a run reached: each frame that started the seam, and the reader frame of each corpus open."""
-    return {*seen.get("readers", []), *(f for _p, f in seen["opens"]), *(e[2] for e in seen.get("events", []) if e[0] == "start")}
+    return {
+        *seen.get("readers", []),
+        *(f for _p, f in seen["opens"]),
+        *(e[2] for e in seen.get("events", []) if e[0] in ("start", "shared")),
+    }
 
 
 @pytest.mark.parametrize(("paths", "src"), [(posixpath, "/r/src/mind_mem"), (ntpath, "C:\\r\\src\\mind_mem")])

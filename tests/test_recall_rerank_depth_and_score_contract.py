@@ -453,7 +453,7 @@ def wired(monkeypatch):
         import mind_mem.cross_encoder_reranker as ce_mod
         import mind_mem.rerank_ensemble as re_mod
 
-        monkeypatch.setattr(re_mod, "create_ensemble", lambda cfg: reranker)
+        monkeypatch.setattr(re_mod, "create_ensemble", lambda cfg, **_: reranker)
         # No real model weights in a unit test: the single-model fallback is
         # unavailable, so the only reranker that can run is the recorder.
         monkeypatch.setattr(ce_mod.CrossEncoderReranker, "is_available", staticmethod(lambda: False))
@@ -599,7 +599,7 @@ class TestRerankerFailureNeverWidensTheResponse:
         import mind_mem.cross_encoder_reranker as ce_mod
         import mind_mem.rerank_ensemble as re_mod
 
-        monkeypatch.setattr(re_mod, "create_ensemble", lambda cfg: _Boom())
+        monkeypatch.setattr(re_mod, "create_ensemble", lambda cfg, **_: _Boom())
         monkeypatch.setattr(ce_mod.CrossEncoderReranker, "is_available", staticmethod(lambda: False))
 
         served = hb.search("q", "/ws", limit=10)
