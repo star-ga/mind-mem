@@ -90,6 +90,15 @@ def _flag_enabled(ws: str, flag: str) -> bool:
     return is_enabled_for_workspace(ws, flag)
 
 
+def _store_contradiction_count(blocks: list[dict[str, Any]]) -> int:
+    """The contradictions among *blocks* of a store: those of the root file, as the count of a Markdown workspace."""
+    return sum(
+        source == "intelligence/CONTRADICTIONS.md" or (not source and str(block.get("_id", "")).startswith("C-"))
+        for block in blocks
+        for source in (str(block.get("_source_file") or "").replace("\\", "/"),)
+    )
+
+
 def _store_finding_counts(blocks: list[dict[str, Any]]) -> tuple[int, int]:
     """Count root findings, including signals that admission withholds from search."""
     drift = pending = 0

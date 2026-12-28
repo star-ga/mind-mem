@@ -105,6 +105,7 @@ def test_contradictions_compare_prior_store_rows_one_pair_at_a_time(ws: str, mon
                     "Severity": "critical",
                     "Objects": [D1, D2],
                     "Evidence": [f"{left}: deploy/must", f"{right}: None/None"],
+                    "Statement": _contradiction("critical", {})["reason"],
                 }
                 for i, (left, right) in enumerate([("SIG-20260101-001", "SIG-2"), ("SIG-3", "SIG-4")], 1)
             ]
@@ -117,6 +118,23 @@ def test_contradictions_compare_prior_store_rows_one_pair_at_a_time(ws: str, mon
     intel_scan.write_contradictions([old, new], ws, intel_scan.IntelReport())
 
     assert [row["Evidence"] for row in written] == [["SIG-20260101-001: deploy/must", "SIG-4: None/None"]]
+
+
+@pytest.mark.parametrize("change", ["another reason", "the old one is resolved"])
+def test_a_new_contradiction_of_the_same_pair_is_written(ws: str, change: str) -> None:
+    from mind_mem.intel_scan import IntelReport, write_contradictions
+
+    first = _contradiction("critical", {"id": "SIG-2"})
+    write_contradictions([first], ws, IntelReport())
+    if change == "another reason":
+        first = {**first, "reason": "different objects on one axis: X vs Z"}
+    else:
+        path = Path(ws) / "intelligence" / "CONTRADICTIONS.md"
+        path.write_text(path.read_text(encoding="utf-8").replace("Status: open", "Status: resolved"), encoding="utf-8")
+    for _ in range(2):
+        write_contradictions([first], ws, IntelReport())
+    rows = _public(ws, "intelligence/CONTRADICTIONS.md")
+    assert [row["_id"][-3:] for row in rows] == ["001", "002"] and rows[1]["Statement"] == first["reason"]
 
 
 def test_no_contradiction_writes_nothing(ws: str) -> None:

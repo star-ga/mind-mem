@@ -162,8 +162,7 @@ def read_derived(ws, filename):
     start_reader(ws)  # the store starts first: a failed encrypted start refuses before any read
     for path in (derived_path(ws, filename), legacy_derived_path(ws, filename)):
         try:
-            with open(path, "r", encoding="utf-8") as handle:
-                return handle.read()
+            return read_text(path)
         except FileNotFoundError:
             continue
     return ""
@@ -994,17 +993,17 @@ def write_contradictions(contradictions, ws, report):
     store, existing, existing_max = _recorded_findings(ws, "C", path)
     today = datetime.now().strftime("%Y%m%d")
 
-    def key(severity, objects, evidence):
-        # A scan can visit the decisions in either order. Keep each line
-        # of evidence with its decision and retain changes in severity.
+    def key(severity, objects, evidence, statement):
+        # A scan can visit the decisions in either order, so the words of the statement count and not their order. Keep
+        # each line of evidence with its decision and retain changes in severity.
         if not isinstance(objects, list) or not isinstance(evidence, list) or len(objects) != 2 or len(evidence) != 2:
             return None
-        return str(severity), tuple(sorted(zip(objects, evidence, strict=True)))
+        return str(severity), tuple(sorted(zip(objects, evidence, strict=True))), tuple(sorted(str(statement).split()))
 
     seen = {
-        key(block.get("Severity"), block.get("Objects"), block.get("Evidence"))
+        key(block.get("Severity"), block.get("Objects"), block.get("Evidence"), block.get("Statement", ""))
         for block in parse_blocks(existing)
-        if block["_id"].startswith("C-")
+        if block["_id"].startswith("C-") and str(block.get("Status") or _finding_status()).strip().lower() == _finding_status()
     }
     new_blocks: list[dict[str, Any]] = []
     for c in contradictions:
@@ -1013,7 +1012,7 @@ def write_contradictions(contradictions, ws, report):
             f"{c['sig1']['sig']['id']}: {c['sig1']['sig'].get('domain')}/{c['sig1']['sig'].get('modality')}",
             f"{c['sig2']['sig']['id']}: {c['sig2']['sig'].get('domain')}/{c['sig2']['sig'].get('modality')}",
         ]
-        finding = key(c["severity"], objects, evidence)
+        finding = key(c["severity"], objects, evidence, c["reason"])
         if finding in seen:
             continue
         seen.add(finding)

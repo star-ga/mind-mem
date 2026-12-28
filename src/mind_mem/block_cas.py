@@ -305,6 +305,10 @@ def delete_unchanged(store: Any, seen: Mapping[str, str | None]) -> DeleteResult
             raise WriteVerificationError(f"{exc}; already removed in this call: {removed or 'none'}") from exc
         except BlockStoreError as exc:
             if not isinstance(exc.__cause__, (StaleBlockError, BlockExistsError)):
+                exc.add_note(f"already removed in this call: {removed or 'none'}")
                 raise
             refused.append(str(_refused(str(block_id)).block_id))
+        except Exception as exc:  # a receipt that failed after its delete: the caller learns what is gone
+            exc.add_note(f"already removed in this call: {removed or 'none'}")
+            raise
     return DeleteResult(tuple(removed), tuple(refused), tuple(missing))

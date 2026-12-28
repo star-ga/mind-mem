@@ -402,6 +402,30 @@ class TestMigrateFromV1:
         assert head.read_bytes() == b"previous head"
         assert set(tmp_path.iterdir()) == {Path(source), destination, head}
 
+    @pytest.mark.parametrize("at", [1, 2, 3])
+    def test_a_stop_between_the_renames_of_a_migration_is_no_false_alarm(self, tmp_path, monkeypatch, at):
+        from mind_mem import hash_chain_v2
+
+        source, destination = str(tmp_path / "history.jsonl"), str(tmp_path / "history.db")
+        self._make_v1_jsonl(source)
+        convert_from_v1(source, destination)
+        real, calls = os.replace, []
+
+        def replace(src, dst):
+            if os.path.dirname(str(src)) == str(tmp_path) or os.path.dirname(str(dst)) == str(tmp_path):
+                calls.append(dst)
+                if len(calls) >= at:
+                    raise KeyboardInterrupt
+            real(src, dst)
+
+        with monkeypatch.context() as patch:
+            patch.setattr(hash_chain_v2.os, "replace", replace)
+            with pytest.raises(KeyboardInterrupt):
+                convert_from_v1(source, destination)
+        verdict = hash_chain_v2.verify_head(destination)
+        assert verdict.ok and verdict.length == 2, verdict.reason
+        assert convert_from_v1(source, destination).length == 2 and hash_chain_v2.verify_head(destination).sealed
+
     def test_convert_missing_file_raises(self, tmp_path: Path) -> None:
         with pytest.raises((FileNotFoundError, MigrationError)):
             convert_from_v1(str(tmp_path / "nope.jsonl"), str(tmp_path / "out.db"))

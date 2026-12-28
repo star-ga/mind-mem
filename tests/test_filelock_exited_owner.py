@@ -20,6 +20,30 @@ import pytest
 from mind_mem.mind_filelock import FileLock, LockTimeout
 
 
+def _windows(monkeypatch: pytest.MonkeyPatch, kernel32: SimpleNamespace, error: int) -> None:
+    monkeypatch.setattr(ctypes, "WinDLL", lambda name, use_last_error: kernel32, raising=False)
+    monkeypatch.setattr(ctypes, "get_last_error", lambda: error, raising=False)
+
+
+@pytest.mark.parametrize("os_locks, taken", [(True, True), (False, False)])
+def test_where_windows_does_not_say_the_os_lock_decides(tmp_path, monkeypatch, os_locks: bool, taken: bool) -> None:
+    """After a restart the number of a dead owner can belong to a service that nobody may ask."""
+    lock = FileLock(str(tmp_path / "DECISIONS.md"), timeout=0.3)
+    with open(lock.lock_path, "w", encoding="utf-8") as handle:
+        handle.write("4242\n")
+    monkeypatch.setattr("mind_mem.mind_filelock.sys", SimpleNamespace(platform="win32"))
+    monkeypatch.setattr(FileLock, "_pid_exists_win", staticmethod(lambda pid: None))
+    if not os_locks:
+        monkeypatch.setattr(FileLock, "_try_os_lock", lambda self, fd: None)
+    if taken:
+        with lock:
+            assert lock._lock_fd is not None
+    else:
+        with pytest.raises(LockTimeout):
+            lock.acquire()
+        assert os.path.exists(lock.lock_path)
+
+
 def test_the_lock_of_an_exited_owner_is_taken_while_its_process_handle_is_open(tmp_path) -> None:
     target = str(tmp_path / "DECISIONS.md")
     owner = subprocess.Popen([sys.executable, "-c", "pass"])  # this object keeps the process handle to the end of the test
@@ -58,31 +82,30 @@ def test_the_windows_probe_asks_whether_the_process_ended(handle, waited, alive,
 
     kernel32 = SimpleNamespace(
         OpenProcess=lambda access, inherit, pid: calls.append(("open", access, pid)) or handle,
-        GetLastError=lambda: 87,
         WaitForSingleObject=wait,
         CloseHandle=lambda h: calls.append(("close", h)),
     )
-    monkeypatch.setattr(ctypes, "windll", SimpleNamespace(kernel32=kernel32), raising=False)
+    _windows(monkeypatch, kernel32, 87)
     assert FileLock._pid_exists_win(4242) is alive
     assert calls == [("open", 0x100000, 4242)] + ([("wait", 44, 0), ("close", 44)] if handle else [])
 
 
 @pytest.mark.parametrize("error", [5, 0, 123])
-def test_an_inaccessible_process_keeps_its_claim(monkeypatch, error):
-    kernel = SimpleNamespace(OpenProcess=lambda *args: 0, GetLastError=lambda: error)
-    monkeypatch.setattr(ctypes, "windll", SimpleNamespace(kernel32=kernel), raising=False)
-    assert FileLock._pid_exists_win(4242)
+def test_an_inaccessible_process_is_not_proven_to_have_ended(monkeypatch, error):
+    kernel = SimpleNamespace(OpenProcess=lambda *args: 0)
+    _windows(monkeypatch, kernel, error)
+    assert FileLock._pid_exists_win(4242) is None
 
 
-def test_a_failed_wait_closes_the_handle_and_keeps_the_claim(monkeypatch):
+def test_a_failed_wait_closes_the_handle_and_proves_nothing(monkeypatch):
     closed = []
 
     def fail(*args):
         raise OSError("cannot wait")
 
     kernel = SimpleNamespace(OpenProcess=lambda *args: 44, WaitForSingleObject=fail, CloseHandle=closed.append)
-    monkeypatch.setattr(ctypes, "windll", SimpleNamespace(kernel32=kernel), raising=False)
-    assert FileLock._pid_exists_win(4242)
+    _windows(monkeypatch, kernel, 0)
+    assert FileLock._pid_exists_win(4242) is None
     assert closed == [44]
 
 

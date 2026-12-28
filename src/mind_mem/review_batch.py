@@ -94,7 +94,7 @@ class ReviewDecision:
                 f"decision origin {self.origin!r} is not an operator action; "
                 f"expected one of {sorted(OPERATOR_ORIGINS)}. Approval requires a human."
             )
-        if self.action == "reject" and len(self.reason.strip()) < MIN_REASON_CHARS:
+        if self.action == "reject" and sum(not char.isspace() for char in self.reason) < MIN_REASON_CHARS:
             raise ReviewBatchError(
                 f"rejecting {self.proposal_id} needs a written reason of at least "
                 f"{MIN_REASON_CHARS} characters; rejections without one leave no audit trail"

@@ -197,3 +197,42 @@ def test_index_withholds_ineligible_text_before_embedding(tmp_path, monkeypatch,
     backend.index(ws)
     assert [row["_id"] for row, _ in captured] == ["DEC-20260101-002"]
     assert "ferry" in captured[0][1]
+
+
+class _Remote:
+    def __init__(self, error=None) -> None:
+        self.sent, self.deleted, self.error = [], [], error
+
+    def upsert_records(self, namespace, records) -> None:
+        self.sent += [record["_id"] for record in records]
+
+    def delete(self, *, ids, namespace) -> None:
+        if self.error is not None:
+            raise self.error
+        self.deleted += ids
+
+
+@pytest.mark.parametrize("all_of_them", [False, True])
+def test_withheld_text_is_deleted_at_the_remote_index(tmp_path, monkeypatch, all_of_them):
+    ws = _workspace(tmp_path)
+    decisions = Path(ws) / "decisions" / "DECISIONS.md"
+    text = decisions.read_text(encoding="utf-8")
+    decisions.write_text(text.replace("Status: active", "Status: quarantined", -1 if all_of_them else 1), encoding="utf-8")
+    backend, remote = VectorBackend({"provider": "pinecone"}), _Remote()
+    monkeypatch.setattr(backend, "_pinecone_index", lambda: remote)
+    count = backend.index(ws)
+    assert (count == 0) is all_of_them and "DEC-20260101-001" in remote.deleted
+    assert not set(remote.sent) & set(remote.deleted) and ("DEC-20260101-002" in remote.sent) is not all_of_them
+
+
+@pytest.mark.parametrize("status, raised", [(404, False), (500, True)])
+def test_a_remote_delete_that_fails_is_not_silent(monkeypatch, status, raised):
+    error = RuntimeError("remote")
+    error.status = status
+    backend = VectorBackend({"provider": "pinecone"})
+    monkeypatch.setattr(backend, "_pinecone_index", lambda: _Remote(error))
+    if raised:
+        with pytest.raises(RuntimeError):
+            backend._forget_remote(["D-1"])
+    else:
+        backend._forget_remote(["D-1"])

@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+import posixpath
 import re
 from dataclasses import dataclass
 from typing import Iterable, Mapping
@@ -190,6 +191,15 @@ def markdown_link_targets(text: str) -> tuple[str, ...]:
                 break
         stems.append(target)
     return _ordered_unique(stems)
+
+
+def linked_notes(text: str, folder: str, known: frozenset[str]) -> tuple[str, ...]:
+    """What *text*, a note in *folder*, links as ``[label](path.md)``: the path of a note that is in *known*, else its stem."""
+    links: list[str] = []
+    for match in _MD_LINK_RE.finditer(text):
+        path = posixpath.normpath(posixpath.join(folder, match.group(1).strip()))
+        links.extend((path,) if path in known else markdown_link_targets(match.group(0)))
+    return _ordered_unique(links)
 
 
 def _ordered_unique(values: Iterable[str]) -> tuple[str, ...]:

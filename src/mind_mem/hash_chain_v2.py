@@ -1050,12 +1050,22 @@ def convert_from_v1(old_chain_path: str, new_db_path: str) -> HashChainV2:
 
     # Both staging names must be distinct from the live pair, including
     # when the destination has no extension. Clean up only this attempt.
-    with tempfile.TemporaryDirectory(dir=directory) as folder:
+    with tempfile.TemporaryDirectory(prefix=f".{os.path.basename(new_db_path)}.migrating-", dir=directory) as folder:
         staging = os.path.join(folder, "chain.db")
         staged = HashChainV2(staging)
         for block_id, action, content, original_ts in prepared:
             staged.append(block_id, action, content, timestamp=original_ts)
-        os.replace(staging, new_db_path)
+        # The old head goes first: a stop in the middle leaves a chain with no head, which the next append seals. An old head
+        # beside the new chain would say that entries were removed.
+        aside = os.path.join(folder, "old.head")
+        if had_head := prepared and os.path.lexists(destination_head):
+            os.replace(destination_head, aside)
+        try:
+            os.replace(staging, new_db_path)
+        except BaseException:
+            if had_head:
+                os.replace(aside, destination_head)
+            raise
         if prepared:
             os.replace(head_path(staging), destination_head)
 

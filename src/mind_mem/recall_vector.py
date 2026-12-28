@@ -1037,7 +1037,7 @@ class VectorBackend(RecallBackend):
         """
         save_local_index(workspace, self.index_path, index)
 
-    def index(self, workspace: str, allow_lesser: bool = False):
+    def index(self, workspace: str, allow_lesser: bool = False) -> int:
         """Build or rebuild vector index from workspace files.
 
         The live index is replaced only by a complete one.
@@ -1088,12 +1088,15 @@ class VectorBackend(RecallBackend):
             # Resolve releases across files before any provider can see the text.
             from .admissibility import admit_corpus
 
+            read_ids = {str(b["_id"]) for b in all_blocks if b.get("_id")}
             all_blocks = admit_corpus(all_blocks, workspace=workspace)
+            withheld = sorted(read_ids - {str(b.get("_id")) for b in all_blocks})
             if not all_blocks:
                 if unread:
                     raise IndexBuildError(f"no block was read and {unread} corpus files cannot be parsed; the old index is kept")
-                _log.warning("no_blocks_found", workspace=workspace)
-                return
+                self._forget_remote(withheld)
+                _log.warning("no_blocks_found", workspace=workspace, withheld=len(withheld))
+                return 0
 
             _log.info("blocks_loaded", count=len(all_blocks))
 
@@ -1124,8 +1127,9 @@ class VectorBackend(RecallBackend):
                 block_metadata.append(meta)
 
             if not texts:
+                self._forget_remote(withheld)
                 _log.warning("no_searchable_text", workspace=workspace)
-                return
+                return 0
 
             # sqlite-vec: local ONNX embeddings stored in recall.db
             if self.provider == "sqlite_vec":
@@ -1133,15 +1137,16 @@ class VectorBackend(RecallBackend):
                 self._index_sqlite_vec(workspace, block_metadata, texts, allow_lesser)
                 metrics.inc("index_builds")
                 _log.info("indexing_complete", blocks=len(texts), provider=self.provider)
-                return
+                return len(texts)
 
             # Pinecone integrated inference: skip local embedding generation
             if self.provider == "pinecone":
                 _log.info("pinecone_integrated_inference", count=len(texts))
                 self._index_pinecone_integrated(workspace, block_metadata, texts)
+                self._forget_remote(withheld)
                 metrics.inc("index_builds")
                 _log.info("indexing_complete", blocks=len(texts), provider=self.provider)
-                return
+                return len(texts)
 
             _log.info("generating_embeddings", count=len(texts))
 
@@ -1190,6 +1195,23 @@ class VectorBackend(RecallBackend):
 
             metrics.inc("index_builds")
             _log.info("indexing_complete", blocks=len(texts), provider=self.provider)
+            return len(texts)
+
+    def _forget_remote(self, withheld: list[str]) -> None:
+        """Delete the records of *withheld* blocks at Pinecone: an earlier build sent their text, and an upsert removes nothing.
+
+        Only the ids of this corpus are named, because several workspaces can share one namespace.
+        """
+        if self.provider != "pinecone" or not withheld:
+            return
+        index = self._pinecone_index()
+        try:
+            for i in range(0, len(withheld), 1000):  # the most ids that one call takes
+                index.delete(ids=withheld[i : i + 1000], namespace=self.pinecone_namespace)
+        except Exception as exc:
+            if getattr(exc, "status", None) != 404:  # no such namespace: nothing was ever sent there
+                raise
+        _log.info("pinecone_withheld_deleted", index=self.pinecone_index_name, ids=len(withheld))
 
     def _index_local(self, workspace: str, blocks: list[dict], embeddings: list[list[float]], allow_lesser: bool = False):
         """Replace the local JSON index, unless the new one is less than the live one.
@@ -1258,18 +1280,8 @@ class VectorBackend(RecallBackend):
         client.upsert(collection_name=collection, points=points)
         _log.info("qdrant_indexed", collection=collection, points=len(points))
 
-    def _index_pinecone_integrated(self, workspace: str, blocks: list[dict], texts: list[str]):
-        """Index into Pinecone using integrated inference (server-side embeddings).
-
-        Upserts records with text content — Pinecone generates embeddings
-        server-side via the model configured on the index (e.g. multilingual-e5-large).
-        No local sentence-transformers or torch required.
-
-        Args:
-            workspace: Workspace path
-            blocks: List of block metadata dicts
-            texts: List of text strings (content to embed)
-        """
+    def _pinecone_index(self) -> Any:
+        """The configured Pinecone index, or a refusal that names what is missing."""
         try:
             from pinecone import Pinecone
         except ImportError as e:
@@ -1293,7 +1305,21 @@ class VectorBackend(RecallBackend):
             raise ValueError("PINECONE_API_KEY environment variable is required for Pinecone backend")
 
         pc = Pinecone(api_key=api_key)
-        index = pc.Index(self.pinecone_index_name)
+        return pc.Index(self.pinecone_index_name)
+
+    def _index_pinecone_integrated(self, workspace: str, blocks: list[dict], texts: list[str]):
+        """Index into Pinecone using integrated inference (server-side embeddings).
+
+        Upserts records with text content — Pinecone generates embeddings
+        server-side via the model configured on the index (e.g. multilingual-e5-large).
+        No local sentence-transformers or torch required.
+
+        Args:
+            workspace: Workspace path
+            blocks: List of block metadata dicts
+            texts: List of text strings (content to embed)
+        """
+        index = self._pinecone_index()
 
         # Build records with text content for integrated inference
         # The index's fieldMap maps "content" → embedding model
@@ -2183,8 +2209,10 @@ def main():
         # Index mode
         if args.index:
             try:
-                backend.index(workspace, allow_lesser=args.force)
-                print(f"Index built successfully at {backend._get_index_path(workspace)}")
+                if backend.index(workspace, allow_lesser=args.force):
+                    print(f"Index built successfully at {backend._get_index_path(workspace)}")
+                else:
+                    print("Nothing was indexed: no block has text that may be served. A local index that is there was not changed.")
             except Exception as e:
                 print(f"recall_vector: indexing failed: {e}", file=sys.stderr)
                 sys.exit(1)

@@ -70,6 +70,12 @@ class TestDecision:
         with pytest.raises(ReviewBatchError):
             ReviewDecision("P-20260829-001", "approve", origin="policy")
 
+    def test_blanks_do_not_fill_a_reason(self):
+        from mind_mem.review_batch import ReviewBatchError, ReviewDecision
+
+        with pytest.raises(ReviewBatchError, match="written reason"):
+            ReviewDecision("P-20260829-001", "reject", origin="keypress", reason="n          o")
+
     def test_reject_requires_a_written_reason(self):
         from mind_mem.review_batch import ReviewBatchError, ReviewDecision
 

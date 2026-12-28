@@ -50,6 +50,7 @@ from ._helpers import (
     _read_scope_or_denied,
     _retrieval_metrics_enabled,
     _signal_store_path,
+    _store_contradiction_count,
     _store_finding_counts,
     _workspace_view_denied,
     get_logger,
@@ -1419,8 +1420,8 @@ def memory_health() -> str:
         recommendations.append(f"{pending_signals} pending signals. Review and apply or reject them.")
 
     contra_path = os.path.join(ws, "intelligence", "CONTRADICTIONS.md")
-    contra_count = 0
-    if os.path.isfile(contra_path):
+    contra_count = 0 if store_blocks is None else _store_contradiction_count(store_blocks)
+    if store_blocks is None and os.path.isfile(contra_path):
         try:
             contra_count = len(read(contra_path))
         except (OSError, ValueError):

@@ -1062,3 +1062,22 @@ def test_pending_error_unwinds_both_files_and_allows_retry(tmp_path, monkeypatch
     assert not os.path.lexists(pending)
     assert not any(ARCHIVE_INFIX in name for name in os.listdir(os.path.dirname(store)))
     assert recover_chain(store, actor="operator", confirm=True).archive_sha256 == before
+
+
+def test_a_replace_that_happened_and_still_failed_keeps_the_archive(tmp_path, monkeypatch):
+    """A network disk can put the new store in place and report an error: the archive is the only copy of the history then."""
+    import mind_mem.evidence_recovery as recovery
+
+    store = _genesis_restart_store(tmp_path)
+    before = _sha256_file(store)
+
+    def replace(source, destination):
+        os.replace(source, destination)
+        raise OSError("the answer was lost")
+
+    monkeypatch.setattr(recovery, "replace_file", replace)
+    with pytest.raises(OSError, match="the answer was lost"):
+        recover_chain(store, actor="operator", confirm=True)
+    folder = os.path.dirname(store)
+    assert _sha256_file(store) != before
+    assert [_sha256_file(os.path.join(folder, name)) for name in os.listdir(folder) if ARCHIVE_INFIX in name] == [before]

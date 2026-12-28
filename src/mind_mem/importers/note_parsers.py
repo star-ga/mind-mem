@@ -32,7 +32,7 @@ from __future__ import annotations
 from typing import Any, Iterable, Mapping, Sequence
 
 from ._shared import clean_text, first_str, flatten_metadata, merge_metadata, require_mapping
-from .fs_source import NOTE_EXTENSIONS, SourceNote, markdown_link_targets, wikilink_targets
+from .fs_source import NOTE_EXTENSIONS, SourceNote, linked_notes, wikilink_targets
 from .records import ImportParseError, ImportRecord
 
 __all__ = [
@@ -90,6 +90,7 @@ def link_aliases(record: ImportRecord) -> tuple[str, ...]:
             break
     else:
         aliases.append(stem)
+    aliases.append(path)  # with its extension it is the one name that no other note has
     return tuple(dict.fromkeys(name for name in aliases if name))
 
 
@@ -163,6 +164,7 @@ def _section_for(note: SourceNote) -> str:
 def parse_agent_memory(payload: Any) -> tuple[ImportRecord, ...]:
     """Parse an auto-memory directory (index + front-matter notes)."""
     notes = _require_notes(payload, "agentmem")
+    paths = frozenset(note.relative_path for note in notes)
     records: list[ImportRecord] = []
     for note in notes:
         body = clean_text(note.body)
@@ -184,7 +186,7 @@ def parse_agent_memory(payload: Any) -> tuple[ImportRecord, ...]:
         # An index links its entries by path; notes link each other by name.
         links = wikilink_targets(body)
         if section == "index":
-            links = tuple(dict.fromkeys(links + markdown_link_targets(body)))
+            links = tuple(dict.fromkeys(links + linked_notes(body, note.folder, paths)))
         records.append(
             ImportRecord(
                 system="agentmem",

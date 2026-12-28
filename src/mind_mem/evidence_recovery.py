@@ -611,6 +611,14 @@ def _anchor_metadata(
     }
 
 
+def _is_the_file(path: str, made: os.stat_result) -> bool:
+    """True when *path* is the file *made*, or when nobody can say: then nothing may be removed."""
+    try:
+        return os.path.samestat(os.stat(path, follow_symlinks=False), made)
+    except OSError:
+        return True
+
+
 def _remove_uncommitted_archive(path: str, expected_sha256: str, expected_bytes: int, created: os.stat_result) -> None:
     """Remove the exact partial archive made by this recovery attempt.
 
@@ -854,6 +862,9 @@ def recover_chain(
         except Exception:
             # Once replacement succeeds the archive belongs to the new
             # segment, even if a later notification or directory sync fails.
+            # A network disk can replace the store and report an error all the same.
+            if pending_file is not None and _is_the_file(store_path, pending_file):
+                raise
             try:
                 _remove_created_file(pending, pending_file)
             finally:

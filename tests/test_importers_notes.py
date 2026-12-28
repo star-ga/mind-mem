@@ -357,6 +357,15 @@ class TestMarkdownVault:
         assert records["notes/architecture.md"].links == ("connection-pool-outage", "nightly-compaction")
         assert records["notes/incidents/connection-pool-outage.md"].links == ("architecture",)
 
+    def test_an_index_links_the_note_of_its_path(self, tmp_path: Path) -> None:
+        for folder in ("a", "notes"):
+            (tmp_path / folder).mkdir()
+            (tmp_path / folder / "b.md").write_text(f"text of {folder}", encoding="utf-8")
+        (tmp_path / "MEMORY.md").write_text("- [x](notes/b.md)\n- [y](gone/c.md)\n", encoding="utf-8")
+        records = parse_payload("agentmem", load_note_tree(str(tmp_path)))
+        links = next(record.links for record in records if record.external_id == "MEMORY.md")
+        assert links == ("notes/b.md", "c") and resolve_links(records)["notes/b.md"] == "notes/b.md"
+
     def test_qualified_links_distinguish_equal_stems(self, tmp_path: Path) -> None:
         for folder, suffix in (("a", ".md"), ("notes", ".markdown")):
             (tmp_path / folder).mkdir()

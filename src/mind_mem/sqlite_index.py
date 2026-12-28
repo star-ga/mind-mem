@@ -982,6 +982,10 @@ def _index_file(
     try:
         file_seen = _see_file(full_path)
         blocks = (read or start_reader(workspace))(full_path)
+    except UnicodeDecodeError as exc:  # the bytes are at fault: the same bytes give the same answer
+        _log.warning("index_file_not_text", file=rel_path, reason=public_cause(exc))
+        _update_file_state(conn, rel_path, file_seen)
+        return counts
     except (OSError, ValueError) as exc:
         return _not_read(conn, rel_path, public_cause(exc), counts)
 
@@ -1413,6 +1417,10 @@ def _index_namespace_file(
     try:
         file_seen = _see_file(real)
         parsed = (read or start_reader(workspace))(real)
+    except UnicodeDecodeError as exc:  # the bytes are at fault: the same bytes give the same answer
+        _log.warning("index_file_not_text", file=rel_path, reason=public_cause(exc))
+        _update_file_state(conn, rel_path, file_seen)
+        return counts
     except (OSError, ValueError) as exc:
         return _not_read(conn, rel_path, public_cause(exc), counts)
     for block in parsed:

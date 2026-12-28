@@ -218,6 +218,7 @@ class FileLock:
         #: is how a releasing process deletes its successor's claim and puts
         #: two writers inside the same critical section.
         self._lock_identity: tuple[int, int] | None = None
+        self._unproven: tuple[int, int] | None = None  # the lockfile whose owner may still run, for all that Windows says
         self._owns_thread_lock = False
 
     def acquire(self) -> None:
@@ -567,7 +568,9 @@ class FileLock:
             return identity if self._older_than_grace(st) else None
 
         if sys.platform == "win32":
-            return identity if not self._pid_exists_win(pid) else None
+            running = self._pid_exists_win(pid)
+            self._unproven = identity if running is None else None
+            return None if running else identity
         try:
             os.kill(pid, 0)
             return identity if lock_owner.is_another(pid, started) else None  # alive: the owner, or a later process with its number
@@ -686,6 +689,8 @@ class FileLock:
                 # issue while it holds a descriptor on the file.
                 os.close(fd)
                 fd = -1
+                if identity == self._unproven:
+                    return _BREAK_NOTHING  # nobody proved that the owner ended
                 self._unlink_if_ours(identity)
                 return _BREAK_REMOVED if self._corpse_is_gone(identity) else _BREAK_NOTHING
             if not held:
@@ -766,22 +771,26 @@ class FileLock:
         return True
 
     @staticmethod
-    def _pid_exists_win(pid: int) -> bool:
-        """Whether *pid* still runs on Windows. An exited process opens too while anybody holds a handle to it."""
+    def _pid_exists_win(pid: int) -> bool | None:
+        """Whether *pid* still runs on Windows. An exited process opens too while anybody holds a handle to it.
+
+        ``None`` when Windows does not say: the number can belong to a service that started later. Then the OS lock of the
+        file decides, which a living owner holds.
+        """
         try:
             import ctypes
 
-            kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)  # type: ignore[attr-defined]
             handle = kernel32.OpenProcess(0x100000, False, pid)  # SYNCHRONIZE
             if not handle:
                 # ERROR_INVALID_PARAMETER means no such PID. Access denial proves nothing.
-                return bool(kernel32.GetLastError() != 87)
+                return False if ctypes.get_last_error() == 87 else None  # type: ignore[attr-defined]
             try:
                 return bool(kernel32.WaitForSingleObject(handle, 0) != 0)  # only WAIT_OBJECT_0 proves exit
             finally:
                 kernel32.CloseHandle(handle)
         except (OSError, ImportError, AttributeError):
-            return True
+            return None
 
     def _os_lock(self, fd: int) -> None:
         """Apply OS-level exclusive lock if available.

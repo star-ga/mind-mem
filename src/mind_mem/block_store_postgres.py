@@ -1916,7 +1916,8 @@ class PostgresBlockStore(PostgresCreateMixin):
                 try:
                     with pool.connection() as conn:
                         with conn.transaction():
-                            conn.execute(sql_release, (lock_id, holder))
+                            if conn.execute(sql_release, (lock_id, holder)).rowcount == 0:
+                                _log.warning("workspace_lock_was_taken_over: it was held for longer than its five minutes")
                 except Exception as exc:
                     _log.debug("pg_advisory_lock_release_failed lock_id=%s: %s", lock_id, exc)  # best-effort release; non-fatal
 

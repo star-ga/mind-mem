@@ -280,3 +280,17 @@ def test_filtered_query_keeps_the_superseding_head(tmp_path):
     build_index(ws)
     hits = _q(ws, "orchid", lifecycle="ephemeral", event_id="spring", min_maturity=0.5)
     assert _ids(hits)[:2] == ["D-20261008-001", "D-20261006-001"]
+
+
+@pytest.mark.parametrize("rel", ["decisions/extra.md", "shared/decisions/DECISIONS.md"])
+def test_a_file_that_is_no_text_does_not_keep_the_index_stale(tmp_path, rel):
+    ws = _ws(tmp_path, "latin", {"decisions/DECISIONS.md": _blk("D-1", "crocus ledger"), rel: _blk("D-2", "x")}, acl=None)
+    with open(os.path.join(ws, *rel.split("/")), "wb") as handle:
+        handle.write(b"[D-2]\nStatement: caf\xe9 crocus\n")
+    build_index(ws)
+    assert _ids(_q(ws, "crocus")) == ["D-1"] and not sqlite_index.is_stale(ws)
+    with open(os.path.join(ws, *rel.split("/")), "w", encoding="utf-8") as handle:
+        handle.write(_blk("D-2", "crocus again"))
+    assert sqlite_index.is_stale(ws)
+    build_index(ws, incremental=True)
+    assert sorted(_ids(_q(ws, "crocus"))) == ["D-1", "D-2"]
