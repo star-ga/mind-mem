@@ -195,6 +195,10 @@ def _probe_args(ext: str) -> dict[str, dict[str, Any]]:
     }
 
 
+#: With ``v4.redaction`` on, the screen in front of a staging write leaves its entry in the audit ledger: digests and counts,
+#: no text. No reader of the ranking opens it.
+SCREEN_ENTRY = {".mind-mem-audit/chain.jsonl"}
+
 #: Tools whose positive control (admin scope) must show a change. Every tool
 #: moved out of USER_TOOLS and every gated write mode is here.
 WRITE_CONTROLS = (
@@ -581,7 +585,7 @@ _OUTCOME_DEFAULT = dict(block_ids=[D1], outcome="success", task_id="deploy the f
 @pytest.mark.parametrize("name", sorted(USER_TOOLS))
 def test_user_scope_tool_writes_nothing_with_every_v4_flag_on(name: str, run_tool_v4_on) -> None:
     result, changed, global_changes = run_tool_v4_on(name, "user")
-    allowed = READ_ACCOUNTING | set(USER_STAGING_WRITES.get(name, ()))
+    allowed = READ_ACCOUNTING | set(USER_STAGING_WRITES.get(name, ())) | (SCREEN_ENTRY if name in USER_STAGING_WRITES else set())
     unexpected = sorted(changed - allowed)
     assert unexpected == [], f"{name} at USER scope (v4 on) wrote {unexpected}; result={result[:300]}"
     assert global_changes == {}, f"{name} at USER scope (v4 on) changed process-global state {global_changes}"
@@ -591,7 +595,7 @@ def test_user_scope_tool_writes_nothing_with_every_v4_flag_on(name: str, run_too
 def test_staging_tools_write_only_their_store_with_every_v4_flag_on(name: str, run_tool_v4_on) -> None:
     """The staging pin is exact under every flag, not only the default config."""
     result, changed, global_changes = run_tool_v4_on(name, "user", STAGING_ARGS.get(name))
-    unexpected = sorted(changed - READ_ACCOUNTING - set(USER_STAGING_WRITES[name]))
+    unexpected = sorted(changed - READ_ACCOUNTING - set(USER_STAGING_WRITES[name]) - SCREEN_ENTRY)
     assert unexpected == [], f"{name} at USER scope (v4 on) wrote {unexpected}; result={result[:300]}"
     assert global_changes == {}
 

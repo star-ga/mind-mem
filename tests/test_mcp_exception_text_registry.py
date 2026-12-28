@@ -29,6 +29,7 @@ GRAPH = "graph messages name the caller's arguments and graph ids; no OS error i
 
 #: ``file::function`` -> (uses, reason).
 KEPT: dict[str, tuple[int, str]] = {
+    "infra/observability.py::_screened_call": (1, POLICY),
     "infra/raised_errors.py::_guarded": (4, "read by _public_text, its text compared and rewritten, and chained as the cause"),
     "tools/agent.py::agent_inject": (1, ARGUMENT),
     "tools/agent.py::vault_scan": (1, "rewritten to the caller's own spelling of the vault root"),
@@ -51,8 +52,8 @@ KEPT: dict[str, tuple[int, str]] = {
     "tools/graph.py::reject_edge": (2, GRAPH),
     "tools/graph.py::propose_entity_merge": (1, GRAPH),
     "tools/graph.py::entity_add_observation": (
-        3,
-        f"{GRAPH}; {POLICY}; a feature that is off names the flag and the file name of the config",
+        2,
+        f"{GRAPH}; a feature that is off names the flag and the file name of the config",
     ),
     "tools/graph.py::entity_observations": (
         2,
@@ -61,7 +62,6 @@ KEPT: dict[str, tuple[int, str]] = {
     "tools/graph.py::graph_query": (2, GRAPH),
     "tools/guardrails.py::check_guardrails": (1, ARGUMENT),
     "tools/guardrails.py::recall_with_guardrails": (1, ARGUMENT),
-    "tools/kernels.py::compiled_truth_add_evidence": (1, POLICY),
     "tools/mic_map.py::_decode_input": (1, ARGUMENT),
     "tools/mic_map.py::mic_convert_tool": (1, ARGUMENT),
     "tools/mic_map.py::mic_inspect_tool": (1, ARGUMENT),
