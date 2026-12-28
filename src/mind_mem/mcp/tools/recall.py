@@ -333,7 +333,7 @@ _FILTER_WIDEN = 4
 
 def _may_keep(workspace: str, config: Any) -> bool:
     """Whether an answer may stay in a cache: not one with the opened text of a sealed file, nor a question past the policy."""
-    return not holds_sealed(workspace, _backend_name(workspace, config)) and not policy_is_on(config)
+    return not holds_sealed(workspace, _backend_name(workspace, config)) and not policy_is_on(config, workspace)
 
 
 @one_search()

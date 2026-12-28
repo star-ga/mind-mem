@@ -57,7 +57,10 @@ def uws(ws: Path) -> Path:  # noqa: F811
 def trail(uws: Path, monkeypatch: pytest.MonkeyPatch) -> list[tuple[str, str, dict[str, Any]]]:
     """Log and ``mcp.run`` calls of ``main()``, in order, on *uws* with no credential."""
     from mind_mem.mcp import server
+    from mind_mem.mcp.infra import local_door
     from mind_mem.mcp.infra.http_auth import ALLOW_UNAUTH_ENV
+
+    monkeypatch.setattr(local_door, "_local", None)  # main() says it
 
     for var in [k for k in os.environ if is_auth_env(k)]:
         monkeypatch.delenv(var, raising=False)
@@ -88,6 +91,13 @@ def test_main_on_stdio_logs_the_event_once_before_it_serves(trail: list, monkeyp
     assert events.index(EVENT) < events.index("mcp.run"), events
     assert [kw for level, _e, kw in trail if level == "run"] == [{}], "stdio main() must call mcp.run() with no transport"
     assert [level for level, e, _f in trail if e == EVENT] == ["warning"]
+    assert _is_local() is True
+
+
+def _is_local() -> bool | None:
+    from mind_mem.mcp.infra import local_door
+
+    return local_door.is_local()
 
 
 def _other_transports() -> list[str]:
@@ -108,6 +118,7 @@ def test_main_on_any_other_transport_logs_no_event(transport: str, trail: list, 
     events = _events(trail)
     assert [kw.get("transport") for level, _e, kw in trail if level == "run"] == [transport], "positive control: main() served"
     assert EVENT not in events, events
+    assert _is_local() is False, "its callers come over a network"
 
 
 @pytest.mark.parametrize("transport", ["http", "sse", "streamable-http", "", "STDIO", " stdio"])

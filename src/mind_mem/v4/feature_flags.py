@@ -600,10 +600,11 @@ UNREADABLE, _NOT_NAMED = "a settings file that does not parse", object()
 
 @lru_cache(maxsize=32)
 def _raw_block(path: str, _changed: tuple[int, ...]) -> object:
-    """The ``v4`` value of the settings file *path*, kept while its times and its size stay the same."""
+    """The ``v4`` value of the settings file *path*, kept while its times and its size stay the same. A read that fails is not kept."""
+    text = settings_text(path)
     try:
-        data = json.loads(settings_text(path))
-    except (OSError, ValueError):
+        data = json.loads(text)
+    except ValueError:
         return UNREADABLE
     return data.get("v4") if isinstance(data, dict) else UNREADABLE
 
@@ -611,11 +612,11 @@ def _raw_block(path: str, _changed: tuple[int, ...]) -> object:
 def _raw_section(path: Path, flag: str) -> object:
     try:
         st = path.stat()
+        block = _raw_block(str(path), (st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_mode, st.st_ino))
     except FileNotFoundError:
         return _NOT_NAMED
-    except OSError:
+    except (OSError, UnicodeError):
         return UNREADABLE
-    block = _raw_block(str(path), (st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_mode, st.st_ino))
     if block is None:
         return _NOT_NAMED
     return block.get(flag, _NOT_NAMED) if isinstance(block, dict) else UNREADABLE

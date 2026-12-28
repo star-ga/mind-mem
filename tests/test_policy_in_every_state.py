@@ -172,3 +172,66 @@ def test_a_storing_call_looks_at_the_corpus_files_once_and_only_where_a_key_was(
         finally:
             _opened = None
         assert len(seen) == (40 if keys else 0)
+
+
+@pytest.mark.parametrize("how", ["a comma too many", "cut", "not readable"])
+def test_a_question_reaches_no_file_when_the_settings_do_not_parse_and_the_workspace_is_an_argument(
+    ws: Path, how: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from mind_mem.compliance.door_screen import policy_is_on
+    from mind_mem.recall import recall
+
+    (ws / "decisions" / "note.md").write_text("[D-20260101-001]\nDate: 2026-01-01\nStatus: active\nStatement: the frost gauge\n", "utf-8")
+    monkeypatch.delenv("MIND_MEM_WORKSPACE")
+    assert policy_is_on({}, str(ws)) is False, "the control"
+    _policy(ws, {"enabled": True, "mode": "reject"})
+    if how == "not readable" and (os.name == "nt" or os.geteuid() == 0):
+        pytest.skip("this user reads each file")
+    _broken(ws, how)
+    assert recall(str(ws), f"frost gauge {MAIL}", limit=5), "a search is answered"
+    assert _held(ws) == [] and policy_is_on({}, str(ws)) is True
+
+
+def test_a_read_that_fails_one_time_is_no_malformed_policy_the_next_time(ws: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.compliance.text_screen import TextRefused, TextScreen
+    from mind_mem.v4 import feature_flags
+
+    real = feature_flags.settings_text
+    (ws / "mind-mem.json").touch()
+
+    def no_handle(_path: Any) -> str:
+        raise OSError(24, "Too many open files")
+
+    monkeypatch.setattr(feature_flags, "settings_text", no_handle)
+    with pytest.raises(TextRefused):
+        TextScreen(str(ws))
+    monkeypatch.setattr(feature_flags, "settings_text", real)
+    assert TextScreen(str(ws)).is_off
+
+
+@pytest.mark.parametrize("mode", ["redact", "reject", "flag"])
+def test_one_scan_leaves_one_entry_in_the_audit_ledger(ws: Path, mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    from mind_mem.capture import append_signals
+    from mind_mem.compliance import text_screen
+
+    entries: list[str] = []
+    real = text_screen.record_redaction
+    monkeypatch.setattr(text_screen, "record_redaction", lambda *a, **k: entries.append(k["target"]) or real(*a, **k))
+    _policy(ws, {"enabled": True, "mode": mode})
+    append_signals(str(ws), [SIGNAL, PLAIN, {**PLAIN, "text": "we decided to keep the lamp"}], "2026-12-28")
+    assert entries == ["signals"]
+
+
+@pytest.mark.parametrize("asked", [["gate", "list"], ["skill", "list"], ["bind", "--rebind"]])
+def test_a_command_that_looks_or_repairs_goes_on_under_a_malformed_policy(ws: Path, asked: list[str], capsys) -> None:
+    from mind_mem import mm_cli
+
+    _policy(ws, {"enabled": "perhaps"})
+    mm_cli.main(asked)
+    assert "compliance_config_invalid" not in "".join(capsys.readouterr())
+
+
+def test_a_drawn_request_id_is_no_card_number(ws: Path) -> None:
+    from mind_mem.compliance.door_screen import _RANDOM_ID
+
+    assert _RANDOM_ID.fullmatch("4111111a-1111-4111-8111-111111111111") and not _RANDOM_ID.fullmatch("4111 1111 1111 1111")

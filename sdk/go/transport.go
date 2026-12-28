@@ -12,8 +12,16 @@ import (
 var localEndings = []string{".localhost", ".local", ".localdomain", ".lan", ".home", ".home.arpa", ".internal", ".intranet", ".corp", ".private"}
 
 var _, sharedAddresses, _ = net.ParseCIDR("100.64.0.0/10")
+var _, siteAddresses, _ = net.ParseCIDR("fec0::/10")
+var _, oldIPv4Form, _ = net.ParseCIDR("::/96")
 
 func isPrivate(ip net.IP) bool {
+	if ip.To4() == nil && oldIPv4Form.Contains(ip) && !ip.IsLoopback() && !ip.IsUnspecified() {
+		ip = net.IPv4(ip[12], ip[13], ip[14], ip[15]) // "::10.0.0.1"
+	}
+	if siteAddresses.Contains(ip) {
+		return true
+	}
 	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() || sharedAddresses.Contains(ip)
 }
 

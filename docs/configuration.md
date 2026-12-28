@@ -2,8 +2,9 @@
 
 MIND-Mem is configured via `mind-mem.json` in your workspace root. This file is created automatically by `init_workspace.py`. Missing features use their documented defaults; enabling a feature may require additional fields, such as the explicit day limits for content-category lifetimes.
 
-A section, a number or a switch of a wrong type (`"limits": 5`) stops no recall and no chat: the default is used, and one
-warning (`config_field_ignored`) names the field. A wrong `block_store` and a wrong `recall.namespace_properties` are
+A section, a number or a switch of a wrong type (`"limits": 5`) stops no recall and no chat: a number and a switch take
+their default, the features of such a section are off, and one warning (`config_field_ignored`) names the field. The served
+ledger stays on: only `false` turns it off. A wrong `block_store` and a wrong `recall.namespace_properties` are
 refused with the cause, because a default would read another store or show a namespace that you took out.
 
 A model, embedding, rerank or vector server and a federation peer at a loopback or private address is asked with no proxy,

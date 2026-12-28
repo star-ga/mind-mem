@@ -5960,6 +5960,8 @@ _STORING_VERBS: Final = frozenset(
     {"anchor", "bind", "chain", "config", "connect", "forget", "gate", "graph-backfill", "keep", "lineage", "recompact", "skill"}
     | {"compliance", "vault"}
 )
+#: Their sub-verbs that are not asked: one screens its reason with an answer of its own, and the others only look.
+_OWN_OR_LOOK: Final = (("chain_action", "recover"), ("chain_action", "survey"), ("gate_cmd", "list"), ("skill_cmd", "list"))
 _LEDGER_NAMES: Final = ("target", "agent", "actor_id", "actor_role", "session_id", "tool_id", "purpose")
 
 
@@ -5982,7 +5984,7 @@ def _screen_arguments(args: argparse.Namespace, named: Sequence[str]) -> str | N
         if args.cmd == "compliance":  # its text is there to be looked at; the names go into the audit ledger
             screened(workspace, "mm.compliance", {name: given.get(name) for name in _LEDGER_NAMES}, repairs=True)
         else:
-            vars(args).update(screened(workspace, f"mm.{args.cmd}", given, repairs=args.cmd == "config"))
+            vars(args).update(screened(workspace, f"mm.{args.cmd}", given, repairs=args.cmd in ("config", "bind")))
     except TextRefused as exc:
         return str(exc)
     return None
@@ -6005,8 +6007,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         with cli_door(*roots, searches=args.cmd in _SEARCH_VERBS):  # a failed start refuses first
             _run_auto_update_hook(args)
-            own_screen = getattr(args, "chain_action", None) == "recover"  # its reason is screened with an answer of its own
-            if args.cmd in _STORING_VERBS and not own_screen and (refused := _screen_arguments(args, named)) is not None:
+            asks = args.cmd in _STORING_VERBS and not any(getattr(args, name, None) == verb for name, verb in _OWN_OR_LOOK)
+            if asks and (refused := _screen_arguments(args, named)) is not None:
                 print(f"error: {refused}", file=sys.stderr)
                 return 2
             return int(args.func(args))

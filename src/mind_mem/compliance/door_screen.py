@@ -69,6 +69,9 @@ WRITES_NO_MEMORY: Final = frozenset(
 #: The names that the frame below gives itself.
 _CALL_FIELDS: Final = frozenset({".call", ".arguments", ".call.request id", ".call.claimed actor", ".call.purpose"})
 
+#: An id that a program drew: 32 hexadecimal digits, as a rule with hyphens.
+_RANDOM_ID: Final = re.compile(r"[0-9a-fA-F]{8}-?(?:[0-9a-fA-F]{4}-?){3}[0-9a-fA-F]{12}")
+
 #: The last name of a place that ``_texts_in`` gives: ``.payload.items[2]`` is ``items``.
 _LAST_NAME = re.compile(r"([^.\[\]]+)(?:\[\d+\])*\Z")
 
@@ -92,7 +95,10 @@ def _said_of_the_call() -> dict[str, str]:
     context = current_audit_context()
     if context is None or not context.supplied:
         return {}
-    return {"request id": context.request_id or "", "claimed actor": context.actor_claimed or "", "purpose": context.purpose or ""}
+    asked = context.request_id or ""
+    if _RANDOM_ID.fullmatch(asked):  # its digits can pass the check of a card number
+        asked = ""
+    return {"request id": asked, "claimed actor": context.actor_claimed or "", "purpose": context.purpose or ""}
 
 
 def screened(workspace: str, door: str, arguments: Mapping[str, Any], *, repairs: bool = False) -> dict[str, Any]:
@@ -120,20 +126,21 @@ def screened(workspace: str, door: str, arguments: Mapping[str, Any], *, repairs
     return dict(_with_texts(given, "", {**dict(_texts_in(given, "")), **clean})["arguments"])
 
 
-def _mode_here(config: Mapping[str, Any]) -> str:
-    """The mode for a caller that holds the settings: with the policy off it opens no file."""
+def _mode_here(config: Mapping[str, Any], workspace: str) -> str:
+    """The mode for a caller that holds the settings of *workspace*. When they name no policy, the file is asked: settings
+    that do not parse are empty for the caller, and are no "off"."""
     block = config.get("v4") if isinstance(config, Mapping) else None
     if block is not None and not isinstance(block, Mapping):
         return mode_of(UNREADABLE)
     if isinstance(block, Mapping) and REDACTION_FLAG in block:
         return mode_of(block[REDACTION_FLAG])
-    return mode_of(flag_section_for_workspace("", REDACTION_FLAG))
+    return mode_of(flag_section_for_workspace(workspace, REDACTION_FLAG))
 
 
-def policy_is_on(config: Mapping[str, Any]) -> bool:
+def policy_is_on(config: Mapping[str, Any], workspace: str) -> bool:
     """True when the settings *config* turn the policy on, in any mode, or are malformed: then no answer is kept in a cache."""
     try:
-        return _mode_here(config) != MODE_OFF
+        return _mode_here(config, workspace) != MODE_OFF
     except RedactionConfigError:
         return True
 
@@ -141,11 +148,11 @@ def policy_is_on(config: Mapping[str, Any]) -> bool:
 def kept_question(workspace: str, question: str, config: Mapping[str, Any]) -> str:
     """What the search log keeps of *question*: with the policy on ``redact`` or ``reject``, the text without its findings.
 
-    *config* is the settings that the recall already holds, so a recall with the policy off reads no file for this.
+    *config* is the settings that the recall already holds, so a recall with the policy off asks only if the file changed.
     A search is answered in each mode. A policy that does not parse, or a detector that fails, keeps no text.
     """
     try:
-        mode = _mode_here(config)
+        mode = _mode_here(config, workspace)
         if mode in (MODE_OFF, MODE_FLAG):
             return question
         return redact(question, mode=MODE_REDACT, detectors=redaction_chain_for_workspace(workspace)).text

@@ -11,7 +11,7 @@ detector that fails and a ledger that takes no entry refuse the write too.
 
 from __future__ import annotations
 
-from collections.abc import Collection, Iterator, Mapping
+from collections.abc import Collection, Iterator, Mapping, Sequence
 from typing import Any
 
 from .audit import record_redaction
@@ -77,6 +77,29 @@ class TextScreen:
         if self._mode == MODE_OFF:
             return value
         return _with_texts(value, "", self.texts(dict(_texts_in(value, "")), target=target))
+
+    def each(self, values: Sequence[Any], *, target: str) -> list[Any]:
+        """The *values* that the policy lets reach disk, each one as :meth:`structure` gives it, under one entry in the ledger."""
+        if self._mode == MODE_OFF:
+            return list(values)
+        kept, looked_at = [], list[str]()
+        for value in values:
+            given = dict(_texts_in(value, ""))
+            looked_at += given.values()
+            try:
+                out = {name: redact(text, mode=self._mode, detectors=self._chain).text for name, text in given.items()}
+            except (RedactionRefused, DetectorSpecError):
+                continue
+            if not any(name.endswith(_KEY) and out[name] != given[name] for name in given):
+                kept.append(_with_texts(value, "", out if self._mode == MODE_REDACT else given))
+        try:
+            whole = redact("\n".join(looked_at), mode=self._mode, detectors=self._chain)
+        except RedactionRefused as exc:
+            whole = exc.result
+        except DetectorSpecError:
+            return []
+        self._record(whole, target)
+        return kept
 
     def block(self, block: Mapping[str, Any], *, target: str, fixed: Collection[str] = ()) -> dict[str, Any]:
         """A copy of *block* with each text that the program did not write itself through :meth:`texts`."""

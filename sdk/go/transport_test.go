@@ -20,13 +20,13 @@ func TestALocalAddressIsAskedWithNoProxy(t *testing.T) {
 	proxy, _ := url.Parse("http://127.0.0.1:9")
 	rule := directToLocal(func(*http.Request) (*url.URL, error) { return proxy, nil })
 	local := []string{"http://10.1.2.3:8080", "http://192.168.1.9", "http://172.20.0.4", "http://169.254.1.1", "http://100.64.3.2"}
-	local = append(local, "http://[fd00::5]:80", "http://[fe80::1]", "http://[::ffff:10.0.0.1]", "http://127.0.0.1", "http://memory", "http://box.lan")
+	local = append(local, "http://[fd00::5]:80", "http://[fe80::1]", "http://[::ffff:10.0.0.1]", "http://127.0.0.1", "http://memory", "http://box.lan", "http://[fec0::1]", "http://[::10.0.0.1]")
 	for _, address := range local {
 		if got, err := rule(request(t, address)); got != nil || err != nil {
 			t.Errorf("%s: asked over %v (%v)", address, got, err)
 		}
 	}
-	for _, address := range []string{"http://93.184.216.34", "http://100.128.0.1", "http://[2606:4700::1111]"} {
+	for _, address := range []string{"http://93.184.216.34", "http://100.128.0.1", "http://[2606:4700::1111]", "http://[::93.184.216.34]"} {
 		if got, _ := rule(request(t, address)); got != proxy {
 			t.Errorf("%s: a public address keeps the proxy, got %v", address, got)
 		}

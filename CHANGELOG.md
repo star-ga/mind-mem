@@ -23,7 +23,8 @@ All notable changes to MIND-Mem are documented in this file.
   and anchors are among them. An entity name, an id or a path with a finding refuses the call. The search log keeps
   a question without its findings, and no answer is kept in the recall cache. The signals that the capture programs, the
   transcript scan and the entity scan write pass it too: with `reject` such a signal is left out, and the count is on
-  stderr. The request headers that go into the evidence chain are looked at as well. A name of a snapshot
+  stderr. The request headers that go into the evidence chain are looked at as well: a mail address in `X-MindMem-Actor`
+  refuses the call. A name of a snapshot
   (`20261227-223103`) no longer counts as a card number.
 - **Action if `v4.redaction` is not an object, or its `enabled` is not true or false:** that was "off". It is a
   malformed policy now, and a storing call is refused with `compliance_config_invalid`. The same holds for a
@@ -81,8 +82,8 @@ All notable changes to MIND-Mem are documented in this file.
 - On the encrypted store a delete of an id that is not there answers as on the other stores. Before, it could end with an
   error when a second sealed file was there.
 - `mm serve` with its own TLS certificate counts a connection and starts its time limit before the handshake.
-- A section, a number or a switch of a wrong type in `mind-mem.json` stops no recall and no chat. The default is used and
-  one warning names the field. Before, `"limits": 5` stopped each recall and `"recall": "x"` each chat.
+- A section, a number or a switch of a wrong type in `mind-mem.json` stops no recall and no chat. A number and a
+  switch take their default, the features of such a section are off, and one warning names the field. Before, `"limits": 5` stopped each recall and `"recall": "x"` each chat.
 - One call of a tool opens `mind-mem.json` once: a recall did it 4 times, `get_block` 9 times and a chat 8 times or more. The
   whole call runs under one state of the settings.
 - A port that is no number, and a server that does not speak HTTP, are a service that is not there. A probe of a model

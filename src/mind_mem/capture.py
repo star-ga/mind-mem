@@ -516,17 +516,9 @@ def _by_policy(workspace: str, signals: list[dict]) -> tuple[list[dict], int]:
     if not signals:
         return signals, 0
     try:
-        screen = TextScreen(workspace)
+        kept = TextScreen(workspace).each(signals, target="signals")
     except TextRefused:
         return [], len(signals)
-    if screen.is_off:
-        return signals, 0
-    kept = []
-    for signal in signals:
-        try:
-            kept.append(screen.structure(signal, target="signals"))
-        except TextRefused:
-            continue
     return kept, len(signals) - len(kept)
 
 
