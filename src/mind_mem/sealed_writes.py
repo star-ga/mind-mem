@@ -30,14 +30,13 @@ def refuse_without_key(workspace: str) -> None:
         StoreRefused: with the cause ``passphrase_missing``; nothing is written.
     """
     from .block_store_encrypted import _passphrase
-    from .sealed_list import LIST
 
     if _passphrase():
         return
     from .storage import _MARKDOWN_BACKENDS, _backend_name, _corpus_has_ciphertext
     from .storage.refusal import StoreRefused
 
-    if not os.path.lexists(os.path.join(workspace, LIST)) and not _corpus_has_ciphertext(workspace):
+    if not _corpus_has_ciphertext(workspace):
         return
     if _backend_name(workspace) not in _MARKDOWN_BACKENDS:
         return

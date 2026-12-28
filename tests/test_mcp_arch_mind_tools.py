@@ -58,6 +58,7 @@ def _load_module():
         "from ..infra.observability import mcp_tool_observe",
         "from _test_arch_mind_pkg.infra.observability import mcp_tool_observe",
     )
+    src_text = src_text.replace("from ..infra.path_allowlist import", "from mind_mem.mcp.infra.path_allowlist import")
 
     code = compile(src_text, str(SRC), "exec")
     exec(code, mod.__dict__)

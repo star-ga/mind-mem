@@ -6,7 +6,6 @@ from __future__ import annotations
 import json
 import logging
 import re
-import shutil
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
@@ -15,7 +14,8 @@ import pytest
 
 DOCS = Path(__file__).resolve().parents[1] / "docs" / "configuration.md"
 _ROW = re.compile(r"\| `([a-z][a-z_0-9]*(?:\.[a-z_0-9]+)+)` \| (bool|boolean|string|int|integer|float|number|object|list of \w+) \|")
-KEYS = dict(_ROW.findall(DOCS.read_text(encoding="utf-8")))
+#: The settings that a recall or a chat reads. A flag of ``v4`` has a reader of its own, where a wrong value is "off".
+KEYS = {key: kind for key, kind in _ROW.findall(DOCS.read_text(encoding="utf-8")) if not key.startswith("v4.")}
 SECTIONS = sorted({key.rsplit(".", cut)[0] for key in KEYS for cut in range(1, key.count(".") + 1)})
 #: Settings that choose where the memories are and who sees them: a wrong one is refused with its cause, never replaced by a default.
 STORE = ("block_store", "encryption", "recall.namespace_properties")
@@ -39,12 +39,14 @@ def template(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
 
 
 @pytest.fixture
-def ws(template: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    root = tmp_path / "ws"
-    shutil.copytree(template, root)
-    monkeypatch.setenv("MIND_MEM_WORKSPACE", str(root))
+def ws(template: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
+    """One workspace for the module, with its settings put back: each workspace of a process keeps files open."""
+    settings = template / "mind-mem.json"
+    before = settings.read_text(encoding="utf-8")
+    monkeypatch.setenv("MIND_MEM_WORKSPACE", str(template))
     monkeypatch.setenv("OLLAMA_HOST", "http://127.0.0.1:9")
-    return root
+    yield template
+    settings.write_text(before, encoding="utf-8")
 
 
 def _set(ws: Path, key: str, value: Any) -> None:
@@ -78,7 +80,7 @@ def _answers(ws: Path) -> dict[str, Any]:
 
 
 def test_the_documents_name_the_settings() -> None:
-    assert len(KEYS) > 100 and {"recall", "limits", "recall.rm3", "v4"} <= set(SECTIONS)
+    assert len(KEYS) > 80 and {"recall", "limits", "recall.rm3"} <= set(SECTIONS)
 
 
 @pytest.mark.parametrize("key", sorted({*KEYS, *SECTIONS}))
