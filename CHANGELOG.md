@@ -14,9 +14,12 @@ All notable changes to MIND-Mem are documented in this file.
   exits 0 when the two are equal, 1 when they differ, and 2 (`unverified`) when they cannot be compared, for example
   when the inputs or the library versions differ, or when a leg did not run.
 - A traced query can carry its own vector, so a trace needs no embedding model. A query with none counts as
-  `unverified` when a model service or a model known only by its name made its vector. The same holds for a
-  workspace whose blocks or vectors are in a database or a remote service, because a copy of the folder does not hold
-  them. With the blocks in a database no search runs, so a trace never writes to that database.
+  `unverified` when a model service or a model known only by its name made its vector. The same holds for a query that
+  a reranker of that kind put in order, or for which a reranker was due and did not run. The files of a model that you
+  name by its folder are part of the inputs.
+- A trace is `unverified` for a workspace whose blocks or vectors are in a database or a remote service, because a copy
+  of the folder does not hold them. With the blocks in a database no search runs, so a trace never writes to that
+  database.
 - `mm trace-diff` reads the two files that you name and needs no workspace. The trace file is for its owner only
   (mode 0600), because it holds the words of your queries and the ids of your blocks.
 - The `Stage Trace` workflow runs a small synthetic query set on x86-64 and on ARM64 and compares both with the traces

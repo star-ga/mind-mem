@@ -20,6 +20,9 @@ can name such an input, and what the run does for each:
   own: the model folder when the name is a path; a model known only by name
   lives in a download cache that the run does not fingerprint, so such a query
   is unverified.
+* ``recall.cross_encoder.model``, when a reranker can run: the model folder
+  when the name is a path. A query that another reranker put in order is
+  unverified (:mod:`stage_trace_rerank`).
 * ``recall.provider`` ``pinecone``, ``qdrant`` or ``postgres``, and a query with no vector of
   its own under ``llama_cpp`` or ``ollama``: a service that the run cannot
   fingerprint, so the run, or that query, is unverified.
@@ -109,13 +112,13 @@ def _outside(workspace: str, value: Any) -> str | None:
 
 
 def _path_sha256(path: str) -> str:
-    if os.path.isdir(path):
-        return "tree " + tree_sha256(path)
-    if os.path.isfile(path):
-        try:
+    try:
+        if os.path.isdir(path):
+            return "tree " + tree_sha256(path)
+        if os.path.isfile(path):
             return "file " + _file_sha256(path)
-        except OSError as exc:
-            raise InputRefused(f"an external retrieval input cannot be read ({type(exc).__name__})") from exc
+    except OSError as exc:
+        raise InputRefused(f"an external retrieval input cannot be read ({type(exc).__name__})") from exc
     if os.path.lexists(path):
         raise InputRefused("an external retrieval input is not a regular file or a folder")
     return "absent"
@@ -138,6 +141,26 @@ def store_problem(workspace: str, config: dict[str, Any]) -> str | None:
     return None if name in _MARKDOWN_BACKENDS else f"the blocks are in a database ({config_value(name)}), which a copy does not hold"
 
 
+def _model_folder(name: Any) -> str | None:
+    """The real path of the folder that a model library loads for *name*, or None for a name that is no folder.
+
+    The library reads a relative name from the folder of the process, not from the workspace.
+    """
+    return os.path.realpath(name) if isinstance(name, str) and name and os.path.isdir(name) else None
+
+
+def reranker_folder(recall_cfg: dict[str, Any]) -> str | None:
+    """The folder that the configuration names as the model of the reranker, or None."""
+    from .cross_encoder_reranker import ce_model_args
+
+    return _model_folder(ce_model_args(recall_cfg.get("cross_encoder")).get("model"))
+
+
+def _reranker_can_run(recall_cfg: dict[str, Any]) -> bool:
+    section = recall_cfg.get("cross_encoder")
+    return isinstance(section, dict) and bool(section.get("enabled", False) or section.get("auto_enable", True))
+
+
 def external_lines(workspace: str, recall_cfg: dict[str, Any]) -> list[str]:
     """One line per retrieval input that the configuration places outside *workspace*, with its fingerprint.
 
@@ -153,6 +176,9 @@ def external_lines(workspace: str, recall_cfg: dict[str, Any]) -> list[str]:
     vec_db = _outside(workspace, recall_cfg.get("sqlite_vec_db"))
     if vec_db is not None:
         lines.append(f"recall.sqlite_vec_db\t{_path_sha256(vec_db)}\t{_path_sha256(vec_db + '-wal')}")
+    reranker = _outside(workspace, reranker_folder(recall_cfg)) if _reranker_can_run(recall_cfg) else None
+    if reranker is not None:
+        lines.append(f"recall.cross_encoder.model\t{_path_sha256(reranker)}")
     return lines
 
 
@@ -169,11 +195,20 @@ def model_line(workspace: str, recall_cfg: dict[str, Any]) -> tuple[str | None, 
     problem = embedder_problem(workspace, recall_cfg)
     if problem is not None:
         return None, problem
-    name = recall_cfg.get("model", "all-MiniLM-L6-v2")
-    if isinstance(name, str) and name and os.path.isdir(os.path.join(workspace, name)):
-        inside = _outside(workspace, name) is None
-        return (None if inside else f"recall.model\t{_path_sha256(os.path.realpath(os.path.join(workspace, name)))}"), None
+    folder = _model_folder(recall_cfg.get("model"))
+    if folder is not None:
+        return (None if _outside(workspace, folder) is None else f"recall.model\t{_path_sha256(folder)}"), None
     return None, "the embedding model is known only by name, so its files are not fingerprinted: give the query its own vector"
 
 
-__all__ = ["InputRefused", "copy", "embedder_problem", "external_lines", "model_line", "store_problem", "tree_sha256", "walk"]
+__all__ = [
+    "InputRefused",
+    "copy",
+    "embedder_problem",
+    "external_lines",
+    "model_line",
+    "reranker_folder",
+    "store_problem",
+    "tree_sha256",
+    "walk",
+]

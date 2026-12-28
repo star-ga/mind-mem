@@ -30,7 +30,8 @@ full list; only the stored ``ids`` and ``scores`` stop at :data:`STORED_CAP`.
 
 A query whose trace cannot be compared is ``unverified`` with a reason: a
 stage recorded twice, a fan-out, a degraded leg, a vector leg that did not
-run, a non-finite score, or an
+run, a model that the run cannot fingerprint, a reranker that was due and did
+not run, a non-finite score, or an
 id or token that is empty, not a string, or holds a newline or a tab (the
 line encoding would not be injective for it).
 """

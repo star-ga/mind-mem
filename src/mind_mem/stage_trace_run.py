@@ -13,7 +13,8 @@ A query that carries its own ``vector`` is embedded as exactly that vector,
 whichever provider the index names, so the dense leg needs no model; the
 vector is part of the query file and so of ``query_set_sha256``. A query
 without one uses the configured embedder, and is unverified when a provider
-answered whose model the run cannot fingerprint.
+answered whose model the run cannot fingerprint. The same holds for a query
+that a reranker of such a model put in order (:mod:`stage_trace_rerank`).
 
 The query file is JSON::
 
@@ -41,6 +42,7 @@ from typing import Any
 from unittest import mock
 
 from . import stage_trace_inputs as inputs
+from . import stage_trace_rerank
 from .file_share import atomic_write
 from .stage_trace import SCHEMA, VECTOR_STAGES, Recorder, document_sha256, file_sha256, query_record, recording, score_bits
 from .stage_trace_schema import MAX_FILE_BYTES
@@ -176,7 +178,8 @@ def _run_one(workspace: str, q: dict[str, Any], instant: str | None, limit: int,
             why = str(exc) if isinstance(exc, inputs.InputRefused) else f"the workspace cannot be copied ({type(exc).__name__})"
             return query_record(qid, qsha, None, status="unverified", reason=why)
         try:
-            with _LOCK, _fresh_router(copy), _query_vector(q, recorder), use_workspace(copy), recording(recorder):
+            watch = stage_trace_rerank.watched(recorder)
+            with _LOCK, _fresh_router(copy), _query_vector(q, recorder), watch, use_workspace(copy), recording(recorder):
                 raw = recall_tool.recall(q["text"], limit=limit, backend="hybrid", scoring_instant=instant)
             envelope = json.loads(raw)
             if not isinstance(envelope, dict) or not isinstance(envelope.get("results"), list):
