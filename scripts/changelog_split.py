@@ -140,17 +140,25 @@ def _pack(blocks: list[tuple[int, int]]) -> list[tuple[int, int]]:
     return parts
 
 
+def open_section(lines: list[str]) -> tuple[int, int]:
+    """``(first, end)`` of ``[Unreleased]``; empty when the first section is a release, as in the tree of a release."""
+    starts = [h.index for h in headings(lines) if h.level == 2]
+    if not starts:
+        raise SystemExit("CHANGELOG.md has no '## ' section")
+    if lines[starts[0]].strip() != "## [Unreleased]":
+        return starts[0], starts[0]
+    return starts[0], starts[1] if len(starts) > 1 else len(lines)
+
+
 def plan(lines: list[str]) -> dict[str, Parts]:
     """``{path: parts}`` of every file that takes text of ``CHANGELOG.md`` (lines with their ends)."""
-    starts = [h.index for h in headings(lines) if h.level == 2]
-    if not starts or lines[starts[0]].strip() != "## [Unreleased]":
-        raise SystemExit("CHANGELOG.md has no '## [Unreleased]' section first")
-    if "".join(lines[: starts[0]]) != layout.SOURCE_HEADER:
-        raise SystemExit("CHANGELOG.md: the text above '## [Unreleased]' changed; put it in changelog_layout.SOURCE_HEADER")
-    edges = [*starts, len(lines)]
-    out = _fragments(lines, edges[0], edges[1])
+    first, released = open_section(lines)
+    if "".join(lines[:first]) != layout.SOURCE_HEADER:
+        raise SystemExit("CHANGELOG.md: the text above the first section changed; put it in changelog_layout.SOURCE_HEADER")
+    edges = [*(h.index for h in headings(lines) if h.level == 2 and h.index >= released), len(lines)]
+    out = _fragments(lines, first, released)
     groups: list[tuple[str, int, int]] = []
-    for start, end in zip(edges[1:], edges[2:]):
+    for start, end in zip(edges, edges[1:]):
         name = _name(lines[start])
         if groups and groups[-1][0] == name:
             groups[-1] = (name, groups[-1][1], end)

@@ -9,7 +9,8 @@ One command, from the repository root, on a tree where they are one file each::
     python3 scripts/split_docs.py --verify HEAD~1   # after: nothing of that revision is lost
 
 It splits ``CHANGELOG.md``, ``docs/cli-reference.md``, ``docs/configuration.md``
-and ``skills/mind-mem/references/cli.md``. The whole result is made and checked
+and ``skills/mind-mem/references/cli.md``. The changelog may start with
+``## [Unreleased]`` or, in the tree of a release, with that release. The whole result is made and checked
 in memory first: the pages joined again give the source apart from link
 targets, each heading keeps its anchor in its old file, no link leads nowhere,
 and no file is over the line limit. On the first problem nothing is written.
@@ -113,23 +114,33 @@ def build(root: Path) -> dict[str, str]:
 
 
 def _entry_lines(text: list[str]) -> Counter:
-    """The lines of entries of the next release, without blank lines and plain category headings."""
-    return Counter(masked(x.rstrip("\n")) for x in text if x.strip() and not (x.startswith("### ") and " — " not in x))
+    """``(category, line)`` of the entries of the next release, without blank lines and plain category headings."""
+    out: Counter = Counter()
+    category = ""
+    for line in text:
+        if line.startswith("### "):
+            category, dash, _ = line[4:].strip().partition(" — ")
+            if not dash:
+                continue
+        if line.strip():
+            out[(category, masked(line.rstrip("\n")))] += 1
+    return out
 
 
 def _lost_changelog(lines: list[str], planned: Tree) -> list[str]:
     """What the files of ``planned`` lack of the single-file changelog ``lines``."""
-    starts = [h.index for h in headings(lines) if h.level == 2]
+    first, released = changelog_split.open_section(lines)
     problems = []
     joined = "".join(r.text(planned) for r in layout.releases(planned))
-    if masked(joined) != masked("".join(lines[starts[1] :])):
+    if masked(joined) != masked("".join(lines[released:])):
         problems.append("CHANGELOG.md: the release files joined differ from the released sections")
-    want = _entry_lines(lines[starts[0] + 1 : starts[1]])
+    want = _entry_lines(lines[first + 1 : released])
     have: Counter = Counter()
     for path in layout.fragments(planned):
         text = planned.read(path).splitlines()
-        # The heading that the split added is not a line of the source.
-        have.update(_entry_lines(text if masked(text[0]) in want else text[1:]))
+        title = _entry_lines(text[:1])
+        # A heading that the split added is not a line of the source.
+        have.update(_entry_lines(text) if title <= want else _entry_lines(text) - title)
     if want != have:
         problems.append("CHANGELOG.md: the fragments differ from the entries of [Unreleased]")
     return problems
