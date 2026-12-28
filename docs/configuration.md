@@ -1433,7 +1433,7 @@ to a **run** rather than correlated against a query string.
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `served_ledger.enabled` | boolean | `true` | Exactly one value opts out: a literal `false`. An absent section, an absent key, a non-dict section and every other value all mean on, so a workspace cannot end up unrecorded by omission. A workspace with no readable `mind-mem.json` is the one other off case — that is the workspace being absent, not the flag. |
+| `served_ledger.enabled` | boolean | `true` | Exactly one value opts out: a literal `false`, for this key or for the whole section. An absent section, an absent key and every other value, also the text `"false"`, all mean on, so a workspace cannot end up unrecorded by omission. A workspace with no readable `mind-mem.json` is the one other off case — that is the workspace being absent, not the flag. |
 
 It shipped opt-in through 5.0.1, and an opt-in proof is not a proof: "mind-mem
 can prove what it served" was a property of a configuration rather than of the
