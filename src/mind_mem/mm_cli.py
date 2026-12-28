@@ -5945,7 +5945,7 @@ _NO_STORE_VERBS: Final = frozenset(
 
 
 #: The verbs that store something their arguments name: ``v4.redaction`` is asked first. A verb that only asks or reads is
-#: not here, and one that screens its own text (``send``, ``import``, ``tool-run``) is not either.
+#: not here, and one that screens its own text (``send``, ``import``, ``tool-run``, ``chain recover``) is not asked either.
 _STORING_VERBS: Final = frozenset(
     {"anchor", "bind", "chain", "config", "connect", "forget", "gate", "graph-backfill", "keep", "lineage", "recompact", "skill"}
     | {"vault"}
@@ -5987,7 +5987,8 @@ def main(argv: Optional[list[str]] = None) -> int:
     try:
         with cli_door(*roots):  # a failed start refuses first
             _run_auto_update_hook(args)
-            if args.cmd in _STORING_VERBS and (refused := _screen_arguments(args, named)) is not None:
+            own_screen = getattr(args, "chain_action", None) == "recover"  # its reason is screened with an answer of its own
+            if args.cmd in _STORING_VERBS and not own_screen and (refused := _screen_arguments(args, named)) is not None:
                 print(f"error: {refused}", file=sys.stderr)
                 return 2
             return int(args.func(args))
