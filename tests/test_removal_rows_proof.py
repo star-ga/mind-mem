@@ -182,10 +182,12 @@ def test_no_store_is_made_and_no_journal_is_read_with_no_open_delete_of_the_id(w
         removal_rows.find(ws, lambda: never("a second store"), rows, ["D-20261201-999"])
 
 
-def test_a_delete_door_that_reads_no_record_does_not_call_the_store() -> None:
+def test_a_delete_door_that_reads_no_record_does_not_call_an_encrypted_store() -> None:
     from mind_mem.block_cas import delete_unchanged
 
     class Store:
+        _inner = None  # as the encrypted store: it holds the one of the plain files
+
         def delete_block(self, _bid: str) -> bool:
             raise AssertionError("the store was called")
 

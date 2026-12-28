@@ -290,11 +290,13 @@ def delete_unchanged(store: Any, seen: Mapping[str, str | None]) -> DeleteResult
     refused: list[str] = []
     missing: list[str] = []
     for block_id, digest in seen.items():
-        if digest == "":  # the door read no record, so there is none to remove; a record made since is another one
+        # An encrypted store opened every file for that read. Its delete would scan the sealed ones, and take each for a broken
+        # file. On the other stores the delete is asked: it names a Markdown file that nobody can decode.
+        if digest == "" and hasattr(store, "_inner"):
             missing.append(str(block_id))
             continue
-        try:  # None: a store with no read
-            with expecting(str(block_id), digest) if digest is not None else nullcontext():
+        try:  # None: a store with no read; "": the door read no record, so the store checks it is still absent
+            with expecting(str(block_id), ABSENT if digest == "" else digest) if digest is not None else nullcontext():
                 with collecting() as version:
                     gone = store.delete_block(str(block_id))
                 if gone:
