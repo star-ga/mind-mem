@@ -110,18 +110,21 @@ All notable changes to MIND-Mem are documented in this file.
 - A scan of transcripts names a file that is gone since it was listed, and reads the others. It ended there before.
 - Credentials are recognised in more written forms: behind a line end, a quote or a separator as JSON, a web address,
   a web page, a log or a terminal writes them, in a tag (`<password>`) and behind an option (`--password`).
-- A graph shows an edge only while its source block is served, at each door: `graph_query`, `graph_stats`,
+- **Action when your edges cite something that is no block:** a graph shows an edge only while its source block is served, at each door: `graph_query`, `graph_stats`,
   `mm graph-answer`, `mm view`, a chat with a graph seed, `build_core` and the links of a vault note. The edges of a
-  deleted, quarantined or revoked block were shown before. An edge whose source id names no block is not shown any more.
+  deleted, quarantined or revoked block were shown before. An edge whose source id names no block
+  (a web address, the name of a standard) is not shown any more: cite a block that holds the reference. `graph_add_edge` and
+  `propose_edge` say so in the reply, and `graph_stats` counts such edges as `edges_not_shown`.
 - `mm graph-answer` and a chat with a graph seed know the blocks below `shared/`, `agents/` and declared namespaces.
 - A delete takes the text of the block out of the category pages in the same call. A rebuild reads served blocks only
   and removes the page of a category that is now empty.
-- `traverse_graph` and `mm inspect` stop at a limit of chains, blocks, steps and characters, and the field `limits_met`
-  names it. A dense graph gave an answer of 35 MB. They leave out deleted and withdrawn blocks.
+- `traverse_graph` stops at a limit of chains, blocks, steps and characters, `mm inspect` at one of chains, blocks and steps,
+  and the field `limits_met` names it. A dense graph gave an answer of 35 MB. They, `block_lineage` and `stale_blocks` leave
+  out deleted and withdrawn blocks.
 - "Phase 2" and "Phase 3" are two results: the filter for duplicates and the search count numbers, single letters and
-  the words of every script. A Russian question found nothing before. The words of a question and of the blocks change by
-  this, so scores differ: a question with a number puts the block with that number first, and the answer can be shorter
-  behind such a lead. The full-text index needs no new build.
+  the words of every script. A Russian question found nothing before. A question in Chinese, Japanese, Thai, Lao, Burmese
+  or Khmer reads the blocks themselves, also where an index exists. The order of the results and their number can change,
+  for each question and not only for one with a number. The full-text index needs no new build.
 - Two processes that add facts to one entity at one time lose none.
 - The drift comparison of `mind-mem-scan` ends in time on a large corpus. It compares at most 1,000,000 pairs of
   decisions and keeps the 20,000 strongest signals, and the report names a limit that it met.
@@ -130,7 +133,8 @@ All notable changes to MIND-Mem are documented in this file.
 - One block with a list in place of a date or a status stops neither the compaction nor the category pages: it is
   skipped and named. Tags written as a list count as tags.
 - `ontology_load` refuses a spec with no entity type, with an unknown key or relation, or with a text in place of a list.
-  Before, an empty one could replace the active one. `recall` refuses a `since` or `until` that is no date.
+  Before, an empty one could replace the active one. A recall refuses a `since`
+  or `until` that is no date of the calendar and an unknown `lifecycle`, at every door, with the known values.
 
 ## [5.0.7] - 2026-12-27
 

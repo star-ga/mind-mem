@@ -225,12 +225,12 @@ assumed compatible. Automatic resolution and REST merge routes are separate work
 An edge of the knowledge graph is text that came out of its source block. `graph_query`, `graph_stats`, `mm graph-answer`,
 `mm view`, a chat with `graph_seed`, a bundle of `build_core` and the links of a vault note show an edge only while that
 block is served: present in the root or in a namespace, admitted now, and in the read scope of the caller. An edge whose
-`source_block_id` names no block of the workspace is not shown either. An entity that only edges of withdrawn blocks name
+`source_block_id` names no block of the workspace is not shown either: the reply of the write then has `shown: false` and `shown_reason`, and `graph_stats` counts it in `edges_not_shown`. An entity that only edges of withdrawn blocks name
 answers as an unknown one. A staged proposal of such a block is listed by its id with the field `withheld` and no text.
 The edge rows stay in the store, so a released block shows its edges again.
 
 `traverse_graph` leaves out each block that was deleted or withdrawn. It gives at most 256 chains, 1,000 blocks in one
-list and 262,144 characters, and reads at most 20,000 edges. The field `limits_met` names each limit that cut the answer
+list and 262,144 characters, and reads at most 20,000 edges in each direction. The field `limits_met` names each limit that cut the answer
 (`causal_chains`, `direct_dependencies`, `direct_dependents`, `reachable_nodes`, `steps`, `answer_chars`); a whole answer
 has no such field.
 

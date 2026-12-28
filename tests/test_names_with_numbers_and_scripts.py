@@ -150,6 +150,14 @@ def test_a_part_of_a_sentence_without_spaces_is_found(tmp_path: Path, leg: str) 
     assert found == [f"D-20260101-{n:03d}" for n in range(1, len(UNSPACED) + 1)]
 
 
+def test_the_digit_of_a_date_has_the_year_as_neighbour() -> None:
+    from mind_mem.lone_digits import digit_neighbours, terms_for
+
+    neighbours = digit_neighbours("board 5 May 2026")
+    assert terms_for(["board", "5", "2026"], neighbours, [["5", "2026", "board"]]) == ["board", "5", "2026"]
+    assert terms_for(["board", "5", "2026"], neighbours, [["18", "june", "2026", "board", "5x"]]) == ["board", "2026"]
+
+
 def test_the_letter_of_an_id_is_no_word_of_a_block() -> None:
     from mind_mem._recall_detection import extract_field_tokens
 

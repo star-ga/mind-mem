@@ -33,7 +33,8 @@ def digit_neighbours(question: str) -> dict[str, Pairs]:
     if not any(map(_is_digit, spoken)) or all(_is_digit(word) or word in _STOPWORDS for word in spoken):
         return {}
     found: dict[str, set[tuple[str, str]]] = {word: set() for word in spoken if _is_digit(word)}
-    for pair in pairwise(spoken):
+    content = [word for word in spoken if word not in _STOPWORDS]  # as the words of a block are kept: "5 May 2026" is 5, 2026
+    for pair in (*pairwise(spoken), *pairwise(content)):
         for word, other in (pair, pair[::-1]):
             if word in found and other not in _STOPWORDS:
                 found[word].add(pair)

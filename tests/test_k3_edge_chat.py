@@ -487,7 +487,7 @@ def test_registered_mcp_chat_exposes_opt_in_graph_evidence(tmp_path: Path) -> No
     assert "D-GRAPH" in payload["citations"]
 
 
-@pytest.mark.parametrize("fail_at", [2, 3, 5, 6, 8, 9])
+@pytest.mark.parametrize("fail_at", [1, 2, 3])  # one read for each check
 def test_graph_support_read_failure_withholds_every_source(tmp_path: Path, monkeypatch, fail_at: int) -> None:
     import mind_mem.chat_memory as chat
 

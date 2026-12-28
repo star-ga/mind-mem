@@ -179,6 +179,6 @@ class TestRecallLifecycleFilter:
         # Order may vary slightly due to scoring, but count should be the same
         assert len(all_results) == len(filtered_results)
 
-    def test_filter_unknown_value_returns_empty(self, workspace):
-        results = recall(workspace, "authentication", limit=10, lifecycle="unknown-value")
-        assert results == []
+    def test_filter_unknown_value_is_refused_with_the_known_ones(self, workspace):
+        with pytest.raises(ValueError, match="durable, ephemeral, generated"):
+            recall(workspace, "authentication", limit=10, lifecycle="unknown-value")
