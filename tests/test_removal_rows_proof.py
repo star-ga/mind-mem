@@ -201,17 +201,17 @@ def not_the_owner(nodes: tuple[str, str]) -> Iterator[tuple[str, str, str]]:
     owner, other = nodes
     schema = json.loads(Path(owner, "mind-mem.json").read_text(encoding="utf-8"))["block_store"]["schema"]
     _write(owner, ONE, TWO, THREE)
-    user = f"app_{uuid.uuid4().hex[:8]}"
+    user, word = f"app_{uuid.uuid4().hex[:8]}", uuid.uuid4().hex  # a server that asks each user for a password gets one
     with psycopg.connect(_DSN, autocommit=True) as conn:
         conn.execute(f"ALTER TABLE {schema}.deleted_blocks DROP COLUMN admission_id")
-        conn.execute(f"CREATE ROLE {user} LOGIN")
+        conn.execute(psycopg.sql.SQL("CREATE ROLE {} LOGIN PASSWORD {}").format(psycopg.sql.Identifier(user), psycopg.sql.Literal(word)))
         conn.execute(f"GRANT USAGE ON SCHEMA {schema} TO {user}")
         conn.execute(f"GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA {schema} TO {user}")
         conn.execute(f"GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA {schema} TO {user}")
         config = Path(other, "mind-mem.json")
         data = json.loads(config.read_text(encoding="utf-8"))
         info = psycopg.conninfo.conninfo_to_dict(_DSN)
-        data["block_store"]["dsn"] = psycopg.conninfo.make_conninfo(**{**info, "user": user})
+        data["block_store"]["dsn"] = psycopg.conninfo.make_conninfo(**{**info, "user": user, "password": word})
         config.write_text(json.dumps(data), encoding="utf-8")
         yield owner, other, schema
         conn.execute(f"DROP OWNED BY {user}")
