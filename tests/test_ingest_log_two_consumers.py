@@ -77,3 +77,22 @@ def test_an_event_that_comes_while_another_program_shortens_the_log_is_kept(tmp_
     log.compact()
     beside[0].join(30)
     assert [event["text"] for event in log.pending()] == ["event 2", "event 3", "just now"]
+
+
+def test_a_pass_beside_another_program_takes_nothing_and_waits_only_as_long_as_it_is_told(ws: str, tmp_path: Path) -> None:
+    import time
+
+    path = str(tmp_path / "log.jsonl")
+    log, queue = WriteAheadLog(path), pipeline.IngestionQueue(capacity=4)
+    log.append({"text": "event"})
+    assert queue.offer({"text": "event"})
+    other = WriteAheadLog(path)
+    with other.one_consumer():
+        begin = time.monotonic()
+        assert pipeline.drain_once(ws, ingestion=queue, wal=log, wait=0.2).processed == 0
+        assert time.monotonic() - begin < 5
+        assert len(queue.drain()) == 1, "its place is kept until the event is applied"
+        assert queue.offer({"text": "event"})
+    replay_wal(ws, other)
+    assert pipeline.drain_once(ws, ingestion=queue, wal=log).processed == 0
+    assert queue.drain() == [], "the other program applied it, so its place is free"

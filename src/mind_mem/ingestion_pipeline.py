@@ -507,7 +507,7 @@ class IngestDoor:
     wal: Optional[WriteAheadLog]
     host: str
     port: int
-    drain: Callable[[], DrainOutcome]
+    drain: Callable[..., DrainOutcome]
     stop: Callable[[], None]
 
 
@@ -712,6 +712,7 @@ def replay_wal(
     *,
     actor: str = _DEFAULT_ACTOR,
     max_items: Optional[int] = None,
+    wait: float = 30.0,
 ) -> DrainOutcome:
     """Apply the WAL's un-checkpointed tail, then advance the checkpoint.
 
@@ -721,10 +722,10 @@ def replay_wal(
     there rather than skipping it.
 
     Raises:
-        LockTimeout: another program applies this log at the moment.
+        LockTimeout: another program still applies this log after *wait* seconds.
     """
     require_ingest_serve_enabled(workspace)
-    with wal.one_consumer():
+    with wal.one_consumer(timeout=wait):
         return _replay_as_the_one_consumer(workspace, wal, actor=actor, max_items=max_items)
 
 
@@ -757,6 +758,7 @@ def drain_once(
     wal: Optional[WriteAheadLog] = None,
     max_items: int = 64,
     actor: str = _DEFAULT_ACTOR,
+    wait: float = 30.0,
 ) -> DrainOutcome:
     """Run one drain pass and return what it wrote.
 
@@ -770,7 +772,7 @@ def drain_once(
     if wal is not None:
         waiting = ingestion.depth
         try:
-            outcome = replay_wal(workspace, wal, actor=actor, max_items=max_items)
+            outcome = replay_wal(workspace, wal, actor=actor, max_items=max_items, wait=wait)
         except LockTimeout:  # another program applies it: the next pass takes what is left
             return DrainOutcome((), ())
         if outcome.processed:
@@ -843,8 +845,8 @@ def open_ingest_door(
         screen=lambda event: dict(TextScreen(workspace).structure(event, target="ingest.event")),
     )
 
-    def _drain() -> DrainOutcome:
-        return drain_once(workspace, ingestion=ingestion, wal=wal, max_items=max_items, actor=actor)
+    def _drain(wait: float = 30.0) -> DrainOutcome:
+        return drain_once(workspace, ingestion=ingestion, wal=wal, max_items=max_items, actor=actor, wait=wait)
 
     return IngestDoor(queue=ingestion, wal=wal, host=host, port=port, drain=_drain, stop=stop)
 
