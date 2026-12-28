@@ -71,7 +71,8 @@ provides. See [setup.md](setup.md) first.
 - `pack_recall_budget(query, max_tokens, limit)` — recall + token-budget packing
 
 ### Ontology + streaming (v2.5)
-- `ontology_load(spec, make_active)` — register an ontology
+- `ontology_load(spec, make_active)` — register an ontology. A spec needs at least one entity type; an unknown key, relation
+  or type name and a text in place of a list are refused with their place.
 - `ontology_validate(block, type_name, strict)` — validate a block
 
 ### Competitive intel (v2.6)

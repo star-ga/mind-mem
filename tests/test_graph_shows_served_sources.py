@@ -179,6 +179,22 @@ def test_an_equivalence_shows_no_name_of_a_withdrawn_block(ws: str) -> None:
     assert "gateway" in _names(_tool(ws, "graph_query", entity="mesh", direction="incoming", resolve_same_as=True)["neighbors"])
 
 
+def test_the_review_queue_shows_no_text_of_a_withdrawn_block(ws: str) -> None:
+    for subject, source in (("nightfall", HELD), ("open", LIVE), ("early", "D-20260109-001")):
+        assert _tool(ws, "propose_edge", subject=subject, predicate="part_of", object="x", source_block_id=source)["status"] == "staged"
+    with KnowledgeGraph(default_db_path(ws)) as graph:
+        graph.add_edge("nightfall", "depends_on", "codename", source_block_id=HELD)
+        graph.propose_entity_merge("redis", "nightfall", "nightfall is another name")
+        graph.propose_entity_merge("redis", "mesh", "mesh is another name")
+    edges = _tool(ws, "list_edge_proposals")["proposals"]
+    assert {row.get("subject") for row in edges} == {"open", "early", None}
+    withheld = next(row for row in edges if "withheld" in row)
+    assert withheld["proposal_id"] and _tool(ws, "reject_edge", proposal_id=withheld["proposal_id"])["status"] == "rejected"
+    merges = _tool(ws, "list_entity_merge_proposals")["proposals"]
+    assert sorted("withheld" in row for row in merges) == [False, True]
+    assert "nightfall" not in json.dumps(edges + merges)
+
+
 def test_an_edge_without_a_source_block_stays() -> None:
     from mind_mem.graph_sources import GraphSources
 

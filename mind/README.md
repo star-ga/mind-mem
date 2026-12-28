@@ -61,7 +61,7 @@ the `.mind` extension. See [configuration documentation](../docs/mind-kernels.md
 ## Existing native bridge
 
 [`src/mind_mem/mind_ffi.py`](../src/mind_mem/mind_ffi.py) loads the optional
-`libmindmem` library with `ctypes`. Its current symbols and argument declarations
+`libmindmem` library with `ctypes`, and refuses one that lacks a function: the Python path is then used. Its current symbols and argument declarations
 are the consumer ABI. [`lib/kernels.c`](../lib/kernels.c) provides C implementations;
 a library built from that file is a C backend, not evidence of pure MIND migration.
 Current wheels do not ship this shared library. The supported Python path remains

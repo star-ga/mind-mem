@@ -8,6 +8,7 @@ quarantined or revoked takes its edges out of each answer in the same moment, an
 * :func:`admitted_source_ids` -- the ids that count as served for one caller, over the root and each namespace.
 * :class:`GraphSources` -- the filter of one read. ``graph.sources = GraphSources(workspace)`` puts it on a
   :class:`~mind_mem.knowledge_graph.KnowledgeGraph`, and each read of that graph then passes it.
+* :class:`ReviewSources` -- the filter of the lists of staged proposals.
 * :func:`withdrawn_ids` -- for the causal graph, whose nodes are block ids and can name a block that never was here.
 
 An edge that names no source block is shown as before. A ``same_as`` edge names the approved merge and no block, so
@@ -27,7 +28,7 @@ from .file_share import open_text
 if TYPE_CHECKING:
     from .knowledge_graph import Edge, KnowledgeGraph
 
-__all__ = ["GraphSources", "admitted_source_ids", "withdrawn_ids"]
+__all__ = ["GraphSources", "ReviewSources", "admitted_source_ids", "withdrawn_ids"]
 
 _SAME_AS = "same_as"
 
@@ -106,6 +107,18 @@ class GraphSources:
                 shown.update((subject, object_))
                 predicates[predicate] = predicates.get(predicate, 0) + 1
         return len(entities - (touched - shown)), predicates, len(entities - touched)
+
+
+class ReviewSources(GraphSources):
+    """The filter of the review queue. A proposal may cite a block that no corpus holds yet, and a reviewer has to see
+    that; the text of one whose block was deleted or withdrawn is not shown."""
+
+    @cached_property
+    def _withdrawn(self) -> frozenset[str]:
+        return withdrawn_ids(self._workspace)
+
+    def served(self, source_block_id: object) -> bool:
+        return str(source_block_id or "").strip() not in self._withdrawn
 
 
 def withdrawn_ids(workspace: str) -> frozenset[str]:

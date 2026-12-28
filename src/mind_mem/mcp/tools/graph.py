@@ -352,9 +352,16 @@ def _proposal_visible(scope: Any, proposal: Any, *, blocks: tuple[str, ...]) -> 
     return bool(blocks) and all(scope.allows(b) for b in blocks)
 
 
-def _proposal_dict(scope: Any, proposal: Any) -> dict[str, Any]:
-    """The proposal as served: who staged it is shown only to them and whole views."""
+def _proposal_dict(scope: Any, proposal: Any, hidden: bool) -> dict[str, Any]:
+    """The proposal as served: who staged it is shown only to them and whole views.
+
+    A *hidden* one came from a block that was deleted or withdrawn: it keeps its
+    id, so that it can be rejected, and shows no text.
+    """
     out: dict[str, Any] = proposal.as_dict()
+    if hidden:
+        shown = {key: out[key] for key in ("proposal_id", "status", "source_block_id") if key in out}
+        return {**shown, "withheld": "a source block of this proposal is deleted or withdrawn"}
     meta = out.get("metadata")
     if scope.whole or not isinstance(meta, dict):
         return out
@@ -374,6 +381,7 @@ def list_edge_proposals(status: str = "staged", limit: int = 64) -> str:
     truth graph is never touched. Returns proposals in deterministic
     (proposal-id lex) order.
     """
+    from mind_mem.graph_sources import ReviewSources
     from mind_mem.knowledge_graph import (
         PROPOSAL_APPLIED,
         PROPOSAL_REJECTED,
@@ -407,11 +415,12 @@ def list_edge_proposals(status: str = "staged", limit: int = 64) -> str:
     finally:
         kg.close()
     proposals = [p for p in proposals if _proposal_visible(scope, p, blocks=(p.source_block_id,))][:limit]
+    sources = ReviewSources(ws)
     return json.dumps(
         {
             "status": status,
             "count": len(proposals),
-            "proposals": [_proposal_dict(scope, p) for p in proposals],
+            "proposals": [_proposal_dict(scope, p, not sources.served(p.source_block_id)) for p in proposals],
             "_schema_version": "1.0",
         },
         indent=2,
@@ -465,6 +474,7 @@ def propose_entity_merge(winner_id: str, loser_id: str, rationale: str) -> str:
 @mcp_tool_observe
 def list_entity_merge_proposals(status: str = "staged", limit: int = 64) -> str:
     """List governed entity-equivalence proposals (user-scope)."""
+    from mind_mem.graph_sources import ReviewSources
     from mind_mem.knowledge_graph import (
         MERGE_REVERSED,
         PROPOSAL_APPLIED,
@@ -488,15 +498,14 @@ def list_entity_merge_proposals(status: str = "staged", limit: int = 64) -> str:
     if not os.path.isfile(_kg_path(ws)):
         return json.dumps({"status": status, "count": 0, "proposals": [], "_schema_version": "1.0"}, indent=2)
     kg = KnowledgeGraph(_kg_path(ws))
+    kg.sources = ReviewSources(ws)
     try:
         proposals = kg.list_entity_merge_proposals(status=None if status == "all" else status)
+        proposals = [p for p in proposals if _proposal_visible(scope, p, blocks=())][:limit]
+        shown = [_proposal_dict(scope, p, kg.hides(p.winner_id) or kg.hides(p.loser_id)) for p in proposals]
     finally:
         kg.close()
-    proposals = [p for p in proposals if _proposal_visible(scope, p, blocks=())][:limit]
-    return json.dumps(
-        {"status": status, "count": len(proposals), "proposals": [_proposal_dict(scope, p) for p in proposals], "_schema_version": "1.0"},
-        indent=2,
-    )
+    return json.dumps({"status": status, "count": len(shown), "proposals": shown, "_schema_version": "1.0"}, indent=2)
 
 
 @mcp_tool_observe
