@@ -106,6 +106,8 @@ It fails when:
   (`landed_text`, exit code 12). Trailing spaces and `---` lines do not count;
 - the `APPLIED_STATE.json` of an apply is not the one that the apply sealed. The
   rollback of that apply is refused then;
+- a delete removed a block of any store and has no removal row (`removal_rows`,
+  exit code 13);
 - a row of a ledger was changed or taken out of its middle, or the ledgers
   describe different histories.
 

@@ -834,6 +834,7 @@ Run a multi-model critique of a skill.
 ### `mm skill optimize <skill_id>`
 
 Full optimization loop: test → analyze → mutate → validate → submit to governance.
+A run that ended after its signal landed did not name the signal in the history. The next run for the skill does.
 
 ### `mm skill history <skill_id>`
 

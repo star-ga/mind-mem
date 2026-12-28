@@ -39,6 +39,14 @@ All notable changes to MIND-Mem are documented in this file.
   JavaScript a body that is not JSON is a `MindMemError` too.
 - The release check compares every member of the wheel and of the source package with the source tree. It read 26
   modules. An upload that stopped between two files can be run again: it sends the files that are missing.
+- A step whose process ended between two of its writes is finished by the next run, one time. A second `mm import` writes
+  the audit record that the first one did not. The same delete again, or `mm anchor --apply`, writes the missing removal
+  row from the deletion journal, and `mind-mem-verify` names such a delete on every store (`removal_rows`, exit code 13).
+  A repeated outcome report completes the provider profile and the trajectory. The next `mind-mem-compact` writes the
+  missing lifecycle rows, and the next `mm skill optimize` the signal id of a mutation. A row that is written later
+  says so and gives the time of the step. `mm doctor` lists session summaries that no signal names. See
+  [A step that ended between two of its writes](docs/GOVERNED_WRITES.md#a-step-that-ended-between-two-of-its-writes).
+- `mm serve` with its own TLS certificate counts a connection and starts its time limit before the handshake.
 - With the Pinecone index a deleted memory leaves the service at the next index build, not only a withheld one. The list
   of what was sent begins with 5.0.8: to take out records of memories that were deleted before, empty the namespace
   once and build the index again.

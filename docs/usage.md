@@ -9,7 +9,7 @@ provides. See [setup.md](setup.md) first.
 |---|---|
 | **MCP server** | Claude Code, Codex, OpenCode, Gemini, Cursor, Windsurf, Continue, Cline, Roo, Zed, OpenClaw, any MCP agent. 107 tools. |
 | **`mm` CLI** | Non-MCP agents: codex, gemini CLI, Cursor, Windsurf, Aider, plain shell. |
-| **`mind-mem-verify` CLI** | Third-party integrity audits. Standalone; no network. |
+| **`mind-mem-verify` CLI** | Third-party integrity audits. Standalone; no network but the PostgreSQL store of the workspace, for a delete with no removal row. |
 | **Python library** | Direct import from your own code. |
 
 ## MCP tool index (107 tools)
@@ -193,12 +193,20 @@ mind-mem-verify . --json
 Exit codes: 0 ok / 1 generic / 2 chain / 3 spec / 4 evidence /
 5 merkle / 6 snapshot / 7 audit sidecar / 8 served ledger / 9 open scope /
 10 unanchored block / 11 ledgers disagree / 12 a record or a sealed apply
-state is not what its last admitted write left. Use these to gate CI
-promotions.
+state is not what its last admitted write left / 13 a delete removed a block
+and has no removal row. Use these to gate CI promotions.
 
 Exit code 12 also follows an edit that you made by hand in a corpus file.
 `mm anchor` lists the records, and `mm anchor --accept-changed` admits the
-text that is there now. [`SECURITY.md`](../SECURITY.md) says what the check
+text that is there now.
+
+Exit code 13 follows a delete whose process ended before it wrote what it
+removed. The same delete again writes the row, and so does `mm anchor --apply`,
+from the deletion journal. The row says `recorded_late` and gives the time of the
+delete in `removed_at`. On a PostgreSQL store the check reads the journal in the
+database, and only when an admitted delete has no removal row.
+
+[`SECURITY.md`](../SECURITY.md) says what the check
 proves and what it does not.
 
 ## Hook installer

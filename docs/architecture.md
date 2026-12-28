@@ -194,6 +194,8 @@ Further rows in the same report are **not** ledgers
 (`verify_cli.NON_LEDGER_CHECKS`): `spec_binding` compares the live
 `mind-mem.json` against its attestation, `open_scopes` asks the evidence
 ledger which write scopes opened and never recorded a close (exit code 9),
+`removal_rows` asks it which admitted deletes removed a block and recorded no
+removal (exit code 13),
 and `evidence_archives` re-hashes each recovery archive named by a live
 anchor. A workspace with no recovery anchor reports that absence; once an
 anchor exists, a missing, changed, or unreadable archive fails with exit 4.

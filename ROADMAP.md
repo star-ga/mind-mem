@@ -184,26 +184,33 @@ the original reproduction re-run against the fixed tree.
   is now a contradiction, and `propose_update` returns a `contradicts` list naming the
   committed block (present only when one exists). Test: `tests/test_contradiction_changed_fact.py`.
 
-### Correctness — steps that are marked done before their last write (9 items, for 5.0.8)
+### Correctness — steps that are marked done before their last write (9 items, done for 5.0.8)
 
 **Status:** 5.0.7 repairs 20 places where a process that ends between two writes of one step lost the second one.
-These eight are open, and one limit of a server. None of them loses a memory block.
+5.0.8 repairs the eight that were left, and one limit of a server. None of them lost a memory block.
 
 **Owned work:**
 
-- [ ] `mm import`: a second run writes the audit record of blocks that an earlier run landed without one.
-- [ ] `mind-mem-verify` names a delete on a PostgreSQL or encrypted store that has no removal row.
-- [ ] `mm import` and deletes: the missing row is written from the batch and from the deletion journal.
-- [ ] A repeated outcome report folds into the provider reliability profile when the first one did not.
-- [ ] A repeated outcome report writes the trajectory file when it is missing.
-- [ ] Lifecycle rows of compaction and of the memory tiers are written with the change, or by the next sweep.
-- [ ] `mm skill-optimize` stores the id of a signal that is there already in the row of its mutation.
-- [ ] `mm doctor` lists session summaries that have no signal (read only).
-
-- [ ] REST with its own TLS certificate counts a connection and starts its time limit before the handshake.
+- [x] `mm import`: a second run writes the audit record of blocks that an earlier run landed without one.
+  Test: `tests/test_import_record_after_a_stop.py`.
+- [x] `mind-mem-verify` names a delete on a PostgreSQL or encrypted store that has no removal row (`removal_rows`, exit
+  code 13; Markdown too). Tests: `tests/test_removal_rows.py`, `tests/test_encrypted_removal_rows.py`.
+- [x] `mm import` and deletes: the missing row is written from the batch and from the deletion journal, and says that it
+  was written later. Tests: the three files above.
+- [x] A repeated outcome report folds into the provider reliability profile when the first one did not.
+  Test: `tests/test_outcome_sidecars_after_a_stop.py`.
+- [x] A repeated outcome report writes the trajectory file when it is missing. Test: the same file.
+- [x] Lifecycle rows of compaction and of the memory tiers are written with the change, or by the next sweep.
+  Test: `tests/test_lifecycle_receipts_after_a_stop.py`.
+- [x] `mm skill optimize` stores the id of a signal that is there already in the row of its mutation.
+  Test: `tests/test_skill_signal_link.py`.
+- [x] `mm doctor` lists session summaries that have no signal (read only). Test: `tests/test_doctor_summary_links.py`.
+- [x] REST with its own TLS certificate counts a connection and starts its time limit before the handshake.
+  Test: `tests/test_rest_tls_limits.py`.
 
 **Acceptance:** for each item a test ends the process between the two writes, runs the step again and finds both.
-The confidence values of blocks stay best effort, and the documents say so.
+The confidence values of blocks stay best effort, and the documents say so
+([a step that ended between two of its writes](docs/GOVERNED_WRITES.md#a-step-that-ended-between-two-of-its-writes)).
 
 ### Model — retrained `mind-mem-4b` (1 item, in progress since early October 2026)
 

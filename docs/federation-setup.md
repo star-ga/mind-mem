@@ -131,9 +131,8 @@ mm serve      --tls-certfile peer.crt --tls-keyfile peer.key --tls-client-ca ca.
 mm http-serve --tls-certfile peer.crt --tls-keyfile peer.key --tls-client-ca ca.pem
 ```
 
-`mm serve` counts a connection and starts its time limit after the TLS handshake. On an address that other machines can
-reach, put a proxy in front of it that limits the connections of one peer. `mm http-serve` counts at the accept and
-needs none for this.
+Both count a connection and start its time limit at the accept, before the TLS handshake. On `mm serve` one limit covers
+the handshake and the first request head together. Up to 5.0.7 `mm serve` did both after the handshake.
 
 Both floor the listener at TLS 1.3 before the socket is wrapped, and
 `--tls-client-ca` makes client certificates mandatory. There is no

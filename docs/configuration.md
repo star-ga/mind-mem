@@ -1616,8 +1616,10 @@ recorded report, because an MCP call is frequently its own process — the file
   consults — the moment "highest reliability" is a target, the incentive is to
   report less specifically rather than to be right more often.
 - **Influence is bounded**, the same way the calibration projection already
-  bounds it. The fold runs only when the store actually inserted a row, so
+  bounds it. Each stored report is folded one time, so
   replaying a report (same canonical payload → same outcome id) moves nothing.
+  The one exception is a report whose process ended before its fold: the next
+  replay does it. A report from a time with the flag off is not folded later.
   And one report is one observation *per distinct domain*: naming fifty blocks
   instead of one buys no extra movement.
 - **`neutral` moves nothing.** "Not attributable to these blocks" is not

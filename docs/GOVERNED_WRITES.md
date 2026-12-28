@@ -309,6 +309,27 @@ reply of a partial erase adds one read. A batch pays these reads one time for al
 retire delete reads none. No time is given here: a time is stated only with the command and the
 corpus size that gave it.
 
+## A step that ended between two of its writes
+
+Some steps write in more than one place, and a process can end in between. The next run of the same step finds
+what is there and writes the rest, one time. A ledger row that is written then says so and gives the time of the step
+that it is about. It is a new row at the end of its chain, and no row is changed.
+
+| Step | What the next run writes | When |
+| --- | --- | --- |
+| `mm import` | the audit record of a batch that has none (`late_for`) | the next import that meets a block of the batch |
+| A delete, on every store | the removal row, from the deletion journal (`recorded_late`, `removed_at`) | the same delete again, or `mm anchor --apply` |
+| `report_outcome` | the provider profile and the trajectory file | the same report again |
+| An archived block, a tier demotion or eviction | its lifecycle rows (`recorded_late`, `changed_at`, `late_for`) | the next `mind-mem-compact` |
+| `mm skill optimize` | the signal id in the row of its mutation | the next run for that skill |
+
+A step that still runs is left alone. A process of another machine, and a row of 5.0.7 or older, count as ended after one
+hour. `mm doctor` lists the session summaries that no signal names (`summaries_without_signal`) and changes nothing.
+
+Two limits. On a Markdown or encrypted store the journal is written before the block leaves its file. When the id came back
+after such a delete, the files do not show whether the first delete took it, so no row is written. The confidence values of
+blocks are best effort: a stop can lose one observation of them, and no later run adds it.
+
 ## Restores
 
 **A restore is the third door, and it is admitted at the seam too.** A restore withdraws
