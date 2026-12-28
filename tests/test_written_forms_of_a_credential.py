@@ -39,6 +39,8 @@ BEFORE = {
     "web page, tag": "<br>",
     "colour of a terminal": "\x1b[32m",
     "colour, two numbers": "\x1b[1;32m",
+    "colour of many": "\x1b[38;5;208m",
+    "end of a terminal line": "\x1b[K",
     "end of a colour, written": r"\u001b[0m",
     "short end of a colour": "\x1b[m",
     "log": "2026-12-27T10:00:00Z INFO ",
@@ -77,14 +79,14 @@ def test_a_key_is_found_behind_each_form(before: str, key: str) -> None:
 
 
 @pytest.mark.parametrize("between", BETWEEN.values(), ids=BETWEEN.keys())
-@pytest.mark.parametrize("name", ["token", "api_key", "SECRET", "password", "access-key"])
+@pytest.mark.parametrize("name", ["token", "api_key", "SECRET", "password", "access-key", "accessToken", "authToken"])
 @pytest.mark.parametrize("before", BEFORE.values(), ids=BEFORE.keys())
 def test_a_value_is_found_behind_its_name_in_each_form(before: str, name: str, between: str) -> None:
     shown, count = filtered(f"see {before}{name}{between}{VALUE} here")
     assert count == 1 and VALUE not in shown and name in shown and shown.endswith(" here")
 
 
-@pytest.mark.parametrize("space", [" ", "%20", "+", r"\u0020", "&nbsp;", r"\n"])
+@pytest.mark.parametrize("space", [" ", "%20", "%2520", "%09", "+", r"\u0020", "&nbsp;", r"\n"])
 @pytest.mark.parametrize("before", BEFORE.values(), ids=BEFORE.keys())
 def test_a_bearer_value_is_found_in_each_form(before: str, space: str) -> None:
     if before == "MY_":
@@ -94,8 +96,29 @@ def test_a_bearer_value_is_found_in_each_form(before: str, space: str) -> None:
 
 
 @pytest.mark.parametrize(
+    ("text", "kept"),
+    [
+        (rf"https:\/\/user:{VALUE}@example.org", "@example.org"),
+        (f"<password>{VALUE}</password><user>me</user>", "</password><user>me</user>"),
+        (f"&lt;password&gt;{VALUE}&lt;/password&gt;", "&lt;/password&gt;"),
+        (f"tool --password {VALUE} --verbose", " --verbose"),
+        (f"https://example.org/?password%3D{VALUE}&page=2", "&page=2"),
+        (f"password%253A%2522{VALUE}%2522%252C", "%2522%252C"),
+        (f"token%3D{VALUE}+and+more", "+and+more"),
+    ],
+)
+def test_a_value_is_found_and_what_stands_behind_it_stays(text: str, kept: str) -> None:
+    shown, count = filtered(text)
+    assert count == 1 and VALUE not in shown and shown.endswith("[REDACTED]" + kept)
+
+
+@pytest.mark.parametrize(
     "text",
     [
+        "https://example.org/issues?q=is%3Aopen+label%3Apassword%3A+how+to+reset&page=2&sort=updated",
+        "https://example.org/?q=password%3Dreset%2Fnow%2Fplease&page=1",
+        "https://example.org/?q=token%3A+how+to+rotate+tokens+2026&page=1",
+        "use --password-file, or --token given-by-you; the --password option is long",
         "the token is here, and the password is not",
         r"C:\new\tokens\readme and \nthe bearer of good news",
         "task-1234567890abcdefghijklmnop and disk-usage-of-the-first-partition",
