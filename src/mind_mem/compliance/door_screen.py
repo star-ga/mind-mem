@@ -113,10 +113,10 @@ def kept_question(workspace: str, question: str, config: Mapping[str, Any]) -> s
     *config* is the settings that the recall already holds, so a recall with the policy off reads no file for this.
     A search is answered in each mode. A policy that does not parse, or a detector that fails, keeps no text.
     """
-    block = config.get("v4") if isinstance(config, Mapping) else None
-    here = isinstance(block, Mapping) and REDACTION_FLAG in block
+    block: Any = config.get("v4") if isinstance(config, Mapping) else None
     try:
-        mode = mode_of(block[REDACTION_FLAG] if here else flag_section_for_workspace("", REDACTION_FLAG))
+        named = isinstance(block, Mapping) and REDACTION_FLAG in block
+        mode = mode_of(block[REDACTION_FLAG] if named else flag_section_for_workspace("", REDACTION_FLAG))
         if mode in (MODE_OFF, MODE_FLAG):
             return question
         return redact(question, mode=MODE_REDACT, detectors=redaction_chain_for_workspace(workspace)).text

@@ -360,7 +360,7 @@ def _proposal_dict(scope: Any, proposal: Any, hidden: bool = False) -> dict[str,
     """
     out: dict[str, Any] = proposal.as_dict()
     if hidden:
-        shown = {key: out[key] for key in ("proposal_id", "status", "source_block_id") if key in out}
+        shown: dict[str, Any] = {key: out[key] for key in ("proposal_id", "status", "source_block_id") if key in out}
         return {**shown, "withheld": "a source block of this proposal is deleted or withdrawn"}
     meta = out.get("metadata")
     if scope.whole or not isinstance(meta, dict):
