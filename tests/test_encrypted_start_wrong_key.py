@@ -45,7 +45,6 @@ _CALL = {
 }
 #: D rows whose decrypt read this test does not reach, with the reason (reported, never a pass).
 NOT_REACHED = {
-    "namespace_retrieval.py:admitted_namespace_blocks": "reads only the sources a namespace ACL grant names; the template has no grant",
     "_recall_core.py:recall": "its decrypt read is a custom namespace that a config declares; the template declares none",
 }
 D_ROWS = sorted(r for r, cls in READER_ROWS.items() if "D" in cls)

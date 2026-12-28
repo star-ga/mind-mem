@@ -6,6 +6,7 @@ arguments, the workspace (``tests/_f6_work.py``) and the caller of the call. A
 count is a ceiling: it only goes down. One derivation is 600,000 rounds of
 PBKDF2-HMAC-SHA256. The table of the same entries on sealed files is
 ``tests/_f6_counts.py``; it says what a call costs there, not that it works.
+The reads of a graph went up by one: they ask the corpus which source blocks are served.
 """
 
 from __future__ import annotations
@@ -75,17 +76,17 @@ WORK: dict[str, Row] = {
     "mcp:find_similar": Row(2, FIRST, {"block_id": SECOND}, "full"),
     "mcp:get_block": Row(3, "found: true"),
     "mcp:get_mind_kernel": Row(1, "name: recall", {"name": "recall"}, "full"),
-    "mcp:graph": Row(1, "edges: 4", {"action": "stats"}, "full"),
-    "mcp:graph_query": Row(1, "anchor", {"entity": "winner"}, "full"),
-    "mcp:graph_stats": Row(1, "edges: 4", on="full"),
+    "mcp:graph": Row(2, "edges: 4", {"action": "stats"}, "full"),
+    "mcp:graph_query": Row(2, "anchor", {"entity": "winner"}, "full"),
+    "mcp:graph_stats": Row(2, "edges: 4", on="full"),
     "mcp:hybrid_search": Row(5, _HIT, {"query": QUERY}),
     "mcp:index_stats": Row(2, "total_blocks: 2"),
     "mcp:kernels": Row(1, "name: recall", on="full"),
     "mcp:lint": Row(2, "count: 9", on="full"),
     "mcp:list_contradictions": Row(2, "status: clean", on="full"),
     "mcp:list_cores": Row(1, "namespace: shared", on="full"),
-    "mcp:list_edge_proposals": Row(1, "count: 1", on="full"),
-    "mcp:list_entity_merge_proposals": Row(1, "count: 1", on="full"),
+    "mcp:list_edge_proposals": Row(2, "count: 1", on="full"),
+    "mcp:list_entity_merge_proposals": Row(2, "count: 1", on="full"),
     "mcp:list_evidence": Row(1, "action: APPLY"),
     "mcp:list_mind_kernels": Row(1, "name: recall", on="full"),
     "mcp:load_core": Row(1, "namespace: shared", {"filename": "shared-1.mmcore"}, "full"),
@@ -120,7 +121,7 @@ WORK: dict[str, Row] = {
     "mcp:similar_trajectories": Row(1, "count: 1", {"task": "alpha"}, "full"),
     "mcp:staged_change#1": Row(6, "status: proposed", {"phase": "propose", **_NEW}),
     "mcp:stale_blocks": Row(1, "status: clean", on="full"),
-    "mcp:traverse_graph": Row(1, ("total_edges: 1", FIRST), {"block_id": SECOND}, "full"),
+    "mcp:traverse_graph": Row(2, ("total_edges: 1", FIRST), {"block_id": SECOND}, "full"),
     "mcp:unload_core": Row(1, "unloaded: true", {"namespace": "shared"}, "full"),
     "mcp:validate_block": Row(2, "accept: true"),
     "mcp:vault_scan": Row(2, "N-1", {"vault_root": "$WS/vault"}, "full"),

@@ -33,7 +33,7 @@ from .category_pages import only, pages_lock, remove_unwritten
 from .field_text import FieldTypeError, tags_of, text_of_field
 from .file_share import atomic_write, read_text
 from .private_files import make_dirs
-from .storage.corpus_files import start_reader
+from .storage.corpus_files import Reader, start_reader
 
 try:
     from .observability import get_logger
@@ -329,9 +329,9 @@ class CategoryDistiller:
     # Block scanning
     # ------------------------------------------------------------------
 
-    def _scan_blocks(self, workspace: str) -> list[dict]:
+    def _scan_blocks(self, workspace: str, read: Reader | None = None) -> list[dict]:
         """Scan the memory block files and return the blocks that recall may serve: a page is no way around admission."""
-        read = start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
+        read = read or start_reader(workspace)  # the store starts first: a failed encrypted start refuses before any read
         blocks: list[dict] = []
         self.skipped = []
 
@@ -516,14 +516,14 @@ class CategoryDistiller:
         Uses MIND C kernels for batch scoring when available, falls back
         to pure Python per-block categorization.
         """
-        start_reader(workspace)  # refuses before a folder is made
+        read = start_reader(workspace)  # refuses before a folder is made
         make_dirs(os.path.join(workspace, "categories"))
         with pages_lock(workspace):
-            return self._distill(workspace)
+            return self._distill(workspace, read)
 
-    def _distill(self, workspace: str) -> list[str]:
+    def _distill(self, workspace: str, read: Reader) -> list[str]:
         """:meth:`distill`, under the lock of the pages."""
-        blocks = self._scan_blocks(workspace)
+        blocks = self._scan_blocks(workspace, read)
 
         # Use MIND kernels for batch scoring when available
         if _mind_ffi is not None and len(blocks) > 0:

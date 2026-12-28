@@ -121,7 +121,7 @@ DIRECT: dict[str, Callable[[str], Any]] = {
     ),
     "mcp/tools/memory_ops.py:index_stats": _mcp("mcp/tools/memory_ops.py:index_stats"),
     "mcp/tools/memory_ops.py:memory_health": _mcp("mcp/tools/memory_ops.py:memory_health"),
-    "namespace_retrieval.py:admitted_namespace_blocks": lambda ws: _f("namespace_retrieval.py:admitted_namespace_blocks")(ws, "reviewer"),
+    "namespace_retrieval.py:_admitted_blocks": lambda ws: _f("namespace_retrieval.py:operator_blocks")(ws),
     "namespace_retrieval.py:always_injected_hits": lambda ws: _f("namespace_retrieval.py:always_injected_hits")(ws, NS_CONFIG),
     "namespaces.py:get_facts": lambda ws: _mod("namespaces").SharedLedger(ws).get_facts(),
     "recall_vector.py:index": lambda ws: _mod("recall_vector").VectorBackend({}).index(ws),

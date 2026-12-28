@@ -105,7 +105,7 @@ READER_ROWS: dict[str, str] = {
     "mcp/tools/memory_ops.py:index_stats": "S",
     "mcp/tools/memory_ops.py:memory_health": "S",
     "mrs.py:collect_corpus_counts": "S",
-    "namespace_retrieval.py:admitted_namespace_blocks": "D",
+    "namespace_retrieval.py:_admitted_blocks": "D",
     "namespace_retrieval.py:always_injected_hits": "D",
     "namespaces.py:get_facts": "S",
     "recall_vector.py:index": "S",
