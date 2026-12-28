@@ -17,7 +17,6 @@ _BACKEND_ID = (
 )
 
 _SETUP_TEXT = "setup text that shows the backend value and the environment variable that users type"
-_HISTORY_TEXT = "history entry that records the backend value and the environment variable that users type"
 _BACKEND_TESTS = "tests of the public backend value, environment variable and function; test names and comments use the role word"
 
 ALLOW: dict[tuple[str, str], tuple[int, str]] = {
@@ -75,7 +74,6 @@ ALLOW: dict[tuple[str, str], tuple[int, str]] = {
     ("src/mind_mem/llm_extractor.py", "private-name"): (11, _BACKEND_ID),
     ("src/mind_mem/pipeline_hash.py", "private-name"): (1, _BACKEND_ID),
     ("docs/companion-tools.md", "private-name"): (5, _SETUP_TEXT),
-    ("CHANGELOG.md", "private-name"): (4, _HISTORY_TEXT),
     ("tests/test_model_project_backend.py", "private-name"): (14, _BACKEND_TESTS),
     ("generate_mind7b_training.py", "private-name"): (
         1,
