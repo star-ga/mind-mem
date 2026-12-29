@@ -132,6 +132,11 @@ provides:
      block file is sealed. Delete `.mind-mem-index/vec_meta*.json` and
      `.mind-mem-vectors/index.json`, then run
      `python3 -m mind_mem.recall_vector --index --workspace <workspace>`.
+   - With the `sqlite_vec` provider, the ids of the blocks and their embedding
+     numbers stay in `recall.db` after the delete and the new build. To remove
+     them, stop every mind-mem process, delete `recall.db`, `recall.db-wal`,
+     `recall.db-shm` and `vec_meta*.json` in `.mind-mem-index/`, then run both
+     builds above. The retrieval history in `recall.db` goes too.
 
    Block-file encryption does not encrypt every copy of retrieved content.
 
