@@ -7946,19 +7946,21 @@ Status: Proposed; implementation and validation pending. Based on recent researc
 
 ## Retrieve proof references with revision and access checks (2026-12-29)
 
-P1 · NOT_RUN. Roadmap review only. Existing priorities, holds and approval requirements remain in force.
+Status: Proposed; implementation and validation pending.
 
-Extend existing retrieval and authorization checks for versioned references. Key a declaration by corpus, revision, namespace and statement identity. Return the cited source, assumptions and freshness with each authorized match. Keep retrieval separate from verification.
+Priority P1. Existing priorities, holds and approval requirements remain in force.
 
-Test equal names at two revisions and a withdrawn dependency between ranking and read. Require the correct revision, no disclosure after withdrawal and explicit incomplete coverage if a requested reference is missing. Measure recall and p95 latency against existing retrieval.
+Owned work: Extend existing retrieval and authorization checks for versioned references. Key a declaration by corpus, revision, namespace and statement identity. Return the cited source, assumptions and freshness with each authorized match. Keep retrieval separate from verification.
+
+Acceptance: Test equal names at two revisions and a withdrawn dependency between ranking and read. Require the correct revision, no disclosure after withdrawal and explicit incomplete coverage if a requested reference is missing. Measure recall and p95 latency against existing retrieval.
 
 
 ## Keep failure retrieval separate from fresh training samples (2026-12-29)
 
-P1 · NOT_RUN. Roadmap review only. Existing priorities, holds and approval requirements remain in force.
+Status: Proposed; implementation and validation pending. Based on recent research.
 
-Review existing access and withdrawal checks for versioned exercise records. Retain permitted training failures with task family, policy revision, checker identity and expiry. Exclude sealed evaluations, hidden test contents and withdrawn records from retrieval. Recheck permission on read.
+Priority P1. Existing priorities, holds and approval requirements remain in force. This proposed extension requires independent evaluation.
 
-Compare retrieval disabled with replay of eligible training summaries under equal budgets. Require zero cross-split returns in seeded controls. An old sample may inform task selection but cannot be relabeled as a fresh on-policy rollout. Measure stale hits and retrieval cost.
+Owned work: Review existing access and withdrawal checks for versioned exercise records. Retain permitted training failures with task family, policy revision, checker identity and expiry. Exclude sealed evaluations, hidden test contents and withdrawn records from retrieval. Recheck permission on read.
 
-Research reference: [Chen et al., AceReason-Nemotron, v3](https://arxiv.org/abs/2505.16400v3). This proposed extension requires independent evaluation.
+Acceptance: Compare retrieval disabled with replay of eligible training summaries under equal budgets. Require zero cross-split returns in seeded controls. An old sample may inform task selection but cannot be relabeled as a fresh on-policy rollout. Measure stale hits and retrieval cost.
