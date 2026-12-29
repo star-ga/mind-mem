@@ -13,7 +13,7 @@ mm install-all   # auto-configure each detected client: hook + native MCP regist
 ```
 
 **Since v3.1.0, `mm install-all` writes TWO things per MCP-aware client:**
-1. The **text-hook** (SessionStart/PostToolUse/Stop) for visibility and auto-capture.
+1. The **text-hook**: a memory protocol text or session commands, by client (Claude Code: `mm status` and `mm resume-on-start` at `SessionStart`, `mm status` at `Stop`). No hook captures tool output.
 2. A **native MCP server entry** so the client gets the full 107-tool surface.
 
 Pass `--no-mcp` to skip the MCP registration phase (hook-only, useful
@@ -1224,8 +1224,8 @@ registry, shell out to the CLI directly:
 
 - `mm recall <query> --limit 10` — JSON result list, ideal for
   piping into a tool-call.
-- `mm context "<query>" --max-tokens 1500` — pre-packed context
-  snippet ready to prepend to a prompt.
+- `mm context "<query>" --max-tokens 1500` — JSON with the blocks that
+  fit into the budget. For text to prepend to a prompt use `mm inject`.
 - `mm inject "<query>" --agent generic` — returns the MIND-Mem
   context in a format the agent's system prompt can consume.
 - `mm status` — print workspace health as JSON.

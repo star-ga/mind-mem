@@ -168,8 +168,8 @@ codex-mem() {
 # Before a session: generate context
 mm context "the feature I'm about to work on" > /tmp/ctx.md
 
-# During a session: your agent posts tool outputs back into mind-mem
-# via the hook auto-capture (see §Hook installer below)
+# During a session: your agent stores through the MCP tools
+# (propose_update). No installed hook captures tool outputs.
 
 # After a session: hooks/session-end.sh runs python3 -m mind_mem.capture
 # when auto_capture is true in mind-mem.json.

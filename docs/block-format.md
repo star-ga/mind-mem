@@ -31,7 +31,10 @@ Each later line of a value or list item is stored as two spaces, a backslash, a 
 | Decision | Date, Status, Scope, Statement, Rationale, Supersedes, Tags, Sources |
 | Task | Date, Title, Status, Priority, Project, Due, Owner, Context, Next, Dependencies, Sources, History |
 
-## Optional Fields
+## Field Values
+
+`Speaker` and `References` are optional. The others are required where the
+table above names them.
 
 | Field | Description |
 |-------|-------------|
@@ -41,7 +44,7 @@ Each later line of a value or list item is stored as two spaces, a backslash, a 
 | Priority | Task: `P0`, `P1`, `P2`, `P3` |
 | Speaker | Who created this block |
 | References | Comma-separated block IDs |
-| Supersedes | Block ID this replaces |
+| Supersedes | Decision: block ID this replaces, or `none` |
 
 ## Block Types
 

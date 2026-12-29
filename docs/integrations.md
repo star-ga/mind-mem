@@ -12,10 +12,10 @@
 ### Native integration with 69 clients (41 MCP-aware clients)
 
 MIND-Mem speaks the [Model Context Protocol](https://modelcontextprotocol.io/).
-Any MCP-compatible client connects with one command:
+Any MCP-compatible client connects with two commands:
 
 ```bash
-pip install mind-mem
+pip install "mind-mem[mcp]"
 mm install-all
 ```
 
@@ -118,7 +118,8 @@ integration is at the protocol layer — *their* software talks to
 ## Open-source distribution
 
 ```bash
-pip install mind-mem
+pip install mind-mem          # library and commands
+pip install "mind-mem[mcp]"   # with the MCP server
 ```
 
 - License: Apache-2.0

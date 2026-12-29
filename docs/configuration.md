@@ -41,7 +41,6 @@ separately with their required fields.
     "dimension": null,
     "qdrant_url": "http://localhost:6333",
     "qdrant_collection": "mind-mem",
-    "pinecone_environment": "",
     "pinecone_index": "mind-mem",
     "rm3": {
       "enabled": false,
@@ -57,18 +56,12 @@ separately with their required fields.
     }
   },
   "categories": {
-    "enabled": true,
     "extra_categories": {}
   },
   "extraction": {
     "enabled": false,
     "model": "qwen3.5:9b",
     "backend": "auto"
-  },
-  "prompts": {
-    "observation_compress": "",
-    "entity_extract": "",
-    "category_distill": ""
   },
   "proposal_budget": {
     "per_run": 3,

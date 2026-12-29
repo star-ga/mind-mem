@@ -22,7 +22,8 @@ Postgres-backed corpus.**
    ```
    postgresql://mindmem:<pw>@<HUB_IP>:5432/mindmem
    ```
-   Set `MIND_MEM_CONFIG=<path to that mind-mem.json>` for the `mm` CLI and the MCP server.
+   Put that `mind-mem.json` into the workspace folder of the node and set
+   `MIND_MEM_WORKSPACE=<that folder>` for the `mm` CLI and the MCP server.
 4. Verify from a node: `python -c "import psycopg; print(psycopg.connect(host='<HUB_IP>',port=5432,dbname='mindmem',user='mindmem',password='<pw>').cursor().execute('select count(*) from mind_mem.blocks') or 'ok'")`
    — you should see the hub's block count. That's shared read+write memory.
 

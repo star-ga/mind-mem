@@ -149,6 +149,12 @@ mm doctor   # "block_store_class" should be "PostgresBlockStore"
 mm recall "something you remember" --limit 5
 ```
 
+If recall is empty, look at `recall.namespace_properties` in `mind-mem.json`:
+`mind-mem-init` writes it, and while it is there recall leaves out the blocks
+that came over, because `mm migrate-store` stores no file name with them. If
+you did not change that section, take it out: its first values restrict
+nothing.
+
 The Markdown corpus stays on disk — untouched, still parseable,
 still `grep`-able. If you want to free the space and are sure the
 migration stuck, remove it manually after a cooling-off period.

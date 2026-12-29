@@ -100,11 +100,13 @@ The adapter creates the following tables inside the configured schema
 | `snapshot_blocks` | Block content at snapshot time (snap_id, block_id, content, metadata) |
 | `workspace_lock` | Distributed advisory lock record (lock_id, holder, acquired_at, expires_at) |
 | `deleted_blocks` | Deletion journal: one row for each deleted block (content, time, admission) |
+| `apply_undo` | What an apply changed, so that it can be undone (snap_id, block_id, the content before) |
 | `schema_migrations` | The migrations that ran (version, applied_at, description) |
 
 Indexes are created automatically: `blocks_fts` (GIN, the full-text index),
 `blocks_file_path`, `blocks_active`, `blocks_active_file_path` and
-`blocks_updated_at` on `blocks`, and one on `workspace_lock`.
+`blocks_updated_at` on `blocks`, and one on `workspace_lock`. With the
+`vector` extension the store also makes `blocks_embedding`, the HNSW index.
 
 ### Full-text search
 

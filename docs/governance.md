@@ -122,9 +122,18 @@ provides:
    HMAC-SHA256 keystream with encrypt-then-MAC. Opt-in `v4.tenant_kms` uses
    AES-256-GCM when its key and optional crypto dependency are configured.
    Existing files require explicit re-encryption to migrate. The local
-   FTS5/sqlite-vec recall index is not encrypted: it holds no text of a sealed
-   file, but text that it held before the file was sealed stays until the next
-   build. Block-file encryption does not encrypt every copy of retrieved content.
+   FTS5/sqlite-vec recall index is not encrypted. A build puts no text of a
+   sealed file into it, but text from before the file was sealed can stay:
+
+   - Full-text index (`.mind-mem-index/recall.db`):
+     `python3 -m mind_mem.sqlite_index build --full --workspace <workspace>`
+     clears it.
+   - Vector index: a build does not always clear it, and never when every
+     block file is sealed. Delete `.mind-mem-index/vec_meta*.json` and
+     `.mind-mem-vectors/index.json`, then run
+     `python3 -m mind_mem.recall_vector --index --workspace <workspace>`.
+
+   Block-file encryption does not encrypt every copy of retrieved content.
 
 ### Proposal field screening
 

@@ -222,9 +222,9 @@ transport is out of scope for v4.0.0.
 
 Flag: `v4.self_editing`
 
-Adds a `block_edits` table. All edits are proposed, not directly
-applied — they go through the same governance pipeline as
-`propose_update → approve_apply`.
+Adds a `block_edits` table. Edits are proposed, never applied to
+the corpus: `approve_edit` only marks the row as applied. To change the
+block, use `propose_update → approve_apply`.
 
 ```python
 from mind_mem.v4.self_editing import propose_edit, approve_edit, reject_edit
@@ -235,8 +235,8 @@ approve_edit(workspace, edit_id)
 reject_edit(workspace, edit_id)
 ```
 
-No direct mutation path exists. This enforces the same audit-trail
-guarantee for self-edits that `propose_update` provides for new blocks.
+No direct mutation path exists. The table records who proposed and who
+approved an edit; it is not one of the ledgers that `mind-mem-verify` checks.
 
 ### `pq.py`
 

@@ -74,8 +74,7 @@ MIND-Mem adds optional top-level keys not present in mem-os, for example:
     "bm25_weight": 1.0,
     "vector_weight": 1.0,
     "vector_model": "all-MiniLM-L6-v2",
-    "vector_enabled": false,
-    "onnx_backend": false
+    "vector_enabled": false
   },
   "categories": {
     "extra_categories": {}

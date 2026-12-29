@@ -38,11 +38,16 @@ sudo apt-get install libsqlite3-dev
 
 **Cause:** Another process holds the workspace lock.
 
-**Fix:**
+**Fix:** The lock file holds the number of the process that has the lock.
+
 ```bash
-# Check for stale lock files
-find /path/to/workspace -name "*.lock" -mmin +5 -delete
+# Each lock file with the process number in it
+find /path/to/workspace -name "*.lock" -exec grep -H . {} +
 ```
+
+Let that process end, or stop it. mind-mem takes over the lock of a process
+that is gone by itself. Do not delete a lock file while a mind-mem program
+runs: two programs could then write at the same time.
 
 ### Memory usage grows over time
 
@@ -74,9 +79,10 @@ MIND_MEM_WORKSPACE=/path/to/workspace python3 mcp_server.py
 **Cause:** Proposal validation failed.
 
 **Fix:** Check that:
-- Block IDs follow the `[TYPE-NNN]` format
-- Required fields (Type, Statement) are present
-- Content hash is valid
+- `block_type` is `decision` or `task`
+- `rationale` has at least 8 characters that are no spaces, and at most 2000
+- There are at most 16 tags, each of at most 64 characters
+- `supersedes` stands only on a `decision` and names a block that is there
 
 ## Performance Issues
 

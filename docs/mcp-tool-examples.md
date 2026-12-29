@@ -50,7 +50,7 @@ Combined BM25 + vector + RRF fusion search.
 
 ## find_similar
 
-Find blocks similar to a given block.
+Find the blocks that past searches returned together with a given block. A block that no search returned beside others gives an empty list.
 
 ```json
 {
@@ -203,7 +203,7 @@ Roll back a previously applied proposal.
 
 ## memory_evolution
 
-Track block history (edits, supersedes).
+Show how a block is used: importance, access, keywords. It shows no edits.
 
 ```json
 {

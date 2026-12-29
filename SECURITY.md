@@ -234,7 +234,7 @@ set from `mind-mem.json`.
 | `MIND_MEM_TOKENS` | Comma-separated user credentials, each optionally ending in `\|exp=<epoch>`. `mm http-serve`, REST, MCP HTTP, gRPC and `mm ingest-serve` accept the same active set. |
 | `MIND_MEM_ADMIN_TOKEN` | Admin bearer credentials. In `mm http-serve` the admin routes answer only to one of these credentials: unset, empty or comma-only, they answer 404 to every caller. |
 | `MIND_MEM_HTTP_SINGLE_TIER` | `1` lets every admitted caller of `mm http-serve` use the admin routes while `MIND_MEM_ADMIN_TOKEN` is unset. It never overrides a configured admin credential. |
-| `MIND_MEM_HTTP_WHOLE_CORPUS` | `0` bounds a token of `mm http-serve` to what it reads on REST and MCP HTTP: `shared`. Without it, or with `1`, each token reads the whole workspace. From 5.0.8 on `0` is the default. |
+| `MIND_MEM_HTTP_WHOLE_CORPUS` | `1` lets each token of `mm http-serve` read the whole workspace. Without it, or with `0`, a token reads what it reads on REST and MCP HTTP: `shared`. Before 5.0.8 the whole workspace was the default. |
 | `FORWARDED_ALLOW_IPS` | Address of the reverse proxy in front of REST or MCP HTTP. Only then is the client address read from `X-Forwarded-For`. |
 | `MIND_MEM_ACL_DISABLED` | Opt out of the default-on ACL gate (N-01/T-002). |
 | `MIND_MEM_VAULT_ALLOWLIST` | `:`-separated vault roots. `vault_scan`/`vault_sync` refuse when unset (T-006). |

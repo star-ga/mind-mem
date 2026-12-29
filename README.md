@@ -354,7 +354,7 @@ MIND-Mem provides integrations for 69 supported clients, including 41 MCP-aware 
 ### Native integration with 69 clients (41 MCP-aware clients)
 
 ```bash
-pip install mind-mem
+pip install "mind-mem[mcp]"
 mm install-all
 ```
 
@@ -672,7 +672,7 @@ python3 benchmarks/locomo_harness.py --conv-ids 4,7,8
 ## Install in 3 commands
 
 ```bash
-pip install mind-mem
+pip install "mind-mem[mcp]"
 mm install-all              # auto-wires every detected AI CLI
 mm install-model            # downloads mind-mem-4b GGUF + imports to Ollama
 ```
@@ -1315,8 +1315,7 @@ python3 -m mind_mem.recall --query "database" --graph --workspace .
   "recall": {
     "backend": "vector",
     "vector_enabled": true,
-    "vector_model": "all-MiniLM-L6-v2",
-    "onnx_backend": true
+    "vector_model": "all-MiniLM-L6-v2"
   }
 }
 ```
@@ -1773,7 +1772,7 @@ MIND_MEM_WORKSPACE=/path/to/workspace MIND_MEM_TOKEN=$(openssl rand -hex 32) \
 | `scan`                | Run integrity scan (contradictions, drift, signals)            |
 | `list_contradictions` | List contradictions with auto-resolution analysis              |
 | `hybrid_search`       | Hybrid BM25+Vector search with RRF fusion                      |
-| `find_similar`        | Find blocks similar to a given block                           |
+| `find_similar`        | Blocks that past searches returned together with this one      |
 | `intent_classify`     | Classify query intent (9 types with parameter recommendations) |
 | `index_stats`         | Index statistics, MIND kernel availability, block counts       |
 | `retrieval_diagnostics` | Pipeline rejection rates, intent histogram, hard negatives     |

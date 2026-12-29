@@ -7,4 +7,7 @@
   [setup page](../../docs/setup.md) name the commands, config files and
   settings that exist; the [migration page](../../docs/storage-migration.md)
   says that `mm migrate-store` goes from Markdown to Postgres only.
+- The MCP server needs the `mcp` extra: the pages say `pip install "mind-mem[mcp]"`.
+- The [governance page](../../docs/governance.md) says which index files can
+  keep text from before a file was sealed, and how to clear them.
 - No code changed.

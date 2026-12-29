@@ -2,16 +2,18 @@
 
 ## Overview
 
-By default MIND-Mem operates on local filesystem data and needs no network. The network comes with what you turn on: a PostgreSQL store, the HTTP and REST servers, model servers, webhooks and `mm self-update`. Security considerations focus on data integrity, access control, and audit trails.
+By default MIND-Mem operates on local filesystem data and needs no network. The network comes with what you turn on: a PostgreSQL store, the HTTP and REST servers, model servers and model downloads, Redis, Pinecone or Qdrant, telemetry export, webhooks and `mm self-update`. Security considerations focus on data integrity, access control, and audit trails.
 
 ## Data Integrity
 
 ### Proposal System
-All memory mutations go through the proposal system:
+Decisions and tasks that an agent proposes go through the proposal system:
 1. `propose_update` creates a staged change
 2. Human reviews the proposal
 3. `approve_apply` commits the change
 4. Full audit trail maintained
+
+Other writes (deletes, imports, messages, ingested files) need no proposal. Each still needs an admission of the governance gate and leaves a record ([Governed writes](GOVERNED_WRITES.md)).
 
 ### Contradiction Detection
 The `scan` tool detects contradictions between blocks, preventing inconsistent memory state.
@@ -37,7 +39,7 @@ All proposals are logged with timestamps, reasons, and outcomes.
 
 ## File Security
 
-- All data stored as plain text markdown (auditable)
+- By default the blocks are plain-text Markdown. The indexes and one ledger are SQLite files, the other ledgers are JSON-lines files
 - Optional at-rest encryption (opt-in `encrypted` backend: HMAC-SHA256 keystream + encrypt-then-MAC over block files; the FTS5/sqlite-vec recall index is not encrypted). The zero-config default stores plain-text markdown and relies on filesystem permissions
   - Known limit of 5.0.8: no command seals an existing workspace, and the `encrypted` backend leaves a plaintext file in plaintext when it writes it. On files sealed by the library call or by `encrypt_file`, a search opens them in memory and `propose_update` refuses with an error ([details](configuration.md#known-limits-of-the-encrypted-backend))
 - No network connection unless you turn on a feature that needs one (the core has zero external dependencies)

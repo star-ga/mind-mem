@@ -2,13 +2,16 @@
 
 > Closes audit item **T-007** (roadmap v4.0.15, deferred from the
 > 2026-04-28 STRIDE audit pass). The mind-mem audit chain already
-> detects tampering via hash-chain verification; this runbook makes
-> tampering **physically impossible without root** by applying the
-> OS-level append-only attribute to the on-disk audit files.
+> detects tampering via hash-chain verification; this runbook adds the
+> OS-level append-only attribute to the JSON-lines audit files. On Linux
+> only root can take it off. On macOS the owner of the file can too: there
+> it stops accidents, and the hash chain stays the check. The database
+> `memory/hash_chain_v2.db` can't have the attribute: its rows are chained,
+> and `mind-mem-verify` checks them.
 
 ## What gets append-only
 
-mind-mem writes five forensic audit trails as JSON-lines files:
+mind-mem writes six forensic audit trails as JSON-lines files:
 
 | File                                 | Purpose                                  | Added in |
 |--------------------------------------|------------------------------------------|----------|
@@ -17,8 +20,9 @@ mind-mem writes five forensic audit trails as JSON-lines files:
 | `memory/decrypted_files.jsonl`       | `decrypt_file` admin-tool forensic trail | v4.0.15  |
 | `memory/evidence_chain.jsonl` (chained) | Hash-chained evidence of each governed write | v2.0.0 |
 | `.mind-mem-audit/chain.jsonl` (chained) | Hash-chained field-level audit entries   | v1.9.0   |
+| `.mind-mem-ledger/served.jsonl` (chained) | Hash-chained record of what recall served | v5.0.0  |
 
-All five follow the same append-only pattern: `O_APPEND` writes,
+All six follow the same append-only pattern: `O_APPEND` writes,
 no in-place edits, JSON-per-line so partial-write resumption is
 trivial. Applying the OS attribute is the **second** layer of
 defence (hash chain is the first).
@@ -34,6 +38,7 @@ sudo chattr +a /path/to/workspace/memory/deleted_blocks_left.jsonl
 sudo chattr +a /path/to/workspace/memory/decrypted_files.jsonl
 sudo chattr +a /path/to/workspace/memory/evidence_chain.jsonl
 sudo chattr +a /path/to/workspace/.mind-mem-audit/chain.jsonl
+sudo chattr +a /path/to/workspace/.mind-mem-ledger/served.jsonl
 ```
 
 After this:
@@ -67,9 +72,10 @@ sudo chflags uappnd /path/to/workspace/memory/deleted_blocks_left.jsonl
 sudo chflags uappnd /path/to/workspace/memory/decrypted_files.jsonl
 sudo chflags uappnd /path/to/workspace/memory/evidence_chain.jsonl
 sudo chflags uappnd /path/to/workspace/.mind-mem-audit/chain.jsonl
+sudo chflags uappnd /path/to/workspace/.mind-mem-ledger/served.jsonl
 ```
 
-To verify: `ls -lO /path/to/workspace/memory/ /path/to/workspace/.mind-mem-audit/`
+To verify: `ls -lO /path/to/workspace/memory/ /path/to/workspace/.mind-mem-audit/ /path/to/workspace/.mind-mem-ledger/`
 — the `uappnd` flag appears in the output.
 
 **System Integrity Protection note:** SIP-protected paths are not
@@ -140,10 +146,14 @@ chain (the live chain still verifies clean); that gap is closed only by
 the OS append-only attribute plus your retention of the rotated files.
 Keep every rotated `*.YYYYMMDD` segment (and re-apply its `+a` /
 `uappnd` flag) if you need the ledger to be tamper-evident end-to-end,
-and verify each segment separately. Do not rotate
-`memory/evidence_chain.jsonl`: the check that each block had an admitted
-write reads that file, and a new file reports the older blocks as never
-landed.
+and verify each segment separately. Do not rotate these two:
+
+- `memory/evidence_chain.jsonl`: the check that each block had an admitted
+  write reads that file, and a new file reports the older blocks as never
+  landed.
+- `.mind-mem-ledger/served.jsonl`: its last hash is also in `served.head`
+  beside it. After a rotation `mind-mem-verify` ends with exit code 8 ("the
+  rows were removed"), and recall adds no new line.
 
 ## Verification suite
 
@@ -158,7 +168,8 @@ Today (v4.0.15), verify manually:
 ```bash
 # Linux: ``a`` flag should be present.
 lsattr /path/to/workspace/memory/*.jsonl \
-       /path/to/workspace/.mind-mem-audit/chain.jsonl
+       /path/to/workspace/.mind-mem-audit/chain.jsonl \
+       /path/to/workspace/.mind-mem-ledger/served.jsonl
 
 # Try an in-place write — must fail with EPERM.
 echo "tamper" > /path/to/workspace/memory/decrypted_files.jsonl
@@ -167,9 +178,12 @@ echo "tamper" > /path/to/workspace/memory/decrypted_files.jsonl
 
 ## Threat model alignment
 
-This runbook closes the post-compromise tampering vector: a malicious
-process that gains the mind-mem service's UID can write new audit
-records (via `O_APPEND`) but cannot erase or rewrite historical ones.
+On Linux this runbook closes the post-compromise tampering vector for the
+JSON-lines files: a malicious process that gains the mind-mem service's UID
+can write new audit records (via `O_APPEND`) but cannot erase or rewrite
+historical ones, unless it is root. On macOS that process can clear the flag
+first, and on both systems it can write to `memory/hash_chain_v2.db`: there
+the hash chain is the check, not the attribute.
 It does **not** stop the service itself from writing falsified
 records into the chain; that's the hash-chain layer's job. The two
 layers are independent.

@@ -79,7 +79,8 @@ have measured that the ranking change is one you want.
 
 Note that `.mind-mem-index/recall.db` **existing is not evidence of an
 index**: `CalibrationManager` shares that file and creates it on the recall
-path with a `calibration_feedback` and a `recall_outcome` table and nothing else. Ask
+path. It then holds statistics (`calibration_feedback`, `recall_outcome`,
+`retrieval_log`, `co_retrieval`, `hard_negatives`) and no block. Ask
 `mind_mem.sqlite_index.index_status(workspace)` instead, which reports the
 schema and the row counts.
 
@@ -201,9 +202,13 @@ Optional, opt-in, and it is a *second* leg fused with BM25 — not a
 replacement. Enable in `mind-mem.json`:
 
 ```json
-{ "recall": { "vector_enabled": true, "provider": "ollama",
+{ "recall": { "vector_enabled": true,
               "ollama_embed_model": "mxbai-embed-large" } }
 ```
+
+Leave `provider` out for Ollama: it names where the vectors are kept, and
+`"ollama"` is not one of its values (`Unknown provider: ollama`). An Ollama
+server that answers is asked for the vectors first.
 
 Rebuild the vector index with the real symbol, `recall_vector.rebuild_index`:
 

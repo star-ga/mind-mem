@@ -37,8 +37,8 @@ v3.1.0 added programmatic access to the hook + MCP installers. Use these when em
 
 #### `install_config(agent: str, workspace: str, *, force: bool = False, dry_run: bool = False) -> dict`
 Write the text-hook configuration for `agent` into its client-specific
-config file (e.g., `~/.cursor/rules/mind-mem.mdc`,
-`~/.codex/AGENTS.md`). Idempotent; re-running updates the `# mind-mem`
+config file (e.g., `<workspace>/.cursorrules`,
+`<workspace>/AGENTS.md`). Idempotent; re-running updates the `# mind-mem`
 marker block. Returns `{agent, path, written, skipped, reason}`.
 
 #### `install_mcp_config(agent: str, workspace: str, *, force: bool = False, dry_run: bool = False) -> dict`

@@ -307,4 +307,4 @@ Content-aware chunking at semantic boundaries (headers, paragraphs, code blocks)
 
 ## Storage
 
-By default the blocks are plain Markdown files in the workspace directory. SQLite files beside them hold the index and the ledgers, and no external database is required. The `encrypted` and `postgres` block stores are opt-in.
+By default the blocks are plain Markdown files in the workspace directory. SQLite files beside them hold the index and one of the four ledgers, `memory/hash_chain_v2.db`. The other three ledgers are JSON-lines files. No external database is required. The `encrypted` and `postgres` block stores are opt-in.

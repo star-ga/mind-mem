@@ -24,7 +24,6 @@
     "backend": "hybrid",
     "vector_enabled": true,
     "vector_model": "all-MiniLM-L6-v2",
-    "onnx_backend": true,
     "rrf_k": 60,
     "rm3": {
       "enabled": true,
@@ -43,7 +42,6 @@
   "recall": {
     "backend": "hybrid",
     "vector_enabled": true,
-    "onnx_backend": true,
     "rrf_k": 60,
     "rm3": {
       "enabled": true

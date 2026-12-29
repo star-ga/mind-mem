@@ -10,7 +10,7 @@ LLM, wired into every supported CLI. Three tiers: **Quick** (working in
 ## TL;DR — three commands
 
 ```bash
-pip install mind-mem
+pip install "mind-mem[mcp]"
 mm install-all              # auto-wires every detected AI CLI
 mm install-model            # downloads mind-mem-4b GGUF + imports to Ollama
 ```
@@ -28,9 +28,11 @@ SQLite holds the index beside them. Recall, hybrid
 search, governance, MCP server. No local LLM.
 
 ```bash
-pip install mind-mem
+pip install "mind-mem[mcp]"
 mm install-all
 ```
+
+Plain `pip install mind-mem` has no MCP server: that needs the `mcp` extra.
 
 **Verify**:
 
@@ -55,7 +57,7 @@ running locally for extraction + governance.
 **Prerequisite**: install Ollama from <https://ollama.com/download>.
 
 ```bash
-pip install mind-mem
+pip install "mind-mem[mcp]"
 mm install-all
 mm install-model
 ```
@@ -138,10 +140,11 @@ Edit your `mind-mem.json`:
     "dsn": "postgresql://mindmem:YOUR_PASSWORD@127.0.0.1:5432/mindmem",
     "schema": "mind_mem"
   },
-  "semantic_search": { "enabled": true, "provider": "postgres" },
-  "hybrid_search": { "enabled": true, "rrf_k": 60 }
+  "recall": { "provider": "postgres", "vector_enabled": true, "rrf_k": 60 }
 }
 ```
+
+Put these keys into the `recall` section that is there; keep its other keys.
 
 ### 3e. Migrate the blocks of an existing Markdown workspace (if any)
 
@@ -285,7 +288,7 @@ visible to every other.
 
 | CLI | Wiring path |
 |---|---|
-| Claude Code | hooks (`SessionStart` + `Stop` → `mm status`) |
+| Claude Code | hooks in `~/.claude/settings.json` (`SessionStart` → `mm status` and `mm resume-on-start`, `Stop` → `mm status`) + JSON `mcpServers.mind-mem` in `~/.claude.json` |
 | Codex | TOML `[mcp_servers.mind-mem]` |
 | OpenCode (1.x / 2.x) | JSON `mcp.mind-mem` in `~/.config/opencode/opencode.json` + Memory Protocol in `~/.config/opencode/AGENTS.md` |
 | Gemini | JSON `mcpServers.mind-mem` in `~/.gemini/settings.json` |
@@ -327,6 +330,11 @@ Subsequent calls are < 100 ms first-token.
 ### Postgres recall returns 0 results but `mm doctor` shows blocks present
 
 A missing index is not the cause: it makes a search slower, not empty.
+
+- `mm migrate-store` stores no file name with a block. While `mind-mem.json`
+  has `recall.namespace_properties` (`mind-mem-init` writes it), recall leaves
+  out each block with no file name. If you did not change that section, take it
+  out: its first values restrict nothing.
 
 - With `"sqlite"` as `recall.backend` in `mind-mem.json` (`mind-mem-init` writes
   that for a Postgres workspace), recall reads a local index of the blocks. Run

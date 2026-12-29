@@ -62,7 +62,7 @@ Controls automated workspace maintenance -- archiving old blocks, removing expir
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `compaction.archive_days` | int | `90` | Archive completed/canceled task blocks and superseded/revoked decision blocks older than this many days. Blocks are moved to `*_ARCHIVE.md` files, not deleted. |
-| `compaction.snapshot_days` | int | `30` | Remove apply-engine snapshots (from `intelligence/state/snapshots/`) older than this many days. Snapshots can be recreated from git history. |
+| `compaction.snapshot_days` | int | `30` | Remove the folders of applied proposals (`intelligence/applied/<time>/`) older than this many days: the snapshot and its `APPLY_RECEIPT.md`. Nothing makes them again, and a proposal whose folder is gone can't be rolled back. |
 | `compaction.log_days` | int | `180` | Archive daily summary logs older than this many days. |
 | `compaction.signal_days` | int | `60` | Remove resolved or rejected signals from `intelligence/SIGNALS.md` older than this many days. |
 

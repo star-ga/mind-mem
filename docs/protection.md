@@ -11,14 +11,14 @@ downstream agents trust.
 | # | Layer                              | Where                          | Failure mode    |
 |---|------------------------------------|--------------------------------|-----------------|
 | 1 | OIDC trusted publishing            | `.github/workflows/release.yml`| PyPI rejects non-workflow uploads |
-| 2 | Sigstore signatures (PEP 740)      | `.github/workflows/release.yml`| Verifiable at install with `pip --verify-attestations` |
+| 2 | Sigstore signatures (PEP 740)      | `.github/workflows/release.yml`| Verifiable after the download ([commands](supply-chain-security.md#verify-pypi-attestation-pep-740)) |
 | 3 | CycloneDX SBOM                     | `.github/workflows/release.yml`| Dependency audit trail in GitHub Release |
 | 4 | Integrity manifest (SHA-256)       | `src/mind_mem/_integrity_manifest.json` | Import-time detection |
 | 5 | `MIND_MEM_INTEGRITY=strict` mode   | `src/mind_mem/protection.py`   | Hard-fail on tamper |
 | 6 | Author + license constants         | `mind_mem.__author__` / `.__license__` | `assert` at import by consumer |
-| 7 | World-writable directory guard     | `_world_writable()` check      | Refuses to load if `chmod 777` |
+| 7 | World-writable directory guard     | `_world_writable()` check      | Warning on `chmod 777`; an error only with `MIND_MEM_INTEGRITY=strict` |
 | 8 | Frozen `AUTH_HEADER` / `AUDIT_TAG` | `protection.py`                | Stable constants — drift is a red flag |
-| 9 | Secret scanning (gitleaks)         | `.github/workflows/security.yml` | Pre-commit + CI gate |
+| 9 | Secret scanning (gitleaks)         | `.github/workflows/security.yml` | CI gate |
 | 10| Trivy vulnerability scan           | `.github/workflows/security.yml` | Weekly + on PR |
 | 11| Bandit static analysis             | `.github/workflows/security.yml` | CI gate |
 | 12| Typechecking (mypy)                | `.github/workflows/ci.yml`     | Type-drift gate |
@@ -111,9 +111,9 @@ if report.manifest_present and not report.ok:
     raise SystemExit(f"mind-mem integrity check failed: {report.mismatched}")
 ```
 
-`pip install mind-mem --verify-attestations` verifies the Sigstore
-bundle against the GitHub OIDC identity at install time (requires
-`pip>=24.3`).
+pip does not check the attestations when it installs. To check a downloaded
+file against the GitHub identity that made it, use the commands in
+[Supply chain security](supply-chain-security.md#verify-pypi-attestation-pep-740).
 
 ## Disabling for dev
 

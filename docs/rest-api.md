@@ -234,7 +234,7 @@ Request body:
 |-------|------|---------|-------|
 | `block_type` | string | required | `decision` \| `task` |
 | `statement` | string | required | 1–500 chars |
-| `rationale` | string | required | At least 8 non-whitespace characters, up to 2000 chars |
+| `rationale` | string | required | At least 8 non-whitespace characters, up to 2000 chars. A shorter one gets status 200 with an `error` in the body |
 | `tags` | string | `""` | Comma-separated |
 | `confidence` | string | `"medium"` | `low` \| `medium` \| `high` |
 
@@ -281,6 +281,10 @@ Run integrity scan (contradictions, drift, pending signals).
 curl -s http://127.0.0.1:8080/v1/scan \
   -H "Authorization: Bearer $MIND_MEM_TOKEN"
 ```
+
+This route and `/v1/contradictions` answer `403` (`namespace access denied`) to
+a token that may not read the corpus files at the root of the workspace. Without
+a namespace ACL that is every token: each reads only `shared`.
 
 ---
 

@@ -172,7 +172,7 @@ mm detect        # list every client mind-mem recognises on this machine
 mm install-all   # write hook + native MCP config for every detected client
 ```
 
-This installs **both** the text-hook (visibility + auto-capture) **and**
+This installs **both** the text-hook (protocol text or session commands) **and**
 the native MCP server entry (full 107-tool surface) for all 41 MCP-aware clients
 (Claude Code, Codex, Gemini, Cursor, Windsurf, VS Code, Zed, Qwen Code, Kimi
 Code, Amp, Goose, Kiro, Junie, Cline, Roo, Continue, OpenClaw and more; see

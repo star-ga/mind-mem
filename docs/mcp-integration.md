@@ -32,7 +32,7 @@ Add to `~/.claude.json`:
 |------|-------------|
 | `recall` | BM25F search with graph boost and knee cutoff |
 | `hybrid_search` | Combined BM25 + vector + RRF fusion |
-| `find_similar` | Find blocks similar to a given block ID |
+| `find_similar` | Blocks that past searches returned together with a given block ID |
 | `prefetch` | Pre-assemble context based on signals |
 
 ### Mutation Tools
@@ -51,7 +51,7 @@ Add to `~/.claude.json`:
 | `scan` | Run integrity scan |
 | `list_contradictions` | Show contradictions between blocks |
 | `intent_classify` | Classify query intent type |
-| `memory_evolution` | Track block history |
+| `memory_evolution` | Show how a block is used: importance, access, keywords |
 | `category_summary` | Topic summaries by category |
 
 ### Infrastructure Tools
