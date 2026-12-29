@@ -2,7 +2,7 @@
 
 ## Overview
 
-MIND-Mem operates on local filesystem data with no network dependencies. Security considerations focus on data integrity, access control, and audit trails.
+By default MIND-Mem operates on local filesystem data and needs no network. The network comes with what you turn on: a PostgreSQL store, the HTTP and REST servers, model servers, webhooks and `mm self-update`. Security considerations focus on data integrity, access control, and audit trails.
 
 ## Data Integrity
 
@@ -30,7 +30,7 @@ Each workspace is a self-contained directory. Multiple workspaces can run indepe
 ## Audit Trail
 
 ### Block History
-`memory_evolution` tracks the full history of block changes including edits, supersedes, and deletions.
+The ledgers record each governed write and delete: `list_evidence` shows them, and `verify_chain` checks them. `memory_evolution` shows how a block is used (importance, access, co-occurring blocks), not its edits.
 
 ### Proposal Log
 All proposals are logged with timestamps, reasons, and outcomes.
@@ -40,7 +40,7 @@ All proposals are logged with timestamps, reasons, and outcomes.
 - All data stored as plain text markdown (auditable)
 - Optional at-rest encryption (opt-in `encrypted` backend: HMAC-SHA256 keystream + encrypt-then-MAC over block files; the FTS5/sqlite-vec recall index is not encrypted). The zero-config default stores plain-text markdown and relies on filesystem permissions
   - Known limit of 5.0.8: no command seals an existing workspace, and the `encrypted` backend leaves a plaintext file in plaintext when it writes it. On files sealed by the library call or by `encrypt_file`, a search opens them in memory and `propose_update` refuses with an error ([details](configuration.md#known-limits-of-the-encrypted-backend))
-- No network connections (zero external dependencies)
+- No network connection unless you turn on a feature that needs one (the core has zero external dependencies)
 - No credential storage
 
 ### At-rest encryption: two modes, and what each one actually is

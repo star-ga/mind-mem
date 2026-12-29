@@ -109,12 +109,13 @@ n=118 (MRR p=0.2668); no equivalence or non-inferiority margin was predeclared,
 so a full-set run is required before this is more than a direction, and a default
 move needs its own paired gate on 470 regardless.
 
-**Two failed approaches worth recording, so they are not retried.** The
-`recall.expand_query` config key is NOT the lever: `sqlite_index` reads
+**Two failed approaches worth recording, so they are not retried.** At the time
+of this run (a later release reads the key and narrows the expansion with it), the
+`recall.expand_query` config key was NOT the lever: `sqlite_index` read
 `expand_mode` from `_QUERY_TYPE_PARAMS`, a per-question-TYPE table, so the key
-has no effect under `recall`. The product flags it — `expand_query` is not in
-`_VALID_RECALL_KEYS` and `_recall_core` logs `unknown_recall_config_keys` — but
-that warning goes to stderr, which the benchmark invocation filtered. Measured: expansion-off via config is
+had no effect under `recall`. The product flagged it — `expand_query` was not in
+`_VALID_RECALL_KEYS` and `_recall_core` logged `unknown_recall_config_keys` — but
+that warning went to stderr, which the benchmark invocation filtered. Measured: expansion-off via config is
 byte-identical to HEAD, zero discordant questions on all three metrics. A knob
 the code never reads produces a perfect null that looks exactly like "this
 change does nothing". The working lever is `--mask no_expansion`, which rebinds

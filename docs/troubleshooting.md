@@ -10,7 +10,7 @@ Common issues and solutions for mind-mem.
 
 **Fix:**
 ```bash
-pip install -e ".[dev]"
+pip install -e ".[test]"
 ```
 
 ### sqlite3.OperationalError: no such module: fts5
@@ -50,7 +50,7 @@ find /path/to/workspace -name "*.lock" -mmin +5 -delete
 
 **Fix:**
 ```bash
-# Run compaction to merge old blocks
+# Run compaction: it archives finished blocks and removes expired snapshots
 python3 -m mind_mem.compaction /path/to/workspace
 ```
 
@@ -90,7 +90,7 @@ MIND_MEM_WORKSPACE=/path/to/workspace python3 mcp_server.py
 **Fix:**
 ```bash
 # Rebuild indexes
-python3 -c "from mind_mem.sqlite_index import rebuild_index; rebuild_index('/path/to/workspace')"
+python3 -m mind_mem.sqlite_index build --full --workspace /path/to/workspace
 ```
 
 ### High disk usage
@@ -102,7 +102,7 @@ python3 -c "from mind_mem.sqlite_index import rebuild_index; rebuild_index('/pat
 # Force WAL checkpoint
 python3 -c "
 import sqlite3
-conn = sqlite3.connect('/path/to/workspace/.mind-mem/index.db')
+conn = sqlite3.connect('/path/to/workspace/.mind-mem-index/recall.db')
 conn.execute('PRAGMA wal_checkpoint(TRUNCATE)')
 conn.close()
 "
@@ -121,8 +121,8 @@ conn.close()
 
 **Cause:** Python 3.14 is a released version and a first-class CI row — it is
 not forgiven. The known 3.14-specific failure is an `anyio`/`TestClient`
-teardown segfault, which is why 3.14 is still absent from the `pyproject.toml`
-classifiers even though every 3.14 row must pass.
+teardown segfault. 3.14 is in the `pyproject.toml` classifiers, and every 3.14
+row must pass.
 
 **Fix:** There is no `allow-failure` or `continue-on-error` carve-out to look
 for — it was removed because a job that runs red while its run concludes

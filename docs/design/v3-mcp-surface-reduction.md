@@ -1,6 +1,6 @@
 # v3.0 Design: MCP Tool Surface Reduction
 
-Status: **draft**
+Status: **shipped in v3.2.0** — the seven dispatchers are registered beside the granular tools
 GH issue: [#501](https://github.com/star-ga/mind-mem/issues/501)
 
 ## Problem
@@ -75,8 +75,8 @@ def recall(
     """Dispatch to the right recall backend based on mode."""
 ```
 
-The dispatcher is a thin switch inside `mcp_server.py` that routes
-to the existing granular implementations — no logic duplicated.
+The dispatcher is a thin switch in `src/mind_mem/mcp/tools/public.py` that
+routes to the existing granular implementations — no logic duplicated.
 
 ## Open questions
 

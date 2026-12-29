@@ -298,16 +298,17 @@ Typical stack:
                        └─────────────────┘
 ```
 
-Hook it in via `configuration.md` → `llm.backend`. Default is
-"ollama" pointing at `localhost:11434/api/generate`; switch to
-"exllamav2" (or a generic `openai-compatible` backend targeting your
-vLLM endpoint) in the workspace's `mind-mem.json`.
+Hook it in via `extraction.backend` in the workspace's `mind-mem.json`
+(see [extraction](configuration/extraction-and-ingest.md)). The default is
+`"auto"`, which tries ollama at `localhost:11434` first. There is no exllamav2
+backend: serve such a model behind an OpenAI-compatible endpoint, name the
+endpoint in `MIND_MEM_LLM_BASE_URL`, and set:
 
 ```json
 {
-  "llm": {
+  "extraction": {
+    "enabled": true,
     "backend": "openai-compatible",
-    "base_url": "http://localhost:8000/v1",
     "model": "star-ga/mind-mem-4b"
   }
 }
@@ -320,7 +321,7 @@ vLLM endpoint) in the workspace's `mind-mem.json`.
 - [ ] `mm install-all` to wire every local AI client
 - [ ] `hf download star-ga/mind-mem-4b --local-dir <path>`
 - [ ] Pick a runtime (transformers / exllamav2 / vLLM / llama.cpp / Ollama)
-- [ ] Point MIND-Mem's `llm.backend` at the runtime if you want the
+- [ ] Point MIND-Mem's `extraction.backend` at the runtime if you want the
   model to handle MIND-Mem's internal LLM tasks
 - [ ] Add the Memory Protocol block to your CLI's CLAUDE.md / AGENTS.md
   / .cursorrules (the `mm install` commands do this automatically)

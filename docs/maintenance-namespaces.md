@@ -96,7 +96,8 @@ helper, `mind_mem.maintenance_migrate.migrate_maintenance`, that:
 1. Creates `maintenance/tracked/` and `maintenance/append-only/` if
    they don't exist yet.
 2. Walks every file directly under `maintenance/` (ignoring files
-   already in the new subdirectories).
+   already in the new subdirectories, and the `.py` and `.sh` files, which
+   stay where they are).
 3. Classifies each via `classify_maintenance_file(basename)`.
 4. Moves each file into the matching subdirectory. Never overwrites —
    if a destination name is taken, the file is renamed with a
@@ -105,7 +106,8 @@ helper, `mind_mem.maintenance_migrate.migrate_maintenance`, that:
 
 The helper is idempotent. Second and subsequent calls are no-ops
 (they detect the new layout and skip immediately). It runs
-automatically on the first apply in a v3.2.0+ workspace; it can also
+automatically on the first apply only when the flag
+`v4.maintenance_layout` is on; it is off by default. It can also
 be invoked manually:
 
 ```bash
@@ -125,16 +127,16 @@ When you introduce a new file kind under `maintenance/`:
 3. Add a test case for the new pattern in
    `tests/test_maintenance_migrate.py::test_classify`.
 4. Create the file under the correct subdirectory from the start.
-   Files written directly to `maintenance/<name>` will still be
-   migrated automatically on the next apply, but it's cleaner to
-   write to the right path from the outset.
+   Files written directly to `maintenance/<name>` are not migrated
+   once `tracked/` or `append-only/` exists, so write to the right
+   path from the outset.
 
 ## Deprecation timeline
 
 The top-level-maintenance layout auto-migrated throughout the v3.2.x
-line. As of v4.4.0 the migration helper (`maintenance_migrate.py`) still
-ships but is no longer auto-invoked by the apply engine; a file directly
-under `maintenance/` is treated as a configuration error unless migrated.
+line. The migration helper (`maintenance_migrate.py`) still ships. The apply
+engine calls it only with the flag `v4.maintenance_layout`; without the flag
+the flat layout stays as it is and is no error.
 
 ## References
 

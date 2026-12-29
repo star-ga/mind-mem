@@ -162,8 +162,8 @@ witness of the count. Verdicts: `REPLAYED` (this run is on the ledger),
 pass, since `run_id` excludes both), `NOT_RECORDED`, `MISMATCH`,
 `CHAIN_BROKEN`, `UNVERIFIABLE`. Exit status is `0` only for the first two.
 
-`NOT_RECORDED` is never evidence that a run did not happen: the ledger is
-default OFF and proves nothing about completeness — an append that never
+`NOT_RECORDED` is never evidence that a run did not happen: the ledger can
+be turned off and proves nothing about completeness — an append that never
 happened leaves no gap — so the reason names which kind of silence it is.
 
 Nothing on the recall scoring path may read this file. Serve counts are

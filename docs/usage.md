@@ -18,7 +18,7 @@ provides. See [setup.md](setup.md) first.
 - `recall(query, limit, active_only, backend)` — BM25 / hybrid / auto
 - `recall_with_axis(query, axes, weights, …)` — Observer-Dependent Cognition
 - `hybrid_search(query)` — deprecated; use `recall(backend="hybrid")`
-- `find_similar(block_id)` — nearest neighbours
+- `find_similar(block_id)` — blocks that past searches returned together with it
 - `prefetch(signals, limit)` — warm blocks from signals. `limit` defaults to 5.
 
 ### Writing / governance
@@ -29,7 +29,7 @@ provides. See [setup.md](setup.md) first.
 - `reindex()` — rebuild FTS + vector indexes
 
 ### Integrity / audit
-- `verify_chain()` — walk the SHA3-512 hash chain
+- `verify_chain()` — verify all four ledgers and the workspace checks as one verdict
 - `list_evidence(block_id, action)` — governance evidence
 - `verify_merkle(block_id, content_hash)` — Merkle inclusion proof
 - `mind_mem_verify(snapshot)` — run the standalone verifier
@@ -177,8 +177,9 @@ mm context "the feature I'm about to work on" > /tmp/ctx.md
 
 ## `mind-mem-verify` CLI
 
-Standalone integrity audit — reads snapshots + evidence only, no
-network, no writes.
+Standalone integrity audit — reads the four ledgers, the corpus and the
+snapshots, and writes nothing. It uses no network, with one exception: for a
+delete with no removal row it reads the journal of a PostgreSQL store.
 
 ```bash
 # Verify the workspace in CWD
@@ -230,7 +231,7 @@ install_config("aider", "~/ws")
 ```
 
 Each agent gets the right config file name (`~/.claude/settings.json`,
-`AGENTS.md`, `GEMINI.md`, `.cursorrules`, `.windsurfrules`,
+`AGENTS.md`, `.gemini/settings.json`, `.cursorrules`, `.windsurfrules`,
 `.aider.conf.yml`).
 
 ## Python library
@@ -318,10 +319,10 @@ Date: 2026-04-13
 EOF
 
 # 3. build the index
-python3 -m mind_mem.intel_scan
+python3 -m mind_mem.sqlite_index build
 
 # 4. recall
-mm recall "oauth"
+mm recall "oauth2"
 
 # 5. verify
 mind-mem-verify .

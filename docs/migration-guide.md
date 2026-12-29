@@ -34,8 +34,8 @@ MIND-Mem is the successor to mem-os. This guide covers the migration path.
 
 4. **Rebuild indexes:**
    ```python
-   from mind_mem.sqlite_index import rebuild_fts_index
-   rebuild_fts_index('/path/to/workspace')
+   from mind_mem.sqlite_index import build_index
+   build_index('/path/to/workspace', incremental=False)
    ```
 
 5. **Verify:**

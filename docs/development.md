@@ -5,7 +5,7 @@
 ```bash
 git clone https://github.com/star-ga/mind-mem.git
 cd mind-mem
-pip install -e ".[dev]"
+pip install -e ".[test]"
 ```
 
 ## Running Tests

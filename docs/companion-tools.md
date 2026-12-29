@@ -20,7 +20,8 @@ public. Customers get it from STARGA directly (contact info@star.ga).
 
 mind-mem treats the model project as a first-class LLM backend (alongside
 Ollama and vLLM). Set `backend: "mindllm"` in `mind-mem.json` or
-`MIND_MEM_LLM_BACKEND=mindllm` in the environment; mind-mem will
+one of its two other spellings (a hyphen or an underscore after `mind`), in
+the `extraction` section with `enabled: true`; mind-mem will
 talk to `http://localhost:8080/v1` by default (override with
 `MIND_MEM_MINDLLM_URL`).
 
@@ -45,12 +46,12 @@ audit-grade deployments from best-effort ones.
 # 1. Run the model project on port 8080 (commercial; STARGA provides the build and
 #    its own start-up instructions to customers, contact info@star.ga).
 
-# 2. Point mind-mem at it.
-export MIND_MEM_LLM_BACKEND=mindllm
+# 2. Point mind-mem at it: in mind-mem.json, in the section "extraction",
+#    set "enabled" to true and "backend" to the value named above.
 # (optional override) export MIND_MEM_MINDLLM_URL=http://localhost:8080/v1
 
-# 3. Verify reachability.
-mm doctor
+# 3. Verify reachability (`mm doctor` does not ask a model server).
+curl http://localhost:8080/v1/models
 ```
 
 mind-mem's existing `auto`-discovery order also probes the model project at

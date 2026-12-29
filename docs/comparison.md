@@ -40,7 +40,7 @@
 
 | Feature | MIND-Mem | Full Context |
 |---------|----------|-------------|
-| Scalability | O(log n) retrieval | O(n) context |
+| Scalability | O(log n) retrieval with the `sqlite` backend; the default scan reads the whole corpus | O(n) context |
 | Token cost | Low (top-K only) | High (all tokens) |
 | LoCoMo benchmark (mean score, full 10-conv) | 70.5 | 72.90 |
 | LoCoMo Acc>=50 (full 10-conv) | 73.8% | 72.9% |

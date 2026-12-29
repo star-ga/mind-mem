@@ -102,7 +102,7 @@ approval throughput, which is the flattering number, not the true one.
 | Gate | Where | Effect |
 |------|-------|--------|
 | `MIND_MEM_SCOPE` | `mcp/infra/acl.py` | `approve_apply` is admin-scope. Export `MIND_MEM_SCOPE=admin`. `mm review` will not elevate it for you. |
-| `governance_mode` | `memory/intel-state.json` | `detect_only` blocks every apply. |
+| `governance_mode` | `mind-mem.json` | `detect_only` blocks every apply. |
 | backlog limit | `mind-mem.json` → `proposal_budget.backlog_limit` | At or over the limit, the apply engine refuses. Default 30 — the size of the queue batch review targets. A scan stops at half of it. |
 | no-touch window | `apply_engine.check_no_touch_window` | A hard-coded 10 minutes since the last successful apply. **This is the throughput ceiling**: 30 serial approvals means 29 × 10 min of enforced waiting. `mm review` reports it per proposal and applies what it can. |
 

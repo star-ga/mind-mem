@@ -5,7 +5,7 @@ entity, rewrites a source edge, moves an alias, or combines observations. A
 proposal names two existing registry IDs, identifies the winner explicitly,
 and carries at least eight non-whitespace rationale characters. Staging changes
 only the proposal table; approval is an admin operation through the existing
-`admit_proposal` governance scope.
+`admit_edge` governance scope.
 
 The approved edge and proposal lineage record the merge.
 `KnowledgeGraph.same_as_component()` computes a deterministic, sorted union

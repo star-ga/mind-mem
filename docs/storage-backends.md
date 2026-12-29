@@ -98,21 +98,19 @@ The adapter creates the following tables inside the configured schema
 | `blocks` | Live blocks (id, file_path, content, metadata JSONB, timestamps, active flag) |
 | `snapshots` | Snapshot manifests (snap_id, created_at, manifest JSONB) |
 | `snapshot_blocks` | Block content at snapshot time (snap_id, block_id, content, metadata) |
-| `workspace_lock` | Distributed advisory lock record (lock_id, holder, acquired_at) |
+| `workspace_lock` | Distributed advisory lock record (lock_id, holder, acquired_at, expires_at) |
+| `deleted_blocks` | Deletion journal: one row for each deleted block (content, time, admission) |
+| `schema_migrations` | The migrations that ran (version, applied_at, description) |
 
-Indexes are created on `blocks.file_path` and `blocks.active` (partial,
-`WHERE active`) automatically.
+Indexes are created automatically: `blocks_fts` (GIN, the full-text index),
+`blocks_file_path`, `blocks_active`, `blocks_active_file_path` and
+`blocks_updated_at` on `blocks`, and one on `workspace_lock`.
 
 ### Full-text search
 
 `PostgresBlockStore.search()` uses `plainto_tsquery` over the `content`
-column and the `Statement` metadata field. If the text index is absent it
-falls back to `ILIKE`.  To enable GIN-accelerated FTS:
-
-```sql
-CREATE INDEX blocks_fts ON mind_mem.blocks
-    USING gin(to_tsvector('english', content || ' ' || COALESCE(metadata->>'Statement', '')));
-```
+column and the `Statement` metadata field. The GIN index for it,
+`blocks_fts`, is made with the tables: no manual step is needed.
 
 ### Snapshots and cross-backend compatibility
 

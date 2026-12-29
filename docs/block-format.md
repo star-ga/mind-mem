@@ -7,15 +7,16 @@ MIND-Mem stores information as structured blocks in markdown files. Each block r
 ## Block Structure
 
 ```markdown
-[BLOCK-ID]
-Type: Decision
-Statement: The main content of this block
-Tags: tag1, tag2
+[D-20260224-001]
 Date: 2026-02-24
-Status: Active
-Priority: High
-Speaker: user
-References: OTHER-001, OTHER-002
+Status: active
+Scope: global
+Statement: The main content of this block
+Rationale: Why it was decided
+Supersedes: none
+Tags: tag1, tag2
+Sources:
+- design-review
 ```
 
 ## Multi-line Values
@@ -26,9 +27,9 @@ Each later line of a value or list item is stored as two spaces, a backslash, a 
 
 | Field | Description |
 |-------|-------------|
-| ID | Unique identifier in brackets (e.g., `[PROJ-001]`) |
-| Type | Block classification (Decision, Task, Entity, etc.) |
-| Statement | Main content of the block |
+| ID | Unique identifier in brackets (e.g., `[D-20260224-001]`) |
+| Decision | Date, Status, Scope, Statement, Rationale, Supersedes, Tags, Sources |
+| Task | Date, Title, Status, Priority, Project, Due, Owner, Context, Next, Dependencies, Sources, History |
 
 ## Optional Fields
 
@@ -36,8 +37,8 @@ Each later line of a value or list item is stored as two spaces, a backslash, a 
 |-------|-------------|
 | Tags | Comma-separated labels |
 | Date | Creation or decision date (YYYY-MM-DD) |
-| Status | Active, WIP, Archived, Superseded |
-| Priority | High, Medium, Low |
+| Status | Decision: `active`, `superseded`, `revoked`. Task: `todo`, `doing`, `blocked`, `done`, `canceled` |
+| Priority | Task: `P0`, `P1`, `P2`, `P3` |
 | Speaker | Who created this block |
 | References | Comma-separated block IDs |
 | Supersedes | Block ID this replaces |
@@ -67,6 +68,6 @@ workspace/
 
 ## ID Conventions
 
-- Use uppercase prefix matching the category (e.g., `DEC-`, `TASK-`, `ENT-`)
-- Follow with a zero-padded number (e.g., `DEC-001`)
+- The prefix names the file: `D-` decisions, `T-` tasks, `PRJ-`, `PER-`, `TOOL-` and `INC-` entities, `SIG-` signals
+- Decisions and tasks follow with the date and a number of three digits (e.g., `D-20260224-001`)
 - IDs must be unique across the entire workspace

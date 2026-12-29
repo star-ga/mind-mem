@@ -11,7 +11,7 @@ This guide covers migrating from `mem-os` (archived at `star-ga/mem-os`) to its 
 1. Clone `star-ga/mind-mem` (or update your local copy)
 2. Rename `mem-os.json` to `mind-mem.json` in your workspace root
 3. Run `mind-mem-migrate` to upgrade the workspace schema
-4. Update `~/.claude/mcp.json` to point to `mind-mem/mcp_server.py`
+4. Update `~/.claude.json` to point to `mind-mem/mcp_server.py`
 5. Replace any `mem-os://` resource URIs with `mind-mem://`
 6. Replace `X-MemOS-Token` headers with `X-MindMem-Token` (HTTP transport only)
 7. Update any scripts using old console commands (e.g., `mem-os-scan` to `mind-mem-scan`)
@@ -64,7 +64,7 @@ mv mem-os.json mind-mem.json
 
 ### New Config Keys
 
-MIND-Mem v1.0.3 adds two optional top-level keys not present in mem-os:
+MIND-Mem adds optional top-level keys not present in mem-os, for example:
 
 ```json
 {
@@ -77,20 +77,13 @@ MIND-Mem v1.0.3 adds two optional top-level keys not present in mem-os:
     "vector_enabled": false,
     "onnx_backend": false
   },
-  "prompts": {
-    "observation_compress": "",
-    "entity_extract": "",
-    "category_distill": ""
-  },
   "categories": {
-    "enabled": true,
     "extra_categories": {}
   }
 }
 ```
 
-- `prompts` -- Override default LLM prompts for observation compression, entity extraction, and category distillation. Leave empty strings to use built-in defaults.
-- `categories` -- Enable/disable the category distiller and define custom categories beyond the auto-detected ones.
+- `categories` -- `extra_categories` defines custom categories beyond the auto-detected ones.
 
 ### Field Rename: `self_correcting_mode` to `governance_mode`
 
@@ -179,7 +172,7 @@ Or if not installed as a package:
 python3 -m mind_mem.schema_version /path/to/workspace
 ```
 
-The migration performs three steps (all idempotent, safe to re-run):
+The migration performs two steps (both idempotent, safe to re-run):
 
 | Step            | Changes                                                                                             |
 |-----------------|-----------------------------------------------------------------------------------------------------|
@@ -237,13 +230,12 @@ These features are new in MIND-Mem and were not available in mem-os:
 - **Category distillation** -- Auto-generated thematic summaries from block tags and keywords, with `_manifest.json` tracking
 - **Prefetch context** -- Anticipatory pre-assembly of likely-needed memory blocks using intent routing and category signals
 - **16 MIND kernels at v1.0.3** (26 ship today) -- Native C99 computation kernels (BM25, RRF, ranking, reranking, temporal, adversarial, etc.) with FFI bridge and pure Python fallback
-- **19 MCP tools at v1.x** (was 6 in mem-os; current v2.8.0 ships 54) -- Added `hybrid_search`, `find_similar`, `intent_classify`, `index_stats`, `reindex`, `memory_evolution`, `list_mind_kernels`, `get_mind_kernel`, `category_summary`, `prefetch`, `delete_memory_item`, `export_memory`, `baseline_snapshot`
+- **19 MCP tools at v1.x** (was 6 in mem-os; the current release ships 107 MCP tools) -- Added `hybrid_search`, `find_similar`, `intent_classify`, `index_stats`, `reindex`, `memory_evolution`, `list_mind_kernels`, `get_mind_kernel`, `category_summary`, `prefetch`, `delete_memory_item`, `export_memory`, `baseline_snapshot`
 - **Hybrid BM25+Vector search** with Reciprocal Rank Fusion (RRF)
 - **RM3 pseudo-relevance feedback** for query expansion
 - **A-MEM block metadata evolution** -- Tracks block creation, access, and mutation history
 - **Intent router** -- Classifies queries into 9 types for optimized retrieval strategy
 - **Cross-encoder reranking** (optional, requires `sentence-transformers`)
-- **Configurable prompts** -- Override LLM prompts via `mind-mem.json`
 
 **v1.0.4** added MCP bug fixes, BRIEFINGS.md crash fix, and improved error messages.
 
@@ -311,7 +303,7 @@ python3 -c "import json; print(json.load(open('mind-mem.json')).get('schema_vers
 ```
 
 **MCP server fails to start after migration**
-Confirm that `~/.claude/mcp.json` points to the correct `mcp_server.py` path and uses `MIND_MEM_WORKSPACE` (not `MEM_OS_WORKSPACE`).
+Confirm that `~/.claude.json` points to the correct `mcp_server.py` path and uses `MIND_MEM_WORKSPACE` (not `MEM_OS_WORKSPACE`).
 
 **Old `mem-os-*` commands still found on PATH**
 Uninstall the old package: `pip uninstall mem-os`

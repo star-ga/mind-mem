@@ -79,7 +79,7 @@ have measured that the ranking change is one you want.
 
 Note that `.mind-mem-index/recall.db` **existing is not evidence of an
 index**: `CalibrationManager` shares that file and creates it on the recall
-path with a `calibration_feedback` table and nothing else. Ask
+path with a `calibration_feedback` and a `recall_outcome` table and nothing else. Ask
 `mind_mem.sqlite_index.index_status(workspace)` instead, which reports the
 schema and the row counts.
 

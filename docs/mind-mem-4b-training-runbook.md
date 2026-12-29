@@ -81,7 +81,7 @@ multiple runs:
 | Probe | Wrong required token | Reason | Fix |
 |---|---|---|---|
 | belief drift workflow | `recent_signals` | not an MCP tool — it's a `DriftDetector` class method | replace with `signal_stats` (real MCP) — and confirm intent (this fix actually went the wrong way once; see §0.3) |
-| field audit | `FieldAuditor` | a Python class, not an MCP tool | drop it; `field_history` MCP tool is correct |
+| field audit | `FieldAuditor` | a Python class, not an MCP tool | drop it; no MCP tool gives the history of a field |
 | bulk re-stamp | `reextract_dirty_blocks` | a Python helper, not an MCP tool | replace with `reindex_dirty` (the MCP wrapper) |
 
 ### 0.3 Required tokens must be **semantically correct** for the prompt
@@ -151,7 +151,7 @@ deduplicated. SHA-256 of the corpus.jsonl is part of the model card.
 
 ## 2. Hyperparameters (v3.10.2-fullft, 6/6 PASS)
 
-Locked in `train/runpod_full_ft.py`. Don't change without a control run.
+The values of that run. `train/runpod_full_ft.py` has moved on (LR `2.0e-5`, 4 epochs, `max_length` 3072). Don't change it without a control run.
 
 | Param | Value | Why |
 |---|---|---|
@@ -305,7 +305,7 @@ nohup python3 -u train/eval_harness.py \
 ```
 
 Eval runs locally on the RTX 3080 (~15 min: 30 s weights load + ~13 s
-per probe across 55 probes). The harness writes
+per probe across 55 probes, before the harness grew to 111). The harness writes
 `eval_report.json` with per-category scores + per-failure detail.
 
 ### 5.1 Pass thresholds (gate)
@@ -319,7 +319,7 @@ per probe across 55 probes). The harness writes
 | `v39_transform_hash` | 3 | ≥ 95 % |
 | `v39_transport_guard` | 4 | ≥ 95 % |
 
-**All 6 categories must pass.** A 5/6 result is not shippable; investigate
+**All categories must pass**, the later `v311_*`, `v312_*` and `v4_surfaces` too. One failure is not shippable; investigate
 the failed category in `eval_report.json:misses[]`.
 
 ### 5.2 Probe-count fragility

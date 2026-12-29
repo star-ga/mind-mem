@@ -9,8 +9,9 @@
 > `bootstrap_corpus`.
 >
 > They are back and being wired module by module, flag-gated and default-OFF,
-> with flag-off behaviour byte-identical to 5.0.0. Import examples below are
-> valid again. Where a restored module duplicates a live one, the resolution is
+> with flag-off behaviour byte-identical to 5.0.0. Their import path is
+> `mind_mem.v4.<module>`, as in the examples below. Three modules of 4.0.0 did not
+> come back: `tier_memory`, `consolidation_worker` and `eviction`. Where a restored module duplicates a live one, the resolution is
 > substitution or merge — not deletion. See CHANGELOG 5.0.1.
 
 
@@ -30,11 +31,11 @@ pip install --upgrade mind-mem
 
 v4 adds four layers on top of the v3.x substrate:
 
-1. **Cognition** — tiered memory + cognitive kernel (pluggable retrieval
-   strategies + surprise-weighted promotion)
+1. **Cognition** — cognitive kernel (pluggable retrieval strategies) and
+   a surprise score
 2. **Knowledge graph** — multi-label block kinds, tag/TTL metadata,
    per-kind summaries, pluggable embedder
-3. **Resilience / governance** — eviction policies, federation (VClock),
+3. **Resilience / governance** — federation (VClock),
    self-editing, vector quantization (PQ), HNSW kind index, circuit
    breaker, backpressure controller, health probes
 4. **Observability** — metrics primitives, structured logging context
@@ -43,28 +44,11 @@ v4 adds four layers on top of the v3.x substrate:
 
 ## Cognition
 
-### `tier_memory.py`
+### `tier_memory.py` (removed)
 
-Flag: `v4.tier_memory`
-
-Adds a `block_recall_tier` table with hot / warm / cold tiers.
-Tier writes use compare-and-swap (CAS) via a `block_version` integer
-column. Stale concurrent writes raise `StaleVersionError` instead of
-silently overwriting.
-
-```python
-from mind_mem.tier_memory import write_tier, StaleVersionError
-
-try:
-    write_tier(workspace, block_id, tier="hot", expected_version=3)
-except StaleVersionError:
-    # another writer promoted this block first — re-read and retry
-    ...
-```
-
-This closes the unanimous blind spot identified in the cross-model
-architecture audit: read-after-write consistency during concurrent tier
-promotions.
+The hot / warm / cold recall tiers of 4.0.0 are gone, with their flag and
+the `block_recall_tier` table. The one tier ladder that is left is
+`mind_mem.memory_tiers`.
 
 ### `cognitive_kernel.py`
 
@@ -78,19 +62,20 @@ Exposes retrieval strategy as a first-class composable parameter via
 | `DEFAULT` | Standard hybrid BM25+vector+RRF (existing behaviour) |
 | `SURPRISE_WEIGHTED` | Boosts blocks with high surprise score |
 | `LINEAGE_FIRST` | Walks the typed-edge graph before scoring |
-| `RECENT_FIRST` | Decays older blocks more aggressively |
+| `RECENT_FIRST` | None built in: a name for a strategy that you register |
 | `CONTRADICTS_FIRST` | Surfaces contradicting blocks at the top |
 | `GRAPH_WALK` | Pure graph traversal, no lexical scoring |
 
 ```python
-from mind_mem.cognitive_kernel import mind_recall, KernelKind, register_kernel
+import mind_mem.v4.kernels  # registers the built-in strategies
+from mind_mem.v4.cognitive_kernel import mind_recall, KernelKind, register_kernel
 
 # built-in kernel
-results = mind_recall(workspace, "OAuth migration", kernel=KernelKind.LINEAGE_FIRST)
+result = mind_recall(workspace, "OAuth migration", kernel=KernelKind.LINEAGE_FIRST)
 
-# custom kernel
-register_kernel("my_kernel", my_retriever_fn)
-results = mind_recall(workspace, "OAuth migration", kernel="my_kernel")
+# your own strategy, under a name of KernelKind: fn(workspace, query, **kwargs) -> KernelResult
+register_kernel(KernelKind.RECENT_FIRST, my_strategy)
+result = mind_recall(workspace, "OAuth migration", kernel="recent_first")
 ```
 
 `is_kernel_registered(name)` returns `bool`. Default callers using
@@ -98,10 +83,10 @@ results = mind_recall(workspace, "OAuth migration", kernel="my_kernel")
 
 ### `surprise_retrieval.py`
 
-Flag: `v4.surprise_retrieval` (activated automatically by `v4.cognitive_kernel`)
+Flag: `v4.surprise_retrieval`
 
-`compute_surprise(block, context_embedding)` returns a `float` in
-`[0.0, 1.0]` representing semantic distance from the rolling recall
+`compute_surprise(candidate, context)` takes two vectors and returns a
+`float` in `[0.0, 1.0]`: the semantic distance of the candidate from the
 context. High surprise = unexpectedly relevant.
 
 `FallbackPolicy` controls what happens when the embedder fails:
@@ -114,9 +99,9 @@ context. High surprise = unexpectedly relevant.
 | `RAISE` | Re-raise `EmbeddingFailureError` |
 
 ```python
-from mind_mem.surprise_retrieval import compute_surprise, FallbackPolicy
+from mind_mem.v4.surprise_retrieval import compute_surprise, FallbackPolicy
 
-score = compute_surprise(block, ctx_embedding, fallback=FallbackPolicy.NEUTRAL)
+score = compute_surprise(block_embedding, ctx_embedding, fallback_policy=FallbackPolicy.NEUTRAL)
 ```
 
 ---
@@ -132,11 +117,10 @@ junction table. Blocks can now carry multiple kinds simultaneously
 (e.g. a block that is both `entity` and `code`).
 
 ```python
-from mind_mem.block_kinds import add_kind_tag, get_kind_tags
+from mind_mem.v4.block_kinds import BlockKind, get_block_kind_tags, set_block_kinds
 
-add_kind_tag(workspace, block_id, "entity")
-add_kind_tag(workspace, block_id, "code")
-print(get_kind_tags(workspace, block_id))  # ["entity", "code"]
+set_block_kinds(workspace, block_id, {BlockKind.ENTITY, BlockKind.CODE})
+print(get_block_kind_tags(workspace, block_id))  # {BlockKind.ENTITY, BlockKind.CODE}
 ```
 
 Additive — existing blocks have no tags until you add them. The
@@ -150,21 +134,21 @@ ChromaDB-style key-value tag storage, per-block TTL, and Weaviate-style
 schema validators.
 
 ```python
-from mind_mem.block_metadata import (
+from mind_mem.v4.block_metadata import (
     set_block_metadata, get_block_metadata, list_blocks_by_tag,
     register_schema_validator, validate_block, SchemaValidationResult,
 )
 
-set_block_metadata(workspace, block_id, {"project": "mind-mem", "env": "prod"})
-blocks = list_blocks_by_tag(workspace, tag="project", value="mind-mem")
+set_block_metadata(workspace, block_id, {"project": "mind-mem", "env": "prod"}, ttl_seconds=86400)
+blocks = list_blocks_by_tag(workspace, "project", "mind-mem")
 
-register_schema_validator("my_schema", my_validator_fn)
-result: SchemaValidationResult = validate_block(workspace, block_id, schema="my_schema")
-# result.valid, result.errors
+register_schema_validator("entity", my_validator_fn)  # fn(payload) -> SchemaValidationResult
+result: SchemaValidationResult = validate_block("entity", {"Name": "OAuth"})
+# result.ok, result.reason
 ```
 
-TTL is set via the `ttl_seconds` key in metadata. Expired blocks are
-not deleted automatically — they are flagged by the eviction planner.
+TTL is the `ttl_seconds` argument. It is stored and returned with the
+metadata; nothing deletes or flags an expired block.
 
 ### `kind_summaries.py`
 
@@ -175,7 +159,7 @@ pattern. Useful for agents that need a high-level map before diving
 into individual blocks.
 
 ```python
-from mind_mem.kind_summaries import refresh_summary, get_summary
+from mind_mem.v4.kind_summaries import refresh_summary, get_summary
 
 refresh_summary(workspace, kind="entity")
 summary = get_summary(workspace, kind="entity")
@@ -192,79 +176,44 @@ Pluggable embedder interface. Default implementation uses hashed 3-grams
 (zero external dependencies). Swap in any embedding function at runtime.
 
 ```python
-from mind_mem.embedding_pipeline import register_embedder, embed
+from mind_mem.v4.embedding_pipeline import derive_embedding, set_embedder
 
-def my_embedder(text: str) -> list[float]:
+def my_embedder(text: str, dim: int) -> list[float]:
     ...  # call your model
 
-register_embedder("openai", my_embedder)
-vec = embed("what did Alice say about OAuth?", backend="openai")
+set_embedder(my_embedder)
+vec = derive_embedding("what did Alice say about OAuth?")
 ```
 
-The `surprise_retrieval` module uses the active embedder automatically.
+`compute_surprise` calls no embedder: give it the vectors.
 
-### `consolidation_worker.py`
+### `consolidation_worker.py` (removed)
 
-Flag: `v4.consolidation`
-
-`plan_consolidation(workspace)` is a pure function — it reads the
-workspace and returns a `ConsolidationPlan` describing which blocks
-should be merged, split, or promoted. It never writes. Apply the plan
-explicitly after review.
-
-```python
-from mind_mem.consolidation_worker import plan_consolidation
-
-plan = plan_consolidation(workspace)
-for action in plan.actions:
-    print(action)  # inspect before applying
-plan.apply(workspace)
-```
+The planner is the `plan_consolidation` MCP tool now, with no flag. It
+reads the workspace and returns which blocks would be marked, archived or
+forgotten. It never writes.
 
 ---
 
 ## Resilience / governance
 
-### `eviction.py`
+### `eviction.py` (removed)
 
-Flag: `v4.eviction`
-
-Four eviction policies following the Redis CONFIG SET pattern.
-
-| Policy | Evicts |
-|--------|--------|
-| `LRU` | Least recently accessed blocks |
-| `LOW_SURPRISE` | Blocks with consistently low surprise scores |
-| `AGE` | Oldest blocks by creation timestamp |
-| `COMPOSITE` | Weighted combination of LRU + LOW_SURPRISE + AGE |
-
-```python
-from mind_mem.eviction import set_active_policy, active_policy, EvictionPlan
-
-set_active_policy("COMPOSITE")
-print(active_policy())  # "COMPOSITE"
-
-plan = EvictionPlan.build(workspace, target_bytes=500_000_000)
-print(plan.debug_plan())  # human-readable candidate list
-plan.apply(workspace)
-```
-
-`is_policy_registered(name)` validates custom policies before setting.
+The eviction policies of 4.0.0 are gone, with their flag.
 
 ### `federation.py`
 
 Flag: `v4.federation`
 
 Foundation for multi-host memory merges. Adds two tables:
-- `block_tier_vclock(block_id, node_id, clock)` — vector clock per
-  node for conflict detection
-- `tier_conflict_log(block_id, node_a, node_b, detected_at)` — log of
-  detected divergences
+- `block_tier_vclock` — the version that each agent claims for a block,
+  for conflict detection
+- `tier_conflict_log` — log of detected divergences and how each was
+  resolved
 
-`MergeStrategy` enum (`LAST_WRITE_WINS`, `HIGHEST_SURPRISE_WINS`,
-`MANUAL`) controls resolution behaviour. Automatic resolution is applied
-only for `LAST_WRITE_WINS` and `HIGHEST_SURPRISE_WINS`. `MANUAL`
-writes to `tier_conflict_log` and waits for operator action.
+`MergeStrategy` enum (`LAST_WRITER_WINS`, `HIGHER_VERSION`,
+`THREE_WAY_MERGE`) controls resolution behaviour. `THREE_WAY_MERGE`
+hands the conflict to a merger that the caller supplies.
 
 This module ships the data model and conflict detection; active sync
 transport is out of scope for v4.0.0.
@@ -278,12 +227,12 @@ applied — they go through the same governance pipeline as
 `propose_update → approve_apply`.
 
 ```python
-from mind_mem.self_editing import propose_edit, approve_edit, reject_edit
+from mind_mem.v4.self_editing import propose_edit, approve_edit, reject_edit
 
-edit_id = propose_edit(workspace, block_id, field="content", new_value="...")
+edit_id = propose_edit(workspace, block_id, new_content="...", reason="factually incorrect")
 approve_edit(workspace, edit_id)
 # or
-reject_edit(workspace, edit_id, reason="factually incorrect")
+reject_edit(workspace, edit_id)
 ```
 
 No direct mutation path exists. This enforces the same audit-trail
@@ -297,13 +246,13 @@ Product Quantization codec. `M=32` sub-spaces, `K=256` centroids per
 sub-space. 96× compression vs. raw `float32` vectors.
 
 ```python
-from mind_mem.pq import PQCodec
+from mind_mem.v4.pq import decode, encode, load_codebook, store_codebook, train_codebook
 
-codec = PQCodec.train(vectors)       # train on existing embeddings
-codes = codec.encode(new_vectors)    # uint8 codes, 96x smaller
-approx = codec.decode(codes)         # approximate reconstruction
-codec.save(workspace / "pq.bin")
-codec = PQCodec.load(workspace / "pq.bin")
+codebook = train_codebook(vectors)   # train on existing embeddings
+code = encode(new_vector, codebook)  # 32 bytes, 96x smaller at 768 dimensions
+approx = decode(code, codebook)      # approximate reconstruction
+store_codebook(workspace, "main", codebook)
+codebook = load_codebook(workspace, "main")
 ```
 
 The codec is standalone. Nothing else in v4 consumes PQ codes yet —
@@ -345,15 +294,13 @@ backend_status(workspace)["backend"]  # -> "brute_force"
 Flag: `v4.circuit_breaker`
 
 ```python
-from mind_mem.circuit_breaker import CircuitBreaker, CircuitState, circuit_breaker, default_breaker
+from mind_mem.v4.circuit_breaker import circuit_breaker, default_breaker
 
-# singleton for the default workspace
-default_breaker.call(my_fn, *args)
+# one breaker for the process
+default_breaker().call(my_fn, *args)
 
-# custom breaker
-cb = CircuitBreaker(failure_threshold=5, recovery_timeout=30, half_open_probes=2)
-
-@circuit_breaker(cb)
+# a breaker of its own
+@circuit_breaker(failure_threshold=5, recovery_timeout=30, half_open_probes=2)
 def call_external_embedder(text: str) -> list[float]:
     ...
 ```
@@ -408,7 +355,7 @@ must use the former or watching the system would change it.
 | `inbox` | `InboxWatcher._loop` (`inbox.py`) | the scheduled tick takes `low_watermark` files and yields; the rest stay in the inbox for the next pass. `process_once` reports depth but is never capped — one-shot mode is an explicit request for the whole backlog. |
 | `change_stream` | `ChangeStream.publish` | reports `queue_depth`; `ChangeStream.is_overloaded()` lets a producer ask before publishing. The bus never changes what it delivers, queues or sheds — backpressure is advice to producers, not policy the bus enforces. |
 | `daemon` | `Daemon._tick` | defers the tick via `any_overloaded()` and does **not** stamp `last_run`; the next tick runs normally. Fires only when a reporting producer shares the process. |
-| `webhook` | *not wired* | `PRODUCER_WEBHOOK` is reserved for the ingestion webhook drain, which does not exist yet. The drain author wires one `batch_limit(PRODUCER_WEBHOOK, depth)` call rather than inventing a fourth spelling. |
+| `webhook` | *not wired* | `PRODUCER_WEBHOOK` is reserved for the ingestion webhook drain (`mm ingest-serve`), which reports no depth yet. Wiring it takes one `batch_limit(PRODUCER_WEBHOOK, depth)` call rather than inventing a fourth spelling. |
 
 Per-producer watermarks override the workspace defaults — 50 files and
 5000 events are not the same kind of "deep":
@@ -434,16 +381,16 @@ block content.
 Flag: none — always available once installed.
 
 ```python
-from mind_mem.health import health_check, register_health_probe
+from mind_mem.v4.health import health_check, register_health_probe
 
-result = health_check(workspace)
-# result.ok: bool
-# result.probes: dict[str, ProbeResult]
-# result.disabled_count: int
+report = health_check(workspace)
+# report["status"]: "ok" | "degraded" | "fail"
+# report["modules"]: dict[str, str]
+# report["disabled_count"]: int
 ```
 
-7 built-in probes: `db_connection`, `schema_version`, `wal_mode`,
-`block_count`, `index_freshness`, `encryption_status`, `vector_backend`.
+5 built-in probes: `feature_flags`, `block_kinds`, `cognitive_kernel`,
+`federation`, `observability`.
 
 `register_health_probe(name, fn)` adds custom probes. `health_check`
 is `BaseException`-safe — it never propagates an exception, even if a
@@ -458,7 +405,7 @@ probe crashes.
 Flag: `v4.observability`
 
 ```python
-from mind_mem.observability import counter, gauge, histogram, timed, set_exporter
+from mind_mem.v4.observability import counter, gauge, histogram, timed, set_exporter
 
 counter("recall.calls").inc()
 gauge("workspace.block_count").set(n)
@@ -472,9 +419,9 @@ def propose_update(...):
 set_exporter(my_exporter)
 ```
 
-`MAX_CARDINALITY=10000` per metric. Labels that would exceed this limit
-replace the offending label value with the sentinel `"__overflow__"` so
-the metric keeps recording without unbounded memory growth.
+`MAX_CARDINALITY=10000` metric names of each type. A name past this limit
+is counted in one shared overflow metric, so the recorder keeps working
+without unbounded memory growth.
 
 ### `logging_context.py`
 
@@ -604,18 +551,19 @@ both were pre-existing:
 
 ### `feature_flags.py`
 
-All 35 v4 flags live here. An unknown flag name in `mind-mem.json` is
-rejected at startup with a clear error.
+All 52 v4 flags live here. An unknown flag name in `mind-mem.json` turns
+nothing on: `is_enabled` answers `False` for it. The names have no `v4.` in
+front.
 
 ```python
-from mind_mem.feature_flags import is_enabled, require_enabled, FeatureDisabledError, flag_config
+from mind_mem.v4.feature_flags import is_enabled, require_enabled, FeatureDisabledError, flag_config
 
-if is_enabled("v4.cognitive_kernel"):
+if is_enabled("cognitive_kernel"):
     ...
 
-require_enabled("v4.tier_memory")  # raises FeatureDisabledError if off
+require_enabled("block_kinds")     # raises FeatureDisabledError if off
 
-cfg = flag_config("v4.eviction")   # returns dict of flag-level config keys
+cfg = flag_config("backpressure")  # returns dict of flag-level config keys
 ```
 
 ---
@@ -653,15 +601,13 @@ To opt in incrementally:
 
 ```json
 {
-  "features": {
-    "v4.tier_memory": true,
-    "v4.cognitive_kernel": true,
-    "v4.block_kinds": true,
-    "v4.block_metadata": true,
-    "v4.eviction": true,
-    "v4.circuit_breaker": true,
-    "v4.observability": true,
-    "v4.logging_context": true
+  "v4": {
+    "cognitive_kernel": { "enabled": true },
+    "block_kinds": { "enabled": true },
+    "block_metadata": { "enabled": true },
+    "circuit_breaker": { "enabled": true },
+    "observability": { "enabled": true },
+    "logging_context": { "enabled": true }
   }
 }
 ```
@@ -675,7 +621,6 @@ raw float32 vectors and never reads PQ codes. Enable whichever you need.
 
 | Module | Flag | Category |
 |--------|------|----------|
-| `tier_memory.py` | `v4.tier_memory` | Cognition |
 | `cognitive_kernel.py` | `v4.cognitive_kernel` | Cognition |
 | `surprise_retrieval.py` | `v4.surprise_retrieval` | Cognition |
 | `llm_noise_profile.py` | `v4.llm_noise_profile` | Cognition |
@@ -683,8 +628,6 @@ raw float32 vectors and never reads PQ codes. Enable whichever you need.
 | `block_metadata.py` | `v4.block_metadata` | Knowledge graph |
 | `kind_summaries.py` | `v4.kind_summaries` | Knowledge graph |
 | `embedding_pipeline.py` | `v4.embedding_pipeline` | Knowledge graph |
-| `consolidation_worker.py` | `v4.consolidation` | Knowledge graph |
-| `eviction.py` | `v4.eviction` | Resilience |
 | `federation.py` | `v4.federation` | Resilience |
 | `self_editing.py` | `v4.self_editing` | Resilience |
 | `pq.py` | `v4.pq` | Resilience |

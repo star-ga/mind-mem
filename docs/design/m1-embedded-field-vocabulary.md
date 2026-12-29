@@ -20,7 +20,7 @@ claim to have ruled out.
 
 ## What the code does today
 
-`VectorBackend._augment_for_embedding` (`src/mind_mem/recall_vector.py:312`)
+`VectorBackend._augment_for_embedding` (`src/mind_mem/recall_vector.py:597`)
 builds the embedded string as:
 
 ```

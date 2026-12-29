@@ -156,12 +156,13 @@ curl http://127.0.0.1:8080/v1/health
 {
   "_schema_version": "1.0",
   "status": "ok",
-  "workspace": "/path/to/workspace",
-  "workspace_exists": true,
   "schema_version": "2.1.0",
-  "api_version": "3.2.0"
+  "api_version": "5.0.8"
 }
 ```
+
+`api_version` is the version of the package. A request with a valid token also
+gets `workspace` and `workspace_exists`.
 
 ---
 
@@ -233,7 +234,7 @@ Request body:
 |-------|------|---------|-------|
 | `block_type` | string | required | `decision` \| `task` |
 | `statement` | string | required | 1–500 chars |
-| `rationale` | string | `""` | Up to 2000 chars |
+| `rationale` | string | required | At least 8 non-whitespace characters, up to 2000 chars |
 | `tags` | string | `""` | Comma-separated |
 | `confidence` | string | `"medium"` | `low` \| `medium` \| `high` |
 
@@ -265,10 +266,10 @@ Roll back an applied proposal using its receipt timestamp.
 curl -s -X POST http://127.0.0.1:8080/v1/rollback_proposal \
   -H "Authorization: Bearer $MIND_MEM_ADMIN_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"receipt_ts": "20240101-120000"}'
+  -d '{"receipt_ts": "20240101-120000", "reason": "The statement was wrong."}'
 ```
 
-`receipt_ts` format: `YYYYMMDD-HHMMSS` (from the `approve_apply` response).
+`reason` is required: 8 to 2000 characters. `receipt_ts` format: `YYYYMMDD-HHMMSS` (from the `approve_apply` response).
 
 ---
 

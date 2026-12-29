@@ -8,9 +8,9 @@
 | `schema_version` | string | absent | Not written by `init_workspace.py`. `schema_version.py` reads this key, then `version`, then `"1.0.0"`. The migration target `CURRENT_SCHEMA_VERSION` is `"2.1.0"`. A new file's `version` is the package version, which is already past that target, so those steps do not run. |
 | `auto_capture` | bool | `true` | Run the capture engine automatically on session-end hooks. When `false`, `hooks/session-end.sh` exits without capturing signals. |
 | `auto_recall` | bool | `true` | Show the health/recall context automatically on session start. When `false`, `hooks/session-start.sh` prints nothing. |
-| `governance_mode` | string | `"detect_only"` | Controls how the intelligence scan handles findings. See Governance Modes below. |
+| `governance_mode` | string | `"detect_only"` | Decides whether an approved proposal is applied, and whether a write is refused when the config changed since it was bound. The scan reads the key of the same name in `memory/intel-state.json`. See Governance Modes below. |
 
-Three keys were **removed** from the shipped defaults in 5.0.2 because nothing
+Four keys were **removed** from the shipped defaults in 5.0.2 because nothing
 read them — a setting no code consults is not a setting, it is a claim, and an
 operator who moved one was told they had changed something they had not:
 
@@ -18,6 +18,7 @@ operator who moved one was told they had changed something they had not:
 | --- | --- | --- |
 | `workspace_path` | "workspace root; relative paths resolved from the config file location" | The workspace is an argument, never a setting: pass it to the CLI/hook, or set `MIND_MEM_WORKSPACE`. |
 | `scan_schedule` | `"daily"` / `"manual"` scan cadence | The daemon's job table (`cron_runner.JOB_DEFS`, job `intel_scan`) for automatic runs; `mind-mem-scan` for manual ones. |
+| `mcp_acl` | which MCP tools need the admin scope | Nothing: the tool ACL is defined in the code (`mcp/infra/acl.py`), and a config file cannot move it. |
 | `mcp_rate_limit` | `max_calls_per_minute` / `query_timeout_seconds` | `limits.rate_limit_calls_per_minute` and `limits.query_timeout_seconds` — the same two numbers under the names the limiter actually reads. |
 
 Keys already present in an existing `mind-mem.json` are ignored, not rejected;
@@ -31,7 +32,7 @@ with no reader under `src/` or `hooks/` fails the build.
 | --- | --- |
 | `detect_only` | Detect contradictions and drift but take no action. Findings are written to intelligence reports only. |
 | `propose` | Detect findings and generate fix proposals in `intelligence/proposed/`. Proposals require explicit human approval via `approve_apply`. |
-| `enforce` | Detect findings, generate proposals, and auto-apply approved proposals. Use with caution. |
+| `enforce` | As `propose` for the scan and for applies: nothing applies a proposal by itself. In both modes a write is refused, not only recorded, when the config changed since it was bound. |
 
 ### Consensus voting on contradictions (`governance.consensus`)
 
@@ -153,8 +154,8 @@ Requires: `pip install qdrant-client`
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
 | `PINECONE_API_KEY` (env var) | string | (none) | **Required.** Pinecone API key. Must be set via environment variable (not config file). |
-| `recall.pinecone_environment` | string | (none) | Pinecone environment (e.g., `"us-east-1-aws"`). Required when provider is `"pinecone"`. |
 | `recall.pinecone_index` | string | `"mind-mem"` | Pinecone index name. |
+| `recall.pinecone_namespace` | string | `"default"` | Pinecone namespace. |
 
 Requires: `pip install pinecone` (v3+)
 
@@ -203,7 +204,7 @@ Controls the category distiller, which auto-generates thematic summary files fro
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `categories.enabled` | bool | `true` | Enable category distillation. When `true`, the `reindex` tool regenerates category summaries. |
+| `categories.enabled` | bool | not set | Accepted, but nothing reads it: the `reindex` tool regenerates the category summaries on every run. |
 | `categories.extra_categories` | object | `{}` | Custom category definitions. Maps category name to a list of keyword strings. If a category name matches a built-in category, the keywords are appended. Otherwise a new category is created. |
 
 ### Extra Categories Example

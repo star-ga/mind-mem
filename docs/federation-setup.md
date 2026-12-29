@@ -63,12 +63,10 @@ Notes worth knowing before you run it:
 
 ## Gotchas we hit (each one is a fix candidate)
 
-1. **`mm http-serve` does not serve the Postgres corpus.** Even with `MIND_MEM_WORKSPACE`
-   and `MIND_MEM_CONFIG` set to a Postgres-backed config, `http-serve` reports
-   `memory_count: 1` / `workspace: <name>` — it uses a **workspace file store**, not the
-   configured `block_store` backend. → **Fix candidate:** `serve_http` should build the
-   store from the same config path the CLI uses (`block_store.backend`), or the docs must
-   say plainly "HTTP transport = file store; use direct Postgres for a DB-backed corpus."
+1. **`memory_count` of `mm http-serve` counts files, not blocks.** The transport reads the
+   store that `block_store.backend` names, Postgres too. Its `/status` counts the files
+   that hold blocks, so a corpus of seven blocks in one file reports `memory_count: 1`.
+   → **Fix candidate:** read the count from the recall index.
 2. **Token rotation is process-local.** Every server door reads the same set. `mm token rotate` emits a quoted
    `MIND_MEM_TOKENS` export with absolute `|exp=<epoch>` deadlines for retiring
    credentials. Apply that export to the environment of the server process (or
@@ -91,7 +89,7 @@ Notes worth knowing before you run it:
    some launchers reject an empty value). BM25 recall still works.
 
 ## Why direct-Postgres beats the HTTP transport here
-- One source of truth, real read+write from every node, no transport/store mismatch.
+- One source of truth, real read+write from every node, no server in between.
 - Postgres already does auth (scram), concurrency, and durability.
 - The HTTP transport is fine for a single-workspace file store or a read cache; it is not
   (today) a Postgres federation gateway.

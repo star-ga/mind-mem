@@ -4,7 +4,7 @@
 
 ```
 workspace/
-├── .mind/              # MIND kernel configs (optional)
+├── mind/               # MIND kernel configs (optional)
 │   └── recall.mind     # BM25F parameter overrides
 ├── decisions/          # Decision blocks
 ├── tasks/              # Task blocks

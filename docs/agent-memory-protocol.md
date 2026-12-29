@@ -1,18 +1,18 @@
 # Agent Memory Protocol — canonical system-prompt snippet
 
 This is the **canonical** memory-protocol text that `mm install-all`
-writes into each detected CLI's system-prompt file (`AGENTS.md`,
-`GEMINI.md`, `.cursorrules`, `.windsurfrules`, `.clinerules`,
-`.roo/system-prompt.md`, `.aider.conf.yml`, etc.).
+writes into the system-prompt file of the CLIs that have one (`AGENTS.md`,
+`.cursorrules`, `.windsurfrules`, `.clinerules`, `.roo/system-prompt.md`).
+Gemini gets one instruction in `.gemini/settings.json` instead, and Aider a
+`read:` line in `.aider.conf.yml`.
 
 If you're operating a CLI that already has its own system prompt
 (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, …), append this section. If
 you're starting fresh, this is the entire prompt.
 
-The hook installer (`src/mind_mem/hook_installer.py`,
-`AGENT_REGISTRY`) reads `MEMORY_PROTOCOL_SNIPPET` from
-`hook_installer/memory_protocol.py` so a single canonical edit
-propagates to every wired agent.
+The client registry (`src/mind_mem/client_registry_data.py`) takes
+`MEMORY_PROTOCOL_SNIPPET` from `src/mind_mem/client_registry_schema.py`,
+so a single canonical edit propagates to every wired agent.
 
 ---
 
@@ -43,7 +43,9 @@ If you find yourself writing about prior projects, repos, or
 decisions without having called recall in this session, you are
 about to hallucinate. Stop and call recall first.
 
-### Message another agent
+---
+
+## Not in the installed text: message another agent
 mind-mem is also the sanctioned agent-to-agent / cross-node comm
 channel: send with `mm send "<text>" --to <agent> --from <self>`
 (omit `--to` for a broadcast), receive with `mm inbox --to <self>`.

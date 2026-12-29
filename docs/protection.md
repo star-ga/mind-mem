@@ -20,8 +20,8 @@ downstream agents trust.
 | 8 | Frozen `AUTH_HEADER` / `AUDIT_TAG` | `protection.py`                | Stable constants — drift is a red flag |
 | 9 | Secret scanning (gitleaks)         | `.github/workflows/security.yml` | Pre-commit + CI gate |
 | 10| Trivy vulnerability scan           | `.github/workflows/security.yml` | Weekly + on PR |
-| 11| Bandit static analysis             | `.github/workflows/lint.yml`   | Pre-commit gate |
-| 12| Typechecking (mypy strict)         | `.github/workflows/ci.yml`     | Type-drift gate |
+| 11| Bandit static analysis             | `.github/workflows/security.yml` | CI gate |
+| 12| Typechecking (mypy)                | `.github/workflows/ci.yml`     | Type-drift gate |
 | 13| Hash-chained audit log             | `src/mind_mem/audit_chain.py`  | TAG_v1 genesis + HMAC |
 | 14| Per-tenant audit isolation         | `src/mind_mem/tenant_audit.py` | HMAC-separated chains |
 | 15| Envelope-encrypted DEKs            | `src/mind_mem/tenant_kms.py`   | AES-256-GCM wrap over master |
@@ -60,7 +60,7 @@ Set the environment variable `MIND_MEM_INTEGRITY=strict` (values: `1`,
 where a silent modification is more dangerous than a crash.
 
 ```bash
-MIND_MEM_INTEGRITY=strict python -m mind_mem.cli serve
+MIND_MEM_INTEGRITY=strict mm serve
 ```
 
 ## Build pipeline

@@ -11,7 +11,7 @@ For development:
 ```bash
 git clone https://github.com/star-ga/mind-mem.git
 cd mind-mem
-pip install -e ".[dev]"
+pip install -e ".[test]"
 ```
 
 ## Quick Start
@@ -34,14 +34,19 @@ This creates the standard directory structure:
 
 ### Add Memory Blocks
 
-Create markdown files in the workspace directories:
+Add blocks to the files of the workspace, for example to `decisions/DECISIONS.md`:
 
 ```markdown
-[PROJ-001]
-Type: Decision
-Statement: Use BM25F as the primary scoring algorithm
-Tags: architecture, scoring
+[D-20260201-001]
 Date: 2026-02-01
+Status: active
+Scope: global
+Statement: Use BM25F as the primary scoring algorithm
+Rationale: It weighs each field of a block
+Supersedes: none
+Tags: architecture, scoring
+Sources:
+- design-review
 ```
 
 ### Search Memory
@@ -51,7 +56,7 @@ from mind_mem._recall_core import recall
 
 results = recall("/path/to/workspace", "scoring algorithm", limit=10)
 for r in results:
-    print(f"{r['id']}: {r.get('statement', '')[:80]}")
+    print(f"{r['_id']}: {r['excerpt'][:80]}")
 ```
 
 ### MCP Server

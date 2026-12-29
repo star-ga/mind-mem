@@ -9,8 +9,8 @@
 >    `None` and `check_promotion` never fires. Recall writes
 >    `.mind-mem/block_meta.db` (`_recall_core.py:868`), the MCP tools write
 >    `memory/block_meta.db` (`mcp/tools/recall.py:594`), the ladder reads
->    `intelligence/tiers.db` (`compaction.py:261`), and `tier_recall` reads
->    `.sqlite_index/index.db` (`tier_recall.py:127`). **R.1 as specified would be
+>    `intelligence/tiers.db` (`compaction.py:261`), and `tier_recall` (deleted since,
+>    by RA.0) read `.sqlite_index/index.db`. **R.1 as specified would be
 >    a no-op with the flag on**, because it patches a path nothing traverses.
 > 2. **`_evict` is not death.** It deletes only the `block_tiers` row
 >    (`memory_tiers.py:381-391`); the block stays in the corpus and reads back as
@@ -24,12 +24,13 @@
 > Corrected dependency order is **R.0 → R.1′ → R.3′ → R.2′ → R.4′** (audit §D).
 >
 > **Since shipped (see `ROADMAP.md` § Group RA for the live status):** RA.0, the
-> one-tier-axis collapse, and RA.1, the served-set ledger — the latter with two
+> one-tier-axis collapse, RA.2 to RA.5 (the accountability views, the lifecycle
+> evidence, the entity merges and the dashboard), and RA.1, the served-set ledger — the latter with two
 > amendments to the wording below (`run_id` is keyed on the ORDERED served-set
 > digest and excludes the scoring instant) and one ruling against it: `served` /
 > `credited` do **not** buy tiers. The `Status:` line under the title is the
 > proposal's own, and describes the proposal, not the tree.
-> R.0 (wire the ladder onto one DB) is new and blocks everything else.
+> R.0 (wire the ladder onto one DB) shipped as RA.0, which collapsed the ladders instead.
 > The text below is kept for the diagnosis of *intent*, not as an implementation spec.
 
 > **2026-09-14 extension:** the [retrieval receipt contract](specs/retrieval-receipt-contract.md)

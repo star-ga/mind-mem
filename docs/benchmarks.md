@@ -232,7 +232,7 @@ Purpose-trained model ([star-ga/mind-mem-4b](https://huggingface.co/star-ga/mind
 | Contradiction detection | ~5-7s | pairwise blocks, ~200 tok output |
 | Observation compression | ~6-9s | 2K-4K transcript input |
 
-The model produces structured JSON output for all 8 trained tasks. Suitable for both interactive `mm capture` workflows and async/background enrichment. Multi-backend dispatch (`extraction.backend` = `ollama` / `vllm` / `openai-compatible`) lets you scale horizontally if needed.
+The model produces structured JSON output for all 8 trained tasks. Suitable for both interactive capture (`mind-mem-capture`) and async/background enrichment. Multi-backend dispatch (`extraction.backend` = `ollama` / `vllm` / `openai-compatible`) lets you scale horizontally if needed.
 
 ## How to Run
 

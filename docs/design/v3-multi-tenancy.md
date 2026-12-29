@@ -7,7 +7,7 @@ GH issue: [#505](https://github.com/star-ga/mind-mem/issues/505)
 
 MIND-Mem v2.x assumes a **single-tenant workspace**: one user, one
 machine, one set of Markdown corpora under `./decisions/`, etc. The
-v3.0 REST-API roadmap item (planned for v3.1) requires
+REST API (`mm serve`, shipped since this draft) needs
 multi-tenancy: multiple orgs sharing one deployment, each with their
 own isolated memory, auth, and rate limits.
 
@@ -150,7 +150,7 @@ Every *existing* tool gains an implicit `workspace_id` parameter
 | RBAC DB schema | MIND-Mem | `rbac.db` + `scope_check()` helper |
 | Workspace + user MCP tools | MIND-Mem | 7 new tools |
 | Migration CLI | MIND-Mem | `mm migrate v2-to-v3` |
-| REST API (v3.1) | MIND-Mem | FastAPI wrapper around MCP |
+| REST API (shipped) | MIND-Mem | FastAPI server, `src/mind_mem/api/rest.py` |
 | Docs | MIND-Mem | multi-tenancy.md, auth.md |
 
 Estimated effort: **3 weeks for foundation + 2 weeks for REST API**.

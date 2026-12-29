@@ -26,14 +26,14 @@ the store, so a new door cannot forget.
 
 ## How to write a block
 
-Open an admission through the gate. There are four, and which one you may use is decided
-by your tier, not by you:
+Open an admission through the gate. There are five; your tier decides which one you may use:
 
 | opener | covers | who uses it |
 |---|---|---|
 | `admit_block(action, block_id, content, …)` | exactly that id | a single authored block |
 | `admit_batch(action, batch_id, block_ids, content, …)` | the named set | bulk ingest, migration, re-extraction |
-| `admit_edge(edge_id, content, block_ids=…, …)` | that edge, plus any block ids it names | the three knowledge-graph doors committing one edge |
+| `admit_edge(edge_id, content, block_ids=…, …)` | that edge, plus any block ids it names | `graph_add_edge`, `approve_edge`, `approve_entity_merge`, `reverse_entity_merge` and `approve_relation_signals`, committing one edge |
+| `admit_artifact(artifact_id, content, …)` | that one derived artefact, never a corpus block | the lineage, compiled-truth and causal-graph doors |
 | `admit_proposal(proposal_id, content, …)` | any block, for the scope | `apply_engine` applying an approved proposal — **the only path to `ACTIVE`** |
 
 `admit_proposal` is the broad one, and the phrase "the only path to `ACTIVE`" is a claim

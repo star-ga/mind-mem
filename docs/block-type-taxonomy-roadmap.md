@@ -1,6 +1,6 @@
 # Block-Type Taxonomy Enhancement — Roadmap Note
 
-**Status:** Proposed, not implemented. Action on next mind-mem touch — not now.
+**Status:** Implemented in part. `recall` takes a `lifecycle` filter with the three values below. The defaults per block type are not built: a block without the field counts as `durable`.
 **Date filed:** 2026-05-27
 **Source pattern:** External improvement-harness 3-tier knowledge layout
 (durable playbook + ephemeral hints + generated tools). Conceptual borrow,
@@ -36,13 +36,13 @@ values:
 | `ephemeral` | Session-scoped hint, expired after N days | Default for transient `signal` blocks |
 | `generated` | Auto-emitted by an agent role (e.g., architect-emitted tool spec) | Default for blocks proposed by sub-agents |
 
-Recall and hybrid_search gain an optional `lifecycle` filter; existing
-queries default to `durable` to preserve current behavior.
+`recall` has an optional `lifecycle` filter; a query that does not pass it
+is not filtered. `hybrid_search` has no such filter.
 
 ## Why this is small
 
-- No schema break — `lifecycle` is optional, defaults preserve current
-  behavior.
+- No schema break — `lifecycle` is optional, and a query without it
+  answers as before.
 - No new block type — existing decision/signal/task/entity/fact types
   stay unchanged.
 - No retroactive backfill — older blocks default to `durable`
@@ -52,7 +52,7 @@ queries default to `durable` to preserve current behavior.
 
 ## When to do this
 
-Not now. Next time mind-mem ships a non-trivial change (block schema,
+The defaults per block type: next time mind-mem ships a non-trivial change (block schema,
 search-rank tuning, retrieval primitive) — bundle this enhancement into
 that work so the schema change isn't a standalone release.
 

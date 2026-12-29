@@ -1,10 +1,10 @@
 # mind-mem — Post-v4.4.0 Roadmap Plan (reference)
 
 > **Status: REFERENCE ONLY.** Authored 2026-07-31 as the sequenced plan for the
-> capability work above v4.4.0. Execution is **deferred until after the MIND
-> compiler reaches Rust-independence**, at which point mind-mem's core is ported
-> to pure MIND (mic@3 + MAP evidence chain + federation) and *these* phases land
-> on that substrate. Do not treat any checkbox here as scheduled work; do not
+> capability work above v4.4.0. The port of mind-mem's core to pure MIND (mic@3 +
+> MAP evidence chain + federation) is **deferred until after the MIND compiler
+> reaches Rust-independence**. Many items of *these* phases have landed in the
+> Python tree since, so check the tree first. Do not treat any checkbox here as scheduled work; do not
 > cite any held/unpublished benchmark number from this doc. Companion document:
 > `docs/AGENTIC-MEMORY-SOTA.md` (P1–P7 + refused-trap list).
 
@@ -98,11 +98,11 @@ core.
 
 ## Honest deferrals (bucket C / infra-gated bucket B) — do not pad phase scope
 
-Pure-MIND core port (out of scope until compiler done) · `mm view` web UI /
-managed console · PBFT · WASM + Rust/Java/Ruby SDK stubs · ActivityPub ·
+Pure-MIND core port (out of scope until compiler done) · managed console (a local,
+read-only `mm view` ships) · PBFT · WASM + Rust/Java/Ruby SDK stubs · ActivityPub ·
 `[VISUAL]` kind · T-008 SQLCipher · `mind-mem:4b` retrain (a *decision* gated on
 the Phase-2 bench + external GPU spend) · all bucket-B publishing/infra (npm/Go
-publish, SLSA L3, C2PA, KMS row-encryption, mTLS×2, WORM, K8s/Helm, PyOxidizer,
+publish, SLSA L3, C2PA, WORM, K8s/Helm, PyOxidizer,
 Kafka/NATS, cloud importers, chaos harness) — behind an explicit "infra unlock"
 checklist · LoCoMo full run / LongMemEval hold (measurement debt).
 

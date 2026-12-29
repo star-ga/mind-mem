@@ -14,13 +14,13 @@ Search blocks using BM25F scoring with graph boost, fact card aggregation, and k
 - `active_only` — Only return active blocks (default: False). A list of a store holds `Status: active`; a search also serves `todo`, `doing` and `open`
 - `include_pending` — Include pending signals in results (default: False)
 
-**Returns:** List of dicts with `_id`, `score`, `Statement`, `Type`, and matched fields.
+**Returns:** List of dicts with `_id`, `type`, `score`, `excerpt`, `speaker`, `tags`, `file`, `line` and `status`, and `Date` when the block has one.
 
-#### `init_workspace(path: str) -> None`
-Initialize a new MIND-Mem workspace with the standard directory structure.
+#### `mind_mem.init_workspace.init(ws: str, *, backend="markdown", dsn=None, schema=None) -> tuple[list[str], list[str]]`
+Initialize a new MIND-Mem workspace with the standard directory structure. Returns what was created and what was skipped.
 
-#### `parse_blocks(workspace: str) -> list[dict]`
-Parse all memory blocks from `.md` files in a workspace.
+#### `mind_mem.block_parser.parse_blocks(text: str) -> list[dict]`
+Parse all memory blocks from a text. `parse_file(filepath)` reads them from one `.md` file.
 
 ### Intent Drift Baselines (`mind_mem.baseline_snapshot`)
 
@@ -77,7 +77,8 @@ recognised agent names. Used by the `mm detect` CLI.
 #### `mcp_server_spec(workspace: str) -> dict`
 **(New in v3.1.0)** Return the canonical MCP server command+env dict
 used by every `install_mcp_config` writer. Shape:
-`{"command": "python3", "args": [...], "env": {"MIND_MEM_WORKSPACE": ws}}`.
+`{"command": "/path/to/mind-mem-mcp", "args": [], "env": {"MIND_MEM_WORKSPACE": ws}}`
+(from a source checkout: the interpreter and `["/path/to/mcp_server.py"]`).
 Useful if you're writing a custom MCP config writer.
 
 ---
@@ -105,7 +106,7 @@ equivalent. HTTP transport: `--transport http --port 8765` (token via
 |------|-------------|----------------|
 | `recall` | BM25/hybrid search with graph boost and knee cutoff; with `explain=True` returns step-by-step reasoning | `query`, `limit`, `active_only`, `backend`, `explain` |
 | `hybrid_search` | BM25+Vector RRF fusion (wrapper for `recall(backend="hybrid")`); with `explain=True` includes fusion rationale | `query`, `limit`, `active_only`, `explain` |
-| `find_similar` | Vector similarity search from a block ID | `block_id`, `limit` |
+| `find_similar` | Blocks that past searches returned together with this one (co-occurrence, not embeddings); `kind` ranks by vectors instead | `block_id`, `limit`, `kind` |
 | `intent_classify` | Classify query intent (WHY/WHEN/ENTITY/WHAT/HOW/LIST/VERIFY/COMPARE/TRACE) | `query` |
 | `prefetch` | Pre-assemble context from conversation signals | `signals`, `limit` |
 | `chat_with_memory` | Answer from admitted memory with structural citation checks; `semantic_required=True` abstains while no entailment verifier is available | `question`, `limit`, `generator`, `semantic_required` |
@@ -381,7 +382,6 @@ The server reads `mind-mem.json` from the workspace root:
 ```json
 {
   "recall": {
-    "top_k": 18,
     "min_score": 0.1,
     "knee_cutoff": true
   },

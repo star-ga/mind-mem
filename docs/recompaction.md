@@ -2,7 +2,7 @@
 
 **Module:** `src/mind_mem/recompaction.py` (265 lines, 18 tests, 99% coverage)
 
-**Status:** The re-compression engine is **fully implemented and tested**, and the injected compressor now has concrete implementations (`compressors.py`: `EchoCompressor` control + `OllamaCompressor`) plus a fact-retention benchmark (`bench/recompaction_bench.py`) driven by a research-loop harness against the real corpus. **What is NOT yet wired: a `mm recompact` CLI command that clusters and routes results through `propose_update`, and a before/after recall benchmark on the governed corpus.**
+**Status:** The re-compression engine is **fully implemented and tested**, and the injected compressor now has concrete implementations (`compressors.py`: `EchoCompressor` control + `OllamaCompressor`) plus a fact-retention benchmark (`bench/recompaction_bench.py`) driven by a research-loop harness against the real corpus. `mm recompact BLOCK_ID` builds a proposal from a block and its similar blocks, and `--stage` routes it through `propose_update`. **What is NOT yet done: a before/after recall benchmark on the governed corpus.**
 
 ---
 
@@ -118,14 +118,13 @@ fraction of clusters, so the safety gate rejects those rewrites. This is the
 "converges but degrades" outcome, i.e. the case for a **narrow retrain** (see
 (d)).
 
-### (b) `mm recompact` CLI Command + Dream-Cycle Pass
-A CLI verb that:
-1. Clusters memory blocks via `find_similar`
-2. Runs recompaction on each cluster
-3. Routes non-trivial results (where `changed=True`) through `propose_update`
-4. Integrates with the existing dream-cycle idle-time enrichment pass
+### (b) `mm recompact` CLI Command + Dream-Cycle Pass (shipped)
+`mm recompact BLOCK_ID` takes the similar active blocks of one block, runs
+recompaction on them and prints the proposal. `--stage` sends it through
+`propose_update`; nothing applies it by itself.
 
-**Scope:** Likely a new `dream_cycle_pass_6_recompaction.py` function, wired into the scheduler.
+The dream cycle has the same pass (`dream_cycle.pass_recompaction`). It runs
+only on the blocks that `--recompact` names, and `--recompact-stage` stages.
 
 ### (c) Before/After Recall Benchmark (Real Corpus)
 Run the LoCoMo benchmark on the governed corpus with and without recompacted clusters. Measure recall accuracy delta. **Do not take externally reported gains (reported on long-context math) on faith** — verify on our own corpus with our own model.
@@ -215,7 +214,7 @@ All 43 tests pass; `recompaction.py` holds 99% code coverage.
 ## See Also
 
 - **ROADMAP.md** §Group H, item "Iterative re-compression" — strategic context and open work
-- **`src/mind_mem/recompaction.py`** — source code (268 lines, extensively documented)
+- **`src/mind_mem/recompaction.py`** — source code (265 lines, extensively documented)
 - **`src/mind_mem/compressors.py`** — `EchoCompressor` control + `OllamaCompressor`
 - **`src/mind_mem/bench/recompaction_bench.py`** — fact-retention benchmark (`recompaction_score:`)
 - **Append-only vault warning above** — append-only semantics incompatibility

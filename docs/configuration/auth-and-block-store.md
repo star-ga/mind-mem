@@ -2,13 +2,18 @@
 
 ## Auth Settings (v3.2.0)
 
-The `api.auth` section controls how the REST API authenticates requests.
+Environment variables control how the REST API authenticates requests. No
+section of `mind-mem.json` does.
 
 ### Auth Mode
 
-| Key | Type | Default | Description |
-| --- | --- | --- | --- |
-| `api.auth.mode` | string | `"bearer"` | Auth strategy. Valid values: `"bearer"` (env-var tokens), `"oidc"` (JWT SSO), `"api_keys"` (mmk_live_* keys), `"combined"` (bearer + api_keys, OIDC via /v1/auth/oidc/callback). |
+Each way is on when its variables are set, and more than one can be on:
+
+| Way | Turned on by |
+| --- | --- |
+| Bearer token | `MIND_MEM_TOKEN` or `MIND_MEM_TOKENS` (user), `MIND_MEM_ADMIN_TOKEN` (admin) |
+| API keys (`mmk_live_*`) | `MIND_MEM_API_KEY_DB` |
+| OIDC (JWT SSO) | `OIDC_ISSUER` and `OIDC_AUDIENCE` together |
 
 ### MCP Static-token Namespace Identity
 
@@ -63,7 +68,7 @@ blocks rather than cached index content.
 
 ### OIDC Configuration
 
-Set these **environment variables** when `api.auth.mode` is `"oidc"` or `"combined"`:
+OIDC is on when `OIDC_ISSUER` and `OIDC_AUDIENCE` are both set. Its **environment variables**:
 
 | Variable | Description |
 | --- | --- |
@@ -129,7 +134,7 @@ MIND_MEM_API_KEY_DB=/path/to/keys.db python3 -m mind_mem.api.issue_key --agent-i
 
 | Key | Type | Default | Description |
 | --- | --- | --- | --- |
-| `observability.audit_agent_attribution` | bool | `true` | When true, every governance audit record carries the authenticated `agent_id` in its metadata and `actor` field. Set via the `current_agent_id` contextvar in `mind_mem.audit_context` (re-exported from `mind_mem.api.rest`, which sets it but no longer owns it). Any transport can bind the same identity with `audit_context.bind_current_agent()` at its entry point. |
+| `observability.audit_agent_attribution` | bool | not set | Accepted, but nothing reads it: every governance audit record carries the authenticated `agent_id` in its metadata and `actor` field, whatever its value. The identity is set via the `current_agent_id` contextvar in `mind_mem.audit_context` (re-exported from `mind_mem.api.rest`, which sets it but no longer owns it). Any transport can bind the same identity with `audit_context.bind_current_agent()` at its entry point. |
 
 ---
 

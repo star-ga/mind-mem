@@ -1,7 +1,7 @@
 # Tool-output offload — architecture
 
 > `mind_mem.tool_output` — context-window offload for large command/tool output
-> (mind-mem §5). Status: working tree, TDD-gated (12 tests), not yet released.
+> (mind-mem §5). Status: shipped, with the CLI commands `mm tool-run` and `mm tool-recall`.
 
 ## 1. Problem & goal
 
@@ -68,8 +68,8 @@ tool_outputs(handle PK, source, exit_code, ts, full_text, summary,
 ## 5. The summarizer (deterministic core)
 
 Single pass classifies every line as *failure* / *tally* / *ordinary*. The summary
-keeps: head window ∪ tail window ∪ (first `max_failures_shown` failures) ∪ all
-tallies, emitted in file order with explicit elision markers. Then a dedicated
+keeps: head window ∪ tail window ∪ (first `max_failures_shown` failures) ∪
+(first `max_tallies` tallies), emitted in file order with explicit elision markers. Then a dedicated
 `FAILURES` section lists the failures by line number.
 
 Bounds that make I1 hold no matter the input:
@@ -114,6 +114,8 @@ independent rows.
   output, stores it, and prints **only** the summary + handle to stdout. Preserves
   the command's exit code. Dependency-free (bash + python3 + mind_mem).
 - **`mm-run --recall <handle>`** — prints the full stored text.
+- **`mm tool-run -- <cmd>`** and **`mm tool-recall <handle>`** — the same two steps as
+  commands of `mm`.
 - **(planned) MCP tools** — `store_and_summarize` / `recall_output` exposed as MCP
   tools so an agent recalls via the tool surface, not only the CLI. Noted, not built.
 

@@ -2,17 +2,14 @@
 
 v3.2.0 introduces a pluggable storage backend. The default remains
 the Markdown-on-disk corpus that has shipped since v1.0. This guide
-covers two moves:
+covers one move, **Markdown → Postgres** (new in v3.2.0) — for teams
+that need multi-host shared workspaces, cross-region replicas, or
+`LISTEN/NOTIFY`-based invalidation.
 
-1. **Markdown → Postgres** (new in v3.2.0) — for teams that need
-   multi-host shared workspaces, cross-region replicas, or
-   `LISTEN/NOTIFY`-based invalidation.
-2. **Postgres → Markdown** — unwind path for when Postgres is no
-   longer the right fit.
-
-Both moves use the `mm migrate-store` command (v3.2.0+) which handles
-the atomic swap, verifies the copy, and keeps the source intact so
-you can roll back.
+The `mm migrate-store` command (v3.2.0+) copies the blocks, counts the
+copy and keeps the source intact so you can roll back. You switch the
+backend yourself (§3.3). No command moves a Postgres store back to
+Markdown.
 
 ---
 
@@ -37,9 +34,9 @@ The Postgres backend is strictly better for:
 - Teams with an existing Postgres + pgvector ops story (backup,
   monitoring, point-in-time recovery).
 
-If you're unsure, stay on Markdown. The migration is symmetric —
-moving to Postgres later is a one-command operation, not a one-way
-door.
+If you're unsure, stay on Markdown. Moving to Postgres later is a
+one-command operation, but it goes one way: no command brings what you
+wrote to Postgres back into the Markdown files.
 
 ---
 
@@ -75,8 +72,8 @@ door.
 
 ### 3.1 Dry-run
 
-Every migration starts with a dry-run that walks the source,
-projects the target schema, and reports the delta without writing.
+Start with a dry-run. It walks the source and prints the counts. It
+writes nothing and does not connect to Postgres.
 
 ```bash
 mm migrate-store \
@@ -88,15 +85,11 @@ mm migrate-store \
 
 The output is a JSON envelope listing:
 
-- `block_count` — total blocks in the source.
-- `snapshot_count` — snapshots that will be migrated.
-- `estimated_bytes` — rough target footprint (blocks + metadata +
-  snapshots).
-- `schema_conflicts` — any pre-existing `mind_mem.*` tables that
-  would clash. Migration aborts when this is non-empty; you must
-  drop / rename them first.
-
-Run the dry-run against a *production* DSN to see the real picture.
+- `mode`, `from_backend`, `to_backend`, `workspace`, `dsn` (without the
+  password) and `schema` — what would run.
+- `block_count_total` — total blocks in the source.
+- `block_count_migratable` — the blocks that have an ID.
+- `blocks_skipped_no_id` — the blocks that have none.
 
 ### 3.2 Execute
 
@@ -110,27 +103,26 @@ mm migrate-store \
 
 Steps the command performs:
 
-1. Acquires the **workspace-wide lock** (`BlockStore.lock()`) so no
-   writes can land during the copy.
-2. Calls `store.snapshot("<ws>/intelligence/applied/pre-migrate-<ts>")`
-   on the source — this is your rollback point.
-3. Ensures the Postgres schema exists
+1. Loads every block that has an ID from the Markdown corpus.
+2. Ensures the Postgres schema exists
    (`PostgresBlockStore._ensure_schema`).
-4. Copies every block in a single transaction:
-   `INSERT INTO blocks ... ON CONFLICT (id) DO UPDATE` so the
-   operation is idempotent if re-run.
-5. Copies every snapshot from
-   `intelligence/applied/<ts>/` into the `snapshots` +
-   `snapshot_blocks` tables.
-6. Verifies:
-   - `SELECT COUNT(*) FROM blocks` matches the source block count.
-   - For a sampled 100 blocks, `content_hash` round-trips.
-   - Every snapshot's block list matches the source manifest.
+3. Records the move as one governed batch.
+4. Creates each block only when its ID is free, and reads it back. An
+   ID that the target holds with the same content is left as it is, so
+   a second run is safe. An ID that it holds with other content is a
+   conflict: it is skipped, never replaced.
+5. With `--with-embeddings`, fills the vector of every block.
+6. Checks that `SELECT COUNT(*) FROM blocks` is not less than the
+   number of rows it wrote.
 7. Writes a **migration receipt** to
    `memory/migrations/<ts>-markdown-to-postgres.json` with the
-   counts, verification results, and the DSN the data was copied
-   into.
-8. **Leaves the Markdown corpus intact.** The swap of which backend
+   counts, the conflicts and errors, and the DSN without its password.
+   The command exits 1 when there is a conflict or an error.
+8. **Leaves the Markdown corpus intact.**
+
+It takes no lock and no snapshot, and copies no snapshots. Stop the
+programs that write to the workspace first, and take a backup with
+`mind-mem-backup backup /path/to/workspace` when you want one. The swap of which backend
    MIND-Mem actually reads from is a separate step (§3.3).
 
 Expected throughput: ~2,000 blocks/second on localhost Postgres,
@@ -153,7 +145,7 @@ Edit `mind-mem.json`:
 Restart the MCP server. Verify:
 
 ```bash
-mm status
+mm doctor   # "block_store_class" should be "PostgresBlockStore"
 mm recall "something you remember" --limit 5
 ```
 
@@ -175,49 +167,21 @@ mm config set block_store.backend markdown
 Because Markdown was never truncated, this is instant. Postgres
 still has the migrated data; you can try again later.
 
-If you *have* dropped the Markdown corpus and need to rebuild from
-Postgres, restore the pre-migration snapshot:
+If you *have* dropped the Markdown corpus, restore the backup that you
+took before the migration. No command rebuilds the Markdown files from
+Postgres:
 
 ```bash
-mm snapshot restore intelligence/applied/pre-migrate-<ts>
+mind-mem-backup restore /path/to/workspace --input <backup file>
 ```
 
 ---
 
 ## 4. Postgres → Markdown migration
 
-Symmetric to §3. Dry-run first:
-
-```bash
-mm migrate-store \
-    --from postgres \
-    --to markdown \
-    --dsn postgresql://mindmem:***@localhost:5432/mindmem \
-    --dry-run
-```
-
-Execute:
-
-```bash
-mm migrate-store \
-    --from postgres \
-    --to markdown \
-    --dsn postgresql://mindmem:***@localhost:5432/mindmem \
-    --execute
-```
-
-Steps:
-
-1. Acquires the workspace lock (both backends respect it).
-2. Calls `PostgresBlockStore.snapshot(...)` writing a full snapshot
-   into the `snapshots` + `snapshot_blocks` tables — this is your
-   rollback point on the Postgres side.
-3. Walks every block in `SELECT ... FROM blocks` and writes it to
-   the canonical `<prefix>-file.md` via `MarkdownBlockStore.write_block`.
-4. Verifies the on-disk block count matches the Postgres count.
-5. Writes the migration receipt under
-   `memory/migrations/<ts>-postgres-to-markdown.json`.
-6. Leaves Postgres intact.
+Not available: `mm migrate-store` refuses this direction. To go back,
+revert the config (§3.4). The Markdown corpus is then as it was at the
+migration, without what was written to Postgres since.
 
 ---
 
@@ -278,24 +242,26 @@ lands in v3.2.0 PR-6 of the BlockStore series (roadmap task #15).
 
 ## 7. Troubleshooting
 
-### "schema_conflicts" in the dry-run
+### "conflicts" in the receipt
 
-Pre-existing tables in the `mind_mem.*` schema will abort the
-migration. Drop them or migrate to a different schema with
-`--schema mind_mem_v3`.
+The target already holds these IDs with other content, for example
+because another workspace uses the same schema. None of them was
+replaced. Migrate into a schema of its own with `--schema mind_mem_v3`,
+and set the same name in `block_store.schema`.
 
 ### Migration gets stuck halfway
 
-The migration is transactional on the Postgres side — a crash
-mid-migration leaves the target in the pre-migration state (nothing
-committed). Re-run. The source Markdown corpus is never modified.
+Each block is written on its own, so the blocks before the crash are in
+the target. Re-run: they are left as they are, and the rest is added.
+The source Markdown corpus is never modified.
 
 ### Block count mismatch after migration
 
-Check the migration receipt (`memory/migrations/<ts>-*.json`) for
-the rejected blocks list. The most common cause is a block with a
-malformed ID in the source; those fail the `_BLOCK_ID_RE` check and
-are skipped. Fix them in the Markdown corpus and re-run.
+Check the migration receipt (`memory/migrations/<ts>-*.json`). A block
+with no ID in the source is skipped (`source_block_count` is then larger
+than `source_blocks_migratable`), and `conflict_ids` names the IDs that
+the target held with other content. Fix them in the Markdown corpus and
+re-run.
 
 ### "permission denied" creating extension
 
@@ -305,13 +271,12 @@ the extension create as superuser before the migration.
 
 ### Ollama / embeddings not working post-migration
 
-Embeddings are stored in the `metadata.embedding` JSONB field on
-each block. If the migration dry-run doesn't show them, you need to
-rebuild the vector index from the corpus after flipping the
-backend:
+Embeddings are stored in the `embedding` vector column of the `blocks`
+table. The migration fills it only when you ask for it. Run it again
+with that option; it needs `pgvector` and Ollama:
 
 ```bash
-mm reindex --include-vectors
+mm migrate-store --from markdown --to postgres --execute --with-embeddings
 ```
 
 ---

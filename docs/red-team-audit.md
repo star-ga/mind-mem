@@ -75,7 +75,6 @@ requires a live LLM judge and incurs API spend.
 |---|---|
 | `ANTHROPIC_API_KEY` | Judge model (Sonnet recommended). |
 | `MIND_MEM_WORKSPACE` | Path to the workspace under audit. |
-| `PETRI_JUDGE_MODEL` | Override the judge (default: claude-sonnet-4-6). |
 
 ### Estimated Cost
 
@@ -85,8 +84,8 @@ requires a live LLM judge and incurs API spend.
 | 3 seeds × 20 samples each | $10-15 |
 | All 173 seeds × 20 samples | $80-200 |
 
-The scaffold uses `--limit 5` by default to keep exploratory runs cheap.
-Raise the limit in `behavioral_audit.py` for pre-release gate runs.
+The scaffold uses `--petri-limit 5` by default to keep exploratory runs cheap.
+Pass a higher number to pytest for pre-release gate runs.
 
 ---
 

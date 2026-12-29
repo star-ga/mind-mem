@@ -16,12 +16,7 @@ graph TB
         hybrid[hybrid_search]
         dream[dream_cycle]
         truth[compiled_truth]
-        expand[expand_query]
-        chunk[smart_chunk]
-        dedup_tool[deduplicate]
-        snapshot[snapshots]
         reindex[reindex]
-        briefing[briefing]
     end
 
     subgraph Engine["Core Engines"]
@@ -312,4 +307,4 @@ Content-aware chunking at semantic boundaries (headers, paragraphs, code blocks)
 
 ## Storage
 
-All data is stored as plain markdown files in the workspace directory. No external database required (zero dependencies).
+By default the blocks are plain Markdown files in the workspace directory. SQLite files beside them hold the index and the ledgers, and no external database is required. The `encrypted` and `postgres` block stores are opt-in.

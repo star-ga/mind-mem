@@ -75,10 +75,9 @@ now frees memory promptly; it is no longer what makes the cache correct.
 
 The `ttl_seconds` value 300 in that example is an explicit override of the 3600 default. `lru_max_entries` in the example is not read.
 
-The REDIS_URL can also be supplied via the `MIND_MEM_REDIS_URL`
-environment variable, which takes precedence over the config file
-so deployments can inject the URL via Kubernetes secrets without
-mutating the workspace.
+The recall cache takes its Redis URL only from `cache.redis_url`. The
+environment variable `MIND_MEM_REDIS_URL` is read by `mind-mem-connect` alone,
+which writes the URL into the config of the node that it sets up.
 
 ---
 

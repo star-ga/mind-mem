@@ -132,7 +132,7 @@ them), then `llama-cpp`, then `transformers`. `extraction.model` missing-key def
 For vLLM or any OpenAI-compatible endpoint, set environment overrides:
 
 ```bash
-# vLLM (default is http://127.0.0.1:8000/v1)
+# vLLM (default is http://localhost:8000/v1)
 export MIND_MEM_VLLM_URL="http://gpu-host:8000/v1"
 
 # Any OpenAI-compatible endpoint (LM Studio, llama-server, TGI, OpenAI)

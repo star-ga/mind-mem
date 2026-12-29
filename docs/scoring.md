@@ -14,10 +14,10 @@ MIND-Mem uses BM25F (BM25 with field weights) as its primary scoring algorithm, 
 Different block fields receive different weights during scoring:
 
 - **Statement**: Primary content field (highest weight)
-- **Type**: Block type classification
+- **Title** and **Name**: Next in weight after the statement
 - **Tags**: Associated tags and labels
 - **Context**: Surrounding context
-- **Source**: Source file information
+- **History**: Past changes of the block (lowest weight)
 
 ## Boosting Mechanisms
 
@@ -52,4 +52,4 @@ Blocks that score high on BM25 but low on cross-encoder reranking are tracked as
 
 ## MIND Kernel Overrides
 
-Scoring parameters can be customized via `.mind/recall.mind` kernel configuration files. See [MIND Kernels](mcp-tool-examples.md) for details.
+Scoring parameters can be customized via `mind/recall.mind` in the workspace. See [MIND Kernels](mcp-tool-examples.md) for details.

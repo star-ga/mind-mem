@@ -230,7 +230,8 @@ written. A kill therefore loses nothing: an event is either applied or still
 pending. A record re-applied across the crash window is harmless because block
 ids are content-addressed — the same event always yields the same
 `INGEST-<sha256 prefix>` id, so a replay (or a producer retrying a `503`)
-rewrites the identical block instead of duplicating it.
+finds the id taken, keeps the stored block as it is and reports the id under
+`duplicates`.
 
 **Determinism.** Nothing on this path reads a clock or a random source: the id
 is a hash of the event, and the block carries no generated timestamp. A

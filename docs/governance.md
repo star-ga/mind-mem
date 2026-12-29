@@ -122,8 +122,9 @@ provides:
    HMAC-SHA256 keystream with encrypt-then-MAC. Opt-in `v4.tenant_kms` uses
    AES-256-GCM when its key and optional crypto dependency are configured.
    Existing files require explicit re-encryption to migrate. The local
-   FTS5/sqlite-vec recall index remains plaintext; block-file encryption does
-   not encrypt every copy of retrieved content.
+   FTS5/sqlite-vec recall index is not encrypted: it holds no text of a sealed
+   file, but text that it held before the file was sealed stays until the next
+   build. Block-file encryption does not encrypt every copy of retrieved content.
 
 ### Proposal field screening
 

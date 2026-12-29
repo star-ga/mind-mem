@@ -195,7 +195,7 @@ text, LLM-readable, git-friendly) and **MIC-B** (varint binary, ~4×
 smaller). Both encode typed dataflow graphs (symbols + types + values +
 output) with byte-identical round-trip. Streaming parser for bounded peak
 memory; optional Cython accelerator via `mind-mem[accelerated]`
-(+16/+20/+36 % on parse). Two MCP tools (`mic_convert`, `mic_inspect`) and
+(+16/+20/+36 % on parse). Two MCP tools (`mic_convert_tool`, `mic_inspect_tool`) and
 a `mm mic` CLI surface it for agents and operators. See
 [`docs/mic-map.md`](docs/mic-map.md). Note that the canonical IR per
 RFC 0021 is `mic@1` text + `mic@3` binary (see
@@ -1542,8 +1542,7 @@ All settings in `mind-mem.json` (created by `init_workspace.py`):
     "bm25_weight": 1.0,
     "vector_weight": 1.0,
     "vector_model": "all-MiniLM-L6-v2",
-    "vector_enabled": false,
-    "onnx_backend": false
+    "vector_enabled": false
   },
   "proposal_budget": {
     "per_run": 3,
@@ -1571,7 +1570,7 @@ All settings in `mind-mem.json` (created by `init_workspace.py`):
 | `recall.vector_weight`          | `1.0`                | Vector weight in RRF fusion                                  |
 | `recall.vector_model`           | `"all-MiniLM-L6-v2"` | Embedding model for vector search                            |
 | `recall.vector_enabled`         | `false`              | Enable vector search backend                                 |
-| `recall.onnx_backend`           | `false`              | Use ONNX for local embeddings (no server needed)             |
+| `recall.onnx_backend`           | not set              | Only `"llama_cpp"` acts: it tries that embedder before the local ONNX one |
 | `proposal_budget.per_run`       | `3`                  | Max proposals generated per scan                             |
 | `proposal_budget.per_day`       | `6`                  | Max proposals per day                                        |
 | `proposal_budget.backlog_limit` | `30`                 | Max pending proposals before pausing                         |
@@ -1993,7 +1992,7 @@ in `lib/kernels.c`; it is not bundled in the wheel. See
 
 **Index corrupt?**
 Run the `reindex` MCP tool, or from the command line:
-`python3 -m mind_mem.sqlite_index --rebuild --workspace /path/to/workspace`.
+`python3 -m mind_mem.sqlite_index build --full --workspace /path/to/workspace`.
 This drops and recreates the FTS5 index from all workspace files.
 
 ---

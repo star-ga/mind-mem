@@ -1,13 +1,13 @@
 # Design: M6 — negative results as a first-class recorded outcome
 
-Status: Draft (2026-08-17) · Owner: mind-mem · Roadmap: Group M, item M6
+Status: Draft (2026-08-17); since then `[DE-...]` dead-end blocks record a failed approach (`mind_mem.dead_ends`), and the `negative_results` field proposed here was not built · Owner: mind-mem · Roadmap: Group M, item M6
 
 ## The claim
 
 A memory that records only what worked teaches nothing about what to skip.
 Most of what accumulated experience actually buys is **not repeating a known
-dead end**, and that information is currently discarded at write time: the
-resolution is kept, the four things tried before it are not.
+dead end**, and at the time of this draft that information was discarded at
+write time: the resolution was kept, the four things tried before it were not.
 
 ## Correction to the roadmap entry
 

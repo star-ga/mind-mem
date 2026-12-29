@@ -99,7 +99,7 @@ Values:
 Two MCP tools are registered on the MIND-Mem MCP server (visible to
 any agent connected via the standard MCP wiring):
 
-### `mic_convert`
+### `mic_convert_tool`
 
 Convert between mic@2 (text) and mic-b (binary). Round-trips
 byte-for-byte. Inputs are size-bounded at 8 MiB.
@@ -129,7 +129,7 @@ Returns:
 For mic-b inputs, the `input` field is base64-encoded bytes (the
 on-the-wire format is binary).
 
-### `mic_inspect`
+### `mic_inspect_tool`
 
 Structural summary of any conforming MIC payload. Same shape as the
 `mm mic inspect --json` output:
