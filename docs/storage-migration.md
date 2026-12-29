@@ -200,12 +200,8 @@ migration, without what was written to Postgres since.
       WHERE active;
   ```
 
-- For hybrid search, use `pgvector` HNSW:
-
-  ```sql
-  CREATE INDEX blocks_embedding_hnsw ON mind_mem.blocks
-      USING hnsw (embedding vector_cosine_ops) WITH (m = 16, ef_construction = 64);
-  ```
+- For hybrid search, install `pgvector` 0.5.0 or later. The store makes the
+  HNSW index `blocks_embedding` itself.
 
 ### Markdown
 

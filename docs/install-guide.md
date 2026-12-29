@@ -21,9 +21,10 @@ they support, and how to upgrade to the Postgres backend.
 
 ---
 
-## Tier 1 — Quick (SQLite + remote LLM)
+## Tier 1 — Quick (Markdown files + remote LLM)
 
-**What you get**: full mind-mem stack on SQLite. Recall, hybrid
+**What you get**: full mind-mem stack. The blocks are Markdown files, and
+SQLite holds the index beside them. Recall, hybrid
 search, governance, MCP server. No local LLM.
 
 ```bash
@@ -46,7 +47,7 @@ mm recall "anything"
 
 ---
 
-## Tier 2 — Recommended (SQLite + Ollama local LLM)
+## Tier 2 — Recommended (Markdown files + Ollama local LLM)
 
 Everything in Tier 1 **plus** a 4 B-parameter LLM (`mind-mem-4b`)
 running locally for extraction + governance.
@@ -150,18 +151,10 @@ mm migrate-store --from markdown --to postgres --dry-run   # prints the counts, 
 mm migrate-store --from markdown --to postgres --execute
 ```
 
-### 3f. Add the HNSW index (required for fast vector search at scale)
+### 3f. The vector index
 
-```sql
-PGPASSWORD=YOUR_PASSWORD psql -h 127.0.0.1 -U mindmem -d mindmem <<'SQL'
-CREATE INDEX IF NOT EXISTS blocks_embedding_hnsw_cos
-ON mind_mem.blocks
-USING hnsw (embedding vector_cosine_ops)
-WITH (m = 16, ef_construction = 64)
-WHERE active;
-VACUUM ANALYZE mind_mem.blocks;
-SQL
-```
+There is nothing to do. When the `vector` extension is there (§3b), the store
+adds the `embedding` column and its HNSW index, `blocks_embedding`, itself.
 
 ### 3g. Verify
 
@@ -333,7 +326,14 @@ Subsequent calls are < 100 ms first-token.
 
 ### Postgres recall returns 0 results but `mm doctor` shows blocks present
 
-You're likely missing the HNSW index. Run section §3f above.
+A missing index is not the cause: it makes a search slower, not empty.
+
+- With `"sqlite"` as `recall.backend` in `mind-mem.json` (`mind-mem-init` writes
+  that for a Postgres workspace), recall reads a local index of the blocks. Run
+  `mm doctor --rebuild-cache` to fill it from Postgres.
+- Search for a word that stands in a block. Without vectors, a search finds a
+  block only by its words. `mm migrate-store` makes vectors for the blocks that
+  it brings over only with `--with-embeddings`.
 
 ### Recall logs show `propagate_scores_failed: no such column: intent_type`
 
