@@ -7942,3 +7942,12 @@ Status: Proposed; implementation and validation pending. Based on recent researc
 - A test deletes, compacts and withdraws a block between filter and read. Its text is not returned. With the second check off, this test is red.
 - Authorized results, ranking and the order of ties do not change, and the quarantine tests stay green.
 - Bytes read, rebuild cost and p95 recall latency are reported for five selectivities.
+
+
+## Retrieve proof references with revision and access checks (2026-12-29)
+
+P1 · NOT_RUN. Roadmap review only. Existing priorities, holds and approval requirements remain in force.
+
+Extend existing retrieval and authorization checks for versioned references. Key a declaration by corpus, revision, namespace and statement identity. Return the cited source, assumptions and freshness with each authorized match. Keep retrieval separate from verification.
+
+Test equal names at two revisions and a withdrawn dependency between ranking and read. Require the correct revision, no disclosure after withdrawal and explicit incomplete coverage if a requested reference is missing. Measure recall and p95 latency against existing retrieval.
