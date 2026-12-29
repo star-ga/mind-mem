@@ -8,6 +8,7 @@ from itertools import combinations
 from pathlib import Path
 
 import pytest
+from test_mic_map_bench import _active_tracer
 
 from mind_mem import drift_detector
 from mind_mem.drift_detector import DriftDetector, _jaccard, _trigrams
@@ -55,11 +56,14 @@ def test_a_large_corpus_ends_in_time(tmp_path: Path, count: int, seconds: float,
     took = time.process_time() - start
     record_property("seconds", took)
     print(f"{count} decisions, alike={alike}: {took:.2f} s, {len(signals)} signals")
-    assert took < seconds
     assert len(signals) <= drift_detector.MAX_SIGNALS
     assert [line.split(" pairs")[0] for line in detector.limits if "compared" in line] == (
         [] if count == 1_000 else ["1000000 of 12497500"]
     )
+    tracer = _active_tracer()
+    if tracer is not None:  # the time is then that of the tracer: the rows without one judge the bound
+        pytest.skip(f"the scan took {took:.2f} s under a line tracer ({tracer}), so the bound of {seconds} s is not judged here")
+    assert took < seconds
 
 
 def test_a_scan_over_the_limit_names_it_and_still_finds_the_near_twins(tmp_path: Path, monkeypatch) -> None:
