@@ -52,10 +52,10 @@ proposal record is the next slice, and `TestTheScopeIsAmbient` in that test file
 reproduction to invert when it lands.
 
 ```python
+from mind_mem.enums import IngestTier
 from mind_mem.governance_gate import get_gate
-
 with get_gate(workspace).admit_block(
-    action="MESSAGE", block_id=block_id, content=text, actor="agent",
+    action="MESSAGE", block_id=block_id, content=text, tier=IngestTier.EXTERNAL_INGEST, actor="agent",
 ):
     store.write_block(block)
 ```

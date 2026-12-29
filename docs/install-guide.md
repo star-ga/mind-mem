@@ -140,7 +140,7 @@ Edit your `mind-mem.json`:
     "dsn": "postgresql://mindmem:YOUR_PASSWORD@127.0.0.1:5432/mindmem",
     "schema": "mind_mem"
   },
-  "recall": { "provider": "postgres", "vector_enabled": true, "rrf_k": 60 }
+  "recall": { "provider": "postgres", "vector_enabled": true, "rrf_k": 60, "model": "mxbai-embed-large" }
 }
 ```
 
@@ -333,8 +333,17 @@ A missing index is not the cause: it makes a search slower, not empty.
 
 - `mm migrate-store` stores no file name with a block. While `mind-mem.json`
   has `recall.namespace_properties` (`mind-mem-init` writes it), recall leaves
-  out each block with no file name. If you did not change that section, take it
-  out: its first values restrict nothing.
+  out each block with no file name. If you did not change that section, empty it
+  with these commands: its first values restrict nothing.
+
+  ```bash
+  mm bind --rebind   # accepts your hand edit of §3d: look at mind-mem.json first
+  mm config set recall.namespace_properties '{}'
+  ```
+
+  Do not empty it by hand. After a hand edit `mm config set` refuses, and with
+  `governance_mode` `propose` or `enforce` governed writes are blocked too, until
+  `mm bind --rebind`.
 
 - With `"sqlite"` as `recall.backend` in `mind-mem.json` (`mind-mem-init` writes
   that for a Postgres workspace), recall reads a local index of the blocks. Run

@@ -39,7 +39,7 @@ All proposals are logged with timestamps, reasons, and outcomes.
 
 ## File Security
 
-- By default the blocks are plain-text Markdown. The indexes and one ledger are SQLite files, the other ledgers are JSON-lines files
+- By default the blocks are plain-text Markdown. The full-text index and one ledger are SQLite files, and the other ledgers are JSON-lines files. The vector index also writes JSON files with excerpts of the blocks (`.mind-mem-vectors/index.json`, `.mind-mem-index/vec_meta.*.json`)
 - Optional at-rest encryption (opt-in `encrypted` backend: HMAC-SHA256 keystream + encrypt-then-MAC over block files; the FTS5/sqlite-vec recall index is not encrypted). The zero-config default stores plain-text markdown and relies on filesystem permissions
   - Known limit of 5.0.8: no command seals an existing workspace, and the `encrypted` backend leaves a plaintext file in plaintext when it writes it. On files sealed by the library call or by `encrypt_file`, a search opens them in memory and `propose_update` refuses with an error ([details](configuration.md#known-limits-of-the-encrypted-backend))
 - No network connection unless you turn on a feature that needs one (the core has zero external dependencies)
