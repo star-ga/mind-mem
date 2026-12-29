@@ -6,8 +6,9 @@
 > OS-level append-only attribute to the JSON-lines audit files. On Linux
 > only root can take it off. On macOS the owner of the file can too: there
 > it stops accidents, and the hash chain stays the check. The database
-> `memory/hash_chain_v2.db` can't have the attribute: its rows are chained,
-> and `mind-mem-verify` checks them.
+> `memory/hash_chain_v2.db` and the `*.head` files beside the ledgers are
+> written in place and can't have the attribute: `mind-mem-verify` checks
+> them.
 
 ## What gets append-only
 

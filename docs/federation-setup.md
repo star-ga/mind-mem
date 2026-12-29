@@ -5,8 +5,8 @@
 
 ## TL;DR — how to share ONE memory across many machines
 
-**Federate via the Postgres backend directly. Do NOT rely on `mm http-serve` for a
-Postgres-backed corpus.**
+**Federate via the Postgres backend directly.** `mm http-serve` serves a Postgres
+store too, but its `memory_count` counts files, not blocks (see the first gotcha).
 
 1. On the **hub** (the box that owns the corpus), put the corpus in Postgres:
    ```jsonc
