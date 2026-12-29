@@ -12,7 +12,7 @@ cd mind-mem
 ./install.sh --all
 ```
 
-`./install.sh` wires eight clients: Claude Code, Claude Desktop, Codex CLI, Gemini CLI, Cursor, Windsurf, Zed and OpenClaw. For all 20 registry clients, run `mm install-all` (see [client integrations](client-integrations.md)).
+`./install.sh` wires eight clients: Claude Code, Claude Desktop, Codex CLI, Gemini CLI, Cursor, Windsurf, Zed and OpenClaw. For every other client of the 69 in the registry that is on your machine, run `mm install-all` (see [client integrations](client-integrations.md)).
 
 ## 2. Verify
 

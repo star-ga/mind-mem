@@ -1,9 +1,9 @@
 # Client Integrations
 
 MIND-Mem works with **69 AI coding clients** out of the box. Every
-client reads and writes to the same shared workspace (default
-`~/.openclaw/workspace/`), so a fact captured in one tool is
-immediately visible to every other.
+client reads and writes to the workspace that `mm install-all` ran with
+(`MIND_MEM_WORKSPACE`, else the current folder), so a fact captured in
+one tool is immediately visible to every other.
 
 The fastest path to configure any client is:
 
@@ -183,9 +183,9 @@ Modes:
 | iFlow CLI | `iflow` | `~/.iflow/settings.json` | JSON | `mcpServers.mind-mem` | guarded |
 | Neovim (mcphub.nvim) | `neovim-mcphub` | `~/.config/mcphub/servers.json` | JSON | `mcpServers.mind-mem` | guarded |
 
-All entries point at `<mind-mem-install>/mcp_server.py` with
-`MIND_MEM_WORKSPACE` set to the shared workspace. Clients not on this
-list still get the text-hook fallback, which routes tool calls
+All entries start the installed `mind-mem-mcp` (a source checkout:
+`mcp_server.py`) with `MIND_MEM_WORKSPACE` set to the shared workspace.
+Clients not on this list still get the text-hook fallback, which routes tool calls
 through the `mm` CLI.
 
 ### Clients with manual MCP setup
@@ -356,7 +356,7 @@ guessed. Linux paths above; the source states the per-OS locations.
 | MCP path | `~/.claude.json` (top-level `mcpServers`, user scope, `type: stdio`) |
 | Install | `mm install claude-code` (hooks) / `mm install-all --agent claude-code` (hooks + MCP) |
 
-Configures two hooks (v3.1.1+):
+Configures three hooks:
 - `SessionStart` → `mm status` — report workspace + memory status at
   session start. (Pre-3.1.1 used `mm inject --agent claude-code
   --workspace <ws>`, which silently failed because `mm inject`
@@ -366,9 +366,8 @@ Configures two hooks (v3.1.1+):
 - `Stop` → `mm status` — status check on session exit. (Pre-3.1.1
   used `mm vault status`, which is not a shipped subcommand. Same
   auto-migration applies.)
-
-A dedicated `mm inject-on-start` subcommand suitable for the
-`SessionStart` event is planned for a future release.
+- `SessionStart` → `mm resume-on-start` — print the brief of the active
+  task; it takes no query and always exits 0.
 
 Also add the `Memory Protocol` block to `~/.claude/CLAUDE.md` so the
 model *must* call `mcp__mind-mem__recall` before answering memory-
@@ -382,8 +381,8 @@ relevant questions. See [the MCP integration guide](mcp-integration.md#claude-co
 | Format | Markdown block |
 | Install | `mm install codex` |
 
-Appends an `AGENTS.md` block telling the codex CLI to run
-`mm context "$QUERY"` before every response.
+Appends an `AGENTS.md` block telling the codex CLI to call the `recall`
+tool (or `mm recall "$query"`) before it answers about earlier work.
 
 ## OpenCode (1.x and 2.x)
 
@@ -562,8 +561,8 @@ context file on startup.
 | Install | `mm install openclaw` |
 
 Registers the OpenClaw hook entry pointing at the MIND-Mem workspace.
-OpenClaw shares the same `~/.openclaw/workspace/` directory as
-MIND-Mem so no separate storage — writes flow both ways.
+The entry carries the `MIND_MEM_WORKSPACE` of the install, the same
+workspace as every other client — writes flow both ways.
 
 ## NanoClaw (Gavriel Cohen / Qwibit, open source)
 
@@ -1231,9 +1230,9 @@ registry, shell out to the CLI directly:
   context in a format the agent's system prompt can consume.
 - `mm status` — print workspace health as JSON.
 
-Every CLI subcommand shares the same `--workspace` semantics:
-either the `MIND_MEM_WORKSPACE` env var or a `--workspace` flag,
-falling back to the current directory.
+Each of them uses `MIND_MEM_WORKSPACE`, falling back to the current
+directory. `mm status` and a few other subcommands also take a
+`--workspace` flag; `recall`, `context` and `inject` do not.
 
 ## Shared workspace policy
 

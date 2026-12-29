@@ -40,8 +40,9 @@ mm recall "anything"
 
 **Workspace location** (where blocks + index live):
 
-- Default: `~/.openclaw/workspace/` (compatible with OpenClaw users)
-- Override: `export MIND_MEM_WORKSPACE=/path/to/your/workspace`
+- `export MIND_MEM_WORKSPACE=/path/to/your/workspace` names it.
+- Without it: the current folder. A folder that already holds memory is
+  used only when `mind-mem-init` made it or `mm trust` took it.
 
 ---
 
@@ -141,10 +142,12 @@ Edit your `mind-mem.json`:
 }
 ```
 
-### 3e. Migrate existing SQLite data (if any)
+### 3e. Migrate the blocks of an existing Markdown workspace (if any)
 
 ```bash
-mm migrate-store --to postgres --dsn "postgresql://mindmem:YOUR_PASSWORD@127.0.0.1:5432/mindmem"
+export MIND_MEM_DSN="postgresql://mindmem:YOUR_PASSWORD@127.0.0.1:5432/mindmem"
+mm migrate-store --from markdown --to postgres --dry-run   # prints the counts, writes nothing
+mm migrate-store --from markdown --to postgres --execute
 ```
 
 ### 3f. Add the HNSW index (required for fast vector search at scale)
@@ -163,7 +166,7 @@ SQL
 ### 3g. Verify
 
 ```bash
-mm status   # should show backend=postgres
+mm doctor   # "block_store_class" should be "PostgresBlockStore"
 mm recall "test"
 ```
 
@@ -173,10 +176,10 @@ mm recall "test"
 
 ### `mm install-all`
 
-Auto-detects every installed AI CLI on your machine and writes the
-right config + system-prompt for each. Ten clients supported:
-Claude Code, Codex, Gemini, Cursor, Windsurf, Roo, Continue, OpenClaw,
-Vibe, Copilot.
+Auto-detects every installed client of the registry on your machine and
+writes the right config + system-prompt for each. The registry holds 69
+clients: `mm detect` lists the ones on your machine, and
+[Client Integrations](client-integrations.md) lists them all.
 
 ```bash
 mm install-all [--agent NAME]... [--dry-run] [--force] [--no-mcp]
@@ -191,12 +194,13 @@ mm install-all [--agent NAME]... [--dry-run] [--force] [--no-mcp]
 
 **What it writes per client**:
 
-- Text/yaml system-prompt: `AGENTS.md`, `GEMINI.md`, `.cursorrules`,
-  `.windsurfrules`, `.clinerules`, `.roo/system-prompt.md`,
-  `.aider.conf.yml` — each gets the canonical Memory Protocol snippet
-  (recall, propose_update, hybrid_search, hallucination guardrail).
-- MCP entry pointing at `python3 /…/mcp_server.py` with
-  `MIND_MEM_WORKSPACE` set. Goes into the right format for each client
+- Text system-prompt: `AGENTS.md`, `.cursorrules`, `.windsurfrules`,
+  `.clinerules`, `.roo/system-prompt.md` — each gets the canonical Memory
+  Protocol snippet (recall, propose_update, hybrid_search, hallucination
+  guardrail). Gemini gets one instruction in `.gemini/settings.json`, and
+  Aider a `read:` line in `.aider.conf.yml`.
+- MCP entry that starts the installed `mind-mem-mcp` program (from a source
+  checkout: `python3 /…/mcp_server.py`) with `MIND_MEM_WORKSPACE` set. Goes into the right format for each client
   (Codex TOML, Gemini/Cursor/Windsurf JSON, etc.).
 
 After a mind-mem version bump that improves the protocol text, add `--force`
@@ -243,25 +247,27 @@ seems wrong.
 mm status
 ```
 
-Returns JSON with `workspace`, `exists`, `config_exists`,
-`decisions_dir_exists`, `backend`, `index_size`, recent activity.
+Returns JSON with `workspace`, `exists`, `config_exists` and one
+`<folder>_dir_exists` for `decisions`, `tasks`, `entities`, `intelligence`
+and `memory`. For the backend and the index, run `mm doctor`.
 
 ### `mm recall` / `mm context` / `mm inject`
 
 Direct CLI for memory queries.
 
 - `mm recall "$query"` — JSON results, scored.
-- `mm context "$query"` — formatted text, ready to paste into any
-  prompt.
-- `mm inject --agent claude "$query"` — writes the context block to
+- `mm context "$query"` — JSON: the blocks that fit `--max-tokens`, and
+  the ones that were left out.
+- `mm inject --agent claude-code "$query"` — writes the context block to
   stdout in the agent's expected snippet format.
 
 ### `mm serve` / `mm http-serve`
 
-- `mm serve` — runs the MCP server in stdio mode (what each client
-  invokes via its MCP entry).
-- `mm http-serve --port 8765` — runs the REST API. Requires
-  bearer-token auth via `X-MindMem-Token` header.
+- `mm serve` — runs the REST API on port 8080. Requires
+  `pip install "mind-mem[api]"`. (The MCP server that each client starts
+  is `mind-mem-mcp`.)
+- `mm http-serve --port 8765` — runs the small HTTP transport, which needs
+  no extra package. Requires a token in the `X-MindMem-Token` header.
 
 ---
 
@@ -269,12 +275,12 @@ Direct CLI for memory queries.
 
 | Var | Default | Use |
 |---|---|---|
-| `MIND_MEM_WORKSPACE` | `~/.openclaw/workspace` | workspace dir override |
+| `MIND_MEM_WORKSPACE` | the current folder | workspace dir |
 | `MIND_MEM_TOKEN` | unset | bearer token for the server doors (`mm http-serve`, REST, MCP HTTP); `MIND_MEM_TOKENS` replaces it during a rotation |
-| `MIND_MEM_ENCRYPTION_PASSPHRASE` | unset | enables at-rest encryption (SQLite backend only) |
+| `MIND_MEM_ENCRYPTION_PASSPHRASE` | unset | selects the [encrypted store](configuration/storage-backend.md#encrypted-backend) for the Markdown files; it seals no existing plain file |
 | `OLLAMA_KEEP_ALIVE` | `-1` after `mm install-model` | how long Ollama keeps `mind-mem:4b` in VRAM |
 | `OLLAMA_HOST` | `http://localhost:11434` | use a remote Ollama box |
-| `MIND_MEM_LLM_BACKEND` | `ollama` | switch to `openai-compatible` for vLLM / OpenAI-style endpoint |
+| `MIND_MEM_LLM_BASE_URL` | the vLLM address | address of an OpenAI-style endpoint; set `extraction.backend` in `mind-mem.json` to `openai-compatible` for it |
 
 ---
 
@@ -293,10 +299,10 @@ visible to every other.
 | Cursor | JSON `mcpServers.mind-mem` in `~/.cursor/mcp.json` |
 | Windsurf | JSON `mcpServers.mind-mem` in `~/.codeium/windsurf/mcp_config.json` |
 | Roo | JSON `mcpServers.mind-mem` |
-| Continue | JSON `mcpServers.mind-mem` in `~/.continue/config.json` |
+| Continue | YAML `mcpServers` entry in `~/.continue/config.yaml`, when that file exists |
 | Vibe (Mistral) | TOML inline-table in `~/.vibe/config.toml` `mcp_servers` array |
-| OpenClaw | hooks at `~/.openclaw/hooks/mind-mem/` |
-| Copilot | instructions file `~/.github/copilot-instructions.md` (no native MCP — instructions only) |
+| OpenClaw | hooks `hooks.internal.entries.mind-mem` and MCP `mcp.servers.mind-mem` in `~/.openclaw/openclaw.json` |
+| Copilot | instructions file `<workspace>/.github/copilot-instructions.md`; the `copilot-cli` and `vscode` entries write MCP |
 
 To override the workspace per-CLI, edit the `MIND_MEM_WORKSPACE` env
 in that CLI's config block.
@@ -325,7 +331,7 @@ Expected. The model loads into VRAM on first inference (~10 s).
 After that it stays loaded indefinitely (`OLLAMA_KEEP_ALIVE=-1`).
 Subsequent calls are < 100 ms first-token.
 
-### Postgres recall returns 0 results but `mm status` shows blocks present
+### Postgres recall returns 0 results but `mm doctor` shows blocks present
 
 You're likely missing the HNSW index. Run section §3f above.
 

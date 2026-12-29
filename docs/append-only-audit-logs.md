@@ -8,16 +8,17 @@
 
 ## What gets append-only
 
-mind-mem writes four forensic audit trails as JSON-lines files:
+mind-mem writes five forensic audit trails as JSON-lines files:
 
 | File                                 | Purpose                                  | Added in |
 |--------------------------------------|------------------------------------------|----------|
 | `memory/deleted_blocks.jsonl`        | `delete_memory_item` deletion receipts   | v3.0.x   |
 | `memory/deleted_blocks_left.jsonl`   | One line for each delete whose block left its file | v5.0.8 |
 | `memory/decrypted_files.jsonl`       | `decrypt_file` admin-tool forensic trail | v4.0.15  |
-| `memory/audit.log` (chained)         | Hash-chained governance write events     | v2.x     |
+| `memory/evidence_chain.jsonl` (chained) | Hash-chained evidence of each governed write | v2.0.0 |
+| `.mind-mem-audit/chain.jsonl` (chained) | Hash-chained field-level audit entries   | v1.9.0   |
 
-All three follow the same append-only pattern: `O_APPEND` writes,
+All five follow the same append-only pattern: `O_APPEND` writes,
 no in-place edits, JSON-per-line so partial-write resumption is
 trivial. Applying the OS attribute is the **second** layer of
 defence (hash chain is the first).
@@ -31,7 +32,8 @@ defence (hash chain is the first).
 sudo chattr +a /path/to/workspace/memory/deleted_blocks.jsonl
 sudo chattr +a /path/to/workspace/memory/deleted_blocks_left.jsonl
 sudo chattr +a /path/to/workspace/memory/decrypted_files.jsonl
-sudo chattr +a /path/to/workspace/memory/audit.log
+sudo chattr +a /path/to/workspace/memory/evidence_chain.jsonl
+sudo chattr +a /path/to/workspace/.mind-mem-audit/chain.jsonl
 ```
 
 After this:
@@ -63,11 +65,12 @@ lsattr /path/to/workspace/memory/decrypted_files.jsonl
 sudo chflags uappnd /path/to/workspace/memory/deleted_blocks.jsonl
 sudo chflags uappnd /path/to/workspace/memory/deleted_blocks_left.jsonl
 sudo chflags uappnd /path/to/workspace/memory/decrypted_files.jsonl
-sudo chflags uappnd /path/to/workspace/memory/audit.log
+sudo chflags uappnd /path/to/workspace/memory/evidence_chain.jsonl
+sudo chflags uappnd /path/to/workspace/.mind-mem-audit/chain.jsonl
 ```
 
-To verify: `ls -lO /path/to/workspace/memory/` — the `uappnd` flag
-appears in the output.
+To verify: `ls -lO /path/to/workspace/memory/ /path/to/workspace/.mind-mem-audit/`
+— the `uappnd` flag appears in the output.
 
 **System Integrity Protection note:** SIP-protected paths are not
 required; user-volume application of `uappnd` is sufficient and
@@ -102,8 +105,8 @@ icacls $path /deny    "mind-mem-service:(WD)"      # deny in-place write
 ## When to apply
 
 Apply **after** the workspace has been initialised and you have
-verified the audit chain integrity at least once (`mm scan
---verify-chain`). Re-applying after a chain repair requires
+verified the audit chain integrity at least once
+(`mind-mem-verify /path/to/workspace`). Re-applying after a chain repair requires
 `chattr -a` / `chflags nouappnd` first.
 
 ## Rotation / log-bomb concern
@@ -137,7 +140,10 @@ chain (the live chain still verifies clean); that gap is closed only by
 the OS append-only attribute plus your retention of the rotated files.
 Keep every rotated `*.YYYYMMDD` segment (and re-apply its `+a` /
 `uappnd` flag) if you need the ledger to be tamper-evident end-to-end,
-and verify each segment separately.
+and verify each segment separately. Do not rotate
+`memory/evidence_chain.jsonl`: the check that each block had an admitted
+write reads that file, and a new file reports the older blocks as never
+landed.
 
 ## Verification suite
 
@@ -151,7 +157,8 @@ Today (v4.0.15), verify manually:
 
 ```bash
 # Linux: ``a`` flag should be present.
-lsattr /path/to/workspace/memory/*.jsonl
+lsattr /path/to/workspace/memory/*.jsonl \
+       /path/to/workspace/.mind-mem-audit/chain.jsonl
 
 # Try an in-place write — must fail with EPERM.
 echo "tamper" > /path/to/workspace/memory/decrypted_files.jsonl

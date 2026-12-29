@@ -8,7 +8,7 @@ MIND-Mem exposes 107 MCP tools for integration with AI coding assistants like Cl
 
 ### Claude Code
 
-Add to `~/.claude/mcp.json`:
+Add to `~/.claude.json`:
 
 ```json
 {

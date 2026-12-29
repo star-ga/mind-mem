@@ -80,7 +80,8 @@ workspace/
 ├── entities/             # entity blocks
 ├── intelligence/         # signal capture
 ├── memory/               # daily logs + WAL + cores
-└── .sqlite_index/        # FTS5 + block_meta index (auto-built)
+├── .mind-mem/            # block metadata (block_meta.db)
+└── .mind-mem-index/      # FTS5 index (recall.db), made by the first index build
 ```
 
 ## 3. Configuration (`mind-mem.json`)
@@ -109,19 +110,6 @@ Minimal config:
     "vector_weight": 1.0,
     "query_expansion": { "enabled": false },
     "dedup": { "enabled": false }
-  },
-  "cognitive_forget": {
-    "importance_threshold": 0.25,
-    "stale_days": 14,
-    "archive_after_days": 60,
-    "grace_days": 30
-  },
-  "context_core": {
-    "cores_dir": "memory/cores"
-  },
-  "memory_mesh": {
-    "enabled": false,
-    "peers": []
   },
   "extraction": {
     "enabled": false,
@@ -157,7 +145,7 @@ See [Configuration Reference](configuration.md#extraction-llm-backend) for full 
 ## 4. MCP server (for Claude Code / OpenClaw / any MCP-compatible agent)
 
 ```jsonc
-// ~/.claude/mcp.json
+// ~/.claude.json
 {
   "mcpServers": {
     "mind-mem": {
@@ -200,16 +188,17 @@ mm install-all --no-mcp   # hook config only
 
 ## 5a. Single-client install
 
-Use `mm install` for a single client, or the legacy `mm hook install`:
+Use `mm install-all --agent` for the hook and the MCP entry of a single
+client, or `mm install` for its hook alone:
 
 ```bash
-mm install codex                              # hook + MCP
-mm install gemini                             # hook + MCP
-mm hook install --agent aider --workspace .   # hook only (legacy path)
+mm install-all --agent codex    # hook + MCP
+mm install-all --agent gemini   # hook + MCP
+mm install aider                # hook only
 ```
 
 `mm install` writes the right config file (AGENTS.md, .cursorrules,
-.windsurfrules, .aider.conf.yml, GEMINI.md, …) for whichever agent
+.windsurfrules, .aider.conf.yml, .gemini/settings.json, …) for whichever agent
 you target. See [Client Integrations](client-integrations.md) for
 per-client MCP config paths and formats.
 
@@ -240,22 +229,18 @@ through the single loader `mind_mem.mind_ffi.load_kernels()`.
 
 ## 7. Optional: ledger anchoring
 
-Set a chain endpoint + signer if you want Merkle roots published to
-an external ledger:
+mind-mem keeps a local record of the Merkle roots that you publish to an
+external ledger. It posts nothing itself, and `mind-mem.json` has no
+section for it: the endpoint, the signer and the posting are yours.
+
+When your poster clears a transaction, call the MCP tool `anchor_root`:
 
 ```json
-{
-  "ledger_anchor": {
-    "enabled": true,
-    "chain": "sepolia",
-    "endpoint_url": "https://rpc.sepolia.org",
-    "anchor_every_n_blocks": 100
-  }
-}
+{"chain": "sepolia", "tx_hash": "0x...", "block_height": 1234567}
 ```
 
-When the poster clears a transaction, call
-`mind_mem.ledger_anchor.anchor_root(history, root, tx_hash=...)`
+From Python, call
+`mind_mem.ledger_anchor.anchor_root(history, root, block_height=..., chain=..., tx_hash=...)`
 so the local audit log records the confirmation. Without an
 external poster, local records stay in `status="pending"` — still
 fully auditable, just not on-chain.
@@ -269,7 +254,6 @@ fully auditable, just not on-chain.
 | `MIND_MEM_LIB` | unset | Same, probed first (allowlisted to `lib/`) |
 | `MIND_MEM_ADMIN_TOKEN` | unset | Required for admin-scoped MCP tools |
 | `MIND_MEM_SCOPE` | `user` | Override MCP scope when stdio |
-| `PYPI_API_TOKEN` | unset | Only for maintainers (local publish) |
 
 ## 9. Verifying an install
 
