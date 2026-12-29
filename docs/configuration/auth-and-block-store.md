@@ -15,6 +15,10 @@ Each way is on when its variables are set, and more than one can be on:
 | API keys (`mmk_live_*`) | `MIND_MEM_API_KEY_DB` |
 | OIDC (JWT SSO) | `OIDC_ISSUER` and `OIDC_AUDIENCE` together |
 
+| Key | Type | Default | Description |
+| --- | --- | --- | --- |
+| `api.auth.mode` | string | not set | Nothing reads it: the variables above decide. |
+
 ### MCP Static-token Namespace Identity
 
 The MCP HTTP server's built-in static verifier assigns the user and admin
