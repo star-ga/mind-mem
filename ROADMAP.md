@@ -7964,3 +7964,43 @@ Priority P1. Existing priorities, holds and approval requirements remain in forc
 Owned work: Review existing access and withdrawal checks for versioned exercise records. Retain permitted training failures with task family, policy revision, checker identity and expiry. Exclude sealed evaluations, hidden test contents and withdrawn records from retrieval. Recheck permission on read.
 
 Acceptance: Compare retrieval disabled with replay of eligible training summaries under equal budgets. Require zero cross-split returns in seeded controls. An old sample may inform task selection but cannot be relabeled as a fresh on-policy rollout. Measure stale hits and retrieval cost.
+
+
+## Graph view in rings in `mm view`, and a graph answer that says when it is cut (2026-12-31)
+
+Status: Proposed; implementation and validation pending.
+
+Priority P2. Existing priorities, holds and approval requirements remain in force.
+
+**Gap:** `mm view` prints a graph neighborhood as raw JSON, although each neighbor already carries its distance (`hop`). `GET /api/graph` returns at most 50 neighbors and does not say when there are more. An entity with 107 different direct neighbors shows 50 of them, so a picture of that answer would be wrong.
+
+**Owned work, in this order:**
+
+1. The graph answer gets a `truncated` field, as `GET /api/blocks` has, and names the limit that it used. The server asks for one neighbor more than the limit to find the cut. A request can name a higher limit, up to a fixed maximum.
+2. `mm doctor` counts the edges whose source block is not served, grouped by source id (read only, for the operator). An importer that writes such edges becomes visible. The filter that hides these edges does not change, and the reply for a hidden entity stays equal to the reply for an unknown one.
+3. The page draws the answer. The chosen entity is in the middle, and each ring is one step further away. A click on another entity makes it the middle; the nodes move along their circle and keep their order. The first two rings are open, and each outer ring shows its count until it is opened. When the answer was cut, a count reads "at least". The same content is available as a list by ring for keyboard and screen reader, and the movement is off when the system asks for less motion. The page uses packaged JavaScript only, with no new dependency.
+
+**Acceptance:**
+
+- An entity with 51 different direct neighbors returns 50 and `truncated: true`; one with 50 returns 50 and `truncated: false`. Mutation control: a server that asks for exactly 50 turns the first case red.
+- On a fixture with a cycle and with two paths of different length, the ring of each node equals the shortest distance from an independent search.
+- A cut answer is marked as cut on the page, in words, and no count in it is shown as complete. A limit above the maximum is refused.
+- After the source block of an edge is deleted, the edge is in no ring and in no count of the page. With the filter off, this test is red.
+- `mm doctor` reports three planted edges of a source that is not served, with their source id, and reports none on a clean graph. The graph file is unchanged byte for byte.
+- The page passes under the present Content Security Policy and sends no request to another host.
+
+
+## Repeated answers of the local model on doubtful items (2026-12-31)
+
+Status: Proposed; implementation and validation pending.
+
+Priority P2. It starts after the retrained `mind-mem-4b` passes its own acceptance. Existing priorities, holds and approval requirements remain in force.
+
+**Owned work:** an optional mode, off by default, for the jobs in which the local model picks from a fixed set of answers. A doubtful item is asked several times with recorded seeds. A clear majority gives the answer. A split vote gives "not sure", and the item goes to review. The rule that calls an item doubtful, the number of votes and the majority are fixed before the test. Stored text never changes the weights of the model.
+
+**Acceptance:**
+
+- A sealed, labelled set compares one answer, votes on each item and votes on doubtful items only. The report gives the error rate of the given answers, the share of "not sure", the number of model calls and the p95 latency.
+- The mode is kept only if the error rate falls by a margin that is fixed before the run, and the share of "not sure" stays under a limit that is fixed before the run.
+- Each vote is stored with its seed and the hash of the model file, so a reviewer can see why an item was called "not sure".
+- With the mode off, there is no extra model call and each result is unchanged.
