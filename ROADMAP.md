@@ -8004,3 +8004,11 @@ Priority P2. It starts after the retrained `mind-mem-4b` passes its own acceptan
 - The mode is kept only if the error rate falls by a margin that is fixed before the run, and the share of "not sure" stays under a limit that is fixed before the run.
 - Each vote is stored with its seed and the hash of the model file, so a reviewer can see why an item was called "not sure".
 - With the mode off, there is no extra model call and each result is unchanged.
+
+## Measure whether short token patterns improve exact recall (2027-01-01)
+
+Proposed research · P0 · NOT_RUN
+
+Compare the existing model with a gated table learned from approved public training text using token pairs, triples and quadruples. Include no-table and shuffled-table controls. Test unseen API identifiers, near matches, collisions and contradictory recalled facts. Keep user records out of learned tables. Require the existing access, deletion and provenance checks to hold with the table enabled and disabled.
+
+Retain the existing 95/95 evaluation as the decision criterion. Report bits per byte separately alongside table size, host bytes transferred and p95 latency. Reject any variant that exposes deleted or unauthorized content or only improves the auxiliary metric.
